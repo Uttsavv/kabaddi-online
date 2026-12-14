@@ -3,31 +3,15 @@
 // in the contract, layers on, then layers off: the body has to come back to the clip.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CONTRACT, readGlb } from '../tools/check-assets.mjs';
+import { CONTRACT } from '../tools/check-assets.mjs';
+import { parse } from './lib/glb.mjs';
+import { measure, violations } from '../raid/src/anatomy.js';
 
 const IMPLS = ['raid/src/athletes.js', 'raidlab/src/athletes.js', 'workbench/src/athletes_lab.js', 'studio/src/athletes.js'];
 const BONES = Object.keys(CONTRACT.bones).filter((b) => !/^(index|middle|pinky|ring|thumb)_|leaf/.test(b));
 const DT = 1 / 60, ON = 90, OFF = 60, TOLERANCE_DEG = 1;
-
-// GLTFLoader without a DOM: drop textures, keep meshes, skins and animations.
-async function parse(file) {
-  const { json, bin } = readGlb(fs.readFileSync(file));
-  for (const k of ['images', 'textures', 'samplers']) delete json[k];
-  for (const m of json.materials || []) {
-    for (const k of ['normalTexture', 'emissiveTexture', 'occlusionTexture']) delete m[k];
-    if (m.pbrMetallicRoughness) { delete m.pbrMetallicRoughness.baseColorTexture; delete m.pbrMetallicRoughness.metallicRoughnessTexture; }
-  }
-  const j = Buffer.from(JSON.stringify(json).padEnd(Math.ceil(JSON.stringify(json).length / 4) * 4));
-  const b = bin ? Buffer.concat([bin, Buffer.alloc((4 - (bin.length % 4)) % 4)]) : null;
-  const out = Buffer.alloc(12 + 8 + j.length + (b ? 8 + b.length : 0));
-  out.write('glTF', 0); out.writeUInt32LE(2, 4); out.writeUInt32LE(out.length, 8);
-  out.writeUInt32LE(j.length, 12); out.writeUInt32LE(0x4e4f534a, 16); j.copy(out, 20);
-  if (b) { out.writeUInt32LE(b.length, 20 + j.length); out.writeUInt32LE(0x004e4942, 24 + j.length); b.copy(out, 28 + j.length); }
-  return new GLTFLoader().parseAsync(out.buffer.slice(out.byteOffset, out.byteOffset + out.length), '');
-}
+// layers on: the procedural lean, twist and IK of every implementation, then the anatomy clamp
 
 const files = Object.entries(CONTRACT.files);
 const bodies = files.filter(([, k]) => k === 'body').map(([f]) => f);
@@ -58,7 +42,7 @@ for (const body of bodies) {
     test(`${impl} with ${body}: layers never stick to the clip pose`, async () => {
       const { Athletes } = await import(`../${impl}`);
       const players = [0, 1].map(() => ({ teamColor: 0x2266ff, teamAlt: 0xffffff, skinTone: 0.5 }));
-      const ath = new Athletes(new THREE.Scene(), 'pro', players, { scene: g.scene, clips });
+      const ath = new Athletes(new THREE.Scene(), 'pro', players, { scene: g.scene, clips }, { slim: 0.88 });
       const bad = [];
       for (const [k, name] of Object.keys(clips).entries()) {
         // a fast one-shot that clamps on its last frame: the stillest case there is
@@ -66,6 +50,11 @@ for (const body of bodies) {
         for (let f = 0; f < ON + OFF; f++) {
           ath.play(0, d); ath.update(0, DT, f < ON ? layersOn(0, 0, 0.4) : { x: 0, z: 0, bodyYaw: 0.4 });
           ath.play(1, d); ath.update(1, DT, { x: 0, z: 0, bodyYaw: 0.4 });
+          if (f === ON - 1) {
+            const r = ath.list[0];
+            for (const v of violations(measure(r.root, r.bones, r.rest), 0.5)) bad.push(`${name}: with layers on, ${v.joint} ${v.part} at ${v.value.toFixed(0)}° (range ${v.range})`);
+            const sc = r.root.scale; if (Math.abs(sc.x - sc.y) > 1e-6 || Math.abs(sc.z - sc.y) > 1e-6) bad.push(`${name}: body scaled unevenly ${sc.toArray()}`);
+          }
         }
         const { worst, at } = worstDeviation(ath);
         if (worst > TOLERANCE_DEG) bad.push(`${name}: ${at} off the clip by ${worst.toFixed(0)}°`);

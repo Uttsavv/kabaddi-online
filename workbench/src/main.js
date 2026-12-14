@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { mixClean } from '../../raid/src/clippose.js';
+import { clampPose, restFrames, legLength, fitClip, CLIP_LEG } from '../../raid/src/anatomy.js';
 import { loadAthlete, loadBody, bodyMaterial, outlineMaterial, toonGradient } from './athletes_lab.js';
 import * as DATA from './data.js';
 import { Arena } from './arena.js';
@@ -147,17 +148,18 @@ class Actor {
         } else if (style === 'spike') { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: toonGradient(), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
       }
     });
+    this.rest = restFrames(root, this.bones); this.fit = legLength(this.bones) / CLIP_LEG;
     this.mixer = new THREE.AnimationMixer(root); this.acts = {}; this.used = new Set();
     this.setBuild(build); world.add(root);
     this.gy = 0; this.baseY = 0;
     this.shadow = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT); this.shadow.renderOrder = 1; world.add(this.shadow);
   }
-  setBuild(b) { const s = D.models.athlete.scale || 1; this.root.scale.set(b[1] * s, b[0] * s, b[1] * s); }
+  setBuild(b) { const s = (D.models.athlete.scale || 1) * b[0]; this.root.scale.set(s, s, s); } // height only: a width scale shears a bending body
   setKit(kit) { for (const m of this.mats) { const U = m.userData.U; if (!U) continue; if (kit.jersey) U.uJersey.value.set(kit.jersey); if (kit.shorts) U.uShorts.value.set(kit.shorts); if (kit.skin != null) U.uSkin.value.copy(skinCol(kit.skin)); } }
   act(n) {
     if (this.acts[n]) return this.acts[n];
     const c = CLIPS[n]; if (!c) return null;
-    const a = this.mixer.clipAction(c); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.acts[n] = a; return a;
+    const a = this.mixer.clipAction(fitClip(c, this.fit)); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.acts[n] = a; return a;
   }
   // entries: [{clip, time, w}]
   pose(entries) {
@@ -167,6 +169,7 @@ class Actor {
     for (const e of entries) { const a = this.act(e.clip); if (!a) continue; a.time = e.time; a.setEffectiveWeight(e.w); this.used.add(e.clip); if (!this.noGround) gy += groundOffset(e.clip, this.bodyV) * e.w; }
     mixClean(this.mixer, 0);
     if (D.poseEdits) for (const e of entries) { const ed = D.poseEdits[e.clip]; if (ed && e.w > 0.001) applyEdits(this.bones, ed, e.time, e.w); }
+    clampPose(this.root, this.bones, this.rest);
     this.gy = gy; this.root.position.y = this.baseY + gy * this.root.scale.y;
   }
   place(x, z, yawDeg, y = 0) {
