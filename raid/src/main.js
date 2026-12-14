@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { C, SPEC, saveCfg, diffCfg, resetCfg, SQUADS, saveSquads, resetSquads } from './cfg.js';
 import { Athletes, loadAthlete } from './athletes.js';
 import { Arena, STYLES, COURT } from './arena.js';
+import { createPipeline } from './render.js';
 import { Game, clamp, lerp, angDiff } from './game.js';
 import { initAudio, setTension, sfx, hush } from './audio.js';
 
@@ -9,24 +10,22 @@ const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-let dpr = Math.min(window.devicePixelRatio, C.maxDpr);
-renderer.setPixelRatio(dpr);
+const pipe = createPipeline(canvas, { touch: isTouch });
+const renderer = pipe.renderer;
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(70, 1, 0.05, 200);
 const cutCam = new THREE.PerspectiveCamera(38, 1.4, 0.05, 100);
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+  const w = innerWidth, h = innerHeight; pipe.resize(); cam.aspect = w / h; cam.updateProjectionMatrix();
   document.body.classList.toggle('portrait', h > w * 1.1);
 }
 addEventListener('resize', resize);
 
 const game = new Game();
-let styleKey = (location.hash || '').slice(1) || (() => { try { return localStorage.getItem('kb2.style'); } catch (e) { return null; } })() || 'spike';
-if (!STYLES[styleKey]) styleKey = 'spike';
+let styleKey = (location.hash || '').slice(1) || (() => { try { return localStorage.getItem('kb2.style'); } catch (e) { return null; } })() || 'pro';
+if (!STYLES[styleKey]) styleKey = 'pro';
 let arena = null, ath = null, fx = null, ASSET = null;
-function makeAthletes() { if (ath) ath.dispose(); ath = ASSET ? new Athletes(scene, styleKey, game.players, ASSET, { outline: !isTouch }) : null; }
+function makeAthletes() { if (ath) ath.dispose(); ath = ASSET ? new Athletes(scene, styleKey, game.players, ASSET, { outline: !isTouch }) : null; if (ath) pipe.castShadows(scene); }
 
 function makeFx() {
   const g = new THREE.Group(); scene.add(g);
@@ -57,8 +56,8 @@ function makeFx() {
 function setStyle(k) {
   styleKey = k; try { localStorage.setItem('kb2.style', k); } catch (e) {}
   if (arena) arena.dispose(); if (fx) fx.dispose();
-  arena = new Arena(scene, k); makeAthletes(); fx = makeFx();
-  document.body.className = 's-' + k;
+  arena = new Arena(scene, k, pipe); makeAthletes(); fx = makeFx();
+  document.body.className = 's-' + (k === 'pro' ? 'prime' : k); // Pro shares the broadcast HUD
   document.querySelectorAll('.st').forEach((e) => e.classList.toggle('on', e.dataset.k === k));
   const sel = $('devStyle'); if (sel) sel.value = k;
 }
@@ -367,7 +366,7 @@ function bigMoment(kind, x, z, yaw = 0, focusFor = 0.8) {
 }
 function cutLabel(k) {
   const m = { touch: ['TAG', 'TAG CAM', 'TAG'], hold: ['TACKLE', 'TACKLE CAM', 'TACKLE'], line: ['HOME', 'LINE CAM', 'HOME'], close: ['SURROUND', 'SKY CAM', 'SURROUND'], dubki: ['DUCK', 'DUCK CAM', 'DUCK'] }[k] || ['', '', ''];
-  return m[styleKey === 'spike' ? 0 : styleKey === 'prime' ? 1 : 2];
+  return m[styleKey === 'spike' ? 0 : styleKey === 'prime' || styleKey === 'pro' ? 1 : 2];
 }
 const CALLS = { spike: { touch: ['TAGGED!!'], toe: ['FOOT TAG!!'], bonus: ['YELLOW LINE +1'], ankle: ['LEG GRAB!!'], thigh: ['GRABBED!!'], chain: ['SURROUNDED!!'], block: ['STOPPED!!'], dubki: ['DUCKED UNDER!'], line: ['MADE IT HOME!!'], super: ['SUPER TACKLE!!'], dash: ['PUSHED OUT!!'], allout: ['ALL OUT!!'], escape: ['ESCAPED!'], dod: ['MUST SCORE'] } };
 let lastCall = { k: '', t: 0 };
@@ -745,12 +744,13 @@ function renderCut() {
   renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
 }
 
-let last = performance.now(), clockT = 0, fpsAcc = 0, fpsN = 0, fpsShow = 0, resT = 0;
+let last = performance.now(), clockT = 0, fpsAcc = 0, fpsN = 0, fpsShow = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  const frameMs = now - last;
   let dt = Math.min(0.05, (now - last) / 1000); last = now; clockT += dt;
   fpsAcc += dt; fpsN++;
-  if (fpsAcc > 1) { fpsShow = fpsN / fpsAcc; $('fps').textContent = Math.round(fpsShow) + ' fps · ' + dpr.toFixed(2) + 'x'; adapt(fpsShow); fpsAcc = 0; fpsN = 0; }
+  if (fpsAcc > 1) { fpsShow = fpsN / fpsAcc; const rs = pipe.stats(); $('fps').textContent = `${Math.round(fpsShow)} fps · ${rs.dpr.toFixed(2)}x · ${rs.tier}`; fpsAcc = 0; fpsN = 0; }
   const inp = readInput(dt);
   // hit-stop: a tiny freeze on contact, never long enough to steal control
   let ts = 1; if (drama.stop > 0) { drama.stop -= dt; ts = C.hitStopScale; }
@@ -772,23 +772,16 @@ function frame(now) {
   let focusTarget = drama.focusT > 0 ? 1 : 0;
   if (S && game.phase === 'struggle' && (S.reachLeft || 9) < 1.2) focusTarget = 1;
   drama.focus += (focusTarget * C.focus - drama.focus) * Math.min(1, dt * (focusTarget ? 10 : 3));
-  arena.setFocus(drama.focus * (styleKey === 'prime' ? 0.75 : 0.9));
+  arena.setFocus(drama.focus * (styleKey === 'prime' || styleKey === 'pro' ? 0.75 : 0.9));
   const r = game.raider;
   drama.tension = 0;
   if (r && ['raid', 'struggle'].includes(game.phase)) drama.tension = clamp(0.2 + game.depth(r.x) / 8 + (game.touchedList.length ? 0.3 : 0) + (game.phase === 'struggle' ? 0.4 : 0) + (game.raidClock < 6 ? 0.2 : 0), 0, 1);
   arena.update(dt, clockT, drama.tension); setTension(drama.tension, dt);
   updateFx(clockT);
   updateCamera(dt, inp);
-  renderer.render(scene, cam);
+  pipe.render(scene, cam, frameMs);
   renderCut();
   hud(dt);
-}
-function adapt(fps) {
-  if (!C.autoRes) { const want = Math.min(window.devicePixelRatio, C.maxDpr); if (want !== dpr) { dpr = want; renderer.setPixelRatio(dpr); resize(); } return; }
-  resT++;
-  if (resT < 2) return;
-  if (fps < C.targetFps - 6 && dpr > 0.6) { dpr = Math.max(0.6, dpr - 0.15); renderer.setPixelRatio(dpr); resize(); resT = 0; }
-  else if (fps > C.targetFps + 1 && dpr < Math.min(window.devicePixelRatio, C.maxDpr) - 0.01 && resT > 4) { dpr = Math.min(Math.min(window.devicePixelRatio, C.maxDpr), dpr + 0.1); renderer.setPixelRatio(dpr); resize(); resT = 0; }
 }
 
 function buildStylePick() {

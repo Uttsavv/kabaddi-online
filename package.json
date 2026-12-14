@@ -18,7 +18,8 @@
     "smoke": "npm run build && node tools/smoke.mjs",
     "check": "npm run lint && npm test && npm run check:assets",
     "bake:moves": "npm run build:studio && node studio/bakerun.mjs",
-    "bake:mocap": "cd studio/mocap && node run.mjs jobs.json kabaddi_mocap.glb"
+    "bake:mocap": "cd studio/mocap && node run.mjs jobs.json kabaddi_mocap.glb",
+    "perf": "node tools/perf.mjs --budget"
   },
   "dependencies": {
     "agentation": "^3.1.2",
