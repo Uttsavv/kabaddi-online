@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
+import { mixClean } from '../../raid/src/clippose.js';
 import { loadAthlete, loadBody, bodyMaterial, outlineMaterial, toonGradient } from './athletes_lab.js';
 import * as DATA from './data.js';
 import { Arena } from './arena.js';
@@ -162,7 +163,7 @@ class Actor {
     this.used.clear();
     let gy = 0;
     for (const e of entries) { const a = this.act(e.clip); if (!a) continue; a.time = e.time; a.setEffectiveWeight(e.w); this.used.add(e.clip); if (!this.noGround) gy += groundOffset(e.clip) * e.w; }
-    this.mixer.update(0);
+    mixClean(this.mixer, 0);
     if (D.poseEdits) for (const e of entries) { const ed = D.poseEdits[e.clip]; if (ed && e.w > 0.001) applyEdits(this.bones, ed, e.time, e.w); }
     this.gy = gy; this.root.position.y = this.baseY + gy * this.root.scale.y;
   }
@@ -609,7 +610,7 @@ const mdTab = tab({
   },
   update(dt) {
     if (this.actor && CLIPS[MD.clip]) { const e = [{ clip: MD.clip, time: (performance.now() / 1000) % DUR(MD.clip), w: 1 }]; this.actor.pose(e); this.cmpActor?.pose(e); }
-    if (this.mixer) this.mixer.update(dt);
+    if (this.mixer) mixClean(this.mixer, dt);
   },
   list() {
     return `<div class="grp">Athlete body · versions</div>` + DATA.VERSIONS.body.slice().reverse().map((v) => `<button class="it ${MD.sel === 'body:' + v.id ? 'on' : ''}" data-md="body:${v.id}"><span class="dot" style="background:${D.models.athlete.body === v.id ? 'var(--acc)' : 'var(--dim)'}"></span><span>${esc(v.id)} · ${esc(v.label)}<small>${esc(v.date)} · ${esc(v.file.split('/').pop())}</small></span>${D.models.athlete.body === v.id ? '<span class="tag">in game</span>' : ''}</button>`).join('') +

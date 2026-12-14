@@ -14,9 +14,13 @@ export default [
       'no-restricted-syntax': ['error', {
         selector: "MemberExpression[computed=true][property.type='Literal'][property.raw=/^[1-9][0-9]*$/][object.property.name=/^(bones|joints)$/]",
         message: 'Address bones by name (contract/athlete.contract.json), never by index.',
+      }, {
+        selector: "CallExpression[callee.property.name='update']:matches([callee.object.name=/mixer$/i], [callee.object.property.name=/mixer$/i])",
+        message: 'Run the mixer through mixClean (raid/src/clippose.js) so procedural layers cannot pile up on still clips.',
       }],
     },
   },
+  { files: ['raid/src/clippose.js'], rules: { 'no-restricted-syntax': 'off' } },
   {
     files: ['raid/src/phoneplay.mjs', 'raid/src/hand.mjs', 'raidlab/labplay.mjs', 'studio/bakerun.mjs'],
     languageOptions: { globals: { KB: 'readonly', LAB: 'readonly', WB: 'readonly' } },
