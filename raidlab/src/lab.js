@@ -1,7 +1,8 @@
 // RAID LAB: one raid, done properly. You vs 4 defenders on one half of the court.
 // Camera never turns: up on the stick is always "toward the defenders", down is "home".
 import * as THREE from 'three';
-import { Arena } from '../../raid/src/arena.js';
+import { Arena, STYLES } from '../../raid/src/arena.js';
+import { createPipeline } from '../../raid/src/render.js';
 import { Athletes, loadAthlete } from './athletes.js';
 import { initAudio, setTension, sfx, hush } from '../../raid/src/audio.js';
 
@@ -26,14 +27,13 @@ const T = {
 };
 
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2, powerPreference: 'high-performance' });
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.6 : 1.75));
+const pipe = createPipeline(canvas, { touch: isTouch });
+const LOOK = STYLES[new URLSearchParams(location.search).get('style')] ? new URLSearchParams(location.search).get('style') : 'pro';
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 120);
-function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); document.body.classList.toggle('portrait', innerHeight > innerWidth); }
+function resize() { pipe.resize(); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); document.body.classList.toggle('portrait', innerHeight > innerWidth); }
 addEventListener('resize', resize); resize();
-const arena = new Arena(scene, 'spike');
+const arena = new Arena(scene, LOOK, pipe);
 
 // ground markers: soft shadows + rings
 const ringMat = (c, o = 0.9) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false });
@@ -385,6 +385,7 @@ function step(dt) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
+  const frameMs = now - last;
   let dt = Math.min(0.05, (now - last) / 1000) * (LAB.slow || 1); last = now; clockT += dt;
   if (G.stop > 0) { G.stop -= dt; dt *= 0.08; } // hit-stop
   if (G.phase !== 'intro') { let left = dt; while (left > 1e-5) { const s = Math.min(left, 1 / 120); step(s); left -= s; } }
@@ -393,7 +394,7 @@ function frame(now) {
   updateCamera(dt);
   arena.update(dt, clockT, G.phase === 'struggle' ? 1 : clamp(R.x / 5, 0, 0.8));
   setTension(G.phase === 'struggle' ? 1 : clamp(R.x / 5, 0, 0.8), dt);
-  renderer.render(scene, cam);
+  pipe.render(scene, cam, frameMs);
   hud(dt);
 }
 
@@ -609,7 +610,7 @@ function hud(dt) {
 const LAB = window.LAB = { T, G, R, D, pairs, cam, inp, force: null, STANCE, newRaid, start };
 requestAnimationFrame(frame);
 (async () => {
-  try { const asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__); window.__ATHLETE__ = null; window.__MOVES__ = null; ath = new Athletes(scene, 'spike', all, asset, { outline: !isTouch, slim: 0.88 }); LAB.ath = ath; }
+  try { const asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__); window.__ATHLETE__ = null; window.__MOVES__ = null; ath = new Athletes(scene, LOOK, all, asset, { outline: !isTouch && LOOK === 'spike', slim: 0.88 }); pipe.castShadows(scene); LAB.ath = ath; }
   catch (e) { $('load').textContent = 'Could not load players: ' + e.message; console.error(e); return; }
   $('load').classList.add('hide'); $('goBtn').classList.remove('hide');
   newRaid(); G.phase = 'intro';

@@ -113,11 +113,6 @@ export const SPEC = {
     volume: [0.7, 0, 1, 0.01, 'Master volume'],
     crowd: [0.6, 0, 1, 0.01, 'Crowd'],
   },
-  'Render': {
-    maxDpr: [1.75, 0.5, 3, 0.05, 'Max pixel ratio'],
-    autoRes: [1, 0, 1, 1, 'Adaptive resolution (0/1)'],
-    targetFps: [58, 30, 120, 1, 'Adaptive target FPS'],
-  },
 };
 
 export const C = {};
