@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Seven Raid</title>
+<meta name="claude:search" content="A 7v7 top-down retro kabaddi match against a bot team. Raid into a formation of seven AI defenders to touch as many as you can, or defend by controlling one defender while AI teammates close the trap. Includes bonus line, do-or-die raids, revivals, super tackles and all-outs. Pixel-art sports game with touch controls.">
+</head><body>
+<script src="common.js"></script>
+<script>
+{
+const C = K.court, MID = C.mid, W = K.W, H = K.H, CY = (C.y0 + C.y1) / 2;
+const DIFF = [
+  { n: 'EASY', react: 0.4, mash: 5, aggr: 0.5, dodge: 0.3 },
+  { n: 'NORMAL', react: 0.26, mash: 7, aggr: 0.75, dodge: 0.55 },
+  { n: 'HARD', react: 0.16, mash: 9, aggr: 0.95, dodge: 0.8 },
+];
+const BREATH = 10, WIN = 15, N = 7;
+const COL = [{ col: '#ff8a1a', trim: '#7a2e00', name: 'YOU' }, { col: '#2ee6a8', trim: '#0b5d45', name: 'BOT' }];
+let mode = 'menu', diff = 1, atk = 0, raid = null, banner = null, ctrlIdx = 0;
+const T = [0, 1].map(t => ({ t, s: t === 0 ? 1 : -1, score: 0, empties: 0, next: 0, outQ: [],
+  ps: Array.from({ length: N }, (_, i) => mkp(t, i)) }));
+function mkp(t, i) {
+  return { t, i, x: 0, y: 0, vx: 0, vy: 0, fx: t ? -1 : 1, fy: 0, col: COL[t].col, trim: COL[t].trim, skin: (i * 3 + t) % 4,
+    anim: Math.random() * 6, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0, stun: 0, diveT: 0, out: false, flash: 0, touched: false, ai: { t: Math.random() * 0.3 } };
+}
+const active = tm => tm.ps.filter(p => !p.out);
+const ctl = { l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'], act: ['Space', 'KeyJ', 'Enter'], dash: ['ShiftLeft', 'ShiftRight', 'KeyK'], sw: ['KeyQ', 'Tab', 'KeyL'] };
+
+// formation: an arc across the half, corners a little deeper
+function slot(k, n, s) {
+  const f = (k + 0.5) / n;
+  return { x: MID + s * (110 + 30 * Math.abs(2 * f - 1)), y: C.y0 + 18 + f * (C.y1 - C.y0 - 36) };
+}
+function benchPos(tm, k) { return { x: tm.t === 0 ? C.x0 + 6 + k * 14 : C.x1 - 6 - k * 14, y: C.y0 - 8 }; }
+
+function startMatch() {
+  for (const tm of T) { tm.score = 0; tm.empties = 0; tm.next = 0; tm.outQ = []; tm.ps.forEach(p => { p.out = false; }); }
+  atk = 0; startRaid();
+}
+function startRaid() {
+  const A = T[atk], D = T[1 - atk], s = A.s;
+  const aAct = active(A), dAct = active(D);
+  // pick next raider in rotation
+  let r = null;
+  for (let k = 0; k < N && !r; k++) { const p = A.ps[(A.next + k) % N]; if (!p.out) { r = p; A.next = (p.i + 1) % N; } }
+  for (const tm of T) tm.ps.forEach(p => Object.assign(p, { vx: 0, vy: 0, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0, stun: 0, diveT: 0, touched: false, flash: 0, ai: { t: Math.random() * 0.3 } }));
+  dAct.forEach((p, k) => { const q = slot(k, dAct.length, s); p.x = q.x; p.y = q.y; p.home = q; p.fx = -D.s; p.fy = 0; });
+  aAct.filter(p => p !== r).forEach((p, k, arr) => { const q = slot(k, arr.length, A.s); p.x = MID - s * Math.abs(q.x - MID) * 0.9; p.y = q.y; p.fx = s; p.fy = 0; });
+  Object.assign(r, { x: MID - s * 22, y: K.rnd(110, 190), fx: s, fy: 0 });
+  const doOrDie = A.empties >= 2;
+  raid = { r, s, breath: BREATH, entered: false, baulk: false, bonus: false, bonusOn: dAct.length >= 6, superOn: dAct.length <= 3, doOrDie,
+    touched: [], hold: null, over: 0, chant: 0, plan: Math.random() < 0.3 ? 'bonus' : 'hunt', target: null };
+  // user controls defender nearest the raider's lane when defending
+  if (atk === 1) ctrlIdx = nearestDef(r).i;
+  mode = 'ready';
+  banner = { t: 1.2, txt: (atk === 0 ? 'YOUR RAID' : 'DEFEND!'), sub: doOrDie ? 'DO OR DIE RAID' : raid.bonusOn ? 'BONUS LINE LIVE' : '', col: COL[atk].col };
+  K.sfx('whistle');
+}
+function nearestDef(r) {
+  let best = null, bd = 1e9;
+  for (const p of active(T[1 - atk])) { const d = K.dist(p, r); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function revive(tm, n) {
+  while (n-- > 0 && tm.outQ.length) { const p = tm.outQ.shift(); p.out = false; K.float('REVIVED', benchPos(tm, 0).x, C.y0, '#7CFC9A'); }
+}
+function award(tm, pts) { tm.score += pts; revive(tm, pts); }
+function sendOut(p) { if (p.out) return; p.out = true; T[p.t].outQ.push(p); }
+
+// ---------- AI ----------
+function botRaid(r, dt) {
+  const s = raid.s, dv = DIFF[diff], ai = r.ai, defs = active(T[1 - atk]);
+  const o = { x: 0, y: 0, act: false, dash: false };
+  ai.t -= dt;
+  const depth = s * (r.x - MID);
+  if (ai.t <= 0) {
+    ai.t = dv.react * K.rnd(0.7, 1.3);
+    const retreat = raid.touched.length > 0 && (raid.touched.length >= 1 + (Math.random() < 0.3 ? 1 : 0) || raid.breath < 5) || raid.breath < BREATH * 0.35;
+    if (retreat) { ai.mode = 'home'; }
+    else if (raid.plan === 'bonus' && raid.bonusOn && !raid.bonus) ai.mode = 'bonus';
+    else if (!raid.baulk) ai.mode = 'baulk';
+    else ai.mode = 'hunt';
+    // choose the most isolated defender as the target
+    let best = null, bs = -1e9;
+    for (const p of defs) {
+      if (p.touched) continue;
+      let iso = 0; for (const q of defs) if (q !== p) iso += Math.min(60, K.dist(p, q));
+      const sc = iso / defs.length - K.dist(p, r) * 0.6;
+      if (sc > bs) { bs = sc; best = p; }
+    }
+    raid.target = best;
+    if (ai.mode === 'hunt' && best && K.dist(r, best) < 28 && r.rec <= 0) o.act = true;
+    for (const p of defs) if (p.diveT > 0 && K.dist(p, r) < 50 && Math.random() < dv.dodge && r.dashCD <= 0) { o.dash = true; ai.dodge = K.norm(-p.vy, p.vx); }
+  }
+  let tx = r.x, ty = r.y;
+  if (ai.mode === 'home') { tx = MID - s * 30; ty = r.y; }
+  else if (ai.mode === 'bonus') { tx = MID + s * (C.bonus + 10); ty = r.y < CY ? C.y0 + 20 : C.y1 - 20; }
+  else if (ai.mode === 'baulk') { tx = MID + s * (C.baulk + 8); ty = raid.target ? raid.target.y + (r.y < raid.target.y ? -30 : 30) : CY; }
+  else if (raid.target) { const g = raid.target; tx = g.x - s * 20; ty = g.y + (r.y < g.y ? -10 : 10); }
+  let v = K.norm(tx - r.x, ty - r.y);
+  // repel from nearby defenders (stronger when going home)
+  let rx = 0, ry = 0;
+  for (const p of defs) { const d = K.dist(p, r); if (d < 42 && p !== raid.target) { rx += (r.x - p.x) / d * (42 - d) / 42; ry += (r.y - p.y) / d * (42 - d) / 42; } }
+  const rep = ai.mode === 'home' ? 1.6 : 0.9;
+  v = K.norm(v.x + rx * rep, v.y + ry * rep);
+  if (Math.hypot(tx - r.x, ty - r.y) < 4 && ai.mode !== 'home') v = { x: 0, y: 0 };
+  if (ai.dodge && r.dashT > 0) v = K.norm(v.x + ai.dodge.x * 2, v.y + ai.dodge.y * 2);
+  o.x = v.x; o.y = v.y;
+  return o;
+}
+function botDef(p, r, dt, aggr) {
+  const s = raid.s, dv = DIFF[diff], ai = p.ai;
+  const o = { x: 0, y: 0, act: false, dash: false };
+  const depth = s * (r.x - MID);
+  let tx, ty;
+  const hunting = raid.touched.length > 0 || raid.hold || raid.breath < 3;
+  if (raid.hold && K.dist(p, r) < 60) { tx = r.x; ty = r.y; }
+  else if (hunting) {
+    // close the gate: get between raider and midline
+    tx = r.x - s * (14 + (p.i % 3) * 8); ty = r.y + ((p.i % 2) ? -1 : 1) * (6 + (p.i % 4) * 5);
+    if (K.dist(p, r) > 90) { tx = K.lerp(p.home.x, tx, 0.6); ty = K.lerp(p.home.y, ty, 0.6); }
+  } else {
+    // shift with the raider, compress when he goes deep
+    const sh = (r.y - CY) * 0.35, c = depth > 0 ? K.clamp(depth / C.bonus, 0, 1) * 0.22 : 0;
+    tx = K.lerp(p.home.x, r.x, c); ty = K.lerp(p.home.y + sh, r.y, c);
+    const d = Math.hypot(tx - r.x, ty - r.y);
+    if (d < 30) { const n = K.norm(tx - r.x, ty - r.y); tx = r.x + n.x * 30; ty = r.y + n.y * 30; }
+  }
+  // teammates spacing
+  for (const q of active(T[p.t])) if (q !== p) { const d = K.dist(p, q); if (d < 18 && d > 0) { tx += (p.x - q.x) / d * 10; ty += (p.y - q.y) / d * 10; } }
+  tx = s > 0 ? Math.max(tx, MID + 8) : Math.min(tx, MID - 8);
+  const v = K.norm(tx - p.x, ty - p.y), far = Math.hypot(tx - p.x, ty - p.y);
+  o.x = far > 3 ? v.x * Math.min(1, far / 20) : 0; o.y = far > 3 ? v.y * Math.min(1, far / 20) : 0;
+  ai.t -= dt;
+  if (ai.t <= 0 && !raid.hold) {
+    ai.t = dv.react * K.rnd(0.6, 1.4);
+    const d = K.dist(p, r), punish = r.rec > 0 || r.lungeT > 0;
+    let ch = (p.touched ? 0.6 : hunting ? 0.45 : punish ? 0.7 : depth > C.bonus - 4 ? 0.35 : 0.05) * aggr;
+    if (d < (punish ? 38 : 30) && Math.random() < ch && p.stun <= 0) o.act = true;
+  }
+  return o;
+}
+
+// ---------- sim ----------
+function stepPlayer(p, inp, role, dt, raider) {
+  p.dashCD -= dt; p.rec -= dt; if (p.flash > 0) p.flash -= dt;
+  if (p.stun > 0) { p.stun -= dt; p.vx *= 0.85; p.vy *= 0.85; p.x += p.vx * dt; p.y += p.vy * dt; return; }
+  if (p.diveT > 0) { p.diveT -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.lunge = 1; if (p.diveT <= 0) { p.stun = 0.75; p.lunge = 0.6; K.dust(p.x, p.y); } return; }
+  let sp = role === 'raid' ? 100 : 88;
+  if (p.rec > 0) sp *= 0.45;
+  if (p.dashT > 0) { p.dashT -= dt; sp = 230; }
+  if (inp.dash && p.dashCD <= 0) { p.dashT = 0.16; p.dashCD = 0.9; K.sfx('dash'); K.dust(p.x, p.y); }
+  let ix = inp.x, iy = inp.y;
+  if (p.dashT > 0 && Math.hypot(ix, iy) < 0.2) { ix = p.fx; iy = p.fy; }
+  const k = Math.min(1, dt * 14);
+  p.vx += (ix * sp - p.vx) * k; p.vy += (iy * sp - p.vy) * k;
+  if (Math.hypot(ix, iy) > 0.2) { const n = K.norm(ix, iy); p.fx = n.x; p.fy = n.y; }
+  p.x += p.vx * dt; p.y += p.vy * dt; p.anim += Math.hypot(p.vx, p.vy) * dt * 0.25;
+  if (p.lungeT > 0) { p.lungeT -= dt; p.lunge = 1; if (p.lungeT <= 0) { p.lunge = 0; p.rec = 0.28; } }
+  if (inp.act) {
+    if (role === 'raid' && p.lungeT <= 0 && p.rec <= 0) { p.lungeT = 0.2; K.sfx('lunge'); }
+    if (role === 'def') {
+      let dx = ix, dy = iy;
+      if (inp.auto || Math.hypot(dx, dy) < 0.2) { const n = K.norm(raider.x + raider.vx * 0.15 - p.x, raider.y + raider.vy * 0.15 - p.y); dx = n.x; dy = n.y; }
+      const n = K.norm(dx, dy); p.fx = n.x; p.fy = n.y; p.vx = n.x * 265; p.vy = n.y * 265; p.diveT = 0.2; K.sfx('lunge');
+    }
+  }
+  p.x = K.clamp(p.x, C.x0 + 6, C.x1 - 6); p.y = K.clamp(p.y, C.y0 + 6, C.y1 - 6);
+}
+function endRaid(kind, txt) {
+  if (raid.over) return;
+  const A = T[atk], D = T[1 - atk], r = raid.r;
+  let sub = '', col = '#fff';
+  if (kind === 'success') {
+    const outs = raid.touched.filter(p => !p.out);
+    let pts = outs.length + (raid.bonus ? 1 : 0);
+    outs.forEach(sendOut);
+    if (pts > 0) { award(A, pts); A.empties = 0; } else A.empties++;
+    sub = '+' + pts + ' ' + COL[atk].name + (raid.bonus && outs.length ? ' (INCL BONUS)' : '');
+    col = COL[atk].col; K.sfx(pts ? 'point' : 'blip');
+    if (pts >= 3) txt = 'SUPER RAID!';
+  } else if (kind === 'empty') {
+    if (raid.doOrDie) { sendOut(r); award(D, 1); txt = 'DO OR DIE FAILED'; sub = '+1 ' + COL[1 - atk].name; col = COL[1 - atk].col; K.sfx('out'); A.empties = 0; }
+    else { A.empties++; sub = 'NO POINT'; K.sfx('blip'); }
+  } else {
+    sendOut(r); const pts = raid.superOn && kind === 'tackle' ? 2 : 1; award(D, pts); A.empties = 0;
+    if (pts === 2) txt = 'SUPER TACKLE!';
+    sub = '+' + pts + ' ' + COL[1 - atk].name; col = COL[1 - atk].col; K.sfx('out');
+  }
+  // all out
+  for (const k of [0, 1]) if (active(T[k]).length === 0) {
+    award(T[1 - k], 2); T[k].ps.forEach(p => { p.out = false; }); T[k].outQ = [];
+    sub += '  ALL OUT! +2 ' + COL[1 - k].name; K.sfx('crowd'); K.shake(6, 0.5);
+  }
+  raid.over = 1.8; mode = 'result';
+  banner = { t: 1.8, txt, sub, col };
+  K.shake(3, 0.25);
+}
+function update(dt) {
+  if (mode === 'menu') {
+    const it = ['PLAY VS BOT TEAM', 'BOT: ' + DIFF[diff].n];
+    const c = K.menuUpdate(it, 158);
+    if (K.hit('ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD') || c === 1) diff = (diff + 1) % 3;
+    if (c === 0) startMatch();
+    return;
+  }
+  if (mode === 'over') { if (K.hit('Enter', 'Space', 'Tap', 'KeyJ')) mode = 'menu'; return; }
+  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+  if (mode === 'ready') { if (!banner) mode = 'live'; return; }
+  if (mode === 'result') {
+    raid.over -= dt;
+    if (raid.over <= 0) { if (T[0].score >= WIN || T[1].score >= WIN) { mode = 'over'; K.sfx('crowd'); return; } atk = 1 - atk; startRaid(); }
+    return;
+  }
+  const A = T[atk], D = T[1 - atk], r = raid.r, s = raid.s, defs = active(D);
+  raid.breath -= dt;
+  raid.chant -= dt; if (raid.chant <= 0 && raid.entered) { raid.chant = 0.42; K.sfx('chant'); }
+  // inputs
+  const userRaids = atk === 0;
+  let ui = null;
+  const ax = K.axis(ctl);
+  ui = { x: ax.x, y: ax.y, act: K.hit(...ctl.act), dash: K.hit(...ctl.dash) };
+  let me = null;
+  if (!userRaids) {
+    me = D.ps[ctrlIdx];
+    if (!me || me.out) { me = nearestDef(r); ctrlIdx = me.i; }
+    if (K.hit(...ctl.sw)) { me = nearestDef(r); ctrlIdx = me.i; K.sfx('blip'); }
+  }
+
+  if (raid.hold) {
+    const g = raid.hold;
+    const rm = userRaids ? (ui.act || ui.dash) : Math.random() < DIFF[diff].mash * dt;
+    const dm = !userRaids && g.holders.has(me) ? (ui.act || ui.dash) : false;
+    if (rm) { g.m += 0.075; K.sfx('mash'); }
+    if (dm) { g.m -= 0.07; K.sfx('mash'); }
+    if (!userRaids && Math.random() < DIFF[diff].mash * 0.4 * dt) { /* bot holders squeeze slightly when you raid */ }
+    g.m -= dt * (0.1 + 0.13 * (g.holders.size - 1)) * (userRaids ? 1 + diff * 0.15 : 0.8);
+    // more defenders pile in on contact
+    for (const p of defs) if (!g.holders.has(p) && K.dist(p, r) < 15) { g.holders.add(p); K.sfx('grab'); K.shake(3, 0.15); }
+    let ix = userRaids ? ui.x : -s, iy = userRaids ? ui.y : 0;
+    const drag = 30 / g.holders.size;
+    r.x += ix * drag * dt; r.y += iy * drag * 0.7 * dt; r.anim += dt * 8;
+    r.x = K.clamp(r.x, C.x0 + 6, C.x1 - 6); r.y = K.clamp(r.y, C.y0 + 6, C.y1 - 6);
+    for (const p of g.holders) { p.x = r.x + p.ox; p.y = r.y + p.oy; p.anim += dt * 6; p.touched = true; if (!raid.touched.includes(p)) raid.touched.push(p); }
+    // free defenders still move
+    for (const p of defs) if (!g.holders.has(p)) stepPlayer(p, p === me ? ui : botDef(p, r, dt, 0.9), 'def', dt, r);
+    if (s * (r.x - MID) <= 0) { K.burst(r.x, r.y, '#ffe14d', 24); return endRaid('success', 'SAFE AT THE LINE!'); }
+    if (g.m <= -1 || raid.breath <= 0) { K.burst(r.x, r.y, D.ps[0].col, 26); K.hitstop = 0.14; g.holders.forEach(p => p.touched = false); raid.touched = raid.touched.filter(p => !g.holders.has(p)); return endRaid('tackle', g.holders.size > 1 ? 'CHAIN TACKLE!' : 'TACKLED!'); }
+    if (g.m >= 1) {
+      for (const p of g.holders) { p.stun = 1; p.lunge = 0.6; const n = K.norm(p.x - r.x, p.y - r.y); p.vx = n.x * 120; p.vy = n.y * 120; }
+      raid.hold = null; r.dashT = 0.18; r.vx = -s * 200;
+      K.float('BREAK FREE', r.x, r.y - 20, '#ffe14d'); K.sfx('tag'); K.burst(r.x, r.y, '#fff', 16);
+    }
+    return;
+  }
+
+  // raider
+  stepPlayer(r, userRaids ? ui : botRaid(r, dt), 'raid', dt, r);
+  // defenders
+  const aggrMul = userRaids ? DIFF[diff].aggr : 0.75;
+  for (const p of defs) {
+    let inp = p === me ? ui : botDef(p, r, dt, aggrMul);
+    if (!userRaids && p !== me) inp.auto = true; else if (userRaids) inp.auto = true;
+    stepPlayer(p, inp, 'def', dt, r);
+    if (s > 0) p.x = Math.max(p.x, MID + 4); else p.x = Math.min(p.x, MID - 4);
+  }
+  // separation so nobody overlaps
+  const all = defs.concat([r]);
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const a = all[i], b = all[j], d = K.dist(a, b);
+    if (d < 11 && d > 0.01 && a.diveT <= 0 && b.diveT <= 0) { const n = K.norm(b.x - a.x, b.y - a.y), push = (11 - d) / 2; a.x -= n.x * push; a.y -= n.y * push; b.x += n.x * push; b.y += n.y * push; }
+  }
+  // attackers idle in their half
+  for (const p of active(A)) if (p !== r) { p.anim += 0; p.fx = s; }
+  const depth = s * (r.x - MID);
+  if (depth > 8) raid.entered = true;
+  if (depth >= C.baulk && !raid.baulk) { raid.baulk = true; K.float('BAULK', r.x, r.y - 18); K.sfx('blip'); }
+  if (raid.bonusOn && depth >= C.bonus && !raid.bonus) { raid.bonus = true; K.float('BONUS +1', r.x, r.y - 18, '#ffe14d'); K.sfx('bonus'); K.burst(r.x, r.y, '#ffe14d', 12); }
+  // touches
+  const reach = r.lungeT > 0 ? { x: r.x + r.fx * 15, y: r.y + r.fy * 15 } : r, rr = r.lungeT > 0 ? 9 : 12.5;
+  for (const p of defs) if (!p.touched && K.dist(reach, p) < rr) {
+    p.touched = true; p.flash = 0.3; raid.touched.push(p); K.sfx('tag'); K.burst(p.x, p.y, '#fff', 10); K.hitstop = 0.05;
+    K.float('TOUCH ' + raid.touched.length, p.x, p.y - 20, '#7CFC9A');
+  }
+  // tackle start
+  for (const p of defs) if (p.diveT > 0 && K.dist(r, p) < 13) {
+    p.diveT = 0; p.lunge = 1; p.ox = p.x - r.x; p.oy = p.y - r.y;
+    raid.hold = { m: 0, holders: new Set([p]) };
+    for (const q of defs) if (q !== p && K.dist(q, r) < 15) { q.ox = q.x - r.x; q.oy = q.y - r.y; raid.hold.holders.add(q); }
+    K.sfx('grab'); K.shake(4, 0.25); K.hitstop = 0.08; K.float('HELD!', r.x, r.y - 22, '#ff5a5a', 12);
+    break;
+  }
+  if (raid.hold) for (const p of raid.hold.holders) { p.ox = p.x - r.x; p.oy = p.y - r.y; }
+  // end conditions
+  if (raid.entered && depth < -3) {
+    if (raid.touched.length || raid.bonus) return endRaid('success', raid.touched.length ? 'RAID POINT' + (raid.touched.length > 1 ? 'S!' : '!') : 'BONUS POINT');
+    if (!raid.baulk) return endRaid('baulk', 'BAULK LINE MISSED');
+    return endRaid('empty', 'EMPTY RAID');
+  }
+  if (raid.breath <= 0) { if (depth > 0) return endRaid('breath', 'OUT OF BREATH'); return endRaid('empty', 'EMPTY RAID'); }
+}
+
+// ---------- draw ----------
+function draw(c) {
+  K.drawCourt(c);
+  if (mode === 'menu') {
+    K.panel(70, 36, 340, 208);
+    K.text('SEVEN RAID', W / 2, 52, 16, '#ffd166', 'center');
+    K.text('7V7 KABADDI - FIRST TO ' + WIN, W / 2, 78, 8, '#fff', 'center');
+    K.text('RAID: TOUCH, GET HOME. BONUS LINE', W / 2, 96, 8, '#9fd8ff', 'center');
+    K.text('DEFEND: DIVE + TEAMMATES PILE ON', W / 2, 110, 8, '#9fd8ff', 'center');
+    K.text('DO-OR-DIE, REVIVALS, ALL-OUT +2', W / 2, 124, 8, '#9fd8ff', 'center');
+    K.text(K.isTouch ? 'STICK / TAG-DIVE / DASH / SWAP' : 'WASD SPACE=TAG/DIVE SHIFT=DASH Q=SWAP', W / 2, 140, 8, '#aaa', 'center');
+    K.menuDraw(['PLAY VS BOT TEAM', 'BOT: ' + DIFF[diff].n], 158);
+    return;
+  }
+  const r = raid.r, me = atk === 1 ? T[0].ps[ctrlIdx] : null;
+  // benches
+  for (const tm of T) tm.outQ.forEach((p, k) => { const b = benchPos(tm, k); c.fillStyle = p.col; c.fillRect(b.x - 4, b.y - 4, 8, 8); c.fillStyle = '#000'; c.fillRect(b.x - 2, b.y - 3, 4, 3); });
+  const list = [];
+  for (const tm of T) for (const p of tm.ps) if (!p.out) list.push(p);
+  list.sort((a, b) => a.y - b.y);
+  for (const p of list) {
+    p.ring = p === r ? '#ffe14d' : p === me ? '#ffffff' : p.touched && mode === 'live' ? '#ff5a5a' : null;
+    K.drawPlayer(c, p);
+  }
+  if (me && !me.out && mode !== 'result') K.text('V', me.x, me.y - 20, 8, '#fff', 'center');
+  K.drawParts(c); K.drawFloats(c);
+  // HUD
+  c.fillStyle = '#000b'; c.fillRect(0, 0, W, 26);
+  K.text('YOU ' + T[0].score, 62, 5, 8, COL[0].col, 'center');
+  K.text(T[1].score + ' BOT', W - 62, 5, 8, COL[1].col, 'center');
+  for (const tm of T) tm.ps.forEach((p, k) => { c.fillStyle = p.out ? '#444' : p.col; c.fillRect((tm.t === 0 ? 30 : W - 94) + k * 9, 16, 6, 5); });
+  const b = raid.breath / BREATH;
+  K.bar(W / 2 - 60, 6, 120, 6, b, b < 0.3 ? '#ff4d4d' : '#7CFC9A');
+  K.text(raid.doOrDie ? 'DO OR DIE' : raid.bonusOn ? 'BONUS LIVE' : 'BREATH', W / 2, 15, 8, raid.doOrDie ? '#ff5a5a' : raid.bonusOn ? '#ffe14d' : '#ccc', 'center', false);
+  if (raid.hold && mode === 'live') {
+    const m = raid.hold.m;
+    K.panel(W / 2 - 90, H - 44, 180, 36);
+    const mine = atk === 0 || raid.hold.holders.has(me);
+    K.text(mine ? 'MASH ' + (K.isTouch ? 'TAG!' : 'SPACE!') : 'HOLD ON...', W / 2, H - 38, 8, '#ff5a5a', 'center');
+    c.fillStyle = T[1 - atk].ps[0].col; c.fillRect(W / 2 - 80, H - 26, 80, 8);
+    c.fillStyle = T[atk].ps[0].col; c.fillRect(W / 2, H - 26, 80, 8);
+    c.fillStyle = '#fff'; c.fillRect((W / 2 + m * 80 - 1) | 0, H - 29, 3, 14);
+  }
+  if (banner) {
+    K.panel(0, H / 2 - 22, W, 44);
+    K.text(banner.txt, W / 2, H / 2 - 12, 12, banner.col, 'center');
+    if (banner.sub) K.text(banner.sub, W / 2, H / 2 + 6, 8, '#fff', 'center');
+  }
+  if (mode === 'over') {
+    const w = T[0].score > T[1].score ? 0 : 1;
+    K.panel(90, 80, 300, 100);
+    K.text(w === 0 ? 'YOU WIN!' : 'BOT WINS', W / 2, 100, 16, COL[w].col, 'center');
+    K.text(T[0].score + ' - ' + T[1].score, W / 2, 128, 12, '#fff', 'center');
+    K.text('TAP / ENTER FOR MENU', W / 2, 156, 8, '#aaa', 'center');
+  }
+}
+K.boot('Seven Raid', () => {
+  K.touchButtons([{ code: 'KeyL', label: 'SWAP' }, { code: 'KeyK', label: 'DASH' }, { code: 'KeyJ', label: 'TAG<br>DIVE', big: true }]);
+  K.start(update, draw);
+});
+}
+</script>
+</body></html>

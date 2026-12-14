@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kabaddi Raid Lab</title>
+<meta name="claude:search" content="A hub of five playable retro 2D kabaddi prototypes that run in the browser against a bot: a 1v1 top-down duel, a 7v7 team match, a side-view breath-holding arcade raid, a rope-physics human chain defense and an over-the-shoulder pseudo-3D raider cam. Each card has a screenshot, the core mechanic, controls and a play button, followed by notes on online multiplayer and a 3D version.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Chakra+Petch:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#120a26;--deep:#0b0618;--ink:#f3ecff;--mute:#b9acd6;--or:#ff8a1a;--mint:#2ee6a8;--yel:#ffd166;--mat:#2c4f9c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Chakra Petch",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--yel)}
+h1,h2,h3,.px{font-family:"Press Start 2P",monospace;font-weight:400;line-height:1.3}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:linear-gradient(var(--deep),var(--bg));border-bottom:4px solid var(--or)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:32px;align-items:center;padding-block:36px 44px}
+.hero h1{font-size:clamp(24px,4vw,40px);margin:0 0 16px;color:var(--yel)}
+.hero p{margin:0 0 14px;color:var(--mute);max-width:60ch}
+.hero .lead{color:var(--ink);font-size:19px}
+.shot{display:block;width:100%;image-rendering:pixelated;border:4px solid #000;box-shadow:0 0 0 3px var(--or),10px 10px 0 #000;aspect-ratio:16/9;background:#000}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;background:var(--or);color:#120a26;text-decoration:none;font:12px "Press Start 2P",monospace;border:3px solid #000;box-shadow:4px 4px 0 #000}
+.btn:hover,.btn:focus-visible{background:var(--yel);outline:none}
+.btn.alt{background:var(--mint)}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.tip{font-size:14px;color:var(--mute);margin-top:14px}
+main section{padding:44px 0}
+h2{font-size:clamp(16px,2.4vw,22px);color:var(--yel);margin:0 0 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:26px}
+.card{background:var(--deep);border:3px solid #000;box-shadow:6px 6px 0 #000;display:flex;flex-direction:column}
+.card img{width:100%;display:block;image-rendering:pixelated;aspect-ratio:16/9;border-bottom:3px solid #000}
+.card .b{padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px;flex:1}
+.card h3{font-size:14px;margin:0;color:var(--ink)}
+.tag{font-size:13px;color:var(--mint);font-weight:600}
+.card p{margin:0}
+.sig{border-left:4px solid var(--or);padding-left:10px;color:var(--ink)}
+.keys{font-size:14px;color:var(--mute)}
+.keys b{color:var(--ink);font-weight:600}
+.card .btn{margin-top:auto;align-self:flex-start}
+.band{background:var(--mat);border-top:4px solid #000;border-bottom:4px solid #000}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+.cols h3{font-size:12px;color:var(--yel);margin:0 0 12px}
+.cols p,.cols li{color:#e8e4ff}
+.cols ul{padding-left:20px;margin:0}
+.cols li{margin-bottom:8px}
+.steps{display:grid;gap:10px;counter-reset:s}
+.steps div{background:#0006;border:2px solid #000;padding:10px 14px}
+.steps b{color:var(--yel)}
+footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div class="wrap hero">
+  <div>
+    <h1>Kabaddi Raid Lab</h1>
+    <p class="lead">Five playable kabaddi prototypes, each with its own camera, team size and control idea. Every one runs in the browser against a bot. There's nothing to install.</p>
+    <p>Play them on a laptop with the keyboard or on a phone held sideways with touch controls. Each one draws at 480×270 and scales up crisp, so it should hold 60 fps or more on a mid-range phone. Press F in any game to show or hide the FPS counter.</p>
+    <div class="row"><a class="btn" href="team.html">Play 7v7</a><a class="btn alt" href="duel.html">Play 1v1</a></div>
+    <p class="tip">Each game shares the same basic raid rules: cross the baulk line, touch a defender, and get back over the midline before your breath runs out. If they grab you, mash to break free or drag yourself to the line.</p>
+  </div>
+  <a href="team.html" aria-label="Play Seven Raid"><img class="shot" src="img/team.png" alt="Seven Raid: a top-down 7v7 kabaddi court with a raider being held"></a>
+</div></header>
+<main>
+<section class="wrap" id="play">
+  <h2>Pick a prototype</h2>
+  <div class="grid" id="cards"></div>
+</section>
+<section class="band"><div class="wrap">
+  <h2>What to notice while you play</h2>
+  <div class="cols">
+    <div><h3>1v1 or teams?</h3><p>Raid Duel plays like a fighting game: quick, all mind games. Seven Raid plays like a real match, where you pick a target, use the bonus line and avoid the trap. Watch which one you want to queue for again.</p></div>
+    <div><h3>Which camera?</h3><p>Top-down shows the whole formation. Side-view feels like a reflex arcade game. Raider Cam gives you speed and fear because you can't see behind you. That last one is also the closest preview of a 3D version.</p></div>
+    <div><h3>Which hook?</h3><p>Holding the chant (Breath Rush) and steering a chain with one finger (Human Chain) are mechanics no other sports game has. Either one could become the signature feel inside the main mode.</p></div>
+  </div>
+</div></section>
+<section class="wrap" id="online">
+  <h2>Taking it online</h2>
+  <div class="cols">
+    <div>
+      <h3>Recommended setup</h3>
+      <p>Don't render frames on a server. Streaming video adds lag and costs a lot per player. The usual low-latency setup for fast games is an <b>authoritative game server</b> that runs the small 2D simulation and sends compact state snapshots. Each phone or browser then draws the game itself, exactly as these prototypes do now.</p>
+    </div>
+    <div class="steps">
+      <div><b>Server:</b> a Node or Bun WebSocket room per match (Colyseus fits this), simulating at 30 Hz. Gameplay stays in plain JS so the code here can be reused.</div>
+      <div><b>Bandwidth:</b> about 8 to 14 players × x, y and state is roughly 100 to 200 bytes per snapshot, so it's tiny.</div>
+      <div><b>Feel:</b> the client predicts its own movement instantly and smoothly interpolates everyone else. The server decides touches, dives and holds, with lag compensation.</div>
+      <div><b>Hosting:</b> regional servers (Fly.io, or Cloudflare Durable Objects) close to players, with quick-match and room codes for friends.</div>
+    </div>
+    <div>
+      <h3>Order I'd build it</h3>
+      <ul>
+        <li>Online 1v1 Raid Duel first. It has the simplest netcode, matchmaking is easy, and it tests whether contact feels fair over real latency.</li>
+        <li>Then 3v3 or 4v4 team raids with bots filling the empty spots, before going to a full 7v7.</li>
+        <li>3D comes last. The match is a 2D simulation on a flat court, so a Three.js view can sit on the same server and the same rules. Raider Cam previews that camera.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<section class="band"><div class="wrap">
+  <h2>How they stay fast</h2>
+  <div class="cols">
+    <div><p>The games use no engine and no libraries. They share one small script plus one HTML file per game, around 20 to 30 KB each. The court and arena are drawn once into an offscreen image, then reused every frame.</p></div>
+    <div><p>The game draws into a 480×270 buffer and scales it up with nearest-neighbour. That keeps the per-frame pixel cost under a twentieth of a native 1080p canvas, and it's where the retro look comes from.</p></div>
+    <div><p>Touch controls are a floating stick wherever your left thumb lands, plus large buttons on the right. Sound is synthesized live, so there are no audio files to load.</p></div>
+  </div>
+</div></section>
+</main>
+<footer class="wrap">These are prototypes with original art and rules based on standard kabaddi (baulk line, bonus line, do-or-die, super tackle, all-out, revival). Press M in any game to mute.</footer>
+<script>
+{
+const games = [
+  { f: 'duel', n: 'Raid Duel', tag: 'Top-down · 1v1 · vs bot or 2 players on one keyboard', pitch: 'A fast one-on-one. Raiders and defenders swap every raid, first to 7.', sig: 'Bluff and punish: a toe-touch lunge leaves you open for a moment, and a missed dive leaves the defender on the floor. If a dive connects, it becomes a button-mash struggle while you drag toward the line.', k: '<b>Keys</b> WASD, Space tag/dive, Shift dash. P2: arrows, Enter, /.', t: '<b>Touch</b> stick, TAG/DIVE, DASH' },
+  { f: 'team', n: 'Seven Raid', tag: 'Top-down · 7v7 · AI teammates', pitch: 'The full sport. Raid into a seven-player formation, or defend by controlling one defender while AI teammates close the trap.', sig: 'The real rules: bonus line with 6 or more defenders, multi-touch raids, chain tackles where teammates pile on, do-or-die after two empty raids, revivals, super tackles and all-outs worth +2.', k: '<b>Keys</b> WASD, Space tag/dive, Shift dash, Q swap defender.', t: '<b>Touch</b> stick, TAG/DIVE, DASH, SWAP' },
+  { f: 'breath', n: 'Breath Rush', tag: 'Side-view · 1 vs waves · score attack', pitch: 'An arcade reflex raid. Defenders flash a warning before they strike: red means a low ankle hold, so jump; blue means a high block, so slide.', sig: 'The chant is a held button. Let go while you are in their half and you are out. On a phone, keeping your thumb on the stick is the chant. Kick reaches further but leaves you exposed.', k: '<b>Keys</b> hold Space, A/D run, W jump, S slide, J hand, K kick.', t: '<b>Touch</b> thumb down on stick, flick up or down, HAND, KICK' },
+  { f: 'chain', n: 'Human Chain', tag: 'Top-down · you are the whole defense', pitch: 'You steer a chain of six defenders holding hands. The lead link follows your finger or mouse and the rest swing with rope physics.', sig: 'Whip the tail around the raider. Two links touching him at once is a tackle. Every link he touches leaves the chain, so it gets shorter, and tackles bring links back.', k: '<b>Keys</b> mouse or WASD steers, click or Space whips, F flips the lead end.', t: '<b>Touch</b> drag anywhere, WHIP, FLIP' },
+  { f: 'cam', n: 'Raider Cam', tag: 'Over-the-shoulder pseudo-3D · 1 vs 3', pitch: 'A chase camera behind your raider, drawn with old-school scaled sprites. It previews what a 3D version would feel like.', sig: 'You cannot see behind you. Defenders close in from outside your view, and a radar is your only warning. The tag auto-aims, so you can focus on timing your escape.', k: '<b>Keys</b> W forward, S back, A/D sideways, Space tag, Shift dash.', t: '<b>Touch</b> stick, TAG, DASH' },
+];
+document.getElementById('cards').innerHTML = games.map(g => `
+  <article class="card">
+    <a href="${g.f}.html" aria-label="Play ${g.n}"><img src="img/${g.f}.png" alt="${g.n} screenshot" loading="lazy"></a>
+    <div class="b">
+      <h3>${g.n}</h3>
+      <div class="tag">${g.tag}</div>
+      <p>${g.pitch}</p>
+      <p class="sig">${g.sig}</p>
+      <div class="keys">${g.k}<br>${g.t}</div>
+      <a class="btn" href="${g.f}.html">Play</a>
+    </div>
+  </article>`).join('');
+}
+</script>
+</body></html>

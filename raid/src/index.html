@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Kabaddi Raid</title>
+<meta name="claude:search" content="A 3D kabaddi sports game played in the browser against a CPU team. You raid with an over-the-shoulder camera, tagging defenders and racing back to the midline, and defend by steering a chain of linked defenders that closes around the raider. Three switchable looks: an anime-style school gym, a TV broadcast arena and a neon grid.">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;inset:0;pointer-events:none}
+.hide{display:none!important}
+/* score bug */
+#bug{position:absolute;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:stretch;font-weight:800;border-radius:10px;overflow:hidden;box-shadow:0 4px 18px #0006;font-size:15px}
+#bug .tm{display:flex;align-items:center;gap:8px;padding:6px 10px;min-width:96px}
+#bug .tm b{font-size:22px;font-variant-numeric:tabular-nums}
+#bug .dots{display:flex;gap:2px}
+#bug .dots i{width:6px;height:6px;border-radius:50%;background:#fff;opacity:.95}
+#bug .dots i.o{opacity:.2}
+#bug .mid{background:#0d1020;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 10px;min-width:70px}
+#bug .mid small{font-size:10px;opacity:.7;letter-spacing:.08em}
+#rc{white-space:nowrap;position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 50px);left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center}
+.chip{font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:#000a;border:1px solid #fff3}
+.chip.red{background:#d21f3c;border-color:#ff8090}.chip.yel{background:#f0b400;color:#1a1200}.chip.grn{background:#18a058}
+#clockbar{width:120px;height:6px;border-radius:3px;background:#0008;overflow:hidden}
+#clockbar i{display:block;height:100%;width:100%;background:#fff;transform-origin:left}
+/* minimap */
+#mini{position:absolute;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:150px;height:116px;border-radius:8px;background:#0007;border:1px solid #fff2}
+/* struggle meter */
+#strug{position:absolute;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 82px);transform:translateX(-50%);width:min(420px,70vw);text-align:center}
+#strug .bar{height:14px;border-radius:7px;background:#0009;border:2px solid #fff8;overflow:hidden;position:relative}
+#strug .bar i{position:absolute;top:0;bottom:0;left:0;background:linear-gradient(90deg,#ffd23f,#ff6a2a)}
+#strug .bar u{position:absolute;top:-2px;bottom:-2px;right:0;width:4px;background:#fff}
+#strug .lab{font-weight:900;font-size:20px;text-shadow:0 2px 0 #000,0 0 12px #000;letter-spacing:.05em;margin-bottom:6px}
+#strug .mash{font-size:13px;opacity:.9;margin-top:5px}
+/* callouts */
+#call{position:absolute;right:4%;top:22%;text-align:right;pointer-events:none}
+.co{font-weight:900;font-style:italic;font-size:clamp(28px,5.4vw,64px);line-height:.95;letter-spacing:.02em;animation:pop .9s ease-out forwards}
+.co small{display:block;font-size:.38em;font-style:normal;letter-spacing:.12em;opacity:.95}
+@keyframes pop{0%{transform:scale(1.6) translateX(30px);opacity:0}12%{transform:scale(1);opacity:1}75%{opacity:1}100%{opacity:0;transform:translateX(-10px)}}
+/* banners */
+#banner{position:absolute;left:50%;top:30%;transform:translateX(-50%);text-align:center;pointer-events:none}
+#banner .t{font-weight:900;font-size:clamp(26px,4.6vw,54px);text-shadow:0 3px 0 #000a}
+#banner .s{font-size:clamp(13px,1.8vw,18px);font-weight:700;opacity:.95;margin-top:4px}
+/* hints */
+#zz{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:13px;background:#000a;padding:6px 12px;border-radius:8px;white-space:nowrap;transition:opacity .5s}
+#zz kbd{background:#fff;color:#000;border-radius:4px;padding:0 5px;font-weight:800;font-family:inherit;margin:0 2px}
+/* context actions */
+#acts{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:8px;white-space:nowrap}
+.act{display:flex;align-items:center;gap:6px;background:#000b;border:2px solid #fff4;border-radius:10px;padding:6px 10px;font-size:14px;transition:opacity .15s}
+.act kbd{background:#fff;color:#000;border-radius:5px;padding:1px 6px;font-weight:900;font-family:inherit;font-size:12px}
+.act b{font-weight:900;letter-spacing:.03em}
+.act.off{opacity:.32}
+.act.hot,#btns button.hot{border-color:#ffd23f;background:#ffd23fdd!important;color:#111;animation:hot .35s ease-in-out infinite alternate}
+@keyframes hot{from{transform:scale(1)}to{transform:scale(1.1)}}
+#btns button.off{opacity:.35}
+#tip{position:absolute;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 52px);left:0;right:0;margin:0 auto;width:fit-content;font-size:15px;font-weight:800;background:#000a;padding:6px 14px;border-radius:999px;white-space:nowrap;transition:opacity .3s}
+#tip.now{background:#d21f3c;font-size:20px;animation:hot .3s ease-in-out infinite alternate}
+.tag.you{background:#ffd23f;color:#111;font-size:12px}
+/* tags */
+.tag{position:absolute;transform:translate(-50%,-100%);font-size:11px;font-weight:800;padding:2px 6px;border-radius:5px;background:#000b;white-space:nowrap;border:1px solid #fff4}
+.tag.r{background:#d21f3c}
+.tag.k{background:#ffd23f;color:#111}
+/* cut-in panel */
+#cut{position:absolute;border:4px solid #fff;pointer-events:none;box-shadow:0 6px 30px #0008}
+#cut b{position:absolute;left:-4px;top:-26px;font-size:12px;font-weight:900;letter-spacing:.12em;background:#fff;color:#000;padding:3px 8px}
+/* focus overlay */
+#focus{position:absolute;inset:0;pointer-events:none;opacity:0}
+/* top-right buttons */
+#tbtn{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));display:flex;gap:6px;pointer-events:auto}
+#tbtn button{width:38px;height:38px;border-radius:10px;border:1px solid #fff3;background:#000a;color:#fff;font-size:17px;cursor:pointer}
+/* touch controls */
+#touch{position:fixed;inset:0;pointer-events:none}
+#stick{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid #fff5;background:#fff1;display:none;pointer-events:none}
+#stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#fff8}
+#btns{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:220px;height:200px;pointer-events:none}
+#btns button{position:absolute;border-radius:50%;border:2px solid #fffc;background:#000c;color:#fff;font-weight:900;font-size:11px;line-height:1.05;padding:4px;pointer-events:auto;touch-action:none;box-shadow:0 4px 14px #0008}
+#b1{width:96px;height:96px;right:0;bottom:0;background:#d21f3c!important;font-size:13px!important}
+#b2{width:78px;height:78px;right:104px;bottom:2px}
+#b3{width:78px;height:78px;right:14px;bottom:106px}
+/* overlays */
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#0008,#000d);z-index:10;padding:16px;overflow:auto}
+.card{max-width:960px;width:100%;text-align:center}
+.card h1{font-size:clamp(34px,6.5vw,76px);margin:0;font-weight:900;font-style:italic;letter-spacing:-.01em;line-height:.95}
+.card h1 span{color:#ff6a2a}
+.card p{opacity:.85;margin:8px 0}
+.styles{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:18px 0}
+.st{flex:1 1 220px;max-width:290px;border-radius:14px;padding:14px;border:2px solid #fff2;background:#ffffff10;cursor:pointer;text-align:left;color:#fff;font:inherit}
+.st.on{border-color:#ffd23f;background:#ffd23f22}
+.st h3{margin:0 0 4px;font-size:19px}
+.st div{font-size:13px;opacity:.85}
+.btn{font:inherit;font-weight:900;font-size:20px;padding:12px 30px;border-radius:12px;border:0;background:#ff6a2a;color:#fff;cursor:pointer;margin:6px;pointer-events:auto}
+.btn.g{background:#ffffff22;font-size:15px;padding:10px 18px}
+.how{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:left;font-size:13px;margin-top:14px}
+.how div{background:#ffffff0d;border-radius:10px;padding:10px 12px}
+.how b{display:block;margin-bottom:4px;font-size:14px}
+@media (max-width:700px){.how{grid-template-columns:1fr}}
+/* dev panel */
+#dev{position:fixed;top:0;right:0;bottom:0;width:min(380px,92vw);background:#0b0d16f2;z-index:20;overflow:auto;padding:10px 12px 40px;font-size:12px;border-left:1px solid #fff2;pointer-events:auto;touch-action:pan-y}
+#dev h2{margin:4px 0 8px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+#dev details{border-top:1px solid #fff1;padding:4px 0}
+#dev summary{cursor:pointer;font-weight:800;padding:4px 0;font-size:13px}
+#dev .row{display:grid;grid-template-columns:1fr 92px 48px;gap:6px;align-items:center;margin:3px 0}
+#dev .row.ch label{color:#ffd23f}
+#dev input[type=range]{width:100%}
+#dev input[type=number]{width:48px;background:#000;color:#fff;border:1px solid #fff3;border-radius:4px;font-size:11px}
+#dev button{font:inherit;font-weight:700;background:#ffffff18;color:#fff;border:1px solid #fff3;border-radius:6px;padding:5px 8px;cursor:pointer;margin:2px}
+#dev textarea{width:100%;height:80px;background:#000;color:#9f9;border:1px solid #fff3;font-size:11px}
+#dev table{width:100%;border-collapse:collapse;font-size:11px}
+#dev td{padding:1px}
+#dev td input{width:100%;background:#000;color:#fff;border:1px solid #fff2;font-size:11px;padding:1px}
+#fps{position:fixed;left:6px;bottom:4px;font-size:10px;opacity:.6;z-index:5;pointer-events:none}
+#load{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);font-weight:800;z-index:11;background:#000c;padding:8px 16px;border-radius:999px;pointer-events:none}
+.ctrlPick{margin:10px auto 4px;max-width:560px}
+.cms{display:flex;gap:8px;justify-content:center}
+.cm{flex:1;font:inherit;font-weight:800;font-size:13px;color:#fff;background:#ffffff12;border:2px solid #fff2;border-radius:12px;padding:8px 6px;cursor:pointer}
+.cm span{display:block;font-size:22px}
+.cm.on{border-color:#ffd23f;background:#ffd23f26}
+.ctrlNote{font-size:12px;opacity:.85;margin-top:6px;min-height:2.4em}
+.pcnote{font-size:12px;opacity:.85;margin-bottom:8px}
+#btns button i{display:block;font-style:normal;font-size:20px;line-height:1}
+body.c-swipe #stick{opacity:.5}
+@media (max-height:520px){
+ #call{right:auto;left:3%;top:46%;text-align:left}
+ .co{font-size:clamp(20px,4.2vw,34px)}
+ #tip{bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 72px);font-size:12px;white-space:normal;max-width:52vw;text-align:center}
+ #strug{top:calc(max(8px,env(safe-area-inset-top)) + 104px)!important}
+ #tip.now{font-size:15px}
+ #mini{width:112px;height:87px}
+ #bug{font-size:12px}#bug .tm{min-width:80px;padding:4px 8px}#bug .tm b{font-size:18px}
+ #rc{top:calc(max(8px,env(safe-area-inset-top)) + 40px)}
+ #strug{top:calc(max(8px,env(safe-area-inset-top)) + 64px);width:min(320px,50vw)}
+ #strug .lab{font-size:15px;margin-bottom:3px}
+ #banner{top:24%}
+}
+/* phone held upright */
+body.portrait #mini{display:none}
+body.portrait #bug{font-size:12px}
+body.portrait #bug .tm{min-width:84px;padding:5px 8px}
+body.portrait #bug .tm b{font-size:19px}
+body.portrait #rc{top:calc(max(8px,env(safe-area-inset-top)) + 44px);flex-wrap:wrap;justify-content:center;width:94vw;white-space:normal;row-gap:4px}
+body.portrait #clockbar{display:none}
+body.portrait #rno{display:none}
+body.portrait #tip{bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 104px);font-size:14px;white-space:normal;max-width:86vw;text-align:center}
+body.portrait #tip.now{font-size:17px}
+body.portrait #call{right:0;left:0;top:30%;text-align:center}
+body.portrait .co{font-size:clamp(26px,8.5vw,40px)}
+body.portrait #strug{top:calc(max(8px,env(safe-area-inset-top)) + 148px);width:86vw}
+body.portrait #banner{top:38%;width:92vw}
+body.portrait #tbtn{top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 210px);right:max(10px,env(safe-area-inset-right));flex-direction:column}
+body.portrait #tbtn button{width:40px;height:40px}
+body.portrait .tag{font-size:12px}
+body.portrait .card h1{font-size:44px}
+body.portrait .st{flex:1 1 100%;padding:9px 12px}
+body.portrait .styles{margin:10px 0;gap:8px}
+/* style-specific HUD skins */
+body.s-spike .co{color:#fff;-webkit-text-stroke:2px #111;text-shadow:5px 5px 0 #e8673a,8px 8px 0 #111;transform-origin:right}
+body.s-spike #cut{border:6px solid #111;background:transparent;transform:skewX(-6deg)}
+body.s-spike #cut b{background:#111;color:#fff;transform:skewX(6deg)}
+body.s-spike #banner .t{color:#fff;-webkit-text-stroke:2px #111;text-shadow:5px 5px 0 #e8673a}
+body.s-spike #focus{background:repeating-conic-gradient(from 0deg at 50% 50%,#0000 0deg 3deg,#ffffff55 3.4deg 4deg),radial-gradient(ellipse at center,#0000 38%,#fff6 100%);-webkit-mask:radial-gradient(ellipse at center,#0000 40%,#000 75%);mask:radial-gradient(ellipse at center,#0000 40%,#000 75%)}
+body.s-prime .co{font-style:normal;font-size:clamp(20px,3vw,34px);background:linear-gradient(90deg,#ff2d7a,#ff9a1f);padding:6px 14px;border-radius:4px;text-shadow:none;animation:slide 1.2s ease-out forwards}
+@keyframes slide{0%{transform:translateX(60px);opacity:0}10%{transform:none;opacity:1}80%{opacity:1}100%{opacity:0}}
+body.s-prime #cut{border:3px solid #ff9a1f;border-radius:6px}
+body.s-prime #cut b{background:#ff9a1f}
+body.s-prime #focus{background:radial-gradient(ellipse at center,#0000 50%,#000c 100%)}
+body.s-neon .co{color:#3ff5ff;text-shadow:0 0 12px #3ff5ff,0 0 30px #ff3fd2;font-style:normal;letter-spacing:.12em}
+body.s-neon #cut{border:2px solid #3ff5ff;box-shadow:0 0 20px #3ff5ff}
+body.s-neon #cut b{background:#3ff5ff}
+body.s-neon #focus{background:radial-gradient(ellipse at center,#0000 45%,#ff3fd233 80%,#3ff5ff55 100%)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud" id="hud">
+  <div id="focus"></div>
+  <canvas id="mini" width="300" height="232"></canvas>
+  <div id="bug"><div class="tm" id="t0"><span class="dots" id="d0"></span><span id="n0">COB</span><b id="s0">0</b></div><div class="mid"><b id="clk">4:00</b><small id="hf">1ST HALF</small></div><div class="tm" id="t1"><b id="s1">0</b><span id="n1">HAW</span><span class="dots" id="d1"></span></div></div>
+  <div id="rc"><span class="chip" id="rno">RAID 1</span><div id="clockbar"><i id="cbar"></i></div><span class="chip" id="rsec">30</span><span id="chips"></span></div>
+  <div id="call"></div>
+  <div id="banner"></div>
+  <div id="strug" class="hide"><div class="lab" id="slab"></div><div class="bar"><i id="sbar"></i><u></u></div><div class="mash" id="smash"></div></div>
+  <div id="tags"></div>
+  <div id="cut" class="hide"><b id="cutl">CLOSE-UP</b></div>
+  <div id="tip"></div><div id="acts"><span class="act" id="ac1"><kbd>J</kbd><b></b></span><span class="act" id="ac2"><kbd>K</kbd><b></b></span><span class="act" id="ac3"><kbd>Space</kbd><b></b></span></div>
+  <div id="tbtn"><button id="bcam" title="Camera (V)">🎥</button><button id="bsty" title="Style (G)">🎨</button><button id="bpause" title="Pause (P)">⏸</button><button id="bdev" title="Dev mode (F5 / `)">⚙</button></div>
+</div>
+<div id="touch" class="hide"><div id="stick"><i></i></div><div id="btns"><button id="b1">✋ TAG</button><button id="b2">🦶 FOOT TAG</button><button id="b3">⤵ DUCK UNDER</button></div></div>
+<div id="load">Loading players…</div>
+<div id="fps"></div>
+
+<div class="ov" id="menu">
+  <div class="card">
+    <h1>KABADDI <span>RAID</span></h1>
+    <p>Raid: sneak in, tag defenders, get home. Defend: move as a group and surround him. Pick a look (switch any time with 🎨).</p>
+    <div class="styles" id="stylePick"></div>
+    <div class="ctrlPick"></div><div class="ctrlNote" id="ctrlNote"></div>
+    <button class="btn" id="play">PLAY</button><br>
+    <button class="btn g" id="howBtn">How to play</button><button class="btn g" id="sqBtn">Squads &amp; ratings</button>
+    <div class="how hide" id="how">
+      <div><b>When you raid (camera right behind you)</b>Walk into their half and past the glowing white line. Get close to a defender (a green ring means you can reach him) and <b style="display:inline">✋ Tag</b> him with your hand, or <b style="display:inline">🦶 Foot tag</b> from a little further. Then run back over the middle line. Each tag you bring home is a point. If they close in, <b style="display:inline">⤵ Duck under</b> their arms. If they grab you, tap fast to drag yourself back to the middle line.</div>
+      <div><b>When you defend (camera high above)</b>You move one group of linked defenders (yellow rings). Stay back and wait. When the raider reaches in for a tag, <b style="display:inline">⭕ Surround</b> him: your group wraps around him and the next group joins in. Up close you can <b style="display:inline">🤚 Grab</b> his legs, or push him out near the side lines. Tap any group (or click it) to take control of it.</div>
+      <div><b>The rules in plain words</b>Each raid lasts 30 seconds. Tagged defenders are out, a raider who gets stopped is out. Points bring your out players back. Yellow line (with 6+ defenders) = +1 just for touching it with your foot. Two raids in a row with no points and the next one must score. Stop the raider with only 3 defenders left = +2. Knock out the whole team = +2.</div>
+      <div><b>Dev mode</b>F5 or the ` key or ⚙. Every number in the game is a live slider, saved in this browser, with export and import.</div>
+    </div>
+    <div class="hide" id="squads"></div>
+  </div>
+</div>
+<div class="ov hide" id="pause"><div class="card"><h1>PAUSED</h1><p id="pinfo"></p><div class="ctrlPick"></div><button class="btn" id="resume">RESUME</button><button class="btn g" id="quit">Main menu</button></div></div>
+<div class="ov hide" id="endov"><div class="card"><h1 id="endt">FULL TIME</h1><p id="ends"></p><div id="endstats" style="font-size:14px;opacity:.9"></div><button class="btn" id="endbtn">CONTINUE</button></div></div>
+<div id="dev" class="hide"></div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

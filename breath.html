@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Breath Rush</title>
+<meta name="claude:search" content="A side-view retro arcade kabaddi raid game. Keep holding the chant button the whole time you are across the line, read each defender's telegraphed ankle-hold or block, jump or slide past it, tag with a hand or a long kick and get home before your breath runs out. Score-attack waves with lives, combos and a saved high score; touch controls where keeping your thumb down is the chant.">
+</head><body>
+<script src="common.js"></script>
+<script>
+{
+const W = K.W, H = K.H, G = 214; // ground line
+const MIDX = 70, END = 462, BAULK = MIDX + Math.round((END - MIDX) * 3.75 / 6.5), BONUS = MIDX + Math.round((END - MIDX) * 4.75 / 6.5);
+const MAXB = 7.5;
+let mode = 'menu', wave = 1, lives = 3, score = 0, combo = 1, best = 0, banner = null;
+try { best = +localStorage.getItem('breathrush.best') || 0; } catch (e) {}
+const R = { x: 40, h: 0, vh: 0, vx: 0, f: 1, st: 'run', t: 0, anim: 0, breath: MAXB, chanting: false, touched: [], bonus: false, baulk: false, entered: false, held: null, rec: 0, inv: 0, chant: 0 };
+let defs = [];
+
+// pre-rendered arena
+const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+{
+  const g = bg.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, G); grd.addColorStop(0, '#120a26'); grd.addColorStop(1, '#3b1f5c');
+  g.fillStyle = grd; g.fillRect(0, 0, W, G);
+  // floodlights
+  for (const x of [60, 180, 300, 420]) { g.fillStyle = '#fff6c8'; g.fillRect(x - 8, 14, 16, 5); g.fillStyle = 'rgba(255,240,180,0.06)'; g.beginPath(); g.moveTo(x - 8, 19); g.lineTo(x + 8, 19); g.lineTo(x + 70, G); g.lineTo(x - 70, G); g.fill(); }
+  // crowd rows
+  for (let row = 0; row < 5; row++) for (let x = -4; x < W; x += 7 + (row % 2)) {
+    const y = 70 + row * 18 + ((x * 7 + row * 13) % 5);
+    g.fillStyle = ['#2b1748', '#341c56', '#3e2264', '#472872', '#512e80'][row];
+    g.fillRect(x, y, 6, 14); g.beginPath(); g.arc(x + 3, y - 2, 3, 0, 6.283); g.fill();
+    if (Math.random() < 0.08) { g.fillStyle = ['#ff8a1a', '#2ee6a8', '#ffd166'][Math.random() * 3 | 0]; g.fillRect(x, y - 8, 6, 4); }
+  }
+  g.fillStyle = '#1d0f33'; g.fillRect(0, 160, W, G - 160);
+  // mat
+  g.fillStyle = '#e0702a'; g.fillRect(0, G, W, H - G);
+  g.fillStyle = '#2c4f9c'; g.fillRect(MIDX - 40, G, END - MIDX + 40, 34);
+  g.fillStyle = '#284892'; g.fillRect(MIDX, G, END - MIDX, 34);
+  g.fillStyle = '#fff'; g.fillRect(END, G, 2, 34); g.fillRect(BAULK, G, 2, 34);
+  for (let y = G; y < G + 34; y += 5) g.fillRect(BONUS, y, 2, 3);
+  g.fillStyle = '#ffe14d'; g.fillRect(MIDX - 1, G, 3, 34);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; for (let y = G + 2; y < G + 34; y += 4) g.fillRect(0, y, W, 1);
+}
+
+function mkDef(x, i) {
+  return { x, hx: x, i, st: 'idle', t: K.rnd(0.6, 2.2), kind: 'ankle', touched: false, anim: Math.random() * 6, vx: 0, col: i % 2 ? '#2ee6a8' : '#25c995' };
+}
+function setupWave() {
+  const n = Math.min(2 + wave, 7);
+  defs = [];
+  for (let i = 0; i < n; i++) defs.push(mkDef(K.lerp(BAULK - 50, END - 16, n === 1 ? 0.5 : i / (n - 1)) + K.rnd(-6, 6), i));
+  Object.assign(R, { x: 36, h: 0, vh: 0, vx: 0, f: 1, st: 'run', t: 0, breath: MAXB, touched: [], bonus: false, baulk: false, entered: false, held: null, rec: 0, inv: 0 });
+  banner = { t: 1.2, txt: 'WAVE ' + wave, sub: n + ' DEFENDERS' };
+  mode = 'ready'; K.sfx('whistle');
+}
+function newGame() { wave = 1; lives = 3; score = 0; combo = 1; setupWave(); }
+
+const ctl = { l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'] };
+function endRaid(ok, txt) {
+  mode = 'result';
+  if (ok) {
+    const pts = R.touched.length + (R.bonus ? 1 : 0);
+    if (pts > 0) {
+      const gain = pts * 100 * combo; score += gain; combo = Math.min(combo + 1, 8); wave++;
+      banner = { t: 1.8, txt, sub: '+' + gain + '  COMBO X' + combo, col: '#7CFC9A' }; K.sfx('point'); K.burst(R.x, G - 20, '#ffe14d', 24);
+    } else { combo = 1; banner = { t: 1.4, txt: R.baulk ? 'EMPTY RAID' : 'BAULK MISSED', sub: 'COMBO RESET', col: '#fff' }; K.sfx('blip'); if (!R.baulk) lives--; }
+  } else {
+    lives--; combo = 1; banner = { t: 1.8, txt, sub: lives > 0 ? lives + ' LIVES LEFT' : '', col: '#ff5a5a' }; K.sfx('out'); K.shake(5, 0.35);
+  }
+  banner.after = () => { if (lives <= 0) { mode = 'over'; if (score > best) { best = score; try { localStorage.setItem('breathrush.best', best); } catch (e) {} } } else setupWave(); };
+}
+
+function update(dt) {
+  if (mode === 'menu') {
+    if (K.hit('Enter', 'Space', 'Tap', 'KeyJ')) { K.sfx('whistle'); newGame(); }
+    return;
+  }
+  if (mode === 'over') { if (K.hit('Enter', 'Tap', 'KeyJ')) mode = 'menu'; return; }
+  if (banner) { banner.t -= dt; if (banner.t <= 0) { const a = banner.after; banner = null; if (a) a(); } }
+  if (mode === 'ready') { if (!banner) mode = 'live'; return; }
+  if (mode !== 'live') return;
+  const ax = K.axis(ctl);
+  // chant: hold SPACE, or keep a thumb on the stick (touch)
+  R.chanting = K.down('Space') || K.stick.active;
+  const tag = K.hit('KeyJ'), kick = K.hit('KeyK');
+  const inEnemy = R.x > MIDX;
+  if (inEnemy) R.entered = true;
+  if (R.chanting && inEnemy) { R.breath -= dt; R.chant -= dt; if (R.chant <= 0) { R.chant = 0.36; K.sfx('chant'); } }
+  else if (!inEnemy) R.breath = Math.min(MAXB, R.breath + dt * 3);
+  if (inEnemy && !R.chanting && !R.held) return endRaid(false, 'CHANT BROKEN!');
+  if (R.breath <= 0 && inEnemy) return endRaid(false, 'OUT OF BREATH');
+  if (R.inv > 0) R.inv -= dt;
+
+  // struggle
+  if (R.held) {
+    const g = R.held;
+    if (tag || kick || K.hit('Space', 'KeyL')) { g.m += 0.09; K.sfx('mash'); }
+    g.m -= dt * (0.32 + wave * 0.03) * g.n;
+    R.x -= (ax.x < -0.3 ? 30 : 8) / g.n * dt; R.anim += dt * 10;
+    for (const d of g.who) d.x = R.x + d.off;
+    if (R.x <= MIDX) { K.burst(R.x, G - 20, '#ffe14d', 24); return endRaid(true, 'SAFE AT THE LINE!'); }
+    if (g.m <= -1) return endRaid(false, 'TACKLED!');
+    if (g.m >= 0.6) {
+      for (const d of g.who) { d.st = 'down'; d.t = 1.1; d.x += (d.x > R.x ? 14 : -14); }
+      R.held = null; R.inv = 0.6; R.vx = -180; K.float('BREAK FREE', R.x, G - 60, '#ffe14d'); K.sfx('tag');
+    }
+    return;
+  }
+
+  // raider movement / states
+  R.t -= dt; R.rec -= dt;
+  const grounded = R.h <= 0;
+  if (R.st === 'slide' && R.t <= 0) R.st = 'run';
+  if ((R.st === 'hand' || R.st === 'kick') && R.t <= 0) { R.rec = R.st === 'kick' ? 0.32 : 0.12; R.st = 'run'; }
+  if (grounded && R.st === 'run') {
+    if (K.hit('KeyW', 'ArrowUp') || (K.stick.active && K.stick.y < -0.7 && !R.flick)) { R.vh = 240; R.h = 0.1; K.sfx('jump'); R.flick = true; }
+    else if (K.hit('KeyS', 'ArrowDown') || (K.stick.active && K.stick.y > 0.7 && !R.flick)) { R.st = 'slide'; R.t = 0.42; R.vx = R.f * 150; K.sfx('dash'); K.dust(R.x, G); R.flick = true; }
+  }
+  if (Math.abs(K.stick.y) < 0.4) R.flick = false;
+  if (R.st === 'run' && R.rec <= 0) {
+    if (tag) { R.st = 'hand'; R.t = 0.16; K.sfx('lunge'); }
+    else if (kick && grounded) { R.st = 'kick'; R.t = 0.26; K.sfx('lunge'); }
+  }
+  let sp = R.st === 'slide' ? 0 : R.st === 'kick' ? 0 : R.rec > 0 ? 50 : 120;
+  if (R.st !== 'slide') R.vx += (ax.x * sp - R.vx) * Math.min(1, dt * (grounded ? 12 : 4));
+  else R.vx *= Math.pow(0.08, dt);
+  if (Math.abs(ax.x) > 0.3 && R.st === 'run') R.f = Math.sign(ax.x);
+  R.x = K.clamp(R.x + R.vx * dt, 14, END - 6);
+  if (!grounded) { R.vh -= 700 * dt; R.h += R.vh * dt; if (R.h <= 0) { R.h = 0; R.vh = 0; K.dust(R.x, G); } }
+  R.anim += Math.abs(R.vx) * dt * 0.18;
+  if (R.x >= BAULK && !R.baulk) { R.baulk = true; K.float('BAULK', R.x, G - 60); K.sfx('blip'); }
+  if (R.x >= BONUS && !R.bonus) { R.bonus = true; K.float('BONUS +1', R.x, G - 60, '#ffe14d'); K.sfx('bonus'); K.burst(R.x, G - 30, '#ffe14d', 12); }
+
+  // raider hitbox
+  const top = R.st === 'slide' ? 14 : 40, low = R.h;
+  // tag reach
+  if (R.st === 'hand' || R.st === 'kick') {
+    const reach = R.st === 'hand' ? 20 : 32;
+    for (const d of defs) if (!d.touched && d.st !== 'gone' && Math.sign(d.x - R.x) === R.f && Math.abs(d.x - R.x) < reach) {
+      d.touched = true; R.touched.push(d); d.flash = 0.3; K.sfx('tag'); K.hitstop = 0.05;
+      K.burst(d.x, G - 24, '#fff', 12); K.float('TOUCH ' + R.touched.length, d.x, G - 64, '#7CFC9A');
+      if (d.st === 'tell' || d.st === 'idle') { d.st = 'idle'; d.t = 0.15; }
+    }
+  }
+
+  // defenders
+  const lvl = Math.min(1, 0.25 + wave * 0.09);
+  for (const d of defs) {
+    d.t -= dt; if (d.flash > 0) d.flash -= dt; d.anim += dt * 6;
+    const dx = R.x - d.x, ad = Math.abs(dx);
+    if (d.st === 'idle') {
+      // shuffle toward an engagement distance; touched ones cut off the escape
+      let tx = d.touched ? R.x - 26 : K.clamp(R.x + 40 + d.i * 4, d.hx - 30, d.hx + 30);
+      if (!d.touched && R.x < BAULK - 40) tx = d.hx;
+      tx = Math.max(tx, MIDX + 8);
+      d.x += K.clamp(tx - d.x, -1, 1) * (d.touched ? 80 : 30 + 30 * lvl) * dt * Math.min(1, Math.abs(tx - d.x) / 8);
+      if (d.t <= 0 && R.entered && ad < 70 + lvl * 30) {
+        d.st = 'tell'; d.kind = Math.random() < 0.55 ? 'ankle' : 'block'; d.t = K.lerp(0.62, 0.3, lvl) * (d.touched ? 0.8 : 1);
+        d.dir = Math.sign(dx) || -1; K.sfx('blip');
+      } else if (d.t <= 0) d.t = K.rnd(0.2, 0.6);
+    } else if (d.st === 'tell') {
+      if (d.t <= 0) { d.st = 'atk'; d.t = d.kind === 'ankle' ? 0.32 : 0.42; d.vx = d.dir * (d.kind === 'ankle' ? 230 : 160); K.sfx(d.kind === 'ankle' ? 'dash' : 'lunge'); }
+    } else if (d.st === 'atk') {
+      d.x += d.vx * dt; d.x = Math.max(d.x, MIDX + 4);
+      // hit test: ankle hold is low (0..12), block is high (18..46)
+      const hit = ad < 12 && R.inv <= 0 && (d.kind === 'ankle' ? low < 10 : top > 18 && low < 30);
+      if (hit) {
+        const who = defs.filter(o => o !== d && o.st !== 'down' && Math.abs(o.x - R.x) < 24);
+        who.push(d); who.forEach(o => { o.st = 'hold'; o.off = K.clamp(o.x - R.x, -14, 14); });
+        R.held = { m: 0, n: Math.min(3, who.length), who }; R.st = 'run'; R.h = 0; R.vh = 0;
+        K.sfx('grab'); K.shake(5, 0.3); K.hitstop = 0.1; K.float(d.kind === 'ankle' ? 'ANKLE HOLD!' : 'BLOCKED!', R.x, G - 70, '#ff5a5a', 12);
+        break;
+      }
+      if (d.t <= 0) { d.st = 'down'; d.t = d.kind === 'ankle' ? 0.9 : 0.6; K.dust(d.x, G); }
+    } else if (d.st === 'down') {
+      if (d.t <= 0) { d.st = 'idle'; d.t = K.rnd(0.4, 1.2); }
+    }
+  }
+  // home again?
+  if (R.entered && R.x < MIDX - 4) return endRaid(true, R.touched.length ? 'RAID POINT' + (R.touched.length > 1 ? 'S!' : '!') : 'BONUS POINT');
+}
+
+// ---------- side-view sprites ----------
+function person(c, x, h, pose, col, trim, f, anim, flash) {
+  x = x | 0; const y = G + 6 - (h | 0); // feet at y
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x - 8, G + 5, 16, 3);
+  const skin = '#a0662f';
+  const P = (px, py, w, hh, cl) => { c.fillStyle = cl; c.fillRect(f > 0 ? x + px : x - px - w, y + py, w, hh); };
+  const s = Math.sin(anim) * 4;
+  if (pose === 'slide' || pose === 'down' || pose === 'ankle') {
+    // horizontal body
+    const lift = pose === 'ankle' ? 4 : 0;
+    P(-14, -10 - lift, 10, 4, '#1a1a1a'); P(-6, -12 - lift, 14, 8, col); P(-6, -12 - lift, 14, 2, trim);
+    P(8, -14 - lift, 6, 6, skin); P(9, -15 - lift, 5, 3, '#111');
+    if (pose === 'ankle') P(14, -9, 8, 3, skin);
+    return;
+  }
+  // legs
+  if (pose === 'kick') { P(-3, -14, 4, 14, '#1a1a1a'); P(2, -16, 22, 4, '#1a1a1a'); P(24, -16, 4, 4, skin); }
+  else if (pose === 'tell') { P(-6, -12, 4, 12, '#1a1a1a'); P(3, -12, 4, 12, '#1a1a1a'); }
+  else { P(-3 + s * 0.6, -14, 4, 14, '#1a1a1a'); P(-1 - s * 0.6, -14, 4, 14, '#1a1a1a'); }
+  const crouch = pose === 'tell' ? 4 : pose === 'block' ? -2 : 0;
+  // torso
+  P(-5, -32 + crouch, 11, 19, col); P(-5, -32 + crouch, 11, 3, trim);
+  // head
+  P(-3, -42 + crouch, 9, 9, skin); P(-4, -43 + crouch, 8, 4, '#111');
+  // arms
+  if (pose === 'hand') { P(5, -28, 18, 3, skin); }
+  else if (pose === 'block') { P(4, -40, 4, 12, skin); P(8, -42, 4, 12, skin); }
+  else if (pose === 'tell') { P(5, -24, 8, 3, skin); P(-2, -22, 8, 3, skin); }
+  else if (pose === 'hold') { P(4, -26, 12, 3, skin); P(4, -20, 12, 3, skin); }
+  else { P(-1 - s, -28, 3, 11, skin); P(3 + s, -28, 3, 11, skin); }
+  if (flash > 0) { c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillRect(x - 8, y - 44, 16, 44); }
+}
+function draw(c) {
+  c.drawImage(bg, 0, 0);
+  if (mode === 'menu') {
+    K.panel(60, 30, 360, 196);
+    K.text('BREATH RUSH', W / 2, 46, 16, '#ffd166', 'center');
+    K.text('SIDE-VIEW ARCADE RAID', W / 2, 70, 8, '#fff', 'center');
+    const lines = K.isTouch
+      ? ['KEEP THUMB ON STICK = CHANT', 'LIFT IT ACROSS THE LINE = OUT', 'FLICK UP = JUMP  DOWN = SLIDE', 'HAND / KICK BUTTONS TO TAG']
+      : ['HOLD SPACE = CHANT (DON\'T LET GO!)', 'A/D RUN   W JUMP   S SLIDE', 'J HAND TAG   K LONG KICK', 'MASH J WHEN HELD, PULL TO LINE'];
+    lines.forEach((l, i) => K.text(l, W / 2, 90 + i * 14, 8, '#9fd8ff', 'center'));
+    K.text('RED ! LOW = JUMP    BLUE ! HIGH = SLIDE', W / 2, 152, 8, '#ffe14d', 'center');
+    K.text(K.isTouch ? 'TAP TO START' : 'PRESS ENTER', W / 2, 178, 8, (performance.now() / 400 | 0) % 2 ? '#fff' : '#ffd166', 'center');
+    K.text('BEST ' + best, W / 2, 200, 8, '#aaa', 'center');
+    return;
+  }
+  // defenders
+  for (const d of defs) {
+    const pose = d.st === 'atk' ? (d.kind === 'ankle' ? 'ankle' : 'block') : d.st === 'down' ? 'down' : d.st === 'tell' ? 'tell' : d.st === 'hold' ? 'hold' : 'idle';
+    const f = (R.x >= d.x ? 1 : -1);
+    person(c, d.x, 0, pose, d.touched ? '#e65a7a' : d.col, '#0b5d45', d.st === 'atk' ? Math.sign(d.vx) : f, d.anim, d.flash);
+    if (d.st === 'tell') {
+      const col = d.kind === 'ankle' ? '#ff4d4d' : '#4da6ff';
+      c.fillStyle = col; c.fillRect(d.x - 7 | 0, d.kind === 'ankle' ? G - 2 : G - 56, 14, 3);
+      K.text('!', d.x, G - (d.kind === 'ankle' ? 18 : 70), 12, col, 'center');
+    }
+  }
+  const pose = R.held ? 'run' : R.st === 'slide' ? 'slide' : R.st === 'hand' ? 'hand' : R.st === 'kick' ? 'kick' : 'run';
+  if (!(R.inv > 0 && (performance.now() / 60 | 0) % 2)) person(c, R.x, R.h, pose, '#ff8a1a', '#7a2e00', R.f, R.anim, 0);
+  if (R.chanting && R.x > MIDX && mode === 'live') K.text((performance.now() / 180 | 0) % 2 ? 'KABADDI' : 'KABADDI.', R.x, G - 62 - R.h, 8, '#fff', 'center');
+  K.drawParts(c); K.drawFloats(c);
+  // HUD
+  c.fillStyle = '#000b'; c.fillRect(0, 0, W, 26);
+  K.text('SCORE ' + score, 70, 5, 8, '#ffd166', 'left');
+  K.text('X' + combo + '  WAVE ' + wave, 70, 15, 8, '#9fd8ff', 'left');
+  K.text('LIVES ' + '♥'.repeat(Math.max(0, lives)), W - 8, 5, 8, '#ff5a5a', 'right');
+  K.text('T' + R.touched.length + (R.bonus ? ' +B' : ''), W - 8, 15, 8, '#7CFC9A', 'right');
+  const b = R.breath / MAXB;
+  K.bar(W / 2 - 50, 6, 100, 6, b, b < 0.3 ? '#ff4d4d' : '#7CFC9A');
+  K.text(R.chanting ? 'CHANTING' : 'BREATH', W / 2, 15, 8, R.chanting ? '#fff' : '#888', 'center', false);
+  if (R.held && mode === 'live') {
+    K.panel(W / 2 - 90, 34, 180, 34);
+    K.text('MASH! PULL TO THE LINE', W / 2, 40, 8, '#ff5a5a', 'center');
+    c.fillStyle = '#2ee6a8'; c.fillRect(W / 2 - 80, 52, 80, 8); c.fillStyle = '#ff8a1a'; c.fillRect(W / 2, 52, 80, 8);
+    c.fillStyle = '#fff'; c.fillRect((W / 2 + R.held.m / (R.held.m > 0 ? 0.6 : 1) * 80 - 1) | 0, 49, 3, 14);
+  }
+  if (mode === 'live' && R.x < MIDX && !R.entered) K.text(K.isTouch ? 'HOLD STICK & RUN RIGHT' : 'HOLD SPACE & RUN RIGHT', W / 2, 110, 8, '#fff', 'center');
+  if (banner) {
+    K.panel(0, 96, W, 44);
+    K.text(banner.txt, W / 2, 106, 12, banner.col || '#ffd166', 'center');
+    if (banner.sub) K.text(banner.sub, W / 2, 124, 8, '#fff', 'center');
+  }
+  if (mode === 'over') {
+    K.panel(90, 70, 300, 110);
+    K.text('GAME OVER', W / 2, 88, 16, '#ff5a5a', 'center');
+    K.text('SCORE ' + score, W / 2, 116, 12, '#fff', 'center');
+    K.text('BEST ' + best + '   WAVE ' + wave, W / 2, 138, 8, '#ffd166', 'center');
+    K.text('TAP / ENTER', W / 2, 158, 8, '#aaa', 'center');
+  }
+}
+K.boot('Breath Rush', () => {
+  K.touchButtons([{ code: 'KeyK', label: 'KICK' }, { code: 'KeyJ', label: 'HAND', big: true }]);
+  K.start(update, draw);
+});
+}
+</script>
+</body></html>

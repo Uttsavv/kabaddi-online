@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Raid Duel</title>
+<meta name="claude:search" content="A 1v1 top-down retro kabaddi duel playable against a bot or a friend on one keyboard. Raid by crossing the baulk line, toe-touching the defender and racing back before your breath runs out; defend by diving at the right moment and winning the button-mash struggle. Pixel-art arcade sports game with touch controls.">
+</head><body>
+<script src="common.js"></script>
+<script>
+{
+const C = K.court, MID = C.mid, W = K.W, H = K.H;
+const DIFF = [
+  { n: 'EASY', react: 0.42, mash: 5.5, aggr: 0.55, dodge: 0.35 },
+  { n: 'NORMAL', react: 0.26, mash: 7.5, aggr: 0.8, dodge: 0.6 },
+  { n: 'HARD', react: 0.15, mash: 9.5, aggr: 1, dodge: 0.85 },
+];
+const BREATH = 9, WIN = 7, SPD = { raid: 98, def: 90 };
+let mode = 'menu', diff = 1, twoP = false, raider = 0, raid = null, banner = null, raidNo = 0;
+const P = [mk(0), mk(1)];
+function mk(t) {
+  return { t, x: 0, y: 0, vx: 0, vy: 0, fx: t ? -1 : 1, fy: 0, col: t ? '#2ee6a8' : '#ff8a1a', trim: t ? '#0b5d45' : '#7a2e00', skin: t ? 2 : 1,
+    anim: 0, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0, stun: 0, diveT: 0, score: 0, ai: { t: 0, plan: null, tx: 0, ty: 0 } };
+}
+const NAMES = () => twoP ? ['P1', 'P2'] : ['YOU', 'BOT'];
+const ctrl = [
+  { l: ['KeyA'], r: ['KeyD'], u: ['KeyW'], d: ['KeyS'], act: ['KeyF', 'Space', 'KeyJ'], dash: ['KeyG', 'ShiftLeft', 'KeyK'] },
+  { l: ['ArrowLeft'], r: ['ArrowRight'], u: ['ArrowUp'], d: ['ArrowDown'], act: ['Enter', 'Period', 'Numpad0'], dash: ['Slash', 'ShiftRight', 'Numpad1'] },
+];
+const ctrl1P = { l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'], act: ['Space', 'KeyJ', 'KeyF', 'Enter'], dash: ['ShiftLeft', 'KeyK', 'KeyG', 'ShiftRight'] };
+
+function startMatch() {
+  P[0].score = P[1].score = 0; raider = 0; raidNo = 0; startRaid();
+}
+function startRaid() {
+  const r = P[raider], d = P[1 - raider], s = raider === 0 ? 1 : -1;
+  Object.assign(r, { x: MID - s * 22, y: K.rnd(110, 190), vx: 0, vy: 0, fx: s, fy: 0, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0, stun: 0, diveT: 0 });
+  Object.assign(d, { x: MID + s * K.rnd(120, 150), y: K.rnd(100, 200), vx: 0, vy: 0, fx: -s, fy: 0, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0, stun: 0, diveT: 0 });
+  r.ai = { t: 0, plan: Math.random() < 0.25 + diff * 0.1 ? 'bonus' : 'hunt' }; d.ai = { t: 0 };
+  raid = { s, breath: BREATH, entered: false, baulk: false, bonus: false, touched: false, struggle: null, over: 0, chant: 0 };
+  mode = 'ready'; banner = { t: 1.1, txt: raider === 0 && !twoP ? 'YOUR RAID' : NAMES()[raider] + ' RAIDS', col: P[raider].col };
+  raidNo++;
+  K.sfx('whistle');
+}
+function human(i) { return i === 0 || twoP; }
+function input(i) {
+  const m = twoP ? ctrl[i] : ctrl1P;
+  const a = K.axis(m, i === 0);
+  return { x: a.x, y: a.y, act: K.hit(...m.act), dash: K.hit(...m.dash) };
+}
+
+// ---------- bot brains ----------
+function botRaider(r, d, dt) {
+  const s = raid.s, dv = DIFF[diff], ai = r.ai;
+  const depth = s * (r.x - MID);
+  const o = { x: 0, y: 0, act: false, dash: false };
+  ai.t -= dt;
+  if (ai.t <= 0) {
+    ai.t = dv.react * K.rnd(0.7, 1.3);
+    const retreat = raid.touched || raid.breath < BREATH * 0.38 || (ai.plan === 'bonus' && raid.bonus && raid.breath < BREATH * 0.6);
+    if (retreat) {
+      const dy = r.y - d.y;
+      ai.tx = MID - s * 30; ai.ty = K.clamp(r.y + Math.sign(dy || 1) * 40, C.y0 + 12, C.y1 - 12);
+    } else if (ai.plan === 'bonus' && !raid.bonus) {
+      ai.tx = MID + s * (C.bonus + 10); ai.ty = d.y > 150 ? C.y0 + 30 : C.y1 - 30;
+    } else if (!raid.baulk) {
+      ai.tx = MID + s * (C.baulk + 10); ai.ty = K.clamp(d.y + (r.y < d.y ? -45 : 45), C.y0 + 15, C.y1 - 15);
+    } else {
+      // stalk at striking distance, slightly offset to the side
+      const off = r.y < d.y ? -14 : 14;
+      ai.tx = d.x - s * 22; ai.ty = d.y + off;
+    }
+    // dodge an incoming dive
+    if (d.diveT > 0 && K.dist(r, d) < 48 && Math.random() < dv.dodge && r.dashCD <= 0) {
+      o.dash = true; const n = K.norm(-(d.vy), d.vx); ai.tx = r.x + n.x * 40 - s * 20; ai.ty = r.y + n.y * 40;
+    }
+    // strike
+    if (!raid.touched && raid.baulk && K.dist(r, d) < 27 && r.rec <= 0 && d.stun <= 0.1) o.act = true;
+    if (!raid.touched && d.stun > 0 && K.dist(r, d) < 30) o.act = true;
+  }
+  if (!raid.touched && d.stun > 0) { ai.tx = d.x; ai.ty = d.y; }
+  const v = K.norm(ai.tx - r.x, ai.ty - r.y), far = Math.hypot(ai.tx - r.x, ai.ty - r.y);
+  o.x = far > 4 ? v.x : 0; o.y = far > 4 ? v.y : 0;
+  if (raid.touched && depth > 20 && Math.abs(r.y - d.y) < 30 && s * (d.x - r.x) < 0 && r.dashCD <= 0 && Math.random() < dv.dodge * 0.05) o.dash = true;
+  return o;
+}
+function botDefender(d, r, dt) {
+  const s = raid.s, dv = DIFF[diff], ai = d.ai;
+  const o = { x: 0, y: 0, act: false, dash: false };
+  // shadow the raider from the deep side; cut off the way home once touched
+  let tx, ty;
+  if (raid.touched || raid.breath < 2.5) { tx = r.x - s * 10; ty = r.y; }
+  else { tx = r.x + s * 44; ty = r.y + (d.y < r.y ? -6 : 6); }
+  tx = s > 0 ? Math.max(tx, MID + 14) : Math.min(tx, MID - 14);
+  const v = K.norm(tx - d.x, ty - d.y), far = Math.hypot(tx - d.x, ty - d.y);
+  o.x = far > 3 ? v.x : 0; o.y = far > 3 ? v.y : 0;
+  ai.t -= dt;
+  if (ai.t <= 0) {
+    ai.t = dv.react * K.rnd(0.6, 1.2);
+    const dd = K.dist(d, r);
+    const punish = r.rec > 0 || r.lungeT > 0;
+    const chance = (raid.touched ? 0.55 : punish ? 0.8 : 0.12) * dv.aggr;
+    if (dd < (punish ? 40 : 30) && Math.random() < chance && d.stun <= 0) {
+      o.act = true; ai.lead = 0.12;
+    }
+  }
+  return o;
+}
+
+// ---------- simulation ----------
+function stepPlayer(p, inp, role, dt) {
+  p.dashCD -= dt; p.rec -= dt;
+  if (p.stun > 0) { p.stun -= dt; p.vx *= 0.8; p.vy *= 0.8; p.x += p.vx * dt; p.y += p.vy * dt; return; }
+  if (p.diveT > 0) {
+    p.diveT -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.lunge = 1;
+    if (p.diveT <= 0) { p.stun = 0.75; p.lunge = 0.6; K.dust(p.x, p.y); }
+    return;
+  }
+  let sp = role === 'raid' ? SPD.raid : SPD.def;
+  if (p.rec > 0) sp *= 0.45;
+  if (p.dashT > 0) { p.dashT -= dt; sp = 230; }
+  if (inp.dash && p.dashCD <= 0) { p.dashT = 0.16; p.dashCD = 0.9; K.sfx('dash'); K.dust(p.x, p.y); }
+  let ix = inp.x, iy = inp.y;
+  if (p.dashT > 0 && Math.hypot(ix, iy) < 0.2) { ix = p.fx; iy = p.fy; }
+  const k = Math.min(1, dt * 14);
+  p.vx += (ix * sp - p.vx) * k; p.vy += (iy * sp - p.vy) * k;
+  if (Math.hypot(ix, iy) > 0.2) { const n = K.norm(ix, iy); p.fx = n.x; p.fy = n.y; }
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  const spd = Math.hypot(p.vx, p.vy); p.anim += spd * dt * 0.25;
+  if (p.lungeT > 0) { p.lungeT -= dt; p.lunge = 1; if (p.lungeT <= 0) { p.lunge = 0; p.rec = 0.28; } }
+  if (inp.act) {
+    if (role === 'raid' && p.lungeT <= 0 && p.rec <= 0) { p.lungeT = 0.2; K.sfx('lunge'); }
+    if (role === 'def') {
+      let dx = ix, dy = iy;
+      if (!human(p.t)) { const r = P[raider]; const n = K.norm(r.x + r.vx * 0.15 - p.x, r.y + r.vy * 0.15 - p.y); dx = n.x; dy = n.y; }
+      if (Math.hypot(dx, dy) < 0.2) { dx = p.fx; dy = p.fy; }
+      const n = K.norm(dx, dy); p.fx = n.x; p.fy = n.y;
+      p.vx = n.x * 270; p.vy = n.y * 270; p.diveT = 0.2; K.sfx('lunge');
+    }
+  }
+}
+function clampCourt(p) {
+  p.x = K.clamp(p.x, C.x0 + 6, C.x1 - 6); p.y = K.clamp(p.y, C.y0 + 6, C.y1 - 6);
+}
+function endRaid(winner, txt, pts) {
+  if (raid.over) return;
+  raid.over = 1.6; mode = 'result';
+  if (winner >= 0) { P[winner].score += pts; K.sfx(winner === raider ? 'point' : 'out'); }
+  else K.sfx('blip');
+  banner = { t: 1.6, txt, sub: winner >= 0 ? '+' + pts + ' ' + NAMES()[winner] : 'NO POINT', col: winner >= 0 ? P[winner].col : '#fff' };
+  K.shake(3, 0.25);
+}
+function update(dt) {
+  if (mode === 'menu') {
+    const items = ['1P VS BOT', '2P SAME KEYBOARD', 'BOT: ' + DIFF[diff].n];
+    const c = K.menuUpdate(items, 140);
+    if (K.hit('ArrowLeft', 'KeyA')) diff = (diff + 2) % 3;
+    if (K.hit('ArrowRight', 'KeyD')) diff = (diff + 1) % 3;
+    if (c === 0) { twoP = false; startMatch(); }
+    if (c === 1) { twoP = true; startMatch(); }
+    if (c === 2) diff = (diff + 1) % 3;
+    return;
+  }
+  if (mode === 'over') { if (K.hit('Enter', 'Space', 'Tap', 'KeyJ')) mode = 'menu'; return; }
+  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+  if (mode === 'ready') { if (!banner) mode = 'live'; return; }
+  if (mode === 'result') {
+    raid.over -= dt;
+    if (raid.over <= 0) {
+      if (P[0].score >= WIN || P[1].score >= WIN) { mode = 'over'; K.sfx('crowd'); return; }
+      raider = 1 - raider; startRaid();
+    }
+    return;
+  }
+  for (const q of P) if (q.flash > 0) q.flash -= dt;
+  const r = P[raider], d = P[1 - raider], s = raid.s;
+  const ri = human(raider) ? input(raider) : botRaider(r, d, dt);
+  const di = human(1 - raider) ? input(1 - raider) : botDefender(d, r, dt);
+  raid.breath -= dt;
+  raid.chant -= dt; if (raid.chant <= 0 && raid.entered) { raid.chant = 0.42; K.sfx('chant'); }
+
+  if (raid.struggle) {
+    const g = raid.struggle;
+    // mash: raider's act pushes +, defender's act pushes -
+    const rm = human(raider) ? (ri.act || ri.dash) : Math.random() < DIFF[diff].mash * dt;
+    const dm = human(1 - raider) ? (di.act || di.dash) : Math.random() < DIFF[diff].mash * dt;
+    if (rm) { g.m += 0.085; K.sfx('mash'); }
+    if (dm) { g.m -= 0.085; K.sfx('mash'); }
+    g.m -= dt * 0.12; // defender holds by default
+    // raider drags the pair toward home
+    let ix = ri.x, iy = ri.y;
+    if (!human(raider)) { ix = -s; iy = 0; }
+    r.x += ix * 26 * dt; r.y += iy * 18 * dt; d.x = r.x + g.ox; d.y = r.y + g.oy;
+    r.anim += dt * 8; d.anim += dt * 6;
+    clampCourt(r);
+    if (s * (r.x - MID) <= 0) { raid.touched = true; K.burst(r.x, r.y, '#ffe14d', 20); return endRaid(raider, 'SAFE AT THE LINE!', 1 + (raid.bonus ? 1 : 0)); }
+    if (g.m <= -1 || raid.breath <= 0) { K.burst(r.x, r.y, d.col, 24); K.hitstop = 0.12; return endRaid(1 - raider, 'TACKLED!', 1); }
+    if (g.m >= 1) {
+      raid.struggle = null; d.stun = 0.9; d.lunge = 0.6; r.dashT = 0.18; r.vx = -s * 200; raid.touched = true;
+      K.float('BREAK FREE', r.x, r.y - 20, '#ffe14d'); K.sfx('tag'); K.burst(r.x, r.y, '#fff', 14);
+    }
+    return;
+  }
+
+  stepPlayer(r, ri, 'raid', dt); stepPlayer(d, di, 'def', dt);
+  clampCourt(r); clampCourt(d);
+  // defender must stay in own half
+  if (s > 0) d.x = Math.max(d.x, MID + 4); else d.x = Math.min(d.x, MID - 4);
+  const depth = s * (r.x - MID);
+  if (depth > 8) raid.entered = true;
+  if (depth >= C.baulk && !raid.baulk) { raid.baulk = true; K.float('BAULK', r.x, r.y - 18, '#fff'); K.sfx('blip'); }
+  if (depth >= C.bonus && !raid.bonus) { raid.bonus = true; K.float('BONUS +1', r.x, r.y - 18, '#ffe14d'); K.sfx('bonus'); K.burst(r.x, r.y, '#ffe14d', 12); }
+  // touch: toe-touch reach or body contact
+  if (!raid.touched) {
+    const reach = r.lungeT > 0 ? { x: r.x + r.fx * 15, y: r.y + r.fy * 15 } : r;
+    const rr = r.lungeT > 0 ? 9 : 12;
+    if (K.dist(reach, d) < rr) {
+      raid.touched = true; d.flash = 0.25; K.sfx('tag'); K.burst(d.x, d.y, '#fff', 12); K.hitstop = 0.06;
+      K.float('TOUCH!', d.x, d.y - 20, '#7CFC9A');
+    }
+  }
+  // tackle: a diving defender connecting with the raider
+  if (d.diveT > 0 && K.dist(r, d) < 13) {
+    raid.struggle = { m: 0, ox: d.x - r.x, oy: d.y - r.y }; d.diveT = 0; d.lunge = 1;
+    K.sfx('grab'); K.shake(4, 0.25); K.hitstop = 0.08; K.burst(r.x, r.y, '#fff', 10);
+    K.float('HELD!', r.x, r.y - 22, '#ff5a5a', 12);
+  }
+  // raid end conditions
+  if (raid.entered && depth < -3) {
+    if (raid.touched) return endRaid(raider, 'RAID POINT!', 1 + (raid.bonus ? 1 : 0));
+    if (raid.bonus) return endRaid(raider, 'BONUS POINT', 1);
+    if (!raid.baulk) return endRaid(1 - raider, 'BAULK LINE MISSED', 1);
+    return endRaid(-1, 'EMPTY RAID');
+  }
+  if (raid.breath <= 0) {
+    if (depth > 0) return endRaid(1 - raider, 'OUT OF BREATH', 1);
+    return endRaid(-1, 'EMPTY RAID');
+  }
+}
+
+// ---------- draw ----------
+function draw(c) {
+  K.drawCourt(c);
+  if (mode === 'menu') {
+    K.panel(80, 40, 320, 200);
+    K.text('RAID DUEL', W / 2, 56, 16, '#ffd166', 'center');
+    K.text('1V1 KABADDI  -  FIRST TO ' + WIN, W / 2, 82, 8, '#fff', 'center');
+    K.text('TOE-TOUCH, DASH, DIVE, MASH', W / 2, 98, 8, '#9fd8ff', 'center');
+    K.text(K.isTouch ? 'STICK MOVE / TAG-DIVE / DASH' : 'MOVE WASD  ACT SPACE  DASH SHIFT', W / 2, 114, 8, '#aaa', 'center');
+    K.menuDraw(['1P VS BOT', '2P SAME KEYBOARD', 'BOT: ' + DIFF[diff].n], 140);
+    K.text('2P: P1 WASD F G  /  P2 ARROWS ENTER /', W / 2, 218, 8, '#888', 'center');
+    return;
+  }
+  const r = P[raider], d = P[1 - raider];
+  // reach indicator
+  if (mode === 'live' && !raid.touched) {
+    c.fillStyle = 'rgba(255,255,255,0.18)';
+    c.fillRect((r.x + r.fx * 15 - 1) | 0, (r.y + r.fy * 15 - 1) | 0, 3, 3);
+  }
+  const order = r.y < d.y ? [r, d] : [d, r];
+  for (const p of order) {
+    p.ring = p === r ? '#ffe14d' : null;
+    K.drawPlayer(c, p);
+    if (p.stun > 0 && p !== r && !raid.struggle) K.text('Z', p.x + 6, p.y - 14, 8, '#fff');
+  }
+  K.drawParts(c); K.drawFloats(c);
+  // HUD
+  const nm = NAMES();
+  c.fillStyle = '#000b'; c.fillRect(0, 0, W, 26);
+  K.text(nm[0] + ' ' + P[0].score, 70, 9, 8, P[0].col, 'center');
+  K.text(P[1].score + ' ' + nm[1], W - 70, 9, 8, P[1].col, 'center');
+  if (raid) {
+    const b = raid.breath / BREATH;
+    K.bar(W / 2 - 70, 7, 140, 6, b, b < 0.3 ? '#ff4d4d' : '#7CFC9A');
+    K.text('BREATH', W / 2, 16, 8, '#ccc', 'center', false);
+    const flags = (raid.baulk ? 'B ' : '- ') + (raid.bonus ? '+1 ' : '-- ') + (raid.touched ? 'TOUCH' : '');
+    K.text(flags, W / 2 + 76, 9, 8, '#ffe14d');
+  }
+  if (raid && raid.struggle) {
+    const m = raid.struggle.m;
+    K.panel(W / 2 - 90, H - 44, 180, 36);
+    K.text(human(raider) || human(1 - raider) ? 'MASH ' + (K.isTouch ? 'TAG!' : 'ACT!') : 'STRUGGLE', W / 2, H - 38, 8, '#ff5a5a', 'center');
+    c.fillStyle = d.col; c.fillRect(W / 2 - 80, H - 26, 80, 8);
+    c.fillStyle = r.col; c.fillRect(W / 2, H - 26, 80, 8);
+    c.fillStyle = '#fff'; c.fillRect((W / 2 + m * 80 - 1) | 0, H - 29, 3, 14);
+  }
+  if (banner) {
+    K.panel(0, H / 2 - 22, W, 44);
+    K.text(banner.txt, W / 2, H / 2 - 12, 12, banner.col, 'center');
+    if (banner.sub) K.text(banner.sub, W / 2, H / 2 + 6, 8, '#fff', 'center');
+  }
+  if (mode === 'over') {
+    const w = P[0].score > P[1].score ? 0 : 1;
+    K.panel(90, 80, 300, 100);
+    K.text(nm[w] + ' WIN' + (nm[w] === 'YOU' ? '!' : 'S'), W / 2, 100, 16, P[w].col, 'center');
+    K.text(P[0].score + ' - ' + P[1].score, W / 2, 128, 12, '#fff', 'center');
+    K.text('TAP / ENTER FOR MENU', W / 2, 156, 8, '#aaa', 'center');
+  }
+}
+K.boot('Raid Duel', () => {
+  K.touchButtons([{ code: 'KeyK', label: 'DASH' }, { code: 'KeyJ', label: 'TAG<br>DIVE', big: true }]);
+  K.start(update, draw);
+});
+}
+</script>
+</body></html>

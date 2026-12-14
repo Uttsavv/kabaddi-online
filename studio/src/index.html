@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kabaddi animation studio</title>
+<meta name="claude:search" content="A 3D animation workbench for a kabaddi game. Browse every player move, defensive hold and celebration on rigged athletes, play, pause, slow down and scrub them, blend two clips, compare moves side by side, tweak poses and check feet for sliding. Dark studio stage with an orbit camera, like a game engine's animation preview.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1115;--pan:#171a20;--pan2:#1f232b;--line:#2c313b;--ink:#eef1f5;--mute:#9aa3b2;--acc:#ff7a1a;--blue:#2f7bff;--ok:#3ccf7a;--bad:#ff4d5e}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--pan2);border:1px solid var(--line);border-radius:8px;padding:0 12px;min-height:36px;cursor:pointer}
+button:hover{border-color:#4a5262}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.on{background:var(--acc);border-color:var(--acc);color:#140800;font-weight:700}
+select,input[type=text],input[type=search]{background:var(--pan2);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 10px;font-size:16px;width:100%}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+h1,h2,h3{font-family:'Barlow Condensed',Inter,sans-serif;margin:0;letter-spacing:.01em}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:280px minmax(0,1fr) 330px;grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"lib view side" "lib tr side"}
+#lib{grid-area:lib;background:var(--pan);border-right:1px solid var(--line);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#side{grid-area:side;background:var(--pan);border-left:1px solid var(--line);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#view{grid-area:view;position:relative;overflow:hidden;background:#0b0c10}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+#tr{grid-area:tr;background:var(--pan);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.brand{display:flex;align-items:baseline;gap:8px;padding:14px 14px 10px}
+.brand h1{font-size:30px;line-height:1;font-weight:800}
+.brand h1 b{color:var(--acc)}
+.brand span{color:var(--mute);font-size:12px}
+#q{margin:0 14px 8px;width:auto}
+#list{overflow:auto;flex:1;padding:0 8px 16px}
+.grp{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:17px;color:var(--mute);padding:12px 6px 4px;display:flex;justify-content:space-between}
+.grp small{font-family:Inter;font-weight:400;font-size:12px}
+.mv{display:flex;width:100%;text-align:left;align-items:center;gap:8px;border:0;background:none;border-radius:8px;padding:6px 8px;min-height:40px}
+.mv:hover{background:var(--pan2)}
+.mv.on{background:#ff7a1a22;color:#ffb27a;box-shadow:inset 3px 0 0 var(--acc)}
+.mv i{font-style:normal;font-size:12px;color:var(--mute);margin-left:auto;white-space:nowrap}
+.mv .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--acc)}
+.mv .dot.d{background:var(--blue)}.mv .dot.c{background:#f5c542}.mv .dot.x{background:#666e7c}.mv .dot.g{background:#b06cff}
+.tabs{display:flex;gap:4px;padding:10px 10px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-radius:8px 8px 0 0;background:none;color:var(--mute);font-weight:600;flex:1;padding:0 6px}
+.tabs button.on{background:var(--pan2);color:var(--ink)}
+.tabs .tm{display:none}
+.pane{display:none;overflow:auto;flex:1;padding:12px 14px 20px}
+.pane.on{display:block}
+.pane h3{font-size:19px;margin:4px 0 6px}
+.pane p{color:var(--mute);margin:0 0 10px}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.row>label{color:var(--mute);min-width:84px}
+.row>select,.row>input[type=range]{flex:1;min-width:120px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:34px;padding:0 10px}
+.card{background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+.lane{display:flex;gap:6px;align-items:center;margin:6px 0}
+.lane select{flex:1}
+.lane b{width:22px;text-align:center;color:var(--acc)}
+.tog{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+.tog input{width:20px;height:20px;accent-color:var(--acc)}
+pre{background:#0b0c10;border:1px solid var(--line);border-radius:8px;padding:8px;max-height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all}
+/* viewport overlays */
+#info{position:absolute;left:12px;top:12px;max-width:min(440px,calc(100% - 24px));background:#0f1115d9;border:1px solid var(--line);border-radius:12px;padding:10px 12px;backdrop-filter:blur(6px)}
+#info h2{font-size:28px;line-height:1.05;font-weight:800}
+#info .sub{color:var(--mute);font-size:12px;margin-top:2px}
+#info .real{margin-top:6px;font-size:13.5px}
+#info .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pill{font-size:12px;border-radius:999px;padding:2px 8px;background:#ffffff14;border:1px solid #ffffff1f;white-space:nowrap}
+.pill.ok{background:#3ccf7a26;border-color:#3ccf7a66;color:#9ff0c3}.pill.bad{background:#ff4d5e26;border-color:#ff4d5e77;color:#ffb3bb}.pill.mid{background:#f5c54226;border-color:#f5c54266;color:#ffe39a}
+#info.min .real,#info.min .meta{display:none}
+#info.min .sub::after{content:' · tap for details'}
+#cams{position:absolute;right:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60%}
+#cams button{background:#0f1115cc;min-height:34px;padding:0 10px}
+.lbl{position:absolute;transform:translate(-50%,-100%);font-size:12px;font-weight:700;background:#0f1115cc;border:1px solid var(--line);border-radius:6px;padding:2px 7px;pointer-events:none;white-space:nowrap}
+#load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#0b0c10;font-family:'Barlow Condensed';font-size:24px}
+#load i{display:block;width:200px;height:4px;background:var(--line);border-radius:2px;overflow:hidden}#load i b{display:block;height:100%;width:30%;background:var(--acc);animation:ld 1s infinite alternate}
+@keyframes ld{to{transform:translateX(230%)}}
+/* transport */
+.tp{display:flex;gap:8px;align-items:center}
+.tp .play{width:48px;min-height:44px;font-size:18px;background:var(--acc);border-color:var(--acc);color:#140800}
+.tp .t{font-variant-numeric:tabular-nums;color:var(--mute);font-size:12px;width:86px;text-align:right;white-space:nowrap}
+#scrubW{position:relative;flex:1}
+#keys{position:absolute;left:0;right:0;top:-2px;height:6px;pointer-events:none}
+#keys i{position:absolute;width:3px;height:8px;margin-left:-1px;background:#f5c542;border-radius:1px}
+#tracks{margin-top:6px;display:grid;gap:3px}
+.trk{display:flex;align-items:center;gap:8px;font-size:11px}
+.trk>span{width:84px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk>div{position:relative;flex:1;height:18px;background:#0b0c10;border-radius:4px;overflow:hidden}
+.trk em{position:absolute;top:0;bottom:0;font-style:normal;background:#2f7bff40;border-left:2px solid #2f7bff;padding:1px 4px;white-space:nowrap;overflow:hidden;color:#cfe0ff}
+.trk em.k{background:#ff7a1a3a;border-color:var(--acc);color:#ffd9bd}
+.trk u{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}
+.speeds{display:flex;gap:4px}
+.speeds button{min-height:32px;padding:0 8px;font-size:12px}
+.hide{display:none!important}
+@media (max-width:900px){
+  #app{display:flex;flex-direction:column}
+  #view{flex:0 0 auto;height:min(52vh,56vw + 160px);min-height:260px}
+  #tr{order:2;padding:6px 10px}
+  #side{order:3;flex:1;border:0;padding-top:0;min-height:0}
+  #lib{order:4;flex:1;border:0;padding-top:0;min-height:0}
+  #app.moves #side{flex:0 0 auto}#app.moves #side .pane{display:none}
+  #app:not(.moves) #lib{display:none}
+  .brand{display:none}
+  .tabs .tm{display:block}
+  #info{left:8px;top:8px;padding:8px 10px;max-width:calc(100% - 16px)}
+  #info h2{font-size:22px}
+  #info .real{font-size:12.5px;max-height:5.6em;overflow:auto}
+  #cams{top:auto;bottom:8px;right:8px;max-width:100%}
+  #cams button{min-height:32px;font-size:12px;padding:0 8px}
+  .tp .t{width:64px}
+  .trk>span{width:60px}
+  #lib #q{margin-top:10px}
+}
+@media (prefers-reduced-motion:reduce){#load i b{animation:none}}
+</style>
+</head>
+<body>
+<div id="app" class="moves">
+  <aside id="lib">
+    <div class="brand"><h1>Kabaddi <b>Studio</b></h1><span>animation workbench</span></div>
+    <input id="q" type="search" placeholder="Search moves, holds, celebrations, clips" aria-label="Search">
+    <div id="list"></div>
+  </aside>
+  <main id="view">
+    <div id="load"><span>Loading athletes</span><i><b></b></i></div>
+    <div id="labels"></div>
+    <div id="info"><h2 id="mName">Kabaddi Studio</h2><div class="sub" id="mSub"></div><div class="real" id="mReal"></div><div class="meta" id="mMeta"></div></div>
+    <div id="cams"></div>
+  </main>
+  <section id="tr">
+    <div class="tp">
+      <button class="play" id="play" aria-label="Play or pause">❚❚</button>
+      <button id="stepB" aria-label="Back one frame">‹</button>
+      <div id="scrubW"><div id="keys"></div><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline"></div>
+      <button id="stepF" aria-label="Forward one frame">›</button>
+      <span class="t" id="time">0.00 / 0.00s</span>
+    </div>
+    <div class="tp" style="margin-top:4px;justify-content:space-between;flex-wrap:wrap">
+      <div class="speeds" id="speeds"></div>
+      <label class="tog" style="min-height:32px"><input type="checkbox" id="loop" checked> Loop</label>
+    </div>
+    <div id="tracks"></div>
+  </section>
+  <aside id="side">
+    <div class="tabs" id="tabs">
+      <button class="tm on" data-t="moves">Moves</button>
+      <button data-t="compare">Compare</button>
+      <button data-t="blend">Blend</button>
+      <button data-t="tweak">Tweak</button>
+      <button data-t="look">Look</button>
+    </div>
+    <div class="pane" data-p="compare">
+      <h3>Side by side</h3>
+      <p>Play up to three moves at once on the same clock. Use it to check a new version against what the game does today.</p>
+      <div id="lanes"></div>
+      <div class="row"><button id="addLane">Add a lane</button><button id="vsGame">Compare with in-game version</button></div>
+      <div class="row"><label>Clock</label><div class="chips" id="clock"><button data-c="own" class="on">Each loops its own length</button><button data-c="norm">Stretch to match</button></div></div>
+    </div>
+    <div class="pane" data-p="blend">
+      <h3>Blend lab</h3>
+      <p>Try how two clips mix. Crossfade plays A, then fades into B. Mix plays both at once with a weight, which is how the studio makes the half-crouch kabaddi stance.</p>
+      <div class="row"><label>Clip A</label><select id="bA"></select></div>
+      <div class="row"><label>Clip B</label><select id="bB"></select></div>
+      <div class="row"><label>Mode</label><div class="chips" id="bMode"><button data-m="x" class="on">Crossfade</button><button data-m="m">Mix</button></div></div>
+      <div class="row" id="bFadeR"><label>Fade</label><input type="range" id="bFade" min="0" max="1" step="0.02" value="0.3"><span id="bFadeV">0.30s</span></div>
+      <div class="row hide" id="bMixR"><label>Mix A↔B</label><input type="range" id="bMix" min="0" max="1" step="0.01" value="0.5"><span id="bMixV">50%</span></div>
+      <label class="tog"><input type="checkbox" id="bSync" checked> Keep footsteps in step (match the clips' cycles)</label>
+      <div class="row"><button id="bGo" class="on">Show this blend</button></div>
+    </div>
+    <div class="pane" data-p="tweak">
+      <h3>Pose tweak</h3>
+      <p>Bend a bone at the current moment. Each change sets a key at this time, and the pose eases between keys. Changes are kept in this browser.</p>
+      <div class="row"><label>Player</label><select id="tA"></select></div>
+      <div class="row"><label>Bone</label><select id="tB"></select></div>
+      <div class="row"><label>Lean fwd</label><input type="range" id="tP" min="-90" max="90" step="1"><span id="tPV">0°</span></div>
+      <div class="row"><label>Turn</label><input type="range" id="tY" min="-90" max="90" step="1"><span id="tYV">0°</span></div>
+      <div class="row"><label>Tilt</label><input type="range" id="tR" min="-90" max="90" step="1"><span id="tRV">0°</span></div>
+      <div class="row"><button id="tDel">Remove key here</button><button id="tClr">Clear this bone</button><button id="tReset">Reset move</button></div>
+      <div class="card"><b>Move timing</b><div class="row"><label>Length</label><input type="range" id="tDur" min="0.5" max="8" step="0.05"><span id="tDurV"></span></div></div>
+      <div class="row"><button id="tCopy">Copy move as JSON</button><span id="tCopied" class="pill hide">Copied</span></div>
+      <pre id="tJson" class="hide"></pre>
+    </div>
+    <div class="pane" data-p="look">
+      <h3>Players</h3>
+      <div class="row"><label>Look</label><div class="chips" id="looks"></div></div>
+      <div class="row"><label>Raiders</label><select id="kA"></select></div>
+      <div class="row"><label>Defenders</label><select id="kB"></select></div>
+      <div class="row"><label>Skin tone</label><input type="range" id="skin" min="0" max="1" step="0.01" value="0.45"></div>
+      <div class="row"><label>Raider build</label><select id="buildR"></select></div>
+      <div class="row"><label>Defender build</label><select id="buildD"></select></div>
+      <h3 style="margin-top:14px">Checks</h3>
+      <label class="tog"><input type="checkbox" id="oFeet" checked> Foot trails (red = sliding while planted)</label>
+      <label class="tog"><input type="checkbox" id="oIK" checked> Contact points (where hands and feet are aimed)</label>
+      <label class="tog"><input type="checkbox" id="oSkel"> Skeleton</label>
+      <label class="tog"><input type="checkbox" id="oCourt" checked> Court lines</label>
+      <label class="tog"><input type="checkbox" id="oShadow" checked> Shadows</label>
+      <p style="margin-top:12px">Characters are Quaternius Universal Base Characters with clips from the Universal Animation Library (CC0). Every kabaddi move here is built from those clips plus procedural steps, poses and hand and foot targets.</p>
+    </div>
+  </aside>
+</div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

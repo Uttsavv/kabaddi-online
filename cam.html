@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Raider Cam</title>
+<meta name="claude:search" content="A behind-the-raider pseudo-3D retro kabaddi game. A chase camera sits over your shoulder as you raid into three bot defenders, with a radar minimap for what is behind you. Toe-touch, dash and race home; get dived on and mash to drag yourself to the line. A taste of how a 3D version could feel, drawn with classic scaled-sprite projection.">
+</head><body>
+<script src="common.js"></script>
+<script>
+{
+const C = K.court, MID = C.mid, W = K.W, H = K.H, CY = (C.y0 + C.y1) / 2;
+const F = 250, HOR = 92, CAMH = 30, BACK = 72, PH = 22; // projection params, player height
+const RAIDS = 8, BREATH = 9;
+let mode = 'menu', raidNo = 0, me = 0, them = 0, banner = null, raid = null;
+const R = mk('#ff8a1a', '#7a2e00', 1);
+let defs = [];
+function mk(col, trim, skin) { return { x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0, anim: 0, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0, diveT: 0, stun: 0, col, trim, skin, ai: { t: 0 } }; }
+const cam = { x: 0, y: CY };
+
+// backdrop above the horizon (static)
+const sky = document.createElement('canvas'); sky.width = W; sky.height = HOR + 30;
+{
+  const g = sky.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, HOR); gr.addColorStop(0, '#0d0620'); gr.addColorStop(1, '#3a1d5e'); g.fillStyle = gr; g.fillRect(0, 0, W, HOR + 30);
+  for (const x of [40, 150, 330, 440]) { g.fillStyle = '#fff4c0'; g.fillRect(x - 10, 18, 20, 6); g.fillStyle = 'rgba(255,240,190,0.07)'; g.beginPath(); g.moveTo(x - 10, 24); g.lineTo(x + 10, 24); g.lineTo(x + 60, HOR); g.lineTo(x - 60, HOR); g.fill(); }
+  for (let row = 0; row < 4; row++) for (let x = -3; x < W; x += 5) {
+    const y = HOR - 34 + row * 8 + (x * 13 % 3);
+    g.fillStyle = ['#2b1748', '#3a2160', '#472872', '#552f84'][row]; g.fillRect(x, y, 4, 7);
+    if (Math.random() < 0.07) { g.fillStyle = ['#ff8a1a', '#2ee6a8', '#ffd166'][Math.random() * 3 | 0]; g.fillRect(x, y - 3, 4, 3); }
+  }
+  g.fillStyle = '#e0702a'; g.fillRect(0, HOR - 4, W, 4);
+}
+
+// ---------- projection ----------
+function proj(wx, wy, wz = 0) {
+  const dz = wx - cam.x; if (dz < 2) return null;
+  const k = F / dz; return { x: W / 2 + (wy - cam.y) * k, y: HOR + (CAMH - wz) * k, k, dz };
+}
+function clipSeg(a, b) { // world points {x,y}; clip to near plane
+  const n = cam.x + 4;
+  if (a.x < n && b.x < n) return null;
+  if (a.x < n) { const t = (n - a.x) / (b.x - a.x); a = { x: n, y: a.y + (b.y - a.y) * t }; }
+  if (b.x < n) { const t = (n - b.x) / (a.x - b.x); b = { x: n, y: b.y + (a.y - b.y) * t }; }
+  return [proj(a.x, a.y), proj(b.x, b.y)];
+}
+function line(c, a, b, col, w = 1) { const s = clipSeg(a, b); if (!s) return; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(s[0].x, s[0].y); c.lineTo(s[1].x, s[1].y); c.stroke(); }
+function quad(c, x0, y0, x1, y1, col) {
+  // floor rectangle clipped against the near plane
+  const n = cam.x + 4; const xa = Math.max(x0, n); if (x1 <= xa) return;
+  const p = [proj(xa, y0), proj(x1, y0), proj(x1, y1), proj(xa, y1)];
+  c.fillStyle = col; c.beginPath(); p.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.fill();
+}
+function drawFloor(c) {
+  c.drawImage(sky, 0, 0);
+  c.fillStyle = '#1d0f33'; c.fillRect(0, HOR, W, H - HOR);
+  quad(c, C.x0 - 10, C.y0 - 14, C.x1 + 10, C.y1 + 14, '#e0702a');
+  quad(c, C.x0, C.y0, MID, C.y1, '#2c4f9c');
+  quad(c, MID, C.y0, C.x1, C.y1, '#284892');
+  // stripes for speed feel
+  for (let x = Math.ceil((cam.x + 4) / 12) * 12; x < C.x1; x += 12) if ((x / 12) % 2) line(c, { x, y: C.y0 }, { x, y: C.y1 }, 'rgba(0,0,0,0.12)', 1);
+  const wl = (x0, y0, x1, y1, col = '#fff', w = 2) => line(c, { x: x0, y: y0 }, { x: x1, y: y1 }, col, w);
+  wl(C.x0, C.y0, C.x1, C.y0); wl(C.x0, C.y1, C.x1, C.y1); wl(C.x1, C.y0, C.x1, C.y1); wl(C.x0, C.y0, C.x0, C.y1);
+  wl(MID + C.baulk, C.y0, MID + C.baulk, C.y1);
+  for (let y = C.y0; y < C.y1; y += 10) wl(MID + C.bonus, y, MID + C.bonus, y + 5);
+  wl(MID, C.y0 - 14, MID, C.y1 + 14, '#ffe14d', 3);
+}
+// billboard player: back view for raider, front view for defenders
+function body(c, p, back) {
+  const q = proj(p.x, p.y); if (!q) return;
+  const k = q.k / F * PH; // pixels per unit height
+  const h = PH * q.k * 0.8, w = h * 0.42, x = q.x, y = q.y;
+  if (h < 3) return;
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(x, y, w * 0.7, w * 0.22, 0, 0, 6.283); c.fill();
+  if (p.stun > 0 || p.diveT > 0) { // lying / diving: low wide shape
+    c.fillStyle = p.col; c.fillRect(x - w, y - h * 0.22, w * 2, h * 0.2);
+    c.fillStyle = '#a0662f'; c.fillRect(x + (p.vy > 0 ? w : -w - h * 0.16), y - h * 0.25, h * 0.16, h * 0.16);
+    return;
+  }
+  const s = Math.sin(p.anim) * h * 0.06;
+  c.fillStyle = '#1a1a1a'; c.fillRect(x - w * 0.42, y - h * 0.42 + s, w * 0.32, h * 0.42 - s); c.fillRect(x + w * 0.1, y - h * 0.42 - s, w * 0.32, h * 0.42 + s);
+  c.fillStyle = p.col; c.fillRect(x - w * 0.5, y - h * 0.82, w, h * 0.42);
+  c.fillStyle = p.trim; c.fillRect(x - w * 0.5, y - h * 0.82, w, h * 0.07);
+  if (back) { c.fillStyle = '#fff'; c.fillRect(x - w * 0.12, y - h * 0.72, w * 0.24, h * 0.2); }
+  const sk = '#a0662f';
+  c.fillStyle = sk;
+  const arm = p.lunge ? h * 0.36 : h * 0.3;
+  c.fillRect(x - w * 0.72, y - h * 0.8, w * 0.2, arm); c.fillRect(x + w * 0.52, y - h * 0.8, w * 0.2, arm);
+  c.fillRect(x - w * 0.28, y - h, w * 0.56, h * 0.2);
+  c.fillStyle = '#111'; c.fillRect(x - w * 0.3, y - h * 1.02, w * 0.6, back ? h * 0.18 : h * 0.08);
+  if (p.flash > 0) { c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillRect(x - w * 0.6, y - h, w * 1.2, h); }
+}
+
+// ---------- game flow ----------
+function newGame() { raidNo = 0; me = 0; them = 0; startRaid(); }
+function startRaid() {
+  raidNo++;
+  const lvl = Math.min(1, (raidNo - 1) / (RAIDS - 1));
+  Object.assign(R, { x: MID - 26, y: K.rnd(120, 180), vx: 0, vy: 0, fx: 1, fy: 0, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0 });
+  defs = [0, 1, 2].map(i => Object.assign(mk('#2ee6a8', '#0b5d45', i), { x: MID + K.rnd(115, 160), y: K.lerp(C.y0 + 40, C.y1 - 40, i / 2) + K.rnd(-10, 10), fx: -1, touched: false, flash: 0, ai: { t: K.rnd(0, 0.3) } }));
+  raid = { breath: BREATH, entered: false, baulk: false, bonus: false, touched: 0, hold: null, lvl, react: K.lerp(0.36, 0.16, lvl), aggr: K.lerp(0.55, 1, lvl), chant: 0 };
+  cam.x = R.x - BACK; cam.y = R.y;
+  banner = { t: 1.1, txt: 'RAID ' + raidNo + '/' + RAIDS, sub: 'TOUCH AND GET BACK', col: '#ff8a1a' };
+  mode = 'ready'; K.sfx('whistle');
+}
+function endRaid(pr, pd, txt) {
+  me += pr; them += pd; mode = 'result';
+  banner = { t: 1.8, txt, sub: pr ? '+' + pr + ' YOU' : pd ? '+' + pd + ' DEFENSE' : 'NO POINT', col: pr ? '#7CFC9A' : pd ? '#ff5a5a' : '#fff' };
+  K.sfx(pr ? 'point' : pd ? 'out' : 'blip'); K.shake(3, 0.25);
+}
+const ctl = { l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'] };
+function update(dt) {
+  if (mode === 'menu') { if (K.hit('Enter', 'Space', 'Tap', 'KeyJ')) { K.sfx('whistle'); newGame(); } return; }
+  if (mode === 'over') { if (K.hit('Enter', 'Space', 'Tap', 'KeyJ')) mode = 'menu'; return; }
+  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+  // chase camera
+  cam.x += (R.x - BACK - cam.x) * Math.min(1, dt * 6); cam.y += (R.y - cam.y) * Math.min(1, dt * 5);
+  if (mode === 'ready') { if (!banner) mode = 'live'; return; }
+  if (mode === 'result') { if (!banner) { if (raidNo >= RAIDS) { mode = 'over'; K.sfx('crowd'); } else startRaid(); } return; }
+  const a = K.axis(ctl);
+  // screen up = forward (+x), screen right = +y
+  const inp = { x: -a.y, y: a.x, act: K.hit('Space', 'KeyJ'), dash: K.hit('ShiftLeft', 'ShiftRight', 'KeyK') };
+  raid.breath -= dt;
+  raid.chant -= dt; if (raid.chant <= 0 && raid.entered) { raid.chant = 0.42; K.sfx('chant'); }
+  for (const d of defs) if (d.flash > 0) d.flash -= dt;
+  if (raid.hold) {
+    const g = raid.hold;
+    if (inp.act || inp.dash) { g.m += 0.08; K.sfx('mash'); }
+    g.m -= dt * (0.25 + raid.lvl * 0.15) * g.n;
+    R.x += Math.min(0, inp.x) * 26 / g.n * dt; R.y += inp.y * 14 * dt; R.anim += dt * 8;
+    for (const d of g.who) { d.x = R.x + d.ox; d.y = R.y + d.oy; }
+    for (const d of defs) if (!g.who.includes(d) && K.dist(d, R) < 14 && d.stun <= 0) { d.ox = d.x - R.x; d.oy = d.y - R.y; g.who.push(d); g.n++; K.sfx('grab'); }
+    if (R.x <= MID) return endRaid(raid.touched + (raid.bonus ? 1 : 0), 0, 'SAFE AT THE LINE!');
+    if (g.m <= -1 || raid.breath <= 0) return endRaid(0, 1, 'TACKLED!');
+    if (g.m >= 1) { g.who.forEach(d => { d.stun = 1; }); raid.hold = null; R.vx = -200; R.dashT = 0.18; K.float('BREAK FREE', W / 2, 60, '#ffe14d'); K.sfx('tag'); }
+    return;
+  }
+  // raider physics
+  R.dashCD -= dt; R.rec -= dt;
+  let sp = 100; if (R.rec > 0) sp *= 0.45; if (R.dashT > 0) { R.dashT -= dt; sp = 230; }
+  if (inp.dash && R.dashCD <= 0) { R.dashT = 0.16; R.dashCD = 0.9; K.sfx('dash'); }
+  const k = Math.min(1, dt * 14);
+  R.vx += (inp.x * sp - R.vx) * k; R.vy += (inp.y * sp - R.vy) * k;
+  if (Math.hypot(inp.x, inp.y) > 0.2) { const n = K.norm(inp.x, inp.y); R.fx = n.x; R.fy = n.y; }
+  R.x = K.clamp(R.x + R.vx * dt, C.x0 + 6, C.x1 - 6); R.y = K.clamp(R.y + R.vy * dt, C.y0 + 6, C.y1 - 6);
+  R.anim += Math.hypot(R.vx, R.vy) * dt * 0.3;
+  if (R.lungeT > 0) { R.lungeT -= dt; R.lunge = 1; if (R.lungeT <= 0) { R.lunge = 0; R.rec = 0.28; } }
+  if (inp.act && R.lungeT <= 0 && R.rec <= 0) {
+    R.lungeT = 0.2; K.sfx('lunge');
+    // auto-aim the toe touch at the nearest untouched defender in front
+    let best = null, bd = 34; for (const d of defs) if (!d.touched) { const dd = K.dist(d, R); if (dd < bd) { bd = dd; best = d; } }
+    if (best) { const n = K.norm(best.x - R.x, best.y - R.y); R.fx = n.x; R.fy = n.y; }
+  }
+  const depth = R.x - MID;
+  if (depth > 8) raid.entered = true;
+  if (depth >= C.baulk && !raid.baulk) { raid.baulk = true; K.float('BAULK', W / 2, 70); K.sfx('blip'); }
+  if (depth >= C.bonus && !raid.bonus) { raid.bonus = true; K.float('BONUS +1', W / 2, 70, '#ffe14d'); K.sfx('bonus'); }
+  // defenders (shadow + dive)
+  for (const d of defs) {
+    if (d.stun > 0) { d.stun -= dt; continue; }
+    if (d.diveT > 0) { d.diveT -= dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.diveT <= 0) d.stun = 0.75; continue; }
+    const hunting = raid.touched > 0 || raid.breath < 3;
+    let tx = hunting ? R.x - 12 + d.y * 0 : R.x + 46, ty = hunting ? R.y + (d.y < R.y ? -8 : 8) : d.y + (R.y - d.y) * 0.3;
+    for (const o of defs) if (o !== d) { const dd = K.dist(d, o); if (dd < 30 && dd > 0) { ty += (d.y - o.y) / dd * 20; } }
+    tx = Math.max(tx, MID + 8);
+    const v = K.norm(tx - d.x, ty - d.y), far = Math.hypot(tx - d.x, ty - d.y), s2 = 86 * Math.min(1, far / 16);
+    d.x += v.x * s2 * dt; d.y += v.y * s2 * dt; d.anim += s2 * dt * 0.25;
+    d.x = K.clamp(d.x, MID + 4, C.x1 - 6); d.y = K.clamp(d.y, C.y0 + 6, C.y1 - 6);
+    d.ai.t -= dt;
+    if (d.ai.t <= 0) {
+      d.ai.t = raid.react * K.rnd(0.6, 1.3);
+      const dd = K.dist(d, R), punish = R.rec > 0 || R.lungeT > 0;
+      const ch = (d.touched ? 0.6 : hunting ? 0.4 : punish ? 0.75 : 0.08) * raid.aggr;
+      if (dd < (punish ? 38 : 30) && Math.random() < ch) { const n = K.norm(R.x + R.vx * 0.15 - d.x, R.y + R.vy * 0.15 - d.y); d.vx = n.x * 260; d.vy = n.y * 260; d.diveT = 0.2; K.sfx('lunge'); }
+    }
+  }
+  // touches
+  const reach = R.lungeT > 0 ? { x: R.x + R.fx * 15, y: R.y + R.fy * 15 } : R;
+  for (const d of defs) if (!d.touched && K.dist(reach, d) < (R.lungeT > 0 ? 10 : 12)) { d.touched = true; d.flash = 0.3; raid.touched++; K.sfx('tag'); K.hitstop = 0.05; K.float('TOUCH ' + raid.touched, W / 2, 60, '#7CFC9A'); }
+  // tackles
+  for (const d of defs) if (d.diveT > 0 && K.dist(d, R) < 13) {
+    d.diveT = 0; d.ox = d.x - R.x; d.oy = d.y - R.y; raid.hold = { m: 0, n: 1, who: [d] };
+    K.sfx('grab'); K.shake(6, 0.3); K.hitstop = 0.1; K.float('HELD!', W / 2, 60, '#ff5a5a', 12); break;
+  }
+  if (raid.entered && depth < -3) {
+    const pts = raid.touched + (raid.bonus ? 1 : 0);
+    if (pts) return endRaid(pts, 0, raid.touched > 1 ? 'MULTI-POINT RAID!' : 'RAID POINT!');
+    if (!raid.baulk) return endRaid(0, 1, 'BAULK MISSED');
+    return endRaid(0, 0, 'EMPTY RAID');
+  }
+  if (raid.breath <= 0) { if (depth > 0) return endRaid(0, 1, 'OUT OF BREATH'); return endRaid(0, 0, 'EMPTY RAID'); }
+}
+function draw(c) {
+  if (mode === 'menu') {
+    cam.x = MID - 90; cam.y = CY + Math.sin(performance.now() / 1500) * 30;
+    drawFloor(c);
+    K.panel(70, 40, 340, 180);
+    K.text('RAIDER CAM', W / 2, 56, 16, '#ffd166', 'center');
+    K.text('OVER-THE-SHOULDER PSEUDO-3D RAID', W / 2, 82, 8, '#fff', 'center');
+    K.text('1 RAIDER VS 3 DEFENDERS, ' + RAIDS + ' RAIDS', W / 2, 98, 8, '#9fd8ff', 'center');
+    K.text(K.isTouch ? 'STICK: UP = INTO THEIR HALF' : 'W = FORWARD  S = BACK  A/D = SIDE', W / 2, 118, 8, '#9fd8ff', 'center');
+    K.text(K.isTouch ? 'TAG AUTO-AIMS  DASH DODGES' : 'SPACE TAG (AUTO-AIM)  SHIFT DASH', W / 2, 132, 8, '#9fd8ff', 'center');
+    K.text('RADAR SHOWS WHAT IS BEHIND YOU', W / 2, 150, 8, '#ffe14d', 'center');
+    K.text(K.isTouch ? 'TAP TO START' : 'PRESS ENTER', W / 2, 186, 8, (performance.now() / 400 | 0) % 2 ? '#fff' : '#ffd166', 'center');
+    return;
+  }
+  drawFloor(c);
+  const list = defs.map(d => ({ p: d, back: false })).concat([{ p: R, back: true }]);
+  list.sort((a, b) => b.p.x - a.p.x);
+  for (const o of list) body(c, o.p, o.back);
+  // touched markers
+  for (const d of defs) if (d.touched) { const q = proj(d.x, d.y, PH * 0.95); if (q) K.text('X', q.x, q.y - 4, 8, '#ff5a5a', 'center'); }
+  K.drawFloats(c);
+  // radar
+  const rx = W - 98, ry = 30, s = 0.24;
+  c.fillStyle = '#000a'; c.fillRect(rx - 2, ry - 2, (C.x1 - C.x0) * s + 4, (C.y1 - C.y0) * s + 4);
+  c.fillStyle = '#284892'; c.fillRect(rx, ry, (C.x1 - C.x0) * s, (C.y1 - C.y0) * s);
+  c.fillStyle = '#ffe14d'; c.fillRect(rx + (MID - C.x0) * s, ry, 1, (C.y1 - C.y0) * s);
+  c.fillStyle = '#fff'; c.fillRect(rx + (MID + C.baulk - C.x0) * s, ry, 1, (C.y1 - C.y0) * s);
+  const dot = (p, col) => { c.fillStyle = col; c.fillRect(rx + (p.x - C.x0) * s - 1 | 0, ry + (p.y - C.y0) * s - 1 | 0, 3, 3); };
+  defs.forEach(d => dot(d, d.touched ? '#ff5a5a' : '#2ee6a8')); dot(R, '#ff8a1a');
+  // HUD
+  c.fillStyle = '#000b'; c.fillRect(0, 0, W, 24);
+  K.text('YOU ' + me, 70, 8, 8, '#ff8a1a', 'center');
+  K.text(them + ' DEF', W - 60, 8, 8, '#2ee6a8', 'center');
+  if (raid) { const b = raid.breath / BREATH; K.bar(W / 2 - 60, 5, 120, 6, b, b < 0.3 ? '#ff4d4d' : '#7CFC9A'); K.text('RAID ' + raidNo + '/' + RAIDS + (raid.baulk ? '  B' : '') + (raid.bonus ? '+1' : ''), W / 2, 14, 8, '#ccc', 'center', false); }
+  if (raid && raid.hold && mode === 'live') {
+    K.panel(W / 2 - 90, H - 44, 180, 36);
+    K.text('MASH TAG! PULL BACK', W / 2, H - 38, 8, '#ff5a5a', 'center');
+    c.fillStyle = '#2ee6a8'; c.fillRect(W / 2 - 80, H - 26, 80, 8); c.fillStyle = '#ff8a1a'; c.fillRect(W / 2, H - 26, 80, 8);
+    c.fillStyle = '#fff'; c.fillRect((W / 2 + raid.hold.m * 80 - 1) | 0, H - 29, 3, 14);
+  }
+  if (banner) {
+    K.panel(0, H / 2 - 22, W, 44);
+    K.text(banner.txt, W / 2, H / 2 - 12, 12, banner.col, 'center');
+    if (banner.sub) K.text(banner.sub, W / 2, H / 2 + 6, 8, '#fff', 'center');
+  }
+  if (mode === 'over') {
+    K.panel(90, 80, 300, 100);
+    K.text(me > them ? 'YOU WIN!' : me === them ? 'DRAW' : 'DEFENSE WINS', W / 2, 100, 16, me > them ? '#ff8a1a' : '#2ee6a8', 'center');
+    K.text(me + ' - ' + them, W / 2, 128, 12, '#fff', 'center');
+    K.text('TAP / ENTER', W / 2, 156, 8, '#aaa', 'center');
+  }
+}
+K.boot('Raider Cam', () => {
+  K.touchButtons([{ code: 'KeyK', label: 'DASH' }, { code: 'KeyJ', label: 'TAG', big: true }]);
+  K.start(update, draw);
+});
+}
+</script>
+</body></html>

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07060f">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&display=swap" rel="stylesheet">
+<title>Kabaddi 3D</title>
+<meta name="claude:search" content="A playable 3D kabaddi match against a computer team, played in first person through your player's eyes with visible arms, mouse or touch-drag look and WASD movement, plus a close over-the-shoulder view and a TV camera. A radar and red edge arrows warn about defenders behind you. You raid to touch defenders and get back over the midline, or defend by moving a hand-holding chain and timing when it closes on the raider. Three switchable looks, instant replays, Pro Kabaddi style rules, player ratings, phone controls and a dev panel.">
+<style>
+:root{--or:#ff8a2a;--bl:#4d94ff;--yel:#ffd23f;--ink:#f4f1ff;--mute:#a9a3c4;--panel:rgba(12,10,26,.82)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#07060f;color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;display:block}
+.or{color:var(--or)}.bl{color:var(--bl)}
+button{font:inherit;color:inherit;cursor:pointer}
+/* scoreboard */
+#hud{position:fixed;inset:0;pointer-events:none;display:none}
+body.playing #hud{display:block}
+#board{position:absolute;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:stretch;background:var(--panel);border:1px solid rgba(255,255,255,.12);border-radius:12px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.tm{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 14px;min-width:84px}
+.tm .nm{font-size:11px;font-weight:800;letter-spacing:.12em}
+.tm .sc{font-size:30px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.dots{display:flex;gap:3px;margin-top:4px}.dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.15)}
+#dots0 i.on{background:var(--or)}#dots1 i.on{background:var(--bl)}
+.t0{border-bottom:3px solid var(--or)}.t1{border-bottom:3px solid var(--bl)}
+.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 12px;border-inline:1px solid rgba(255,255,255,.1)}
+#clock{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}#halfl{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.1em}
+.raidbox{position:relative;width:44px;height:44px;margin:2px 0}
+.raidbox svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.raidbox circle{fill:none;stroke-width:4}
+.raidbox .bg{stroke:rgba(255,255,255,.12)}
+#ring{stroke:var(--or);stroke-dasharray:113;transition:stroke-dashoffset .1s linear}
+.raidbox.bl #ring{stroke:var(--bl)}.raidbox.hot #ring{stroke:#ff3b3b}
+#rt{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:16px}
+.raidbox.hot #rt{color:#ff6b6b;animation:pulse .5s infinite alternate}
+@keyframes pulse{to{transform:scale(1.18)}}
+#chips{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 70px);left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:min(96vw,640px)}
+#chips b{font-size:11px;letter-spacing:.08em;padding:3px 8px;border-radius:99px;background:var(--panel);border:1px solid rgba(255,255,255,.18)}
+#chips b.red{background:#b3122e;border-color:#ff5a6e;animation:pulse .6s infinite alternate}
+#chips b.got{background:#167a4a;border-color:#3ee69a}
+#who{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));font-size:12px;color:var(--mute);background:var(--panel);padding:4px 10px;border-radius:8px}
+#ticker{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));max-width:min(46vw,460px);font-size:13px;display:flex;flex-direction:column;gap:3px}
+#ticker div{background:var(--panel);padding:4px 10px;border-radius:8px;border-left:3px solid var(--yel);transition:opacity 1s}
+#ticker div.old{opacity:.35}
+body.touch #ticker{bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 100px);font-size:11px;max-width:40vw}
+#keys{position:absolute;right:12px;bottom:12px;font-size:12px;color:var(--mute);background:var(--panel);padding:5px 10px;border-radius:8px;max-width:48vw;text-align:right}
+body.touch #keys{display:none}
+#banner{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;opacity:0;pointer-events:none;white-space:nowrap}
+#banner .bt{font-size:clamp(34px,8vw,76px);font-weight:900;font-style:italic;letter-spacing:.02em;text-shadow:0 4px 0 rgba(0,0,0,.45),0 0 30px currentColor}
+#banner .sub{font-size:clamp(13px,2.2vw,18px);font-weight:600;background:var(--panel);display:inline-block;padding:4px 12px;border-radius:8px;margin-top:6px;white-space:normal;max-width:90vw}
+#banner.or .bt{color:var(--or)}#banner.bl .bt{color:var(--bl)}#banner.gr .bt{color:#cfcbe0}
+#banner.show{animation:ban 2.4s ease-out forwards}
+@keyframes ban{0%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
+#pop{position:absolute;left:50%;top:24%;transform:translateX(-50%);font-weight:900;font-size:clamp(16px,3.4vw,26px);font-style:italic;opacity:0;text-shadow:0 3px 0 rgba(0,0,0,.5);white-space:nowrap}
+#pop.or{color:var(--or)}#pop.bl{color:var(--bl)}
+#pop.show{animation:popa 1.2s ease-out forwards}
+@keyframes popa{0%{opacity:0;transform:translateX(-50%) scale(1.5)}12%{opacity:1;transform:translateX(-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-14px)}}
+#struggle{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,92vw);background:var(--panel);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:8px 12px;display:none}
+body.touch #struggle{bottom:auto;top:46%}
+#struggle.on{display:block;animation:shake .12s infinite}
+@keyframes shake{50%{transform:translateX(calc(-50% + 1px))}}
+#stmsg{font-weight:800;text-align:center;font-size:14px;margin-bottom:6px;color:var(--yel)}
+.bar{height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin:3px 0}
+.bar i{display:block;height:100%;width:0}
+#reachbar{background:linear-gradient(90deg,#ffd23f,#3ee69a)}#pinbar{background:linear-gradient(90deg,#ff9a3c,#ff3b3b)}
+.lab{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
+/* top-right buttons */
+#tr{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;gap:6px;z-index:5}
+#tr button{width:38px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:var(--panel);font-size:16px}
+#pbtn{display:none}body.playing #pbtn{display:block}
+/* touch controls */
+#touch{display:none;position:fixed;inset:0;pointer-events:none}
+body.touch.playing #touch{display:block}
+#radar{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 30px);width:130px;height:130px;border-radius:50%;display:none}
+body.pov #radar{display:block}
+#xhair{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 2px rgba(0,0,0,.35);display:none}
+body.fps #xhair{display:block}
+#edges .e{position:absolute;left:0;top:0;width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:26px solid #ff3b3b;filter:drop-shadow(0 0 6px rgba(255,40,40,.8));transform-origin:50% 50%;display:none}
+#edges .e.or{border-bottom-color:#ffb020;filter:drop-shadow(0 0 6px rgba(255,170,30,.8))}
+body.touch #radar{width:96px;height:96px}
+body.touch #ticker{display:none}
+#swipezone{position:absolute;right:0;bottom:0;width:50%;height:70%;pointer-events:auto}
+#replay{position:fixed;left:18px;top:64px;display:none;align-items:center;gap:8px;font:400 26px/1 Bangers,Impact,sans-serif;letter-spacing:2px;color:#fff;background:rgba(10,8,20,.72);padding:8px 14px;border-radius:8px;z-index:30;pointer-events:auto;cursor:pointer}
+#replay i{width:11px;height:11px;border-radius:50%;background:#ff3b3b;animation:blink 1s infinite}
+#replay small{font:600 11px system-ui,sans-serif;letter-spacing:0;opacity:.7;margin-left:6px}
+body.replaying #replay{display:flex}
+body.replaying #touch .tb,body.replaying #struggle{opacity:.25}
+body.replaying #banner,body.replaying #callouts{opacity:0}
+@keyframes blink{50%{opacity:.2}}
+.devlook{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.12);display:flex;gap:10px;align-items:center}
+.devlook .segc{margin:0}
+.lbl small{opacity:.6;font-weight:500}
+#stickzone{position:absolute;left:0;bottom:0;width:50%;height:70%;pointer-events:auto}
+#stickbase{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);opacity:0;pointer-events:none}
+#stickbase.on{opacity:1}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.35)}
+.tb{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,16,40,.55);font-weight:900;font-size:12px;letter-spacing:.04em;display:grid;place-items:center;color:#fff}
+.tb.down{background:rgba(255,210,63,.55);transform:scale(.94)}
+#ba{width:92px;height:92px;right:max(22px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));border-color:var(--yel);font-size:14px}
+#bb{width:66px;height:66px;right:calc(max(22px,env(safe-area-inset-right)) + 104px);bottom:max(22px,env(safe-area-inset-bottom))}
+#bc{width:66px;height:66px;right:calc(max(22px,env(safe-area-inset-right)) + 14px);bottom:calc(max(26px,env(safe-area-inset-bottom)) + 104px)}
+/* overlays */
+.ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.ov.on{display:flex}
+#title{background:radial-gradient(ellipse at 50% 30%,rgba(7,6,15,.25),rgba(7,6,15,.85))}
+.card{background:var(--panel);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:22px;width:min(560px,100%);max-height:100%;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6);backdrop-filter:blur(6px)}
+h1{margin:0;font-size:clamp(36px,7vw,58px);font-weight:900;font-style:italic;letter-spacing:-.01em;line-height:1}
+h1 span{color:var(--or)}
+.tag{color:var(--mute);margin:6px 0 18px}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--mute);margin:12px 0 6px}
+.segc{display:flex;gap:6px}
+.segc button{flex:1;padding:10px 6px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);font-weight:700}
+.segc button.sel{background:var(--or);border-color:var(--or);color:#1a0d00}
+.big{display:block;width:100%;margin-top:18px;padding:14px;border-radius:12px;border:0;background:linear-gradient(90deg,#ff8a2a,#ff5a3c);color:#1a0d00;font-weight:900;font-size:18px;letter-spacing:.04em}
+.ghost{display:block;width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:transparent;font-weight:700}
+#how{display:none;margin-top:10px;font-size:13.5px;color:#d9d4ee}
+#how.open{display:block}
+#how h3{margin:12px 0 4px;font-size:14px;color:var(--yel)}
+#how ul{margin:0;padding-left:18px}#how li{margin:3px 0}
+kbd{background:rgba(255,255,255,.12);border-radius:4px;padding:0 5px;font:inherit;font-size:12px}
+table{width:100%;border-collapse:collapse;margin-top:10px}td,th{padding:5px 8px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08)}td:first-child{text-align:left;color:var(--mute)}
+#brk-score{font-size:44px;font-weight:900;text-align:center;margin:6px 0}
+#brk-title{text-align:center}
+.rot{display:none}
+@media (orientation:portrait) and (pointer:coarse){.rot{display:block;font-size:12px;color:var(--yel);margin-top:8px}}
+@media (max-height:520px){
+ #board{transform:translateX(-50%) scale(.72);transform-origin:top center}
+ #chips{top:calc(max(6px,env(safe-area-inset-top)) + 50px)}#chips b{font-size:9.5px;padding:2px 6px}
+ #who{font-size:10.5px;padding:3px 8px}
+ #banner .bt{font-size:clamp(28px,7vw,52px)}
+ #pop{top:30%}
+ body.touch #ticker{top:auto;bottom:max(8px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:44vw;font-size:10.5px;align-items:center}
+ body.touch #ticker div:not(:last-child){display:none}
+ body.touch #struggle{top:auto;bottom:max(34px,env(safe-area-inset-bottom));width:min(400px,46vw);padding:5px 9px}
+ #stmsg{font-size:11.5px;margin-bottom:3px}.lab{font-size:9.5px}.bar{height:7px}
+ .card{padding:16px}.lbl{margin:8px 0 4px}.segc button{padding:7px 4px}.big{margin-top:12px;padding:11px}.tag{margin:4px 0 10px}
+ #ba{width:80px;height:80px}#bb,#bc{width:58px;height:58px}#bb{right:calc(max(22px,env(safe-area-inset-right)) + 92px)}#bc{bottom:calc(max(26px,env(safe-area-inset-bottom)) + 92px)}
+}
+
+/* ---- anime FX layer ---- */
+:root{--manga:"Bangers","Impact","Arial Black",system-ui,sans-serif}
+#vign{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,8,.55));z-index:1}
+#speed{position:fixed;inset:-20%;pointer-events:none;opacity:0;z-index:2;--cx:50vw;--cy:50vh;
+ background:repeating-conic-gradient(from 0deg at calc(var(--cx) + 20%) calc(var(--cy) + 20%),rgba(255,255,255,.75) 0deg .5deg,transparent .9deg 4.5deg,rgba(255,255,255,.45) 5deg 5.3deg,transparent 5.8deg 9deg);
+ -webkit-mask:radial-gradient(circle at calc(var(--cx) + 20%) calc(var(--cy) + 20%),transparent 16vmin,#000 46vmin);mask:radial-gradient(circle at calc(var(--cx) + 20%) calc(var(--cy) + 20%),transparent 16vmin,#000 46vmin);animation:spin .18s steps(3) infinite}
+@keyframes spin{33%{transform:rotate(1.5deg)}66%{transform:rotate(-1deg)}}
+#impact{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;background:#fff;mix-blend-mode:difference}
+#impact.on{animation:imp .22s ease-out forwards}
+@keyframes imp{0%{opacity:.45;background:#fff;mix-blend-mode:normal}100%{opacity:0;background:#fff;mix-blend-mode:normal}}
+#impact.red.on{animation:impr .3s ease-out forwards}
+@keyframes impr{0%{opacity:.4;background:#ff2b3b;mix-blend-mode:normal}100%{opacity:0;background:#ff2b3b;mix-blend-mode:normal}}
+.bars{position:fixed;left:0;right:0;height:0;background:#000;z-index:3;pointer-events:none;transition:height .18s ease}
+#bt{top:0}#bb2{bottom:0}
+body.cine .bars{height:6vh}
+body.cine #hud #keys,body.cine #hud #ticker,body.cine #hud #chips{opacity:.0}
+#callouts{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+
+.co{position:absolute;transform:translate(-50%,-50%) rotate(var(--r));font:400 clamp(20px,3.4vw,36px)/1 var(--manga);letter-spacing:.04em;color:#fff;-webkit-text-stroke:2px #0a0612;paint-order:stroke fill;text-shadow:3px 3px 0 #0a0612;animation:co .9s cubic-bezier(.2,1.6,.4,1) forwards;white-space:nowrap}
+.co.xl{font-size:clamp(26px,4.6vw,50px)}
+.co.or{color:#ffb12a}.co.bl{color:#6fb4ff}.co.red{color:#ff4a5a}
+@keyframes co{0%{opacity:0;transform:translate(-50%,-50%) rotate(var(--r)) scale(2.4)}12%{opacity:1;transform:translate(-50%,-50%) rotate(var(--r)) scale(.92)}20%{transform:translate(-50%,-50%) rotate(var(--r)) scale(1.05)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-62%) rotate(var(--r)) scale(1)}}
+#cutin{position:fixed;left:0;width:min(620px,70vw);bottom:12%;z-index:4;pointer-events:none;opacity:0}
+#cutin.on{animation:cin 1.7s ease forwards}
+@keyframes cin{0%{opacity:0;transform:translateX(-100%) skewY(-4deg)}12%{opacity:1;transform:translateX(0) skewY(-4deg)}80%{opacity:1;transform:translateX(0) skewY(-4deg)}100%{opacity:0;transform:translateX(-100%) skewY(-4deg)}}
+.ci-band{display:flex;align-items:center;gap:14px;padding:6px 18px 6px 3vw;background:linear-gradient(90deg,#0a0612 0 20%,var(--c1) 20% 100%);border-block:5px solid #0a0612;box-shadow:0 0 0 3px #fff inset}
+.ci-band.or{--c1:#ff6a12}.ci-band.bl{--c1:#1f6dff}.ci-band.red{--c1:#d0142c}
+.ci-num{font:400 clamp(34px,5vw,60px)/1 var(--manga);color:#fff;-webkit-text-stroke:3px #0a0612;paint-order:stroke fill;min-width:1.4em;text-align:center}
+.ci-tag{font:700 12px/1 system-ui;letter-spacing:.18em;color:#0a0612;background:#ffd23f;display:inline-block;padding:3px 8px}
+.ci-name{font:400 clamp(24px,3.6vw,40px)/1 var(--manga);color:#fff;letter-spacing:.04em;-webkit-text-stroke:2px #0a0612;paint-order:stroke fill;text-shadow:4px 4px 0 #0a0612}
+.ci-bars{display:flex;gap:12px;flex-wrap:wrap;margin-top:4px}
+.ci-bars span{font:700 11px system-ui;color:#fff;display:flex;align-items:center;gap:5px}
+.ci-bars i{display:block;width:70px;height:7px;background:rgba(0,0,0,.45)}.ci-bars b{display:block;height:100%;background:#ffd23f}
+/* ---- dev panel ---- */
+#dev{position:fixed;top:0;right:0;bottom:0;width:min(380px,92vw);background:rgba(10,8,22,.96);border-left:1px solid rgba(255,255,255,.15);z-index:20;transform:translateX(105%);transition:transform .2s;display:flex;flex-direction:column;font-size:13px}
+#dev.on{transform:none}
+.devhead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.12)}
+.devhead b{font:400 22px var(--manga);letter-spacing:.06em;color:#ffd23f}
+.devcount{color:var(--mute);font-size:12px;flex:1}
+.devbody{overflow:auto;flex:1;padding:6px 10px 20px}
+#dev details{border-bottom:1px solid rgba(255,255,255,.08);padding:4px 0}
+#dev summary{cursor:pointer;font-weight:800;padding:6px 0;display:flex;justify-content:space-between;align-items:center}
+#dev .rg{font-size:11px;background:transparent;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:2px 8px}
+#dev .row{display:grid;grid-template-columns:1fr 84px 62px;gap:6px;align-items:center;padding:3px 0}
+#dev .row span{color:#d6d1ea;font-size:12px}
+#dev .row.mod span{color:#ffd23f}
+#dev input[type=range]{width:100%;accent-color:#ff8a2a}
+#dev input[type=number]{width:100%;background:#1a1630;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:3px 4px;font:inherit;font-size:12px}
+.devfoot{max-height:44vh;overflow:auto;padding:10px 12px;border-top:1px solid rgba(255,255,255,.12);display:flex;flex-wrap:wrap;gap:6px}
+.devfoot button,#dev .sq button{padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);font-weight:700;font-size:12px}
+#devio,#squadjson{display:none;width:100%;height:120px;background:#120f24;color:#e8e4ff;border:1px solid rgba(255,255,255,.2);border-radius:8px;font:11px/1.4 ui-monospace,monospace;padding:6px}
+#squadjson{display:block;height:160px}
+.devmsg,#squadmsg{color:#3ee69a;font-size:12px;min-height:1em;width:100%}
+#dev .sq{padding:8px 0}
+#dev .sq p{color:var(--mute);font-size:12px;margin:4px 0 6px}
+#devtab{display:none}
+body.touch.playing #devtab{display:block}
+#squads{display:none;margin-top:10px;font-size:13px}#squads.open{display:block}
+#squads h3{margin:10px 0 2px}#squads td,#squads th{padding:3px 5px;font-size:12px}#squads small{display:block;color:var(--mute);font-size:10.5px}
+#squads .note{color:var(--mute);font-size:12px}.scroll{overflow-x:auto}
+h1,#banner .bt,#pop{font-family:var(--manga)!important;letter-spacing:.04em;font-style:normal!important}
+#banner .bt{-webkit-text-stroke:3px #0a0612;paint-order:stroke fill;text-shadow:6px 6px 0 #0a0612}
+#pop{-webkit-text-stroke:2px #0a0612;paint-order:stroke fill}
+@media (prefers-reduced-motion:reduce){#speed{animation:none}}
+</style>
+</head><body>
+<canvas id="c"></canvas>
+<div id="vign"></div><div id="speed"></div><div class="bars" id="bt"></div><div class="bars" id="bb2"></div>
+<div id="cutin"></div><div id="callouts"></div><div id="impact"></div>
+
+<div id="hud">
+  <div id="board">
+    <div class="tm t0"><div class="nm or">YOU</div><div class="sc" id="s0">0</div><div class="dots" id="dots0"></div></div>
+    <div class="mid">
+      <div id="clock">0:00</div><div id="halfl">1st half</div>
+    </div>
+    <div class="mid"><div class="raidbox" id="raidbox"><svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle id="ring" cx="22" cy="22" r="18"/></svg><div id="rt">30</div></div></div>
+    <div class="tm t1"><div class="nm bl">CPU</div><div class="sc" id="s1">0</div><div class="dots" id="dots1"></div></div>
+  </div>
+  <div id="chips"></div>
+  <div id="who"></div>
+  <div id="ticker"></div>
+  <div id="keys"></div>
+  <div id="banner"></div>
+  <canvas id="radar" width="260" height="260"></canvas>
+  <div id="xhair"></div>
+  <div id="edges"></div>
+  <div id="pop"></div>
+  <div id="struggle">
+    <div id="stmsg"></div>
+    <div class="lab"><span>Raider reach → midline</span><span id="stm"></span></div>
+    <div class="bar"><i id="reachbar"></i></div>
+    <div class="lab"><span>Defence pin</span><span>tackle at full</span></div>
+    <div class="bar"><i id="pinbar"></i></div>
+  </div>
+</div>
+
+<div id="touch">
+  <div id="stickzone"></div>
+  <div id="swipezone"></div>
+  <div id="stickbase"><div id="knob"></div></div>
+  <div class="tb" id="ba">TOUCH</div>
+  <div class="tb" id="bb">KICK</div>
+  <div class="tb" id="bc">DUBKI</div>
+</div>
+
+<div id="tr"><button id="devtab" title="Dev panel">⚙</button><button id="pbtn" title="Pause">⏸</button><button id="cam" title="Camera (V)">🎥</button><button id="mute" title="Sound (M)">🔊</button></div>
+
+<div class="ov on" id="title"><div class="card">
+  <h1>KABADDI <span>3D</span></h1>
+  <div class="tag">Raid deep, touch, and drag them back over the midline. Or close your chain and take the raider down.</div>
+  <div class="lbl">Opponent</div>
+  <div class="segc" id="diffseg"><button data-v="easy">Easy</button><button data-v="pro" class="sel">Pro</button><button data-v="legend">Legend</button></div>
+  <div class="lbl">Match</div>
+  <div class="segc" id="lenseg"><button data-v="120">Quick · 2×2 min</button><button data-v="180" class="sel">Standard · 2×3 min</button><button data-v="300">Long · 2×5 min</button></div>
+  <div class="lbl">Look <small>(G to switch in game)</small></div>
+  <div class="segc lookseg"><button data-v="broadcast">Broadcast</button><button data-v="anime">Anime</button><button data-v="clean">Clean</button></div>
+  <button class="big" id="play">PLAY VS CPU</button>
+  <div class="rot">Turn your phone sideways for the best view.</div>
+  <button class="ghost" id="howbtn">How to play</button>
+  <button class="ghost" id="squadbtn">Squads &amp; ratings</button>
+  <div id="squads"></div>
+  <button class="ghost" id="devbtn">Dev panel (F5)</button>
+  <div id="how">
+    <h3>Raiding (you attack)</h3>
+    <ul>
+      <li>You have <b>30 seconds</b>. Cross the midline and step past the <b>baulk line</b> (first line), or touch someone, or you're out.</li>
+      <li><kbd>J</kbd> / TOUCH: lunge with a hand touch. <kbd>K</kbd> / KICK: longer toe touch, slower to recover.</li>
+      <li>Every defender you touch is out <b>if you get back</b> over the midline.</li>
+      <li>With 6+ defenders on the mat, kick past the <b>bonus line</b> (second line) for a bonus point.</li>
+      <li><kbd>L</kbd> / DUBKI: duck under a hold or a chain. If they catch you, <b>mash J</b> to drag them toward the midline. Your hand touching it wins the raid and every holder is out.</li>
+    </ul>
+    <h3>Defending: you run a chain</h3>
+    <ul>
+      <li>Defenders hold hands in chains (the glowing links). You control a whole chain: your man has the bright ring, your partners the faint rings, and they move with you.</li>
+      <li><kbd>J</kbd> / CLOSE: the chain closes on the raider. It takes a split second to shut (the links flash red). If he is still inside when it shuts, you have him.</li>
+      <li>Close too early and the chain breaks: it's weak for a moment and the raider can walk through. Wait for him to commit: right after a touch, when he goes deep, or when his back is turned.</li>
+      <li>A raider who runs into joined hands gets caught. The only way under a chain is a dubki.</li>
+      <li><kbd>K</kbd> / DASH: shove a raider near the sideline out. <kbd>L</kbd> / SWITCH: take the next chain.</li>
+      <li>In the struggle, <b>mash J</b> to pin him. With 3 or fewer defenders left, a tackle is a <b>Super Tackle</b> (2 points).</li>
+    </ul>
+    <h3>Phone</h3>
+    <ul><li>Left thumb moves. Drag on the right side of the screen to look around; tap it (or TOUCH / CLOSE) to act. Gamepad: right stick looks.</li>
+    <li>You play in first person. The radar (top left) shows everyone around you, and red arrows on the screen edge warn you about defenders behind you. 🎥 switches to a close over-the-shoulder view.</li></ul>
+    <h3>Match rules</h3>
+    <ul>
+      <li>Teams alternate raids. Two empty raids in a row means the next one is <b>do-or-die</b>.</li>
+      <li>Each point you score revives one of your out players. Wipe out the whole team for an <b>All Out</b> (+2).</li>
+      <li>Keyboard: <kbd>WASD</kbd>/arrows, mouse to look (click the game to lock the mouse), <kbd>Q</kbd>/<kbd>E</kbd> turn, <kbd>V</kbd> camera (first person / over the shoulder / TV), <kbd>G</kbd> look, <kbd>P</kbd> pause, <kbd>M</kbd> sound. Gamepads work too.</li>
+    </ul>
+  </div>
+</div></div>
+
+<div class="ov" id="pause"><div class="card"><h1>PAUSED</h1><div class="lbl">Look</div><div class="segc lookseg"><button data-v="broadcast">Broadcast</button><button data-v="anime">Anime</button><button data-v="clean">Clean</button></div><button class="big" id="resume">Resume</button><button class="ghost" id="quit">Quit to menu</button></div></div>
+<div class="ov" id="brk"><div class="card"><h1 id="brk-title">HALF TIME</h1><div id="brk-score"></div><table id="brk-table"></table><button class="big" id="brk-go">Continue</button><button class="ghost" id="brk-menu">Main menu</button></div></div>
+<div id="replay"><i></i>REPLAY<small>tap or press any button to skip</small></div>
+<div id="dev">
+  <div class="devhead"><b>DEV</b><span class="devcount"></span><button id="devclose" class="rg" style="font-size:16px;padding:2px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:transparent">✕</button></div>
+  <div class="devbody"></div>
+  <div class="devfoot">
+    <button id="devexport">Export JSON</button><button id="devimport">Import JSON</button><button id="devreset">Reset all</button>
+    <textarea id="devio" spellcheck="false"></textarea><div class="devmsg"></div>
+    <div class="sq" style="width:100%"><b>Squads (ratings 0-100)</b><p>Paste your own players here, real stats included: 2 teams × 7 players in role order (left corner → right corner).</p>
+    <textarea id="squadjson" spellcheck="false"></textarea>
+    <div style="display:flex;gap:6px;margin-top:6px"><button id="squadapply">Apply squads</button><button id="squadreset">Default squads</button></div><div id="squadmsg"></div></div>
+  </div>
+</div>
+<script>/*BUNDLE*/</script>
+</body></html>

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Human Chain</title>
+<meta name="claude:search" content="A retro top-down kabaddi defense game where you steer a whole chain of defenders holding hands with one finger or the mouse. Rope physics let you swing the tail like a whip, flip which end leads, and wrap a bot raider with two links at once to tackle him. Touched links leave the chain, tackles bring them back. Pixel-art physics arcade with touch controls.">
+</head><body>
+<script src="common.js"></script>
+<script>
+{
+const C = K.court, MID = C.mid, W = K.W, H = K.H, CY = (C.y0 + C.y1) / 2;
+const L = 17, MAXN = 6, RAIDS = 12, BREATH = 9;
+let mode = 'menu', nodes = [], bench = [], lead = 0, raidNo = 0, me = 0, them = 0, banner = null, raid = null;
+const target = { x: MID + 120, y: CY };
+let finger = null;
+const R = { x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0, anim: 0, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0, col: '#ff8a1a', trim: '#7a2e00', skin: 1 };
+function mkNode(i) { return { i, x: MID + 100, y: CY, px: MID + 100, py: CY, fx: -1, fy: 0, anim: 0, col: '#2ee6a8', trim: '#0b5d45', skin: i % 4, touched: false, flash: 0 }; }
+
+function newGame() {
+  nodes = []; bench = []; for (let i = 0; i < MAXN; i++) nodes.push(mkNode(i));
+  raidNo = 0; me = 0; them = 0; startRaid();
+}
+function layoutChain() {
+  const n = nodes.length;
+  nodes.forEach((p, k) => { p.x = p.px = MID + 110; p.y = p.py = CY + (k - (n - 1) / 2) * L; p.touched = false; });
+  lead = 0; target.x = nodes[0].x; target.y = nodes[0].y;
+}
+function startRaid() {
+  raidNo++;
+  layoutChain();
+  const lvl = Math.min(1, (raidNo - 1) / (RAIDS - 1));
+  Object.assign(R, { x: MID - 24, y: K.rnd(90, 210), vx: 0, vy: 0, fx: 1, fy: 0, lunge: 0, lungeT: 0, rec: 0, dashT: 0, dashCD: 0 });
+  raid = { breath: BREATH, entered: false, baulk: false, touched: [], window: 0, lvl, react: K.lerp(0.32, 0.14, lvl), speed: K.lerp(92, 112, lvl), dodge: K.lerp(0.3, 0.85, lvl), ai: { t: 0, mode: 'baulk', tgt: null }, chant: 0, superOn: nodes.length <= 3 };
+  banner = { t: 1.1, txt: 'RAID ' + raidNo + '/' + RAIDS, sub: nodes.length + ' IN THE CHAIN' + (raid.superOn ? ' - SUPER TACKLE ON' : ''), col: '#2ee6a8' };
+  mode = 'ready'; K.sfx('whistle');
+}
+function endRaid(won, txt) {
+  mode = 'result';
+  if (won) {
+    const pts = raid.superOn ? 2 : 1; me += pts;
+    for (let k = 0; k < pts && bench.length; k++) { const p = bench.shift(); nodes.push(p); }
+    banner = { t: 1.8, txt, sub: '+' + pts + ' YOU' + (bench.length < MAXN - nodes.length ? '' : ''), col: '#2ee6a8' }; K.sfx('point');
+  } else {
+    const outs = raid.touched.filter(p => nodes.includes(p));
+    them += outs.length;
+    nodes = nodes.filter(p => !outs.includes(p)); bench.push(...outs);
+    banner = { t: 1.8, txt, sub: outs.length ? outs.length + ' LINK' + (outs.length > 1 ? 'S' : '') + ' OUT  +' + outs.length + ' RAIDER' : 'NO POINT', col: outs.length ? '#ff8a1a' : '#fff' };
+    K.sfx(outs.length ? 'out' : 'blip');
+    if (!nodes.length) { them += 2; banner.sub = 'ALL OUT! +2 RAIDER'; }
+  }
+  nodes.forEach((p, k) => p.i = k);
+  K.shake(3, 0.25);
+}
+
+// ---------- controls: pointer/finger steers the lead link ----------
+addEventListener('touchstart', e => { const t = e.touches[0]; if (t && !(t.target.classList && t.target.classList.contains('tbtn'))) finger = K.toGame(t.clientX, t.clientY); }, { passive: true });
+addEventListener('touchmove', e => { for (const t of e.touches) if (!(t.target.classList && t.target.classList.contains('tbtn'))) { finger = K.toGame(t.clientX, t.clientY); break; } }, { passive: true });
+function readTarget(dt) {
+  const ax = K.axis({ l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'] }, false);
+  if (ax.x || ax.y) { target.x += ax.x * 140 * dt; target.y += ax.y * 140 * dt; K.mouse.moved = false; }
+  else if (finger) { target.x = finger.x; target.y = finger.y; }
+  else if (K.mouse.moved) { target.x = K.mouse.x; target.y = K.mouse.y; }
+  target.x = K.clamp(target.x, MID + 6, C.x1 - 6); target.y = K.clamp(target.y, C.y0 + 6, C.y1 - 6);
+}
+
+// ---------- verlet chain ----------
+function stepChain(dt) {
+  const n = nodes.length; if (!n) return;
+  const head = nodes[lead];
+  // head chases the target with a speed cap
+  const dx = target.x - head.x, dy = target.y - head.y, d = Math.hypot(dx, dy), mx = 130 * dt;
+  const hx = head.x + (d > mx ? dx / d * mx : dx), hy = head.y + (d > mx ? dy / d * mx : dy);
+  for (const p of nodes) {
+    if (p === head) { p.px = p.x; p.py = p.y; p.x = hx; p.y = hy; continue; }
+    const vx = (p.x - p.px) * 0.9, vy = (p.y - p.py) * 0.9;
+    p.px = p.x; p.py = p.y; p.x += vx; p.y += vy;
+  }
+  // distance constraints; head is pinned
+  for (let it = 0; it < 6; it++) {
+    for (let k = 0; k < n - 1; k++) {
+      const a = nodes[k], b = nodes[k + 1];
+      const ex = b.x - a.x, ey = b.y - a.y, e = Math.hypot(ex, ey) || 0.01, diff = (e - L) / e;
+      const wa = a === head ? 0 : b === head ? 1 : 0.5, wb = 1 - wa;
+      a.x += ex * diff * wa; a.y += ey * diff * wa; b.x -= ex * diff * wb; b.y -= ey * diff * wb;
+    }
+    for (const p of nodes) { p.x = K.clamp(p.x, MID + 6, C.x1 - 6); p.y = K.clamp(p.y, C.y0 + 6, C.y1 - 6); }
+  }
+  for (const p of nodes) {
+    const sp = Math.hypot(p.x - p.px, p.y - p.py) / dt; p.anim += sp * dt * 0.25;
+    const f = K.norm(R.x - p.x, R.y - p.y); p.fx = f.x; p.fy = f.y; if (p.flash > 0) p.flash -= dt;
+  }
+}
+function whip() {
+  // fling the tail end toward the raider: big velocity impulse along the chain
+  const n = nodes.length; if (n < 2) return;
+  const tailIdx = lead === 0 ? n - 1 : 0;
+  for (let k = 0; k < n; k++) {
+    const p = nodes[k], w = Math.abs(k - lead) / (n - 1);
+    const dir = K.norm(R.x - p.x, R.y - p.y), imp = 6 * w * w;
+    p.px -= dir.x * imp; p.py -= dir.y * imp;
+  }
+  K.sfx('lunge'); K.burst(nodes[tailIdx].x, nodes[tailIdx].y, '#fff', 6, 40);
+}
+
+// ---------- raider bot ----------
+function botRaid(dt) {
+  const ai = raid.ai, o = { x: 0, y: 0, act: false, dash: false };
+  const depth = R.x - MID;
+  ai.t -= dt;
+  if (ai.t <= 0) {
+    ai.t = raid.react * K.rnd(0.7, 1.3);
+    if (raid.touched.length || raid.breath < BREATH * 0.4) ai.mode = 'home';
+    else if (!raid.baulk) ai.mode = 'baulk';
+    else ai.mode = 'hunt';
+    // aim for an end link (they can't be wrapped as easily)
+    const ends = [nodes[0], nodes[nodes.length - 1]];
+    ai.tgt = ends.sort((a, b) => K.dist(a, R) - K.dist(b, R))[0];
+    if (ai.mode === 'hunt' && ai.tgt && K.dist(R, ai.tgt) < 27 && R.rec <= 0) o.act = true;
+    // dodge a whipping link
+    for (const p of nodes) { const v = Math.hypot(p.x - p.px, p.y - p.py) / dt; if (v > 160 && K.dist(p, R) < 46 && Math.random() < raid.dodge && R.dashCD <= 0) { o.dash = true; ai.dodge = K.norm(R.x - p.x, R.y - p.y); } }
+  }
+  let tx = R.x, ty = R.y;
+  if (ai.mode === 'home') { tx = MID - 30; ty = R.y; }
+  else if (ai.mode === 'baulk') { tx = MID + C.baulk + 10; ty = ai.tgt ? ai.tgt.y + (R.y < CY ? -36 : 36) : CY; }
+  else if (ai.tgt) { tx = ai.tgt.x - 18; ty = ai.tgt.y + (R.y < ai.tgt.y ? -12 : 12); }
+  let v = K.norm(tx - R.x, ty - R.y);
+  let rx = 0, ry = 0;
+  for (const p of nodes) { const d = K.dist(p, R); if (d < 40 && p !== ai.tgt) { rx += (R.x - p.x) / d * (40 - d) / 40; ry += (R.y - p.y) / d * (40 - d) / 40; } }
+  v = K.norm(v.x + rx * (ai.mode === 'home' ? 2 : 1), v.y + ry * (ai.mode === 'home' ? 2 : 1));
+  if (ai.dodge && R.dashT > 0) v = K.norm(v.x + ai.dodge.x * 2, v.y + ai.dodge.y * 2);
+  if (Math.hypot(tx - R.x, ty - R.y) < 4 && ai.mode !== 'home') v = { x: 0, y: 0 };
+  o.x = v.x; o.y = v.y;
+  return o;
+}
+function stepRaider(inp, dt) {
+  R.dashCD -= dt; R.rec -= dt;
+  let sp = raid.speed; if (R.rec > 0) sp *= 0.45;
+  if (R.dashT > 0) { R.dashT -= dt; sp = 220; }
+  if (inp.dash && R.dashCD <= 0) { R.dashT = 0.16; R.dashCD = 1; K.sfx('dash'); }
+  const k = Math.min(1, dt * 14);
+  R.vx += (inp.x * sp - R.vx) * k; R.vy += (inp.y * sp - R.vy) * k;
+  if (Math.hypot(inp.x, inp.y) > 0.2) { const n = K.norm(inp.x, inp.y); R.fx = n.x; R.fy = n.y; }
+  R.x = K.clamp(R.x + R.vx * dt, C.x0 + 6, C.x1 - 6); R.y = K.clamp(R.y + R.vy * dt, C.y0 + 6, C.y1 - 6);
+  R.anim += Math.hypot(R.vx, R.vy) * dt * 0.25;
+  if (R.lungeT > 0) { R.lungeT -= dt; R.lunge = 1; if (R.lungeT <= 0) { R.lunge = 0; R.rec = 0.3; } }
+  if (inp.act && R.lungeT <= 0 && R.rec <= 0) { R.lungeT = 0.2; K.sfx('lunge'); }
+}
+
+function update(dt) {
+  if (mode === 'menu') { if (K.hit('Enter', 'Space', 'Tap')) { K.sfx('whistle'); newGame(); } return; }
+  if (mode === 'over') { if (K.hit('Enter', 'Space', 'Tap')) mode = 'menu'; return; }
+  readTarget(dt);
+  if (K.hit('KeyF', 'KeyE', 'KeyL')) { lead = lead === 0 ? nodes.length - 1 : 0; K.sfx('blip'); }
+  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+  if (mode === 'ready') { stepChain(dt); if (!banner) mode = 'live'; return; }
+  if (mode === 'result') { stepChain(dt); if (!banner) { if (raidNo >= RAIDS || !nodes.length) { mode = 'over'; K.sfx('crowd'); } else startRaid(); } return; }
+  if (K.hit('Space', 'Mouse', 'KeyJ')) whip();
+  stepChain(dt);
+  stepRaider(botRaid(dt), dt);
+  raid.breath -= dt;
+  raid.chant -= dt; if (raid.chant <= 0 && raid.entered) { raid.chant = 0.42; K.sfx('chant'); }
+  const depth = R.x - MID;
+  if (depth > 8) raid.entered = true;
+  if (depth >= C.baulk) raid.baulk = true;
+  // contacts: raider vs links
+  const reach = R.lungeT > 0 ? { x: R.x + R.fx * 15, y: R.y + R.fy * 15 } : R;
+  let contacts = 0;
+  for (const p of nodes) {
+    const body = K.dist(p, R) < 13;
+    if (body) contacts++;
+    if (!p.touched && (body || K.dist(reach, p) < 9)) {
+      p.touched = true; p.flash = 0.3; raid.touched.push(p); raid.window = 0.4;
+      K.sfx('tag'); K.burst(p.x, p.y, '#fff', 10); K.float('TOUCH', p.x, p.y - 18, '#ff8a1a');
+    }
+  }
+  if (raid.window > 0) raid.window -= dt;
+  // wrap: two links on him at once (or a second link closing in during the touch window)
+  if (contacts >= 2 || (raid.window > 0 && contacts >= 1 && raid.touched.length && nodes.some(p => !p.touched && K.dist(p, R) < 15))) {
+    K.hitstop = 0.14; K.shake(6, 0.35); K.sfx('grab'); K.burst(R.x, R.y, '#2ee6a8', 30);
+    return endRaid(true, nodes.length <= 3 ? 'SUPER TACKLE!' : 'CHAIN WRAP!');
+  }
+  if (raid.entered && depth < -3) {
+    if (!raid.touched.length && !raid.baulk) { me += 1; mode = 'result'; banner = { t: 1.6, txt: 'BAULK MISSED', sub: '+1 YOU', col: '#2ee6a8' }; K.sfx('point'); return; }
+    return endRaid(false, raid.touched.length ? 'RAIDER ESCAPED' : 'EMPTY RAID');
+  }
+  if (raid.breath <= 0) { if (depth > 0) return endRaid(true, 'OUT OF BREATH'); return endRaid(false, 'EMPTY RAID'); }
+}
+
+function draw(c) {
+  K.drawCourt(c);
+  if (mode === 'menu') {
+    K.panel(60, 34, 360, 204);
+    K.text('HUMAN CHAIN', W / 2, 50, 16, '#ffd166', 'center');
+    K.text('STEER THE WHOLE DEFENSE AS ONE ROPE', W / 2, 76, 8, '#fff', 'center');
+    const ls = K.isTouch ? ['DRAG A FINGER: LEAD LINK FOLLOWS', 'WHIP: FLING THE TAIL AT HIM', 'FLIP: OTHER END LEADS'] : ['MOUSE OR WASD: LEAD LINK FOLLOWS', 'CLICK / SPACE: WHIP THE TAIL', 'F: FLIP WHICH END LEADS'];
+    ls.forEach((l, i) => K.text(l, W / 2, 96 + i * 14, 8, '#9fd8ff', 'center'));
+    K.text('2 LINKS ON THE RAIDER AT ONCE = TACKLE', W / 2, 146, 8, '#ffe14d', 'center');
+    K.text('TOUCHED LINKS LEAVE. TACKLES REVIVE.', W / 2, 160, 8, '#ffe14d', 'center');
+    K.text(RAIDS + ' RAIDS - OUTSCORE THE RAIDER', W / 2, 176, 8, '#aaa', 'center');
+    K.text(K.isTouch ? 'TAP TO START' : 'CLICK / ENTER', W / 2, 206, 8, (performance.now() / 400 | 0) % 2 ? '#fff' : '#ffd166', 'center');
+    return;
+  }
+  // target marker
+  c.strokeStyle = 'rgba(255,255,255,0.35)'; c.strokeRect((target.x - 4) | 0, (target.y - 4) | 0, 8, 8);
+  // linked hands
+  c.strokeStyle = '#c68642'; c.lineWidth = 2; c.beginPath();
+  nodes.forEach((p, k) => k ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke();
+  const list = nodes.concat(mode !== 'menu' ? [R] : []).sort((a, b) => a.y - b.y);
+  for (const p of list) { p.ring = p === R ? '#ffe14d' : p === nodes[lead] ? '#fff' : p.touched ? '#ff5a5a' : null; K.drawPlayer(c, p); }
+  // bench
+  bench.forEach((p, k) => { c.fillStyle = p.col; c.fillRect(C.x1 - 8 - k * 14, C.y0 - 12, 8, 8); });
+  K.drawParts(c); K.drawFloats(c);
+  c.fillStyle = '#000b'; c.fillRect(0, 0, W, 26);
+  K.text('YOU ' + me, 70, 9, 8, '#2ee6a8', 'center');
+  K.text(them + ' RAIDER', W - 70, 9, 8, '#ff8a1a', 'center');
+  if (raid) { const b = raid.breath / BREATH; K.bar(W / 2 - 60, 6, 120, 6, b, b < 0.3 ? '#ff4d4d' : '#ffb347'); K.text('RAID ' + raidNo + '/' + RAIDS, W / 2, 15, 8, '#ccc', 'center', false); }
+  if (banner) {
+    K.panel(0, H / 2 - 22, W, 44);
+    K.text(banner.txt, W / 2, H / 2 - 12, 12, banner.col, 'center');
+    if (banner.sub) K.text(banner.sub, W / 2, H / 2 + 6, 8, '#fff', 'center');
+  }
+  if (mode === 'over') {
+    const win = me > them;
+    K.panel(90, 80, 300, 100);
+    K.text(win ? 'WALL HOLDS!' : me === them ? 'DRAW' : 'BROKEN CHAIN', W / 2, 100, 16, win ? '#2ee6a8' : '#ff8a1a', 'center');
+    K.text(me + ' - ' + them, W / 2, 128, 12, '#fff', 'center');
+    K.text('TAP / ENTER', W / 2, 156, 8, '#aaa', 'center');
+  }
+}
+K.boot('Human Chain', () => {
+  K.setStickVisible(false);
+  K.touchButtons([{ code: 'KeyL', label: 'FLIP' }, { code: 'KeyJ', label: 'WHIP', big: true }]);
+  K.start(update, draw);
+});
+}
+</script>
+</body></html>
