@@ -65,7 +65,6 @@ export class Game {
     p.x = sg * (2.2 + k * 0.75); p.z = -7.6; p.yaw = Math.PI / 2; p.state = 'bench'; p.vx = p.vz = 0; p.act = null; p.touched = false;
   }
 
-  // ---------------------------------------------------------------- raids --
   startMatch() { this.newMatch(); this.raiding = 0; this.firstRaider = 0; this.beginRaid(); }
 
   pickRaider(t) {
@@ -123,7 +122,6 @@ export class Game {
     }
   }
 
-  // --------------------------------------------------------------- update --
   update(dt, inp) {
     this.phaseT += dt;
     if (this.phase === 'menu' || this.phase === 'half' || this.phase === 'end' || this.phase === 'paused') { this.animAll(dt); return; }
@@ -170,7 +168,6 @@ export class Game {
   }
   pSpeed(p) { return (0.8 + 0.4 * p.st.spd) * (0.82 + 0.18 * p.stamina); }
 
-  // ---------------------------------------------------------------- raider --
   raiderUpdate(r, inp, dt) {
     const act = r.act;
     let sp = C.raidSpeed * this.pSpeed(r);
@@ -294,7 +291,6 @@ export class Game {
     }
   }
 
-  // ------------------------------------------------------------ raider AI --
   raiderAI(dt) {
     const r = this.raider, ai = this.ai, s = this.sideSign(this.raiding);
     const defs = this.alive(this.defTeam).filter((d) => d.state !== 'bench');
@@ -392,7 +388,6 @@ export class Game {
     return out;
   }
 
-  // -------------------------------------------------------------- defence --
   defenseUpdate(dt, inp, struggling = false) {
     const sg = this.sideSign(this.raiding); // defenders' half is depth>0
     const r = this.raider, rd = this.depth(r.x), rz = r.z;
@@ -406,7 +401,6 @@ export class Game {
       const free = c.members.filter((p) => !p.out && p.state !== 'holding' && p.state !== 'dive' && p.down <= 0);
       if (!free.length) continue;
       const isUser = c === userC;
-      // ----- targets (in depth/lateral space)
       let tx = c.home[0], tz = c.home[1];
       if (!struggling && this.phase !== 'pre') {
         // the line shifts toward the raider and keeps a gap from him
@@ -424,14 +418,12 @@ export class Game {
         c.ax = clamp(c.ax, 0.6, 6.2); c.az = clamp(c.az, -4.4, 4.4);
         tx = c.ax; tz = c.az;
       } else c.userInit = false;
-      // ----- actions
       if (!struggling && this.phase === 'raid') {
         if (isUser) {
           if (inp.a1 && c.closing <= 0) this.closeChain(c);
           if (inp.a2) this.holdAttempt(c);
         } else this.chainAI(c, dt, !!userC);
       }
-      // ----- move members
       if (c.closing > 0) {
         c.closing -= dt;
         c.cx += (r.x - c.cx) * Math.min(1, dt * 5); c.cz += (r.z - c.cz) * Math.min(1, dt * 5);
@@ -468,7 +460,6 @@ export class Game {
           if (d < 0.65) { const k = (0.65 - d) / (d || 1) * 0.5; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
         }
       }
-      // ----- individual timers (react holds, dives, down)
       for (const p of c.members) this.defenderUpdate(p, c, dt);
     }
   }
@@ -687,7 +678,6 @@ export class Game {
     if (ld < C.diveRange * 0.9 && (retreating || touchedHere) && rnd() < rate * dt * 0.8 * solo) { this.holdBy(lead, c, false); return; }
   }
 
-  // ------------------------------------------------------------ collisions --
   collisions(dt) {
     const r = this.raider; if (this.phase !== 'raid') return;
     const duck = r.act && r.act.type === 'dubki';
@@ -736,7 +726,6 @@ export class Game {
     }
   }
 
-  // -------------------------------------------------------------- struggle --
   startStruggle(holders, label, chain) {
     const r = this.raider;
     this.contact = true;
@@ -790,7 +779,6 @@ export class Game {
     if (S.pinT > C.pinTime || S.t > C.struggleMax) { this.endRaid('tackle', S.label, S.holders); }
   }
 
-  // ------------------------------------------------------------ raid end --
   checkRaidEnd() {
     const r = this.raider, dep = this.depth(r.x);
     // the court edges are solid for the raider: you can't lose a raid by holding a key too long
@@ -859,7 +847,6 @@ export class Game {
     this.beginRaid();
   }
 
-  // ------------------------------------------------------------ animation --
   animAll(dt) {
     const r = this.raider;
     const S = this.strug;

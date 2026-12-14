@@ -603,7 +603,6 @@ function formation(t) {
   G.links = links; G.groups = groups;
   return slots;
 }
-// ---------------------------------------------------------------- chain close ("tighten")
 // The core defensive move. A linked group closes on the raider together and
 // it takes CFG.tightenDur to shut. If the raider is still inside the closing
 // arc when it shuts, the chain has him. Shut too early, or get ducked under,

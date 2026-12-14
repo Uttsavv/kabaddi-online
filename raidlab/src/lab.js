@@ -12,7 +12,6 @@ const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI;
 const rnd = Math.random;
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 
-// ------------------------------------------------------------------ tuning --
 // (exposed on window.LAB.T so it can be tweaked live from the console)
 const T = {
   walk: 3.2, sprint: 5.9, accel: 15, brake: 26, turnSlow: 0.55,
@@ -26,7 +25,6 @@ const T = {
   raidTime: 30,
 };
 
-// ------------------------------------------------------------------ render --
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -52,7 +50,6 @@ function impact(x, y, z, big = 1) { burst.position.set(x, y, z); burstT = 0.32; 
 const midGlow = lineGlow(0.35, 10, 0x7dffb0); midGlow.position.x = 0;
 const baulkGlow = lineGlow(0.25, 10, 0xffffff); baulkGlow.position.x = T.baulk;
 
-// ---------------------------------------------------------------- entities --
 const SQ = { att: { color: '#ff7a1a', alt: '#1b1b22' }, def: { color: '#2f6bff', alt: '#e8ecf5' } };
 const R = mk('R', SQ.att, 0.45); R.st = { agi: 0.75, str: 0.6 };
 // a real defending half is only 6.5 m deep and 10 m wide: six men fill it
@@ -71,7 +68,6 @@ function mk(name, sq, skin, slotZ = 0) {
   return e;
 }
 
-// ------------------------------------------------------------------- input --
 // No buttons. Phone: drag anywhere to move. Run at a defender in reach and your hand goes out
 // (or tap him). Flick to dive (flick down = dive for home). In a hold, keep dragging back.
 // PC: hold the mouse button to run toward the pointer (or WASD). Right-click = dive toward it.
@@ -145,7 +141,6 @@ function readStick() {
   inp.mx = wx; inp.mz = wz; inp.mag = Math.min(1, l);
 }
 
-// -------------------------------------------------------------------- game --
 const G = { phase: 'intro', t: 0, clock: T.raidTime, tags: 0, crossed: false, stop: 0, shake: 0, focus: 0, record: { won: 0, lost: 0, pts: 0 }, msg: '', strug: null, result: null };
 
 function newRaid() {
@@ -158,7 +153,6 @@ function newRaid() {
 }
 function start() { $('intro').classList.add('hide'); newRaid(); }
 
-// ---------------------------------------------------------------- raider --
 function raider(dt) {
   const A = R.act;
   R.tagCd = Math.max(0, (R.tagCd || 0) - dt);
@@ -250,7 +244,6 @@ function startDive(dir) {
   sfx.dubki();
 }
 
-// --------------------------------------------------------------- defence --
 function pairDist(p) { return Math.min(...p.m.map((d) => Math.hypot(d.x - R.x, d.z - R.z))); }
 function pounce(p, delay, why) {
   if (p.st !== 'hold') return;
@@ -375,7 +368,6 @@ function endRaid(kind) {
   say('', 0);
 }
 
-// ------------------------------------------------------------------- loop --
 let ath = null, last = performance.now(), clockT = 0;
 const camPos = new THREE.Vector3(-4, 5, 0), camLook = new THREE.Vector3(3, 0, 0);
 const STANCE = { drop: 0, width: 0.2, lean: -0.3, reach: 0.32, hy: 0.72 };
@@ -405,7 +397,6 @@ function frame(now) {
   hud(dt);
 }
 
-// --------------------------------------------------------------- animation --
 // Grounded in how kabaddi players actually move (see reference notes):
 // - defenders stay squared up to the raider, low, arms forward, and move by shuffling
 //   sideways / backing off. They never turn their back or walk sideways on a forward clip.
@@ -524,7 +515,6 @@ function animate(dt) {
   });
 }
 
-// ----------------------------------------------------------------- visuals --
 function visuals(dt) {
   const t = clockT;
   for (const e of all) {
@@ -581,7 +571,6 @@ function labels() {
   });
 }
 
-// ------------------------------------------------------------------ camera --
 // Fixed direction. It slides with you and pushes in when it gets tense; it never rotates.
 const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
 function updateCamera(dt) {
@@ -601,7 +590,6 @@ function updateCamera(dt) {
   if (G.shake > 0) { G.shake -= dt; const s = G.shake * 0.12; cam.position.x += (rnd() - 0.5) * s; cam.position.y += (rnd() - 0.5) * s; }
 }
 
-// --------------------------------------------------------------------- HUD --
 let sayT = 0;
 function say(txt, dur) { $('msg').textContent = txt; $('msg').style.opacity = txt ? 1 : 0; sayT = dur; }
 function callout(txt) { const el = $('call'); el.textContent = txt; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
@@ -618,7 +606,6 @@ function hud(dt) {
   else $('strug').classList.add('hide');
 }
 
-// -------------------------------------------------------------------- boot --
 const LAB = window.LAB = { T, G, R, D, pairs, cam, inp, force: null, STANCE, newRaid, start };
 requestAnimationFrame(frame);
 (async () => {

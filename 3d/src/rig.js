@@ -104,7 +104,6 @@ function shadowTex() {
   SHADOW_TEX = new THREE.CanvasTexture(c); return SHADOW_TEX;
 }
 
-// ---- instanced pools
 const POOLS = {};
 const Z = new THREE.Matrix4().makeScale(0, 0, 0);
 const LOOKS = ['broadcast', 'anime', 'clean'];

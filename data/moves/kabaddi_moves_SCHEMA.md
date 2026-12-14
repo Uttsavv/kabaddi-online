@@ -1,5 +1,7 @@
 # Kabaddi moves database — schema
 
+Allowed values and formats are enforced by [`schema.mjs`](schema.mjs) (`npm test`); this page explains what the columns mean.
+
 File: `kabaddi_moves.csv` (same folder). One row = one **view** of one move: a time range in one video, from one camera angle.
 Several rows can share an `instance_id` when they show the **same real-world move** (live wide shot, slow-mo replay, review replay, a re-cut in another compilation).
 
@@ -25,7 +27,7 @@ Built from official Pro Kabaddi League / Star Sports / team-channel videos found
 | `start_s`, `end_s` | Seconds into the video. See `timestamp_method`. |
 | `camera_angle` | `wide`, `side`, `behind`, `close`, `overhead`, `slow-mo replay`, `review replay`, or `unknown`. |
 | `is_replay` | `y` if this view is a replay of an instance already logged, `n` otherwise. |
-| `outcome` | `success`, `fail`, `warning`, or blank (for celebrations). |
+| `outcome` | Result of the action from the mover's side, blank for celebrations. |
 | `points` | Points from the action if stated. |
 | `contact_point` | `ankle`, `thigh`, `waist`, `arm`, `hand`, `toe`, `back`, etc., if stated. |
 | `defenders_on_mat` | Number if stated (super tackle needs 3 or fewer, bonus needs 6 or more). |

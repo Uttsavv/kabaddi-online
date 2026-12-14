@@ -127,6 +127,7 @@ export function checkAsset(buf, kind, contract = CONTRACT) {
     let tris = 0;
     for (const n of meshNodes) for (const p of json.meshes[n.mesh].primitives) tris += (p.indices !== undefined ? json.accessors[p.indices].count : json.accessors[p.attributes.POSITION].count) / 3;
     if (tris > contract.body.budget.triangles) warnings.push(`${tris} triangles, budget is ${contract.body.budget.triangles} per athlete (15 on screen, phones)`);
+    for (const m of json.materials || []) if (m.normalTexture || m.occlusionTexture || m.pbrMetallicRoughness?.metallicRoughnessTexture) warnings.push(`material ${m.name} has normal/roughness/occlusion maps; the toon, Lambert and PBR looks only use the base colour texture`);
     for (const [i, img] of (json.images || []).entries()) {
       if (img.bufferView === undefined) { errors.push(`image ${i} is not embedded`); continue; }
       const bv = json.bufferViews[img.bufferView], size = imageSize(glb.bin.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength));
@@ -166,7 +167,7 @@ function main(argv) {
   let jobs;
   if (argv.length) {
     const asAt = argv.indexOf('--as'), kind = asAt >= 0 ? argv[asAt + 1] : 'body';
-    jobs = argv.filter((a, i) => a !== '--as' && i !== asAt + 1).map((f) => [f, kind]);
+    jobs = argv.filter((a, i) => asAt < 0 || (i !== asAt && i !== asAt + 1)).map((f) => [f, kind]);
   } else {
     jobs = Object.entries(CONTRACT.files).map(([f, k]) => [path.join(ROOT, f), k]);
   }

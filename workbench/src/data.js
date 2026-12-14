@@ -6,7 +6,6 @@ import VIDEOS_DB from './videos_db.json';
 
 export const VERSION = 1;
 
-// ------------------------------------------------------------- tuning --
 // Raid Lab's own constants (kabaddi/raidlab/lab.js, const T) next to the
 // main game's SPEC, in the same [default, min, max, step, label] shape.
 export const LAB_SPEC = {
@@ -33,7 +32,6 @@ export const TUNING_SPEC = { ...SPEC, ...LAB_SPEC };
 // Raid Lab keys carry a lab_ prefix (the game and Raid Lab both have accel, brake, raidTime).
 export function tuningDefaults() { const o = {}; for (const g in TUNING_SPEC) for (const k in TUNING_SPEC[g]) o[k] = TUNING_SPEC[g][k][0]; return o; }
 
-// ------------------------------------------------------------ squads --
 export const RATINGS = [['spd', 'Speed'], ['str', 'Strength'], ['agi', 'Agility'], ['raid', 'Raiding'], ['tkl', 'Tackling'], ['stam', 'Stamina']];
 export const ROLES = ['Raider', 'Left corner', 'Right corner', 'Left cover', 'Right cover', 'Centre', 'All-rounder'];
 export const BUILDS = {
@@ -45,7 +43,6 @@ function defaultSquads() {
     build: p.role === 'Raider' ? (i ? 'dodger' : 'tall') : /corner/i.test(p.role) ? 'corner' : /cover/i.test(p.role) ? 'cover' : 'power' })) }));
 }
 
-// ------------------------------------------------------------ arenas --
 export const VENUES = { gym: 'School gym (walls, windows, banners)', tv: 'TV arena (stands, LED boards, light cones)', neon: 'Neon void (grid, light crowd)', open: 'Open ground (village mat, no stands)' };
 export const SURFACES = { toon: 'Toon (anime ink)', standard: 'Realistic', lambert: 'Flat' };
 const COURT = { halfL: 6.5, halfW: 5, lobby: 1, baulk: 3.75, bonus: 4.75 };
@@ -62,7 +59,6 @@ function defaultArenas() {
   };
 }
 
-// ------------------------------------------------- animation slots --
 // What the game plays for each action. clip = a name from the loaded clip
 // sets (athlete.glb, kabaddi_moves.glb, or any clip file loaded later).
 export const SLOT_GROUPS = [
@@ -112,7 +108,6 @@ export const SLOTS = [
   S('cel_win', 'cel', 'Match won (title dance)', 'KB_cel_title_dance', { loop: true }),
 ];
 
-// ------------------------------------------------------------- items --
 // Props built from simple shapes so they cost nothing to ship. kind picks
 // the builder in items.js; a loaded .glb item uses kind 'glb'.
 export const ITEM_KINDS = { trophy: 'Trophy', bench: 'Team bench', chair: 'Referee chair', adboard: 'Ad board', scoreboard: 'Scoreboard', cone: 'Marker cone',
@@ -136,7 +131,6 @@ function defaultItems() {
   };
 }
 
-// ------------------------------------------------------------ sounds --
 // A sound is a list of layers mixed together. tone: an oscillator from f Hz
 // gliding to f*slide; noise: filtered noise. All times in seconds.
 // Loading an audio file into a sound replaces the layers with that file.
@@ -171,7 +165,6 @@ export const MUSIC_DEFAULT = {
 };
 export const CROWD_DEFAULT = { level: 0.6, lowHz: 500, highHz: 1400, q: 0.6, hush: 0.15 };
 
-// ------------------------------------------------------------ models --
 // Versions of each asset. Nothing is deleted: a new model, clip or take is added
 // as a version, and the data says which one the game uses. "file" is where it
 // lives in the project (kabaddi/...), so a version maps to a file in the repo.
@@ -193,7 +186,6 @@ export function defaultModels() {
   return { athlete: { name: 'Athlete', src: 'builtin', body: 'v1', scale: 1, yOffset: 0, outline: 0.012, toon: 1 } };
 }
 
-// --------------------------------------------- reference video library --
 // Clips of real kabaddi on official PKL / broadcaster YouTube channels, cut to
 // the moment by start/end seconds. check: 'captions' = the broadcast
 // commentary at that time names the move (found in the video's captions);
@@ -252,7 +244,6 @@ function baseVideos() {
   ];
 }
 
-// ------------------------------------------------------------- the lot --
 export function defaults() {
   return {
     format: 'kabaddi-gamedata', version: VERSION,

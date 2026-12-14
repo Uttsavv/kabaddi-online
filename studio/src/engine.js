@@ -15,7 +15,6 @@ const lerp = (a, b, k) => a + (b - a) * k;
 export const BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l', 'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
 const ORDER = Object.fromEntries(BONES.map((b, i) => [b, i]));
 
-// ---------------------------------------------------------------- normalise --
 // Authoring uses compact arrays; turn them into objects once.
 export function prepMove(m) {
   if (m._prep) return m;
@@ -42,7 +41,6 @@ export function prepMove(m) {
   return m;
 }
 
-// --------------------------------------------------------------- the actor --
 export class Actor {
   constructor(asset, look, kit, build) {
     const root = SU.clone(asset.scene);
@@ -79,7 +77,6 @@ export class Actor {
   dispose() { this.mixer.stopAllAction(); this.root.removeFromParent(); this.mats.forEach((m) => m.dispose()); }
 }
 
-// --------------------------------------------------------------- sampling --
 function rootAt(a, t) {
   const K = a.rootK; let i = 0;
   while (i < K.length - 1 && K[i + 1].t <= t) i++;
@@ -109,7 +106,6 @@ function trackAt(K, t) {
   return K[K.length - 1][1];
 }
 
-// ------------------------------------------------------------ foot stepper --
 // Precomputed from the root path only, so it is exact under scrubbing.
 const HZ = 120;
 function planFeet(a, dur) {
@@ -149,7 +145,6 @@ function planFeet(a, dur) {
   a._feet = out; a._feetN = n;
 }
 
-// --------------------------------------------------------------- the stage --
 export class Stage {
   constructor(scene, asset) {
     this.scene = scene; this.asset = asset; this.lanes = [];
