@@ -267,7 +267,7 @@ function pickFile(accept) { return new Promise((res) => { const i = document.cre
 const TABS = [];
 let TAB = { id: '' };
 const tab = (o) => { TABS.push(o); return o; };
-function renderTabs() { $('tabs').innerHTML = TABS.map((t, i) => (t.group !== TABS[i - 1]?.group && i ? '<span class="tabsep"></span>' : '') + `<button data-tab="${t.id}" class="${t.id === TAB.id ? 'on' : ''}">${t.name}</button>`).join(''); }
+function renderTabs() { const V = TABS.filter((t) => !t.hidden || t === TAB); $('tabs').innerHTML = V.map((t, i, TABS) => (t.group !== TABS[i - 1]?.group && i ? '<span class="tabsep"></span>' : '') + `<button data-tab="${t.id}" class="${t.id === TAB.id ? 'on' : ''}">${t.name}</button>`).join(''); }
 $('tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
 function go(id, keep) {
   const t = TABS.find((x) => x.id === id) || TABS[0];
