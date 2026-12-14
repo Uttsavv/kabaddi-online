@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
+import { mixClean } from '../../raid/src/clippose.js';
 
 // Another body on the same rig (bone names match), e.g. a newer model version.
 export async function loadBody(b64) {
@@ -172,14 +173,7 @@ export class Athletes {
   // Place the root, run the mixer, then layer twist + IK on top.
   update(i, dt, o) {
     const r = this.list[i];
-    // Three's mixer skips writing a bone when its animated value didn't change since the
-    // last frame, so procedural layers (lean, twist, IK) would pile up frame after frame and
-    // fold the body. Put back last frame's clean animation pose before the mixer runs,
-    // then keep a copy of this frame's clean pose before any procedural layer touches it.
-    if (!r.snap) { r.snap = []; for (const k in r.bones) r.snap.push([r.bones[k], r.bones[k].quaternion.clone(), r.bones[k].position.clone()]); }
-    else for (const [b, q, p] of r.snap) { b.quaternion.copy(q); b.position.copy(p); }
-    r.mixer.update(dt);
-    for (const [b, q, p] of r.snap) { q.copy(b.quaternion); p.copy(b.position); }
+    mixClean(r.mixer, dt);
     r.root.position.set(o.x, o.y || 0, o.z);
     r.root.rotation.set(0, Math.PI / 2 - o.bodyYaw, 0);
     // whole-body lean (dives, lunges, grabs) pivoting at the feet

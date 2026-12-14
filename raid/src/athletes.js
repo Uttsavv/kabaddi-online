@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
+import { mixClean } from './clippose.js';
 
 export async function loadAthlete(b64) {
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
@@ -151,7 +152,7 @@ export class Athletes {
   // Place the root, run the mixer, then layer twist + IK on top.
   update(i, dt, o) {
     const r = this.list[i];
-    r.mixer.update(dt);
+    mixClean(r.mixer, dt);
     r.root.position.set(o.x, o.y || 0, o.z);
     r.root.rotation.set(0, Math.PI / 2 - o.bodyYaw, 0);
     r.root.updateMatrixWorld(true);

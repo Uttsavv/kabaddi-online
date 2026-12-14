@@ -5,6 +5,7 @@
 // function of time, so scrubbing backwards is exact.
 import * as THREE from 'three';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
+import { mixClean } from '../../raid/src/clippose.js';
 import { bodyMaterial, outlineMaterial, toonGradient, twoBone, rotateBoneWorld } from './athletes.js';
 
 const D2R = Math.PI / 180;
@@ -198,12 +199,7 @@ export class Stage {
       }
     };
     apply(cur, wCur); if (prev) apply(prev, 1 - wCur);
-    // three's mixer skips writing a bone whose value did not change since its last
-    // write, so undo last frame's pose/IK first or they pile up on still clips
-    if (A.base) for (const [b, q] of A.base) b.quaternion.copy(q);
-    A.mixer.update(0);
-    if (!A.base) A.base = Object.values(A.bones).map((b) => [b, new THREE.Quaternion()]);
-    for (const [b, q] of A.base) q.copy(b.quaternion);
+    mixClean(A.mixer, 0);
     const r = rootAt(d, t);
     A.r = r;
     A.root.position.set(r.x + ox, r.y, r.z);
