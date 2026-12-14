@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Mukta:wght@600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>/*TOKENS*/</style>
 <style>
-/* Kabaddi Online design system (design/tokens.css): kesari on slate, Barlow Condensed + Inter + JetBrains Mono.
+/* Kabaddi Online design system (design/tokens.css): kesari on slate, Archivo + JetBrains Mono.
    One system: tone separates panels (no borders), one button, one field, one list row. */
 :root{color-scheme:dark;--bg:var(--ground);--pan:var(--surface-1);--s1:var(--surface-2);--s2:var(--surface-2);--s3:var(--surface-3);--mute:var(--ink-muted);--dim:var(--ink-faint);
   --acc:var(--kesari);--acc2:var(--kesari-hover);--accT:var(--kesari-text);--ok:var(--jeet);--warn:var(--haldi);--blue:var(--aasmani);--r:var(--radius-md);--r2:var(--radius-sm);
@@ -254,24 +254,40 @@ pre{background:#0b0c10;border-radius:var(--r2);padding:10px 12px;overflow:auto;f
 .take.cur span{color:var(--accT);font-weight:600}
 .take b{font-size:11px;color:var(--accT);padding:0 6px}
 #libhead input[type=search]{width:100%;margin-top:4px}
-/* Kabaddi Studio identity: condensed display type, orange accents. */
-/* Archivo: display at 900 (italic for action) and headings/tabs at 800, both at --display-width (62%).
-   font-stretch comes after any font shorthand because the shorthand resets it. */
-.brand h1,.brand h1 b{font-weight:900!important;font-style:italic;font-stretch:var(--display-width)!important;letter-spacing:0!important}
-#tabs button,.sec>h3,.sec>h2,#hud .badge b,#vid h3,#design h2,#design .card2>b{font-weight:800!important;font-stretch:var(--display-width)!important}
-#tabs button{font-size:16px!important}
-.sec>h3,.sec>h2{font-size:16px!important}
-#hud .badge b{font-size:20px}
-#design h2{font-size:42px}
-.it.on,#view .it.on{background:var(--kesari-tint)!important;color:var(--kesari-text)!important}
-.it.on small{color:var(--kesari-text);opacity:.75}
-.brand h1{font-style:italic}
-.grp{text-transform:uppercase;font-family:var(--font-ui)!important;font-weight:600!important;font-size:11px!important;letter-spacing:.08em!important}
-#tabs button.on{background:none!important;color:var(--ink)!important;position:relative}
-#tabs button.on::after{content:'';position:absolute;left:9px;right:9px;bottom:1px;height:3px;background:var(--kesari);transform:skewX(var(--slant));border-radius:1px}
-#tabs button{font-family:var(--fd);font-weight:700;font-size:15px!important;letter-spacing:.01em}
-.sec{background:var(--surface-1)!important}
-.sec>h3,.sec>h2{background:var(--surface-2)!important}
+/* Tool chrome v2. Quiet header, filled tabs, neutral selection (see design/README.md "Tool chrome").
+   Archivo display (800, 62% width) only for the clip title and Design page headings.
+   Kesari is for actions and state (play, primary, chips, checkboxes, slider fill), never for navigation. */
+#top{background:var(--surface-1);box-shadow:inset 0 -1px 0 var(--line);gap:12px}
+.brand{display:flex;align-items:center;gap:8px;padding-right:12px;box-shadow:inset -1px 0 0 var(--line)}
+.brand svg{width:18px;height:auto;display:block;flex:none}
+.brand h1{font:700 13px/1 var(--font-ui);font-stretch:100%;letter-spacing:-.005em;color:var(--ink);white-space:nowrap}
+.brand h1 span{color:var(--ink-faint);font-weight:500;margin-left:5px}
+#tabs{gap:2px}
+#tabs button{font:500 12px/1 var(--font-ui);font-stretch:100%;letter-spacing:0;color:var(--ink-muted);background:none;border-radius:var(--radius-sm);min-height:26px;padding:0 10px;transform:none}
+#tabs button:hover{color:var(--ink);background:var(--surface-2)}
+#tabs button.on,#tabs button.on:hover{background:var(--surface-3);color:var(--ink);font-weight:600}
+.grp{font:600 10.5px/1 var(--font-ui);text-transform:uppercase;letter-spacing:.08em;color:var(--ink-faint);padding-top:14px}
+.grp small,.grp .small{font:400 11px var(--font-mono);text-transform:none;letter-spacing:0}
+.it.on,.it.on:hover{background:var(--surface-3);color:var(--ink);font-weight:500}
+.it.on small{color:var(--ink-muted)}
+.it.on .tag{color:var(--ink)}
+.sec{background:var(--surface-1)}
+.sec>h3,.sec>h2{font:600 12px/1 var(--font-ui);font-stretch:100%;letter-spacing:0;background:var(--surface-2);color:var(--ink)}
+.sec>h3::before,.sec>h2::before{color:var(--ink-faint)}
+.sec>h3 button,.sec>h2 button{font:500 11px var(--font-ui);background:none;color:var(--ink-muted);min-height:20px;padding:0 6px}
+.sec>h3 button:hover,.sec>h2 button:hover{color:var(--ink);background:var(--surface-3)}
+#hud .badge b{font:800 17px/1 var(--font-display);font-stretch:var(--display-width);letter-spacing:.005em;margin-right:8px}
+#vid h3{font:800 18px/1.1 var(--font-display);font-stretch:var(--display-width);letter-spacing:.005em}
+#design h2{font:800 36px/1 var(--font-display);font-stretch:var(--display-width)}
+#design .card2>b{font:700 15px var(--font-ui)}
+input[type=range],input[type=checkbox]{accent-color:var(--acc)}
+@media (min-width:861px){#top{padding:0 8px;min-height:38px}}
+@media (max-width:860px){
+  #top{padding:calc(6px + env(safe-area-inset-top)) 10px 6px}
+  .brand{box-shadow:none;padding-right:0}
+  .brand h1{font-size:15px}
+  #tabs button{font-size:14px;min-height:34px;padding:0 12px}
+}
 #design{position:absolute;inset:0;overflow:auto;background:var(--ground);display:none;z-index:6}
 #design.on{display:block}
 #design .dpage{padding:24px 28px 80px;max-width:1100px}
@@ -300,28 +316,13 @@ pre{background:#0b0c10;border-radius:var(--r2);padding:10px 12px;overflow:auto;f
 #design .vdiff td.o{color:var(--ink-faint);text-decoration:line-through}
 #design .vdiff td.n{color:var(--ink)}
 #design .card2>small{display:block;padding:0 14px 8px;color:var(--ink-muted)}
-.brand h1,.brand h1 b{font-family:var(--fd)!important;font-weight:800!important;font-stretch:100%!important;letter-spacing:.01em!important;text-transform:none;color:var(--ink)}
-.brand h1{font-size:26px!important;line-height:1!important}
-.brand h1 b{color:var(--acc)!important}
-#tabs button.on{background:rgba(255,122,26,.16);color:var(--accT)}
-.grp{font-family:var(--fd);font-weight:800;font-size:15px!important;letter-spacing:.02em;color:var(--mute)}
-.grp small,.grp .small{font-family:var(--ft);font-weight:400}
-.sec>h3,.sec>h2{font-family:var(--fd)!important;font-weight:700!important;font-size:15px!important;letter-spacing:.02em}
-.sec>h3 button,.sec>h2 button{font-family:var(--ft);letter-spacing:0}
-.sec>h3::before,.sec>h2::before{color:var(--acc)!important}
-#hud .badge b{font-family:var(--fd);font-weight:800;font-size:18px;letter-spacing:.01em}
-#vid h3{font-family:var(--fd);font-weight:800;font-size:20px;letter-spacing:.01em}
-input[type=range]{accent-color:var(--acc)}
-input[type=checkbox]{accent-color:var(--acc)}
-.it .dot{box-shadow:none}
-@media (min-width:861px){.brand h1{font-size:22px!important}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}button:hover,button:active{transform:none!important}}
 </style>
 </head>
 <body>
 <div id="app">
   <header id="top">
-    <div class="brand"><h1>KABADDI <b>WORKBENCH</b></h1></div>
+    <div class="brand"><svg viewBox="0 0 184 176" aria-hidden="true"><path fill="#FF7A1A" d="M36 8H176L148 168H8Z"/><path fill="#120D08" transform="translate(65.8,141)" d="M-.75 0 17.25-103.2H44.7L37.5-62.25 57.75-103.2H86.1L60.9-56.55 68.7 0H40.95L37.8-34.65 31.5-28.8 26.55 0Z"/></svg><h1>Kabaddi<span>Workbench</span></h1></div>
     <nav id="tabs" aria-label="Sections"></nav>
     <div id="status" title="Saved"><i></i><span>Loading…</span></div>
   </header>

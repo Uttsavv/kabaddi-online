@@ -49,18 +49,23 @@
 .ko-seg--accent button[aria-pressed="true"] { background: var(--kesari); color: var(--kesari-ink); }
 .ko-seg button:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 1px; }
 
-/* ---------- Tabs (panel tabs: Compare, Blend, Tweak, Look) ---------- */
-.ko-tabs { display: flex; gap: var(--space-5); padding: 0 var(--space-5); }
+/* ---------- App bar (tool header: mark + name, then tabs, then status) ---------- */
+.ko-appbar { display: flex; align-items: center; gap: var(--space-3); min-height: 38px; padding: 0 var(--space-2); background: var(--surface-1); box-shadow: inset 0 -1px 0 var(--line); }
+.ko-appbar__brand { display: flex; align-items: center; gap: var(--space-2); padding-right: var(--space-3); box-shadow: inset -1px 0 0 var(--line); font: 700 13px/1 var(--font-ui); color: var(--ink); white-space: nowrap; }
+.ko-appbar__brand svg { width: 18px; height: auto; flex: none; }
+.ko-appbar__brand span { color: var(--ink-faint); font-weight: 500; }
+.ko-appbar__status { margin-left: auto; font: 500 11px/1 var(--font-ui); color: var(--ink-muted); }
+
+/* ---------- Tabs (app sections and panel tabs). Selected tab is a neutral fill: no underline, no kesari. ---------- */
+.ko-tabs { display: flex; gap: 2px; padding: var(--space-1); }
 .ko-tabs button {
-  position: relative; height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
-  font: 800 17px/1 var(--font-display); font-stretch: var(--display-width); letter-spacing: 0.02em; color: var(--ink-muted);
+  height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer;
+  font: 500 12px/1 var(--font-ui); color: var(--ink-muted);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
-.ko-tabs button:hover { color: var(--ink); }
-.ko-tabs button[aria-selected="true"] { color: var(--ink); }
-.ko-tabs button[aria-selected="true"]::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 6px; height: 3px;
-  background: var(--kesari); border-radius: 2px; transform: skewX(var(--slant));
-}
+.ko-tabs button:hover { color: var(--ink); background: var(--surface-2); }
+.ko-tabs button[aria-selected="true"] { color: var(--ink); background: var(--surface-3); font-weight: 600; }
+.ko-tabs button:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 1px; }
 
 /* ---------- List row (clip library) ---------- */
 .ko-list { display: flex; flex-direction: column; gap: 2px; }
@@ -73,11 +78,11 @@
 .ko-row:hover { background: var(--surface-2); }
 .ko-row__meta { margin-left: auto; font: 500 13px/1 var(--font-ui); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .ko-row__tag { width: 6px; height: 6px; border-radius: 2px; background: var(--ink-faint); transform: skewX(var(--slant)); flex: none; }
-.ko-row[aria-selected="true"] { background: var(--kesari-tint); color: var(--kesari-text); font-weight: 600; }
-.ko-row[aria-selected="true"] .ko-row__meta { color: var(--kesari-text); }
-.ko-row[aria-selected="true"] .ko-row__tag { background: var(--kesari); }
-.ko-row--away[aria-selected="true"] { background: var(--aasmani-tint); color: var(--aasmani-text); }
-.ko-group-label { padding: var(--space-4) var(--space-3) var(--space-2); font: 600 12px/16px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
+/* Selected row: neutral fill, ink text. The tag dot keeps its own colour (kesari = used by the game). */
+.ko-row[aria-selected="true"] { background: var(--surface-3); color: var(--ink); font-weight: 600; }
+.ko-row[aria-selected="true"] .ko-row__meta { color: var(--ink); }
+.ko-row__tag--live { background: var(--kesari); }
+.ko-group-label { padding: var(--space-4) var(--space-3) var(--space-2); font: 600 10.5px/16px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); }
 
 /* ---------- Panel ---------- */
 .ko-panel { background: var(--surface-1); border-radius: var(--radius-lg); padding: var(--space-5); }

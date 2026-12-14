@@ -6,10 +6,10 @@ The feeling we are after is a dusty village court at full volume, drawn like a s
 
 ## Principles
 
-1. **One hot thing on screen.** Kesari (saffron) marks the single most important element: the primary action, the selected clip, the home team. If two things are kesari, one of them is wrong.
+1. **One hot thing on screen.** Kesari (saffron) marks the single most important element: the primary action (play, save), an active toggle, the home team. Navigation and selection are never kesari. If two things are kesari, one of them is wrong.
 2. **Lean in.** The raid slant (`--slant`, -10°) is the brand's one signature shape. It is used on the score bug, game chips, call-outs, the game CTA and the mark. Tool panels in Studio stay upright.
 3. **Steps, not strokes.** Areas are separated by stepping surfaces (`ground` → `surface-1` → `surface-2` → `surface-3`), not by outlines. Hairlines (`line`) only where spacing cannot do the job.
-4. **Selection is a fill.** A selected row, chip or option gets `kesari-tint` with `kesari-text`. No coloured side stripes, no glow, no gradient borders.
+4. **Selection is a neutral fill.** A selected tab, row or option gets `surface-3` with `ink` text. No underlines, no coloured side stripes, no glow, no gradient borders. Kesari fill is only for toggled-on controls (chips, play, checkboxes).
 5. **Quiet until it isn't.** Hover and selection take 140 ms. Game events get the full anime treatment: smash in, hit-stop, hold, leave.
 6. **Indian, not costume.** Indian flavour comes from the colour names, the court, the chant in Devanagari and the sport itself. No mandalas, paisley or rangoli wallpaper behind the UI.
 
@@ -104,9 +104,20 @@ The impact beat for a big event (super tackle, all out, super raid):
 
 No fade-in on every element, no parallax on text, no looping idle wobble on UI. With `prefers-reduced-motion`, durations drop to 0, call-outs appear in place and the camera does not shake.
 
+## Tool chrome (Studio and workbench)
+
+The tools borrow from Blender and Linear, not from the game. They should feel like an instrument panel: compact, flat, calm.
+
+- **App bar.** 38px tall on `surface-1` with a hairline under it. The mark at 18px, then "Kabaddi" in Archivo 700 13px with "Workbench" in `ink-faint`, then a hairline divider, then the tabs, then status on the right. The italic wordmark and the slant belong to the game, not the tool header.
+- **Tabs.** Archivo 500 12px (upright, normal width), `ink-muted`, 26px tall. Hover `surface-2`; selected `surface-3` with `ink`, weight 600. No underline.
+- **Library.** Group labels are 10.5px uppercase, 0.08em tracking, `ink-faint`. Rows are single-line on desktop; selected row is `surface-3`. The status dot is the only colour in a row.
+- **Inspector.** Collapsible sections with a 26px `surface-2` header in Archivo 600 12px and a `ink-faint` chevron. Labels right-aligned at 11px in `ink-muted`; values in JetBrains Mono.
+- **Display type in tools.** Archivo 800 at `--display-width` only for the current clip's title in the viewport and for headings on the Design page.
+- **Not allowed in tools:** two-colour wordmarks, accent underlines on tabs, accent side stripes, gradients, glows, violet.
+
 ## Components
 
-Every component is plain CSS in `components/bundle.css` (prefix `ko-`) that reads only these tokens, so the game, Studio and the workbench can all use it without a framework. Studio parts: Button, SegmentedControl, Tabs, ListRow, Panel, Slider, Transport, Toast. Game parts: ScoreBug, RaidClock, Callout, Chip.
+Every component is plain CSS in `components/bundle.css` (prefix `ko-`) that reads only these tokens, so the game, Studio and the workbench can all use it without a framework. Studio parts: AppBar, Button, SegmentedControl, Tabs, ListRow, Panel, Slider, Transport, Toast. Game parts: ScoreBug, RaidClock, Callout, Chip.
 
 ## Using it in the code
 
