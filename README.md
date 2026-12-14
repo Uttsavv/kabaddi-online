@@ -22,12 +22,15 @@ Replacing models or clips? Read [ASSETS.md](ASSETS.md) first: it gives the rig, 
 The committed `index.html` in each folder is already built, so you can open it straight in a browser. To serve the whole repo locally:
 
 ```sh
-npm run serve        # then open http://localhost:3000/raid/
+npm run serve        # then open http://localhost:3000/raid/ or /workbench/
 ```
 
 Controls are explained on each game's start screen. In short, for the main game: WASD or the left stick moves, the mouse or a right-thumb drag looks, J / click tags, K / right-click does a toe touch or hold, Space ducks under or switches chain, Shift sprints. F5 or the ` key opens the dev panel.
 
 ## Build
+
+Working on the code with an AI model? Point it at [AGENTS.md](AGENTS.md) first.
+
 
 Needs Node 18 or newer.
 
