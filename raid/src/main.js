@@ -8,7 +8,6 @@ import { initAudio, setTension, sfx, hush } from './audio.js';
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 
-// ------------------------------------------------------------------ render --
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -29,7 +28,6 @@ if (!STYLES[styleKey]) styleKey = 'spike';
 let arena = null, ath = null, fx = null, ASSET = null;
 function makeAthletes() { if (ath) ath.dispose(); ath = ASSET ? new Athletes(scene, styleKey, game.players, ASSET, { outline: !isTouch }) : null; }
 
-// --------------------------------------------------------------- ground fx --
 function makeFx() {
   const g = new THREE.Group(); scene.add(g);
   const ringGeo = new THREE.RingGeometry(0.42, 0.52, 32); ringGeo.rotateX(-Math.PI / 2);
@@ -65,7 +63,6 @@ function setStyle(k) {
   const sel = $('devStyle'); if (sel) sel.value = k;
 }
 
-// ------------------------------------------------------------------- input --
 const keys = new Set(); let pressed = new Set();
 const mouse = { dx: 0, dy: 0, locked: false, down: 0 };
 let lastInputTouch = isTouch;
@@ -144,7 +141,6 @@ for (const [id, code] of [['b1', 'T1'], ['b2', 'T2'], ['b3', 'T3']]) {
   $(id).addEventListener('mousedown', () => { pressed.add(code); });
 }
 
-// ---------------------------------------------------------- phone controls --
 // Three ways to play on a phone (see the research notes): joystick + buttons
 // (default, fastest in studies), one thumb (drag to move, tap a player to act),
 // and tilt (lean the phone to move, tap to act). Tilt needs motion sensors,
@@ -277,7 +273,6 @@ function readInput(dt) {
 }
 let gpPrev = [];
 
-// ----------------------------------------------------------------- cameras --
 const camS = { yaw: 0, pitch: C.pitchDef, mode: 'raid', defMode: 'end', pos: new THREE.Vector3(-12, 6, 0), look: new THREE.Vector3(), fov: 70, orbit: 0, shake: 0 };
 function toggleCam() { camS.defMode = camS.defMode === 'end' ? 'chain' : 'end'; flash(camS.defMode === 'end' ? 'Defence cam: END LINE' : 'Defence cam: CHAIN'); }
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3();
@@ -365,7 +360,6 @@ const replay = { on: false };
 function stopReplay() {}
 function mark() {}
 
-// ------------------------------------------------------------------- drama --
 const drama = { focus: 0, focusT: 0, stop: 0, cut: 0, cutKind: '', cutP: { x: 0, z: 0, yaw: 0 }, tension: 0 };
 function bigMoment(kind, x, z, yaw = 0, focusFor = 0.8) {
   drama.focusT = Math.max(drama.focusT, focusFor);
@@ -447,7 +441,6 @@ function handleEvents() {
 function raidEnd(res) {
   const T = game.teams, r = res.raider, t = r.team;
   sfx.whistle();
-  const pts = res.pts[0] + res.pts[1];
   let title = '', sub = '';
   const who = `#${r.num} ${r.name}`;
   if (res.kind === 'success') { title = `+${res.pts[t]} ${T[t].short}`; sub = `${who} · ${res.touched.length} tag${res.touched.length !== 1 ? 's' : ''}${res.bonus ? ' + yellow line' : ''}`; if (res.why) callout('line'); else if (res.touched.length) callout('escape', `+${res.pts[t]}`); sfx.roar(); }
@@ -459,7 +452,6 @@ function raidEnd(res) {
   game.holdPost = false;
 }
 
-// -------------------------------------------------------------------- HUD --
 const mini = $('mini').getContext('2d');
 const tagEls = [];
 let hudT = 0, chainFlash = { t: 0, txt: '' };
@@ -593,7 +585,6 @@ function drawMini() {
   }
 }
 
-// ---------------------------------------------------------------- athletes --
 // Maps what each player is doing in the rules engine to a motion clip, then lets
 // the IK layer put hands and feet on the exact contact point.
 const V3 = () => new THREE.Vector3();
@@ -673,7 +664,6 @@ function driveAthletes(dt) {
   });
 }
 
-// ------------------------------------------------------------------ fx/rig --
 const col = new THREE.Color(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3(), _p3 = new THREE.Vector3();
 function applyChainHands() {
   if (!['pre', 'raid'].includes(game.phase)) return;
@@ -733,7 +723,6 @@ function updateFx(t) {
   F.mid.material.opacity = homeward ? 0.45 + 0.3 * Math.sin(t * 9) : 0;
 }
 
-// ---------------------------------------------------------------- cut-ins --
 function renderCut() {
   if (drama.cut <= 0 || !game.raider) return;
   const w = innerWidth, h = innerHeight;
@@ -756,7 +745,6 @@ function renderCut() {
   renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
 }
 
-// ------------------------------------------------------------------- loop --
 let last = performance.now(), clockT = 0, fpsAcc = 0, fpsN = 0, fpsShow = 0, resT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -803,7 +791,6 @@ function adapt(fps) {
   else if (fps > C.targetFps + 1 && dpr < Math.min(window.devicePixelRatio, C.maxDpr) - 0.01 && resT > 4) { dpr = Math.min(Math.min(window.devicePixelRatio, C.maxDpr), dpr + 0.1); renderer.setPixelRatio(dpr); resize(); resT = 0; }
 }
 
-// ------------------------------------------------------------ menus/flow --
 function buildStylePick() {
   $('stylePick').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button class="st" data-k="${k}"><h3>${s.name}</h3><div>${s.tag}</div></button>`).join('');
   document.querySelectorAll('.st').forEach((e) => e.addEventListener('click', () => { setStyle(e.dataset.k); sfx.click(); }));
@@ -848,7 +835,6 @@ function squadsTable() {
   return SQUADS.map((sq) => `<h3 style="margin:10px 0 4px;color:${sq.color}">${sq.name}</h3><table style="margin:auto;font-size:12px;border-collapse:collapse"><tr style="opacity:.7"><td>#</td><td style="text-align:left">Player</td><td>Role</td><td>SPD</td><td>STR</td><td>AGI</td><td>RAID</td><td>TKL</td><td>STA</td></tr>${sq.players.map((p) => `<tr><td>${p.num}</td><td style="text-align:left;padding-right:10px">${p.n}</td><td style="padding-right:8px">${p.role}</td><td>${p.spd}</td><td>${p.str}</td><td>${p.agi}</td><td>${p.raid}</td><td>${p.tkl}</td><td>${p.stam}</td></tr>`).join('')}</table>`).join('') + '<p style="font-size:12px">Edit ratings in dev mode (F5 → Squads). Ratings drive speed, reach, hold and escape odds, and struggle strength.</p>';
 }
 
-// --------------------------------------------------------------- dev panel --
 function toggleDev() {
   const d = $('dev');
   if (d.classList.contains('hide')) { buildDev(); d.classList.remove('hide'); if (document.exitPointerLock) document.exitPointerLock(); }
@@ -910,7 +896,6 @@ function importJson(txt) {
   } catch (e) { flash('Import failed: not valid JSON'); }
 }
 
-// ------------------------------------------------------------------- boot --
 buildStylePick();
 buildCtrlPick();
 setStyle(styleKey);

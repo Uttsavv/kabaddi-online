@@ -9,7 +9,6 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k, d) { try { const v = localStorage.getItem('kbs:' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('kbs:' + k, JSON.stringify(v)); } catch (e) {} } };
 
-// ------------------------------------------------------------------ three --
 const view = $('view');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -34,7 +33,6 @@ const grid = new THREE.GridHelper(60, 60, 0xffffff, 0xffffff); grid.material.tra
 const court = new THREE.Group(); scene.add(court);
 const fx = new THREE.Group(); scene.add(fx);
 
-// ------------------------------------------------------------------ state --
 const S = {
   lanes: [], t: 0, playing: true, speed: 1, loop: true, clock: 'own', sel: null,
   look: store.get('look', 'prime'), kitA: store.get('kitA', 0), kitB: store.get('kitB', 1), skin: store.get('skin', 0.45),
@@ -74,7 +72,6 @@ function withEdits(m) {
   return m;
 }
 
-// ------------------------------------------------------------------ lanes --
 function laneExtents(m) {
   let a = Infinity, b = -Infinity;
   for (const d of m.actors) for (const k of d.rootK) { a = Math.min(a, k.x); b = Math.max(b, k.x); }
@@ -129,7 +126,6 @@ function placeLabels() {
   }
 }
 
-// ----------------------------------------------------------------- frame --
 function maxDur() { return Math.max(...stage.lanes.map((L) => L.move.dur)); }
 function laneT(L) {
   const D = maxDur();
@@ -189,7 +185,6 @@ function recordFeet(dt) {
   lastFeet = cur;
 }
 
-// ----------------------------------------------------------------- loop --
 const clock = new THREE.Clock();
 let infoTick = 0;
 function tick() {
@@ -214,7 +209,6 @@ function resize() {
 }
 new ResizeObserver(resize).observe(view);
 
-// ------------------------------------------------------------- cameras --
 const CAMS = [['Side', 'side'], ['Front', 'front'], ['3/4', 'tq'], ['Top', 'top'], ['Raider eye', 'raider'], ['Close', 'close']];
 function frameCam(kind, instant) {
   if (!stage.lanes.length) return;
@@ -233,7 +227,6 @@ function frameCam(kind, instant) {
   camera.position.copy(P); controls.target.copy(T); controls.update();
 }
 
-// ------------------------------------------------------------------- UI --
 function drawList() {
   const q = $('q').value.trim().toLowerCase();
   let h = '';
@@ -432,7 +425,6 @@ $('oSkel').onchange = (e) => { S.skel = e.target.checked; fx.children.filter((c)
 $('oCourt').onchange = (e) => { S.courtOn = e.target.checked; buildCourt(); };
 $('oShadow').onchange = (e) => { S.shadows = e.target.checked; renderer.shadowMap.enabled = S.shadows; sun.castShadow = S.shadows; rebuild(true); };
 
-// ------------------------------------------------------------------ boot --
 const FRESH = {};
 async function boot() {
   asset = await loadAthlete(window.__ATHLETE__);

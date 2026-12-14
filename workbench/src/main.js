@@ -25,14 +25,13 @@ function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.cl
 const isPhone = () => matchMedia('(max-width:860px)').matches;
 const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 
-// ------------------------------------------------------------------ data --
 let D = DATA.merge(DATA.defaults(), store.get('data', null));
 DATA.mergeVideoDb(D.videos);
 const getP = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((a, k) => a[k], o); t[last] = v; };
-let dirty = 0, saveH = 0;
+let saveH = 0;
 function changed(why) {
-  dirty++; $('status').classList.add('dirty'); $('status').querySelector('span').textContent = 'Saving…';
+  $('status').classList.add('dirty'); $('status').querySelector('span').textContent = 'Saving…';
   clearTimeout(saveH); saveH = setTimeout(saveNow, 600);
 }
 function saveNow() {
@@ -42,7 +41,6 @@ function saveNow() {
   if (CAP.db) syncDb();
 }
 
-// ----------------------------------------------------- page capabilities --
 const CAP = { db: null, files: null, downloads: null };
 const SECTIONS = ['tuning', 'squads', 'arenas', 'slots', 'items', 'sounds', 'models', 'videos', 'music', 'misc'];
 function sectionJSON(k) { return k === 'misc' ? JSON.stringify({ arena: D.arena, crowd: D.crowd, clipFiles: D.clipFiles || [], poseEdits: D.poseEdits || {}, version: D.version }) : JSON.stringify(D[k]); }
@@ -83,7 +81,6 @@ async function loadDb(apply) {
   if (TAB.id === 'data') renderSide();
 })();
 
-// ------------------------------------------------------------------ three --
 const view = $('view');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -126,7 +123,6 @@ function setBackdrop(key, force) {
 const surfaceStyle = () => { const A = D.arenas[backdropKey]; if (!A) return 'prime'; return A.surface === 'toon' ? 'spike' : A.venue === 'neon' ? 'neon' : 'prime'; };
 const outlineOn = () => { const A = D.arenas[backdropKey]; return !!(A && A.surface === 'toon' && A.outline); };
 
-// --------------------------------------------------------------- athletes --
 let asset = null; const BODIES = {}; // version id -> loaded body
 const bodyOf = (v) => BODIES[v] || BODIES[D.models.athlete.body] || asset;
 let _rb = null; function rigBones() { if (!_rb) { _rb = []; asset.scene.traverse((o) => { if (o.isBone) _rb.push(o.name); }); } return _rb; }
@@ -226,7 +222,6 @@ function rootMotionAt(clip, t) {
 function partnersOf(clip) { const m = META[clip]; if (!m) return [clip]; return Object.keys(META).filter((k) => META[k].move === m.move && CLIPS[k]); }
 function clipLabel(n) { const mi = (window.__MOCAP_INFO__ || {})[n]; if (mi) return mi.name; const m = META[n]; if (!m) return n.replace(/_/g, ' '); const role = n.includes('__') ? ' · ' + m.actor : ''; return m.name + role; }
 
-// ----------------------------------------------------------------- player --
 // One shared clock for everything that animates in the view.
 const P = { t: 0, dur: 1, playing: true, speed: 1, loop: true };
 $('play').onclick = () => { P.playing = !P.playing; if (P.playing && P.t >= P.dur - 1e-3) P.t = 0; syncTr(); };
@@ -239,7 +234,6 @@ addEventListener('keydown', (e) => {
   if (e.key === ',' || e.key === '.') { P.playing = false; P.t = clamp(P.t + (e.key === '.' ? 1 : -1) / 30, 0, P.dur); syncTr(); }
 });
 
-// -------------------------------------------------------- field builders --
 // Inputs carry data-b="path.in.D" and a type; one listener writes them back.
 const F = {
   text: (l, p, ph = '') => `<label class="fld"><span>${esc(l)}</span><input type="text" data-b="${p}" value="${esc(getP(D, p))}" placeholder="${esc(ph)}"></label>`,
@@ -266,7 +260,6 @@ function closeModal() { $('modal').style.display = 'none'; }
 $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
 function pickFile(accept) { return new Promise((res) => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => res(i.files[0] || null); i.click(); }); }
 
-// ------------------------------------------------------------------- tabs --
 const TABS = [];
 let TAB = { id: '' };
 const tab = (o) => { TABS.push(o); return o; };
@@ -338,7 +331,6 @@ const anTab = tab({
     for (const L of lanes) { L.actor = new Actor(kitFor(L.team)); actors.push(L.actor); if (AN.skel) { const h = new THREE.SkeletonHelper(L.actor.root); extras.add(h); skelHelpers.push(h); } }
     this.lanes = lanes;
     P.dur = Math.max(...lanes.map((L) => seqDur(L.seq))); if (P.t > P.dur) P.t = 0; P.playing = true; syncTr();
-    const m = META[clip];
     hud(AN.mode === 'slots' ? (DATA.SLOTS.find((s) => s.id === AN.slot)?.name || AN.slot) : clipLabel(clip), clip + (AN.from ? '  ·  transition test' : ''));
     $('hudl').insertAdjacentHTML('beforeend', '<div class="badge fs" id="fsPill" title="Average speed of a foot that is on the mat">Measuring feet…</div>'); this.fs = null;
     if (reframe) this.frame();
@@ -383,7 +375,7 @@ const anTab = tab({
   update(dt) {
     for (const L of this.lanes || []) {
       const ent = seqEntries(L.seq, P.t); L.actor.pose(ent); if (L === this.lanes[0]) this.mainEnt = ent;
-      let [x, z, yaw] = L.start; const lastE = L.seq[L.seq.length - 1];
+      let [x, z, yaw] = L.start;
       if (AN.travel && L.travel) {
         let mo = [0, 0, 0];
         // travel comes from the clip that is playing (the later one during a crossfade)
@@ -1321,9 +1313,7 @@ applyGameData(data, { C, SQUADS, STYLES, COURT, sfx });
   },
 });
 // squads: the game reads .n; keep .n in step with the name field
-const _changed = changed;
 
-// ------------------------------------------------------------------- loop --
 const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop);
@@ -1336,7 +1326,6 @@ function loop() {
   if (TAB.id !== 'sounds') renderer.render(scene, camera);
 }
 
-// ------------------------------------------------------------------- boot --
 (async () => {
   $('status').querySelector('span').textContent = 'Loading models…';
   asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__);

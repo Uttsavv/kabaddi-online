@@ -11,15 +11,32 @@
     "build:studio": "cd studio && node build.mjs",
     "build:workbench": "cd workbench && node build.mjs",
     "build:3d": "cd 3d && node build.mjs",
-    "serve": "npx --yes serve ."
+    "serve": "npx --yes serve .",
+    "lint": "eslint .",
+    "test": "node --test \"test/*.test.mjs\"",
+    "check:assets": "node tools/check-assets.mjs",
+    "smoke": "npm run build && node tools/smoke.mjs",
+    "check": "npm run lint && npm test && npm run check:assets",
+    "bake:moves": "npm run build:studio && node studio/bakerun.mjs",
+    "bake:mocap": "cd studio/mocap && node run.mjs jobs.json kabaddi_mocap.glb"
   },
   "dependencies": {
-    "three": "0.187.0",
+    "agentation": "^3.1.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "agentation": "^3.1.2"
+    "three": "0.187.0"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "@eslint/js": "^9.39.5",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "playwright-core": "^1.66.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "kabaddi-check-asset": "tools/check-assets.mjs"
   }
 }

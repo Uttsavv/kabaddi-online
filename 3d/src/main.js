@@ -603,7 +603,6 @@ function formation(t) {
   G.links = links; G.groups = groups;
   return slots;
 }
-// ---------------------------------------------------------------- chain close ("tighten")
 // The core defensive move. A linked group closes on the raider together and
 // it takes CFG.tightenDur to shut. If the raider is still inside the closing
 // arc when it shuts, the chain has him. Shut too early, or get ducked under,
@@ -1415,12 +1414,8 @@ let dutch = 0;
 function gameplayShot(aspect) {
   const raid = G.raid; let fx = 0, fz = 0, zoom = 1;
   if (raid && ['raid', 'pre', 'post'].includes(G.phase) && raid.raider.onMat) { fx = raid.raider.x; fz = raid.raider.z; if (raid.struggle) zoom = 0.88; }
-  const f = G.focus, port = aspect < 1, back = (port ? 1.3 : coarse ? 0.85 : 1) * zoom, wide = aspect > 1.7 ? 0.9 : 1;
+  const f = G.focus, port = aspect < 1, back = (port ? 1.3 : coarse ? 0.85 : 1) * zoom;
   f.x += (fx - f.x) * 0.08; f.z += (fz - f.z) * 0.08;
-  if (false) return {
-    pos: [f.x * CFG.camFollow, CFG.camHeight * back * wide + (port ? 1.5 : 0), (-CFG.camDist * back + f.z * 0.4) * wide],
-    look: [f.x * 0.75, 0.4, f.z * 0.55 + (port ? 0.6 : 1.4)],
-  };
   const bz = port ? 1.35 : 1;
   return { pos: [-CFG.camDist * 1.05 * back * bz + f.x * 0.25, CFG.camHeight * 1.05 * back * bz, f.z * 0.5], look: [f.x * 0.35 + 0.4, 0.2, f.z * 0.62] };
 }

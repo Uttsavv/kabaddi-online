@@ -1,10 +1,10 @@
 // Play by hand with real keyboard/mouse, a frame strip every 250ms.
-import { chromium } from 'playwright-core';
+import { launch, fileUrl } from '../../tools/browser.mjs';
 const [,, W='1280', H='720', mob='0', tag='d'] = process.argv;
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] });
+const browser = await launch();
 const page = await (await browser.newContext({ viewport: { width: +W, height: +H }, isMobile: mob==='1', hasTouch: mob==='1' })).newPage();
 const errs = []; page.on('pageerror', e => errs.push(e.message));
-await page.goto('file:///home/claude/kb/dist/index.html');
+await page.goto(fileUrl(import.meta.url, '../dist/index.html'));
 await page.waitForFunction(() => document.getElementById('load').classList.contains('hide'));
 await page.click('#play');
 let n = 0; const snap = async (l) => { await page.screenshot({ path: `shots/hand/${tag}_${String(n++).padStart(2,'0')}_${l}.png` }); };

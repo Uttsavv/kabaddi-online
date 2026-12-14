@@ -2,7 +2,7 @@
 
 A browser kabaddi game built with [three.js](https://threejs.org/), plus the tools used to make it: the Kabaddi Studio workbench, a one-raid Raid Lab, an animation studio for kabaddi moves, a design system, an earlier 3D first-person prototype and five 2D prototypes.
 
-Replacing models or clips? Read [ASSETS.md](ASSETS.md) first: it gives the rig, scale and file formats the game expects. Everything runs as a single HTML file, with no server and no install for players.
+Everything runs as a single HTML file, with no server and no install for players.
 
 | Folder | What it is | Play |
 |---|---|---|
@@ -29,26 +29,25 @@ Controls are explained on each game's start screen. In short, for the main game:
 
 ## Build
 
-Working on the code with an AI model? Point it at [AGENTS.md](AGENTS.md) first.
-
-
-Needs Node 18 or newer.
+Needs Node 22 or newer.
 
 ```sh
 npm install
-npm run build              # all five 3D builds
-npm run build:raid         # or one at a time: raid, raidlab, studio, workbench, 3d
+npm run build              # all five 3D builds; or build:raid, build:raidlab, build:studio, build:workbench, build:3d
+npm run check              # lint, tests and the asset validator (CI runs this)
 ```
 
-Each build bundles `src/` with esbuild, inlines the character model (and, for the Raid Lab, the move clips) as base64, and writes one self-contained file to `<folder>/dist/index.html`. Copy it over `<folder>/index.html` to update the playable version. The raid, Raid Lab, workbench and 3D builds reproduce the committed `index.html` files byte for byte. The committed `studio/index.html` is an older build that embeds a larger set of mocap clips than `studio/mocap/kabaddi_mocap.glb` now holds, so a fresh studio build has fewer "Real mocap" clips.
+Each build writes one self-contained `<folder>/dist/index.html`. Copy it over `<folder>/index.html` to update the playable version; `npm test` fails until you do.
 
-How the pieces fit:
+## Replacing a model or clips
 
-- `raid/assets/athlete.glb` is the rigged athlete used by the game, the Raid Lab and the studio.
-- `studio/clips/kabaddi_moves.glb` holds 73 baked move clips for that rig; see [`studio/clips/README.md`](studio/clips/README.md). To re-bake after editing `studio/src/moves.js`, build the studio and run `node bakerun.mjs` (needs `playwright-core` and Chrome; the paths at the top of the script point at the original build machine, so edit them first).
-- The workbench inlines the athlete, the MakeHuman body (`studio/athlete/athlete_mh.glb`), the move clips, the mocap clips and the whole `design/` folder.
-- `raidlab/src/lab.js` reuses the arena and audio from `raid/src/` and has its own `athletes.js` that adds the baked clips.
-- `raid/src/phoneplay.mjs`, `raid/src/hand.mjs` and `raidlab/labplay.mjs` are Playwright scripts that play the game with emulated touch for testing. Like `bakerun.mjs`, they have hard-coded file paths to adjust.
+The rig, scale and clip names the game expects are in [`contract/athlete.contract.json`](contract/athlete.contract.json). Check a file before dropping it in:
+
+```sh
+npx kabaddi-check-asset path/to/athlete.glb --as body    # or --as moves, --as mocap
+```
+
+What the validator can't judge: team kit colours are tinted onto the body's base texture from its bone weights, so keep that texture light and fairly neutral on the torso and hips. To bring a different humanoid rig, retarget it with `studio/mocap/retarget.js` first.
 
 ## Third-party assets and licences
 

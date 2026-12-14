@@ -128,7 +128,7 @@ export function saveCfg() { try { localStorage.setItem(KEY, JSON.stringify(diffC
 export function diffCfg() { const o = {}; for (const g in SPEC) for (const k in SPEC[g]) if (C[k] !== SPEC[g][k][0]) o[k] = C[k]; return o; }
 export function resetCfg() { for (const g in SPEC) for (const k in SPEC[g]) C[k] = SPEC[g][k][0]; saveCfg(); }
 
-// ---------- squads: real attribute ratings (0-99) that drive outcomes ----------
+// squads: real attribute ratings (0-99) that drive outcomes
 // spd: run speed · str: struggle power · agi: escapes, dubki, dodge holds
 // raid: reach + touch speed · tkl: hold success + grip · stam: how long they last
 const P = (n, num, role, spd, str, agi, raid, tkl, stam) => ({ n, num, role, spd, str, agi, raid, tkl, stam });

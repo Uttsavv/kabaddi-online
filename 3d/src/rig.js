@@ -104,15 +104,12 @@ function shadowTex() {
   SHADOW_TEX = new THREE.CanvasTexture(c); return SHADOW_TEX;
 }
 
-// ---- instanced pools
 const POOLS = {};
 const Z = new THREE.Matrix4().makeScale(0, 0, 0);
-let quality = 'low';
 const LOOKS = ['broadcast', 'anime', 'clean'];
 let MATS = null, LOOK = 'broadcast';
 export function initPools(scene, cap, q, look) {
   const g = geo();
-  quality = q;
   MATS = {
     broadcast: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0 }),
     anime: new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGradient() }),

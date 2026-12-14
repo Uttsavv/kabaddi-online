@@ -16,7 +16,6 @@ export function unpackAnim(arr, off, a) { for (let i = 0; i < NA; i++) a[FIELDS[
 const THIGH = 0.46, SHIN = 0.45, ANK = 0.07, TORSO = 0.5, UARM = 0.29, FARM = 0.34, HEADR = 0.112;
 export const HIP_H = THIGH + SHIN + ANK;
 
-// ---------- small vector helpers (no allocation in the hot path) ----------
 const V = () => new THREE.Vector3();
 const _FM = new THREE.Matrix4(), _FT = new THREE.Matrix4().makeTranslation(0, 0.005, 0.112 * 0.93);
 const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _m = new THREE.Matrix4(), _x = V(), _y = V(), _z = V();
@@ -118,7 +117,6 @@ export function makeMaterial(style, opts = {}) {
   return new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.02, ...opts });
 }
 
-// ---------------------------------------------------------------------------
 export class Crowd {
   // 14 athletes
   constructor(scene, style, players) {
@@ -236,7 +234,6 @@ export class Crowd {
     // face decal sits on the front of the head
     _z.copy(f); // direction for decal
     _FM.copy(_m).multiply(_FT); this.face.setMatrixAt(i, _FM);
-    // ---------- legs ----------
     const sw = 0.12 + 0.13 * c;
     const sl = (0.28 + 0.42 * Math.min(1, a.stride)) * Math.min(1, a.stride * 2.2);
     const gd = a.gdir; const gu = Math.cos(gd), gw = Math.sin(gd);
@@ -267,7 +264,6 @@ export class Crowd {
       _e.copy(an).addScaledVector(up, 1);
       _m.makeBasis(r, up, f).setPosition(an); M.foot.setMatrixAt(i * 2 + s, _m);
     }
-    // ---------- arms ----------
     for (let s = 0; s < 2; s++) {
       const side = s ? 1 : -1, sh = s ? J.shR : J.shL;
       const on = s ? a.hr : a.hl;

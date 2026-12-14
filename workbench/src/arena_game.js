@@ -2,7 +2,6 @@
 // the Haikyuu-style "hyperfocus" can fade the venue while players stay lit.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeMaterial } from './rig.js';
 
 export const COURT = { halfL: 6.5, halfW: 5, lobby: 1, baulk: 3.75, bonus: 4.75 };
 

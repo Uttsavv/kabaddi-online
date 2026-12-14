@@ -31,7 +31,7 @@ export function makeRetargeter(target /* gltf scene */) {
   target.updateMatrixWorld(true);
   const rest = {}; for (const [k, n] of Object.entries(T)) { const b = B[n]; rest[k] = { q: b.getWorldQuaternion(Q()), p: b.getWorldPosition(V()) }; }
   const P = (k) => rest[k].p;
-  const up = V().set(0, 1, 0), fwd = V().set(0, 0, 1), left = V().set(1, 0, 0);
+  const fwd = V().set(0, 0, 1);
   const tr = {
     legLen: P('lth').distanceTo(P('lca')) + P('lca').distanceTo(P('lft')),
     hipY: P('pelvis').y,

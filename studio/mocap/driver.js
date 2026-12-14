@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { findSource, makeRetargeter } from './retarget.js';
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 const KEYS = ['hips','spine','chest','neck','head','lsh','larm','lfore','lhand','rsh','rarm','rfore','rhand','lup','lleg','lfoot','ltoe','rup','rleg','rfoot','rtoe'];

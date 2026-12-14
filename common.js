@@ -7,7 +7,6 @@ const K = (window.K = {});
 const W = (K.W = 480), H = (K.H = 270);
 K.FONT = '"Press Start 2P", monospace';
 
-// ---------- canvas ----------
 const cv = document.createElement('canvas');
 cv.width = W; cv.height = H; cv.id = 'game';
 const ctx = (K.ctx = cv.getContext('2d', { alpha: false }));
@@ -19,7 +18,6 @@ function fit() {
 }
 addEventListener('resize', fit);
 
-// ---------- input ----------
 const keys = (K.keys = {}), hit = {};
 const BLOCK = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
 addEventListener('keydown', e => {
@@ -46,7 +44,6 @@ K.axis = (m, useTouch = true) => {
   return { x, y };
 };
 
-// ---------- touch: floating stick (left half) + buttons (right) ----------
 K.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const stick = (K.stick = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 });
 let stickEl, knobEl, btnWrap;
@@ -119,7 +116,6 @@ addEventListener('mousemove', e => { const p = toGame(e.clientX, e.clientY); K.m
 addEventListener('mousedown', e => { K.mouse.down = true; hit.Mouse = true; hit.Tap = true; K.tap = toGame(e.clientX, e.clientY); K.audioUnlock(); });
 addEventListener('mouseup', () => { K.mouse.down = false; });
 
-// ---------- audio: tiny square/noise chirps ----------
 let ac = null;
 K.audioUnlock = () => {
   if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
@@ -163,7 +159,6 @@ K.sfx = n => {
   }
 };
 
-// ---------- particles / juice ----------
 const parts = [];
 K.burst = (x, y, col, n = 10, spd = 80) => {
   for (let i = 0; i < n; i++) {
@@ -188,7 +183,6 @@ K.float = (txt, x, y, col = '#fff', size = 8) => K.flashes.push({ txt, x, y, col
 K.updFloats = dt => { for (let i = K.flashes.length - 1; i >= 0; i--) { const f = K.flashes[i]; f.t -= dt; f.y -= 18 * dt; if (f.t <= 0) K.flashes.splice(i, 1); } };
 K.drawFloats = c => { for (const f of K.flashes) K.text(f.txt, f.x, f.y, f.size, f.col, 'center', true); };
 
-// ---------- text ----------
 K.text = (s, x, y, size = 8, col = '#fff', align = 'left', shadow = true, c = ctx) => {
   c.font = size + 'px ' + K.FONT; c.textAlign = align; c.textBaseline = 'top';
   if (shadow) { c.fillStyle = '#000'; c.fillText(s, (x | 0) + 1, (y | 0) + 1); }
@@ -200,7 +194,6 @@ K.bar = (x, y, w, h, v, col, bg = '#222') => {
   ctx.fillStyle = col; ctx.fillRect(x, y, Math.max(0, Math.min(1, v)) * w | 0, h);
 };
 
-// ---------- top-down court (pre-rendered once) ----------
 // Court occupies x 58..422 (midline 240), y 44..254. Units are pixels.
 const C = (K.court = { x0: 58, x1: 422, y0: 44, y1: 254, mid: 240 });
 C.half = C.mid - C.x0;               // 182
@@ -243,7 +236,6 @@ K.drawCourt = (c, opts = {}) => {
   c.drawImage(courtCache, 0, 0);
 };
 
-// ---------- top-down player sprite ----------
 // p: {x,y,fx,fy (facing), col, trim, anim, lunge(0..1), grabbed, out, ring}
 const SKIN = ['#8d5524', '#c68642', '#a0662f', '#6b3e1e'];
 K.drawPlayer = (c, p) => {
@@ -271,9 +263,8 @@ K.drawPlayer = (c, p) => {
   if (p.flash > 0) { c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.arc(x, y, 7, 0, 6.283); c.fill(); }
 };
 
-// ---------- main loop ----------
 K.fps = 0; K.showFps = true;
-let last = 0, acc = 0, frames = 0, fpsT = 0;
+let last = 0, frames = 0, fpsT = 0;
 K.start = (update, draw) => {
   function frame(t) {
     requestAnimationFrame(frame);
@@ -295,7 +286,6 @@ K.start = (update, draw) => {
   requestAnimationFrame(frame);
 };
 
-// ---------- page chrome ----------
 K.boot = (title, onReady) => {
   const st = document.createElement('style');
   st.textContent = `
@@ -325,7 +315,6 @@ K.boot = (title, onReady) => {
   } else go();
 };
 
-// ---------- simple menu (keyboard + tap/click) ----------
 K.tap = { x: -1, y: -1 };
 K.menuSel = 0;
 K.menuRects = [];
@@ -351,7 +340,6 @@ K.menuDraw = (items, y0 = 130) => {
 };
 K.panel = (x, y, w, h) => { ctx.fillStyle = '#000c'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#ffd166'; ctx.fillRect(x, y, w, 2); ctx.fillRect(x, y + h - 2, w, 2); };
 
-// ---------- math helpers ----------
 K.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 K.dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 K.rnd = (a, b) => a + Math.random() * (b - a);
