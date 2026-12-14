@@ -1356,7 +1356,7 @@ function loop() {
   $('status').querySelector('span').textContent = store.get('data', null) ? 'Saved in this browser' : 'Defaults';
   const h = location.hash.slice(1); go(TABS.some((t) => t.id === h) ? h : 'animations');
   resize(); loop();
-  window.WB = { D: () => D, go, P, AN, CLIPS, ENG };
+  window.WB = { D: () => D, go, P, AN, CLIPS, ENG, IT, AR, VS };
   try {
     mountFeedback($('fb'), { toast,
       onSend: async (md, notes) => {
