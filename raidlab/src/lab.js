@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Arena, STYLES } from '../../raid/src/arena.js';
 import { createPipeline } from '../../raid/src/render.js';
 import { Athletes, loadAthlete } from './athletes.js';
-import { initAudio, setTension, sfx, hush } from '../../raid/src/audio.js';
+import { initAudio, setTension, sfx, hush } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -13,6 +13,7 @@ const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI;
 const rnd = Math.random;
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 
+// ------------------------------------------------------------------ tuning --
 // (exposed on window.LAB.T so it can be tweaked live from the console)
 const T = {
   walk: 3.2, sprint: 5.9, accel: 15, brake: 26, turnSlow: 0.55,
@@ -26,8 +27,10 @@ const T = {
   raidTime: 30,
 };
 
+// ------------------------------------------------------------------ render --
 const canvas = $('c');
 const pipe = createPipeline(canvas, { touch: isTouch });
+const renderer = pipe.renderer;
 const LOOK = STYLES[new URLSearchParams(location.search).get('style')] ? new URLSearchParams(location.search).get('style') : 'pro';
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 120);
@@ -50,6 +53,7 @@ function impact(x, y, z, big = 1) { burst.position.set(x, y, z); burstT = 0.32; 
 const midGlow = lineGlow(0.35, 10, 0x7dffb0); midGlow.position.x = 0;
 const baulkGlow = lineGlow(0.25, 10, 0xffffff); baulkGlow.position.x = T.baulk;
 
+// ---------------------------------------------------------------- entities --
 const SQ = { att: { color: '#ff7a1a', alt: '#1b1b22' }, def: { color: '#2f6bff', alt: '#e8ecf5' } };
 const R = mk('R', SQ.att, 0.45); R.st = { agi: 0.75, str: 0.6 };
 // a real defending half is only 6.5 m deep and 10 m wide: six men fill it
@@ -68,6 +72,7 @@ function mk(name, sq, skin, slotZ = 0) {
   return e;
 }
 
+// ------------------------------------------------------------------- input --
 // No buttons. Phone: drag anywhere to move. Run at a defender in reach and your hand goes out
 // (or tap him). Flick to dive (flick down = dive for home). In a hold, keep dragging back.
 // PC: hold the mouse button to run toward the pointer (or WASD). Right-click = dive toward it.
@@ -141,6 +146,7 @@ function readStick() {
   inp.mx = wx; inp.mz = wz; inp.mag = Math.min(1, l);
 }
 
+// -------------------------------------------------------------------- game --
 const G = { phase: 'intro', t: 0, clock: T.raidTime, tags: 0, crossed: false, stop: 0, shake: 0, focus: 0, record: { won: 0, lost: 0, pts: 0 }, msg: '', strug: null, result: null };
 
 function newRaid() {
@@ -153,6 +159,7 @@ function newRaid() {
 }
 function start() { $('intro').classList.add('hide'); newRaid(); }
 
+// ---------------------------------------------------------------- raider --
 function raider(dt) {
   const A = R.act;
   R.tagCd = Math.max(0, (R.tagCd || 0) - dt);
@@ -228,7 +235,7 @@ function startTag(d) {
 function landTag(a) {
   const d = a.target; if (!d) return;
   if (Math.hypot(d.x - R.x, d.z - R.z) > T.tagReach + 0.3) { say('Missed!', 0.8); return; }
-  G.stop = T.hitStop; G.shake = 0.18; sfx.touch(); sfx.slap();
+  G.stop = T.hitStop; kick(0.4, 5, 25); sfx.touch(); sfx.slap();
   impact((R.x + d.x) / 2 + a.dx * 0.25, 1.15, (R.z + d.z) / 2 + a.dz * 0.25, 1);
   d.hitT = 0.5; ath.flash(all.indexOf(d));
   if (!d.tagged) { d.tagged = true; G.tags++; callout(G.tags > 1 ? `${G.tags} TAGGED!` : 'TAGGED!'); }
@@ -241,9 +248,10 @@ function startDive(dir) {
   let dx = dir.x, dz = dir.z, l = Math.hypot(dx, dz);
   if (l < 0.2) { dx = -1; dz = 0; l = 1; }
   R.act = { type: 'dive', t: 0, dur: T.diveTime, dx: dx / l, dz: dz / l, dist: T.diveDist };
-  sfx.dubki();
+  sfx.dubki(); kick(0.25, 6, 20);
 }
 
+// --------------------------------------------------------------- defence --
 function pairDist(p) { return Math.min(...p.m.map((d) => Math.hypot(d.x - R.x, d.z - R.z))); }
 function pounce(p, delay, why) {
   if (p.st !== 'hold') return;
@@ -328,7 +336,7 @@ function caught(p) {
   R.act = null;
   G.phase = 'struggle'; G.t = 0;
   G.strug = { holders, t: 0, final: false };
-  G.stop = 0.14; G.shake = 0.35; sfx.bigDrum(); hush(0.3); impact(R.x, 0.9, R.z, 1.4);
+  G.stop = 0.09; kick(0.65, 7, [40, 30, 60]); sfx.bigDrum(); hush(0.3); impact(R.x, 0.9, R.z, 1.4);
   callout(holders.length > 1 ? 'SURROUNDED!' : 'GRABBED!');
   say('Keep dragging back! Pull them to the line!', 0);
 }
@@ -361,13 +369,14 @@ function endRaid(kind) {
   else if (kind === 'time') { title = 'OUT'; sub = 'Ran out of time.'; good = false; }
   else { title = 'TACKLED'; sub = 'They held you before you reached the line.'; good = false; }
   if (good) G.record.won++; else if (good === false) G.record.lost++;
-  if (good) { sfx.roar(); callout(title); } else sfx.whistle();
+  if (good) { sfx.roar(); callout(title); kick(0.3, 4, [30, 40, 30]); } else { sfx.whistle(); kick(0.2, 0, 80); }
   G.result = { title, sub, good };
   $('rt').textContent = title; $('rs').textContent = sub; $('result').className = good ? 'good' : good === false ? 'bad' : '';
   $('rec').textContent = `Won ${G.record.won} · Lost ${G.record.lost} · Points ${G.record.pts}`;
   say('', 0);
 }
 
+// ------------------------------------------------------------------- loop --
 let ath = null, last = performance.now(), clockT = 0;
 const camPos = new THREE.Vector3(-4, 5, 0), camLook = new THREE.Vector3(3, 0, 0);
 const STANCE = { drop: 0, width: 0.2, lean: -0.3, reach: 0.32, hy: 0.72 };
@@ -383,21 +392,34 @@ function step(dt) {
   else if (G.phase === 'ready' || G.phase === 'result') { defence(dt); R.vx *= 0.9; R.vz *= 0.9; R.x += R.vx * dt; R.z += R.vz * dt; }
   inp.dive = null; inp.tapAt = null; if (G.phase !== 'struggle') inp.heave = 0;
 }
+// ---------------------------------------------------------------- feel --
+// Trauma shake (shake = trauma^2, capped, decays), FOV punch, phone haptics.
+// Hit-stop slows only the game; camera, effects and HUD keep running at real speed.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FEEL = { trauma: 0, punch: 0, shakeT: 0 };
+function kick(trauma, fov = 0, buzz = 0) {
+  FEEL.trauma = Math.min(1, FEEL.trauma + (reduceMotion ? trauma * 0.3 : trauma));
+  if (!reduceMotion) FEEL.punch = Math.min(10, FEEL.punch + fov);
+  if (buzz && navigator.vibrate) try { navigator.vibrate(buzz); } catch (e) {}
+}
+function noise1(t, seed) { const x = Math.sin(t * 12.9898 + seed * 78.233) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; }
 function frame(now) {
   requestAnimationFrame(frame);
-  const frameMs = now - last;
-  let dt = Math.min(0.05, (now - last) / 1000) * (LAB.slow || 1); last = now; clockT += dt;
-  if (G.stop > 0) { G.stop -= dt; dt *= 0.08; } // hit-stop
+  const frameMs = now - last; const rawDt = Math.min(0.05, frameMs / 1000); last = now;
+  const real = rawDt * (LAB.slow || 1); clockT += real;
+  let dt = real;
+  if (G.stop > 0) { G.stop -= real; dt *= 0.06; } // hit-stop: only the game slows
   if (G.phase !== 'intro') { let left = dt; while (left > 1e-5) { const s = Math.min(left, 1 / 120); step(s); left -= s; } }
   if (ath) animate(dt);
-  visuals(dt);
-  updateCamera(dt);
-  arena.update(dt, clockT, G.phase === 'struggle' ? 1 : clamp(R.x / 5, 0, 0.8));
-  setTension(G.phase === 'struggle' ? 1 : clamp(R.x / 5, 0, 0.8), dt);
+  visuals(real);
+  updateCamera(real);
+  arena.update(real, clockT, G.phase === 'struggle' ? 1 : clamp(R.x / 5, 0, 0.8));
+  setTension(G.phase === 'struggle' ? 1 : clamp(R.x / 5, 0, 0.8), real);
   pipe.render(scene, cam, frameMs);
-  hud(dt);
+  hud(real);
 }
 
+// --------------------------------------------------------------- animation --
 // Grounded in how kabaddi players actually move (see reference notes):
 // - defenders stay squared up to the raider, low, arms forward, and move by shuffling
 //   sideways / backing off. They never turn their back or walk sideways on a forward clip.
@@ -454,7 +476,7 @@ function animate(dt) {
         }
       } else if (a && a.type === 'dive') {
         // full-length dive, arms stretched for the line
-        turnToward(e, Math.atan2(a.dz, a.dx), dt, 14);
+        turnToward(e, Math.atan2(a.dz, a.dx), dt, 9);
         const k = clamp(a.t / a.dur, 0, 1); step = false; pitchRate = 14;
         pitch = 1.35 * Math.min(1, k * 2.2); y = -0.28 * Math.min(1, k * 2);
         hl = _h.set(R.x + a.dx * 1.6, 0.15, R.z + a.dz * 1.6 - 0.15); hr = _h2.set(R.x + a.dx * 1.6, 0.15, R.z + a.dz * 1.6 + 0.15);
@@ -516,6 +538,7 @@ function animate(dt) {
   });
 }
 
+// ----------------------------------------------------------------- visuals --
 function visuals(dt) {
   const t = clockT;
   for (const e of all) {
@@ -572,6 +595,7 @@ function labels() {
   });
 }
 
+// ------------------------------------------------------------------ camera --
 // Fixed direction. It slides with you and pushes in when it gets tense; it never rotates.
 const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
 function updateCamera(dt) {
@@ -586,11 +610,18 @@ function updateCamera(dt) {
   camPos.lerp(_cp, k); camLook.lerp(_cl, k);
   cam.position.copy(camPos); cam.lookAt(camLook);
   if (LAB.camFix) { cam.position.set(...LAB.camFix.pos); cam.lookAt(...LAB.camFix.look); }
-  const fov = portrait ? 66 : 54;
+  FEEL.punch *= Math.exp(-dt / 0.2); if (FEEL.punch < 0.01) FEEL.punch = 0;
+  const fov = (portrait ? 66 : 54) + FEEL.punch;
   if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
-  if (G.shake > 0) { G.shake -= dt; const s = G.shake * 0.12; cam.position.x += (rnd() - 0.5) * s; cam.position.y += (rnd() - 0.5) * s; }
+  if (G.shake > 0) { FEEL.trauma = Math.min(1, FEEL.trauma + G.shake); G.shake = 0; } // old callers
+  FEEL.trauma = Math.max(0, FEEL.trauma - 1.4 * dt); FEEL.shakeT += dt;
+  if (FEEL.trauma > 0 && !LAB.camFix) {
+    const sh = FEEL.trauma * FEEL.trauma, f = FEEL.shakeT * 32;
+    cam.position.x += 0.22 * sh * noise1(f, 1); cam.position.y += 0.22 * sh * noise1(f, 2); cam.rotateZ(0.035 * sh * noise1(f, 3));
+  }
 }
 
+// --------------------------------------------------------------------- HUD --
 let sayT = 0;
 function say(txt, dur) { $('msg').textContent = txt; $('msg').style.opacity = txt ? 1 : 0; sayT = dur; }
 function callout(txt) { const el = $('call'); el.textContent = txt; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
@@ -607,7 +638,9 @@ function hud(dt) {
   else $('strug').classList.add('hide');
 }
 
-const LAB = window.LAB = { T, G, R, D, pairs, cam, inp, force: null, STANCE, newRaid, start };
+// -------------------------------------------------------------------- boot --
+window.__THREE_GAME_DIAGNOSTICS__ = { get renderer() { return renderer.info; }, get state() { return { phase: G.phase, render: pipe.stats(), trauma: FEEL.trauma, raider: { x: R.x, z: R.z }, tags: G.tags }; } };
+const LAB = window.LAB = { FEEL, pipe, T, G, R, D, pairs, cam, inp, force: null, STANCE, newRaid, start };
 requestAnimationFrame(frame);
 (async () => {
   try { const asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__); window.__ATHLETE__ = null; window.__MOVES__ = null; ath = new Athletes(scene, LOOK, all, asset, { outline: !isTouch && LOOK === 'spike', slim: 0.88 }); pipe.castShadows(scene); LAB.ath = ath; }
