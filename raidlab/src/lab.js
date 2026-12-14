@@ -425,6 +425,11 @@ function kbMove(e, sp, toR) {
     if (G.phase === 'result' && G.result) return { d: G.result.good ? { clip: 'KB_cel_thigh_slap_roar', once: true, key: 'cel' } : G.result.title === 'TACKLED' ? { clip: 'KB_react_tackled', once: true, key: 'ko' } : { clip: 'KB_react_dejected', once: true, key: 'dj' } };
     if (sp > 4.3) return null; // sprint home
     const fwdSp = e.vx * Math.cos(e.ryaw) + e.vz * Math.sin(e.ryaw);
+    if (LAB.mocap === true) {
+      if (fwdSp > 2.2) return { d: { clip: 'MC_walk', speed: clamp(sp / 1.4, 0.8, 2.2) } };
+      if (sp > 0.4) return { d: { clip: Math.abs(fwdSp) > sp * 0.7 ? 'MC_prowl' : 'MC_shuffle', speed: clamp(sp / (Math.abs(fwdSp) > sp * 0.7 ? 0.9 : 1.4), 0.7, 2.4) } };
+      return { d: { clip: 'MC_stance', speed: 1 } };
+    }
     if (fwdSp > 1.2) return { d: { clip: 'KB_idle_raider_walkin', speed: clamp(sp / 1.6, 0.8, 2.2) } };
     return { d: { clip: 'KB_idle_raider_prowl', speed: 1 } };
   }
@@ -433,8 +438,8 @@ function kbMove(e, sp, toR) {
   if (e.state === 'hold') return { d: { clip: 'KB_def_waist_hold__defender', once: true, key: 'hd', speed: 1 } };
   if (e.hitT > 0) return { d: { clip: 'KB_raid_hand_touch__defender', once: true, key: 'hit', speed: 1.3, fade: 0.06 } };
   if (sp > 2.8 && (e.vx * Math.cos(toR) + e.vz * Math.sin(toR)) < -1) return null; // jog back
-  if (sp > 0.5) return { d: { clip: 'KB_def_chain_shuffle__cover', speed: clamp(sp / 1.4, 0.7, 2) } };
-  return { d: { clip: 'KB_idle_def_ready', speed: 1 } };
+  if (sp > 0.5) return { d: { clip: LAB.mocap === true ? 'MC_shuffle' : 'KB_def_chain_shuffle__cover', speed: clamp(sp / 1.4, 0.7, 2) } };
+  return { d: { clip: LAB.mocap === true ? 'MC_stance_def' : 'KB_idle_def_ready', speed: 1 } };
 }
 function animate(dt) {
   all.forEach((e, i) => {

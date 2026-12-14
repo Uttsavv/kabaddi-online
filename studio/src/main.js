@@ -39,7 +39,7 @@ const S = {
   lanes: [], t: 0, playing: true, speed: 1, loop: true, clock: 'own', sel: null,
   look: store.get('look', 'prime'), kitA: store.get('kitA', 0), kitB: store.get('kitB', 1), skin: store.get('skin', 0.45),
   buildR: store.get('buildR', 'tall'), buildD: store.get('buildD', 'corner'),
-  feet: true, ik: true, skel: false, courtOn: true, shadows: true,
+  feet: false, ik: false, skel: false, courtOn: true, shadows: true,
 };
 let stage, asset;
 const edits = store.get('edits', {});
@@ -146,7 +146,7 @@ const trailGeo = new THREE.BufferGeometry(), NT = 6000;
 const tPos = new Float32Array(NT * 3), tCol = new Float32Array(NT * 3); let tN = 0;
 trailGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3)); trailGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
 const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({ size: 0.035, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false }));
-scene.add(trail);
+scene.add(trail); trail.visible = S.feet;
 const slide = { sum: 0, n: 0, worst: 0 }; let lastFeet = null;
 function resetTrails() { tN = 0; trailGeo.setDrawRange(0, 0); slide.sum = slide.n = slide.worst = 0; lastFeet = null; }
 const ikDots = [];
@@ -436,7 +436,17 @@ $('oShadow').onchange = (e) => { S.shadows = e.target.checked; renderer.shadowMa
 const FRESH = {};
 async function boot() {
   asset = await loadAthlete(window.__ATHLETE__);
-  clipNames = Object.keys(asset.clips).sort();
+  if (window.__MOCAP__) {
+    const mc = await loadClips(Uint8Array.from(atob(window.__MOCAP__), (c) => c.charCodeAt(0)).buffer);
+    const info = window.__MOCAP_INFO__ || {};
+    for (const c of mc) {
+      asset.clips[c.name] = c; const i = info[c.name] || {};
+      const m = { id: 'mc-' + c.name.slice(3).toLowerCase().replace(/_/g, '-'), name: i.name || c.name, group: 'mocap', dur: c.duration, cam: 'tq', src: i.src || 'motion capture',
+        real: i.real || 'Real captured motion retargeted onto the athlete rig.', actors: [{ name: 'Player', team: 0, seq: [[0, c.name]] }] };
+      MOVES.push(m); byId[m.id] = m;
+    }
+  }
+  clipNames = Object.keys(asset.clips).filter((c) => !c.startsWith('MC_')).sort();
   for (const c of clipNames) { const m = rawMove(c, asset.clips[c].duration); MOVES.push(m); byId[m.id] = m; }
   MOVES.forEach((m) => { FRESH[m.id] = JSON.parse(JSON.stringify(m)); });
   $('bA').innerHTML = $('bB').innerHTML = clipNames.map((c) => `<option>${c}</option>`).join('');
@@ -448,11 +458,11 @@ async function boot() {
   stage.ANK = stage.lanes[0].actors[0].bones.foot_l.getWorldPosition(new THREE.Vector3()).y;
   applyLook(); markLook();
   const id = location.hash.slice(1);
-  S.lanes = [byId[id] ? id : MOVES[0].id];
+  S.lanes = [byId[id] ? id : 'idle-raider-walkin'];
   rebuild(); drawList(); drawLanes(); frameCam(byId[S.lanes[0]].cam || 'side', true);
   $('load').classList.add('hide');
   if (matchMedia('(max-width:900px)').matches) $('info').classList.add('min');
-  if (!matchMedia('(max-width:900px)').matches) setTab('compare');
+  setTab('moves');
   resize(); tick();
 }
 window.addEventListener('hashchange', () => { const id = location.hash.slice(1); if (byId[id] && id !== S.lanes[0]) pick(id); });

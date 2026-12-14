@@ -11,8 +11,8 @@ export async function loadAthlete(b64, movesB64) {
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
   const g = await new GLTFLoader().parseAsync(bin, '');
   const clips = {}; for (const a of g.animations) clips[a.name] = a;
-  if (movesB64) { // kabaddi-specific moves (same skeleton, bind by bone name)
-    const m = await new GLTFLoader().parseAsync(Uint8Array.from(atob(movesB64), (c) => c.charCodeAt(0)).buffer, '');
+  for (const mb of [].concat(movesB64 || [])) { // kabaddi-specific moves and mocap (same skeleton, bind by bone name)
+    const m = await new GLTFLoader().parseAsync(Uint8Array.from(atob(mb), (c) => c.charCodeAt(0)).buffer, '');
     for (const a of m.animations) clips[a.name] = a;
   }
   g.scene.traverse((o) => { if (o.isSkinnedMesh && /SuperHero/i.test(o.name)) paintRegions(o); });
@@ -21,6 +21,8 @@ export async function loadAthlete(b64, movesB64) {
 
 // 0 = skin (texture), 1 = jersey, 2 = shorts. Worked out from bone weights.
 function paintRegions(mesh) {
+  const pre = mesh.geometry.attributes._region || mesh.geometry.attributes.region_;
+  if (pre) { mesh.geometry.setAttribute('region', pre); return; }
   const g = mesh.geometry, bones = mesh.skeleton.bones.map((b) => b.name);
   const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position;
   const n = pos.count, reg = new Float32Array(n);
@@ -47,11 +49,12 @@ function toonGradient() {
 }
 let _grad = null;
 
-function bodyMaterial(style, map, colors) {
+function bodyMaterial(style, map, colors, kitMask) {
   let m;
   if (style === 'spike') m = new THREE.MeshToonMaterial({ map, gradientMap: _grad || (_grad = toonGradient()) });
   else if (style === 'neon') m = new THREE.MeshLambertMaterial({ map });
   else m = new THREE.MeshStandardMaterial({ map, roughness: 0.55, metalness: 0 });
+  if (kitMask) { m.aoMap = kitMask; m.aoMapIntensity = 0; }
   const U = { uJersey: { value: new THREE.Color(colors.jersey) }, uShorts: { value: new THREE.Color(colors.shorts) }, uSkin: { value: new THREE.Color(colors.skin) }, uNeon: { value: style === 'neon' ? 1 : 0 }, uFlash: { value: 0 } };
   m.userData.U = U;
   m.onBeforeCompile = (s) => {
@@ -59,13 +62,20 @@ function bodyMaterial(style, map, colors) {
     s.vertexShader = 'attribute float region; varying float vRegion;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRegion = region;');
     s.fragmentShader = 'uniform vec3 uJersey; uniform vec3 uShorts; uniform vec3 uSkin; uniform float uNeon; uniform float uFlash; varying float vRegion;\n' + s.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
+        float rg = vRegion;
+        #ifdef USE_AOMAP
+          vec2 km = texture2D(aoMap, vAoMapUv).rg; rg = km.g > 0.5 ? 2.0 : (km.r > 0.5 ? 1.0 : 0.0);
+        #endif
         float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-        if (vRegion > 1.5) diffuseColor.rgb = uShorts * (0.55 + 1.1 * lum);
-        else if (vRegion > 0.5) diffuseColor.rgb = uJersey * (0.6 + 0.8 * lum);
+        #ifdef USE_AOMAP
+          lum = 0.55 + 0.25 * (lum - 0.55);
+        #endif
+        if (rg > 1.5) diffuseColor.rgb = uShorts * (0.55 + 1.1 * lum);
+        else if (rg > 0.5) diffuseColor.rgb = uJersey * (0.6 + 0.8 * lum);
         else diffuseColor.rgb *= uSkin;
-        if (uNeon > 0.5) diffuseColor.rgb = vRegion > 0.5 ? diffuseColor.rgb * 0.35 : diffuseColor.rgb * 0.25;`)
+        if (uNeon > 0.5) diffuseColor.rgb = rg > 0.5 ? diffuseColor.rgb * 0.35 : diffuseColor.rgb * 0.25;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (uNeon > 0.5 && vRegion > 0.5 && vRegion < 1.5) totalEmissiveRadiance += uJersey * 0.55;
+        if (uNeon > 0.5 && rg > 0.5 && rg < 1.5) totalEmissiveRadiance += uJersey * 0.55;
         totalEmissiveRadiance += vec3(1.0, 0.25, 0.25) * uFlash;`);
   };
   m.customProgramCacheKey = () => style + '-kb-body';
@@ -122,7 +132,7 @@ export class Athletes {
         if (o.isSkinnedMesh) {
           o.frustumCulled = false; o.castShadow = false;
           if (/SuperHero/i.test(o.name)) {
-            o.material = bodyMaterial(style, o.material.map, { jersey: p.teamColor, shorts: p.teamAlt, skin: skinTone });
+            o.material = bodyMaterial(style, o.material.map, { jersey: p.teamColor, shorts: p.teamAlt, skin: skinTone }, o.material.aoMap);
             rec.body = o; rec.mats.push(o.material);
             if (outlineW > 0) {
               const ol = new THREE.SkinnedMesh(o.geometry, outlineMaterial(0x0b0810, outlineW));

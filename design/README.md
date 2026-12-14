@@ -1,0 +1,113 @@
+# Kabaddi Online
+
+Kabaddi Online is a fast, online kabaddi game for the web, built in three.js. This system is how it looks and moves: the game HUD, the menus, and the Kabaddi Studio animation workbench.
+
+The feeling we are after is a dusty village court at full volume, drawn like a sports anime. Saffron and sky blue on a deep slate ground, a condensed italic face that leans forward like a raider over the midline, and big moments that smash onto the screen and hold still for a beat. Everything else stays quiet, so the big moments land.
+
+## Principles
+
+1. **One hot thing on screen.** Kesari (saffron) marks the single most important element: the primary action, the selected clip, the home team. If two things are kesari, one of them is wrong.
+2. **Lean in.** The raid slant (`--slant`, -10°) is the brand's one signature shape. It is used on the score bug, game chips, call-outs, the game CTA and the mark. Tool panels in Studio stay upright.
+3. **Steps, not strokes.** Areas are separated by stepping surfaces (`ground` → `surface-1` → `surface-2` → `surface-3`), not by outlines. Hairlines (`line`) only where spacing cannot do the job.
+4. **Selection is a fill.** A selected row, chip or option gets `kesari-tint` with `kesari-text`. No coloured side stripes, no glow, no gradient borders.
+5. **Quiet until it isn't.** Hover and selection take 140 ms. Game events get the full anime treatment: smash in, hit-stop, hold, leave.
+6. **Indian, not costume.** Indian flavour comes from the colour names, the court, the chant in Devanagari and the sport itself. No mandalas, paisley or rangoli wallpaper behind the UI.
+
+## Voice
+
+Short, sporty, plain. Sentence case in tools ("Remove key here", "Copy move as JSON"), uppercase only in the display face for game moments ("SUPER TACKLE", "DO OR DIE"). Use the real kabaddi words: raid, raider, defender, tackle, bonus line, baulk line, lobby, do-or-die, all out, super raid, super tackle, revive. Hindi appears in the chant (कबड्डी कबड्डी) and colour names, never in instructions.
+
+## Colour
+
+Two themes: **Dark** (the default, used by the game and Studio) and **Light** (for menus, docs and the web landing page). Dark is listed first; everything inherits from it.
+
+| Role | Token | Dark | Light | Use |
+| --- | --- | --- | --- | --- |
+| Ground | `ground` | #0E1014 | #F5F1EA | App background |
+| Panel | `surface-1` | #16191F | #FFFFFF | Panels, sidebars |
+| Raised | `surface-2` | #1F232B | #EDE7DD | Inputs, secondary buttons, hover |
+| Pressed | `surface-3` | #2A2F38 | #E2DACC | Tracks, pressed |
+| Text | `ink` / `ink-muted` | #F2F0EC / #9AA3B2 | #16181D / #5A6270 | Copy |
+| Brand | `kesari` | #FF7A1A | #FF7A1A | Saffron. Primary fill, home team |
+| Away | `aasmani` | #38C8F5 | #38C8F5 | Sky blue. Away team |
+| Points | `haldi` | #FFC53D | #FFC53D | Turmeric gold. Points, bonus, focus |
+| Success | `jeet` | #3CCF7A | #1A7F48 | Point scored, saved |
+| Danger | `out` | #FF5A68 | #C8283A | Out, errors, last 5 s |
+
+**Team colours.** Home is **Kesari** (saffron), away is **Aasmani** (sky). They sit on opposite sides of the colour wheel and differ in lightness, so they stay apart for colour-blind players and on the blue mat. Team chips use the `-ink` tokens for their labels (7:1 and up).
+
+**Saffron as text.** `kesari` itself is a fill. When saffron must be read as text, use `kesari-text` (#FF8A33 on dark, #A84300 on light), which passes 4.5:1 on panels in both themes. The same goes for `aasmani-text` and `haldi-text`.
+
+**Court.** `court-mat` (#2440B4) is the pro mat blue with `court-lobby` strips and `court-line` white markings. `court-mitti` (#A8683F) is the traditional clay court for village arenas. Court colours do not change with the theme.
+
+**HUD.** HUD plates use `hud-plate` (#0B0D11) with `shadow-hud` in both themes, because they sit over a bright 3D scene, not over the UI.
+
+**Never:** violet or lavender anywhere, blue-to-purple gradients, neon glows, or a second accent colour invented for one screen.
+
+## Type
+
+One family does almost everything: **Archivo**, a variable grotesque with width and weight axes.
+
+- **Display: Archivo Black Italic at its narrowest width** (weight 800 to 900, `font-stretch: var(--display-width)`, which is 62%). Heavy and leaning, like a jersey number. Logo, titles, HUD numerals, chips, call-outs. Italic is the action voice (scores, call-outs, game CTA); upright 900 is for titles and headings.
+- **UI: Archivo at normal width**, 400 to 600. Everything you read in tools: rows, labels, descriptions, buttons.
+- **Chant: Mukta** 700. The raid chant and Hindi words.
+- **Mono: JetBrains Mono** 500. Bone names, timecodes, JSON.
+
+All are Google Fonts, loaded by `tokens.css` and `components/bundle.css`. Because `font:` shorthand resets the width, always set `font-stretch: var(--display-width)` after it on display text. Numbers in scores, clocks and durations use tabular figures.
+
+| Style | Size / line | Face | Use |
+| --- | --- | --- | --- |
+| `display-xl` | 96 / 0.9 | Archivo 900 italic, 62% | Call-outs, title screen |
+| `score` | 72 / 1 | Archivo 900 italic, 62% | Score bug |
+| `display-l` | 64 / 0.92 | Archivo 900, 62% | Screen titles |
+| `title` | 36 / 1 | Archivo 900, 62% | Panel titles (clip name) |
+| `heading` | 22 / 1.1 | Archivo 800, 62% | Section headings |
+| `hud-label` | 14 / 1, +0.06em | Archivo 800 caps, 62% | HUD labels, chips |
+| `body` | 15 / 22 | Archivo 400 | Reading text |
+| `label` | 13 / 18 | Archivo 500 | Form labels |
+| `caption` | 12 / 16, +0.08em | Archivo 600 caps | Group headers |
+| `chant` | 28 / 1.1 | Mukta 700 | कबड्डी कबड्डी |
+
+## Space, radius and shape
+
+A 4px grid: `space-1` 4, `space-2` 8, `space-3` 12, `space-4` 16, `space-5` 20, `space-6` 24, `space-8` 32, `space-12` 48, `space-16` 64. Panels pad `space-5` on desktop and `space-4` on phones; groups inside a panel sit `space-6` apart.
+
+Radii: `radius-xs` 4 (chips, HUD plates), `radius-sm` 6 (inputs), `radius-md` 10 (buttons, rows), `radius-lg` 14 (panels), `radius-pill` for thumbs and toggles. Slanted elements use `radius-xs` so the lean stays sharp.
+
+The raid slant: apply `transform: skewX(var(--slant))` to the block and `skewX(calc(var(--slant) * -1))` to its label.
+
+## Logo
+
+The wordmark is **KABADDI** in ink over **ONLINE** in kesari, set in Archivo Black Italic at 62% width and drawn as outlines (no font needed). It continues the Kabaddi Studio lockup, now leaning forward. Files are in **Logos**:
+
+- `wordmark-stacked-ondark.svg` / `-onlight.svg`: the main lockup.
+- `wordmark-horizontal-ondark.svg` / `-onlight.svg`: for headers and narrow bars.
+- `chant-lockup-ondark.svg` / `-onlight.svg`: कबड्डी over the name, for the title screen and social.
+- `mark.svg`: the slanted kesari plate with a K, for favicons, app icons and loading.
+
+Keep clear space equal to the height of the O in ONLINE. Don't recolour ONLINE, outline the letters, add a gradient, or set the lockup upright. Kabaddi Studio uses the same lockup with STUDIO in place of ONLINE.
+
+## Iconography
+
+24px grid, 2px stroke, round caps and joins, no fills, drawn in `currentColor`. Use Lucide for generic UI (search, settings, close) since it shares the same stroke, and the kabaddi set in **Icons** for the sport: raid, tackle, bonus, do-or-die, super-tackle, raid-clock, chant, revive, out, all-out. The asset files are drawn in kesari so they show on the page; in code, inline them and set `stroke="currentColor"`. No emoji in the UI.
+
+## Motion
+
+Two speeds. **Interface** motion is quick and quiet: `dur-fast` (140 ms) on `ease-out` for hover and selection, `dur-base` (220 ms) for panels and toasts. **Game** motion is anime: impact moments smash in on `ease-snap`, score digits roll on `ease-punch`, and everything leaves on `ease-in`.
+
+The impact beat for a big event (super tackle, all out, super raid):
+
+1. Hit-stop: freeze the 3D scene for 70 ms (`dur-instant` is 80 ms).
+2. Impact frame: one 60 ms frame with the scene brightened, speed lines behind the call-out.
+3. Smash: the call-out enters from the left over `dur-base` on `ease-snap`, with a 2 to 4px camera shake.
+4. Hold for `dur-hold` (900 ms), then leave over `dur-fast` on `ease-in`.
+
+No fade-in on every element, no parallax on text, no looping idle wobble on UI. With `prefers-reduced-motion`, durations drop to 0, call-outs appear in place and the camera does not shake.
+
+## Components
+
+Every component is plain CSS in `components/bundle.css` (prefix `ko-`) that reads only these tokens, so the game, Studio and the workbench can all use it without a framework. Studio parts: Button, SegmentedControl, Tabs, ListRow, Panel, Slider, Transport, Toast. Game parts: ScoreBug, RaidClock, Callout, Chip.
+
+## Using it in the code
+
+Copy `tokens.css` and `components.css` from the project's `kabaddi/design/` folder, link both, and set `data-theme="light"` on `<html>` for the light theme (dark is the default). Use the tokens by name, for example `background: var(--surface-1)`, and never paste hex values into component CSS.

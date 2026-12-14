@@ -1,0 +1,103 @@
+/* Kabaddi Online design tokens v1. Dark is the default theme; add data-theme="light" on <html> for light. */
+@import url("https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Mukta:wght@600;700&family=JetBrains+Mono:wght@500&display=swap");
+
+:root, [data-theme="dark"] {
+  --ground: #0E1014;
+  --surface-1: #16191F;
+  --surface-2: #1F232B;
+  --surface-3: #2A2F38;
+  --line: #2A2F38;
+  --line-strong: #4A525F;
+  --ink: #F2F0EC;
+  --ink-muted: #9AA3B2;
+  --ink-faint: #6B7382;
+  --kesari: #FF7A1A;
+  --kesari-hover: #FF8F3D;
+  --kesari-ink: #120D08;
+  --kesari-text: #FF8A33;
+  --kesari-tint: #2B1D12;
+  --aasmani: #38C8F5;
+  --aasmani-ink: #0B1A22;
+  --aasmani-text: #5AD3F7;
+  --aasmani-tint: #10262F;
+  --haldi: #FFC53D;
+  --haldi-ink: #1A1405;
+  --haldi-text: #FFC53D;
+  --jeet: #3CCF7A;
+  --out: #FF5A68;
+  --focus: #FFC53D;
+  --court-mat: #2440B4;
+  --court-lobby: #1A3090;
+  --court-line: #F4F6FA;
+  --court-mitti: #A8683F;
+  --hud-plate: #0B0D11;
+  --scrim: rgba(8, 9, 12, 0.72);
+  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --ground: #F5F1EA;
+  --surface-1: #FFFFFF;
+  --surface-2: #EDE7DD;
+  --surface-3: #E2DACC;
+  --line: #DCD4C7;
+  --line-strong: #958B7F;
+  --ink: #16181D;
+  --ink-muted: #5A6270;
+  --ink-faint: #8A8276;
+  --kesari-hover: #F06A0C;
+  --kesari-text: #A84300;
+  --kesari-tint: #FFE7D3;
+  --aasmani-text: #0A7AA8;
+  --aasmani-tint: #D9F3FC;
+  --haldi-text: #8A5E00;
+  --jeet: #1A7F48;
+  --out: #C8283A;
+  --focus: #16181D;
+  --scrim: rgba(22, 24, 29, 0.48);
+  --shadow-overlay: 0 16px 40px rgba(40, 30, 20, 0.16);
+  color-scheme: light;
+}
+:root {
+  --font-display: Archivo, "Arial Narrow", sans-serif;
+  --font-ui: Archivo, system-ui, -apple-system, sans-serif;
+  --font-deva: Mukta, "Noto Sans Devanagari", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --space-0: 0;
+  --space-0_5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --display-width: 62%;
+  --slant: -10deg;
+  --hairline: 1px;
+  --focus-width: 2px;
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
+  --dur-hold: 900ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.1, 1);
+  --ease-punch: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --z-hud: 10;
+  --z-callout: 20;
+  --z-sheet: 30;
+  --z-toast: 40;
+  --shadow-hud: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; --dur-hold: 600ms; }
+}

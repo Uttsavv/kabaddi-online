@@ -52,7 +52,7 @@ export class Actor {
       if (o.isSkinnedMesh) {
         o.frustumCulled = false; o.castShadow = true;
         if (/SuperHero/i.test(o.name)) {
-          o.material = bodyMaterial(look.mat, o.material.map, kit);
+          o.material = bodyMaterial(look.mat, o.material.map, kit, o.material.aoMap);
           this.mats.push(o.material); this.body = o;
           if (look.outline) {
             const ol = new THREE.SkinnedMesh(o.geometry, outlineMaterial(0x0b0810, 0.012));
@@ -124,7 +124,7 @@ function planFeet(a, dur) {
     const [sx, sz] = st[i];
     return [r.x + rv.x * sx + fv.x * sz + (r.x - rp.x) * HZ * lead, r.z + rv.z * sx + fv.z * sz + (r.z - rp.z) * HZ * lead];
   };
-  const feet = [0, 1].map((i) => { const r = rootAt(a, 0); const p = want(0, i, 0, r, r); return { p, s0: null, s1: null, t0: 0 }; });
+  const t0f = F.from ?? 0; const feet = [0, 1].map((i) => { const r = rootAt(a, t0f); const p = want(t0f, i, 0, r, r); return { p, s0: null, s1: null, t0: 0 }; });
   let prev = rootAt(a, 0), still = 0, last = -1;
   for (let k = 0; k < n; k++) {
     const t = k / HZ, r = rootAt(a, t);

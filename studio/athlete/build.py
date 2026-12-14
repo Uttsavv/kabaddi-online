@@ -1,0 +1,244 @@
+# Build a MakeHuman (CC0, via ara3d-data) athlete, T-posed to the Quaternius rig, weights mapped to UE bone names.
+import sys, json, numpy as np, os
+sys.path.insert(0, os.path.dirname(__file__)); import pack
+D = '/root/dl/ara/data/assets/'
+cfg = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
+OUT = cfg.get('out', '/root/wb/mh/out/athlete')
+m, A = pack.load(D + 'base.pack'); P0 = A['positions'].reshape(-1, 3).astype(np.float64)
+tm, TA = pack.load(D + 'targets.pack'); TT = tm['targets']
+if tm.get('format') == 2:
+    n = len(TA['xlo']); out = {}
+    for ax in 'xyz':
+        lo = TA[ax + 'lo'].astype(np.int64); hi = TA[ax + 'hi'].astype(np.int64); raw = (lo | (hi << 8)); d = np.zeros(n, np.int64)
+        for name, (st, cnt, sc) in TT.items():
+            c = np.cumsum(raw[st:st+cnt]) & 0xffff; d[st:st+cnt] = np.where(c >= 32768, c - 65536, c)
+        out['d' + ax] = d.astype(np.int16)
+    ix = TA['idx'].astype(np.int64); idx = np.zeros_like(ix)
+    for name, (st, cnt, sc) in TT.items(): idx[st:st+cnt] = np.cumsum(ix[st:st+cnt])
+    TA = {'idx': idx, **out}
+WEB = json.load(open(D + 'web/index.json'))['targets']
+def webtarget(name):
+    wm, WA = pack.load(D + 'web/targets/' + WEB[name]); wt = wm['targets']
+    if name not in wt: return None
+    st, cnt, sc = wt[name]
+    res = {}
+    for ax in 'xyz':
+        raw = WA[ax + 'lo'].astype(np.int64)[st:st+cnt] | (WA[ax + 'hi'].astype(np.int64)[st:st+cnt] << 8); c = np.cumsum(raw) & 0xffff; res[ax] = np.where(c >= 32768, c - 65536, c)
+    return np.cumsum(WA['idx'].astype(np.int64)[st:st+cnt]), np.stack([res['x'], res['y'], res['z']], 1) * sc
+def apply(P, name, w):
+    if abs(w) < 1e-4 or name not in TT: return 0
+    s, n, sc = TT[name]
+    if n == 0:
+        r = webtarget(name)
+        if r is None: return 0
+        idx, d = r
+    else:
+        idx = TA['idx'][s:s+n].astype(np.int64)
+        d = np.stack([TA['dx'][s:s+n], TA['dy'][s:s+n], TA['dz'][s:s+n]], 1).astype(np.float64) * sc
+    np.add.at(P, idx, d * w); return 1
+# ---- macro modifiers (MakeHuman semantics)
+g = cfg.get('gender', 1.0); age = cfg.get('age', 0.5); mus = cfg.get('muscle', 0.72); wt = cfg.get('weight', 0.42); hgt = cfg.get('height', 0.55); prop = cfg.get('proportions', 0.8)
+eth = cfg.get('ethnic', {'african': 0.3, 'asian': 0.3, 'caucasian': 0.4})
+G = {'female': 1 - g, 'male': g}
+Ag = {'child': 0, 'young': 1, 'old': 0} if abs(age - 0.5) < 1e-6 else ({'child': max(0, (0.5 - age) * 2), 'young': 1 - max(0, (0.5 - age) * 2), 'old': 0} if age < 0.5 else {'child': 0, 'young': 1 - (age - 0.5) * 2, 'old': (age - 0.5) * 2})
+def tri(v, lo, mid, hi):
+    return {lo: max(0, (0.5 - v) * 2), mid: 1 - abs(v - 0.5) * 2, hi: max(0, (v - 0.5) * 2)}
+M = tri(mus, 'minmuscle', 'averagemuscle', 'maxmuscle'); W = tri(wt, 'minweight', 'averageweight', 'maxweight')
+H = {'minheight': max(0, (0.5 - hgt) * 2), 'maxheight': max(0, (hgt - 0.5) * 2)}
+PR = {'uncommonproportions': max(0, (0.5 - prop) * 2), 'idealproportions': max(0, (prop - 0.5) * 2)}
+P = P0.copy(); used = 0
+for gk, gw in G.items():
+    for ak, aw in Ag.items():
+        for e, ew in eth.items(): used += apply(P, f'macrodetails/{e}-{gk}-{ak}', gw * aw * ew)
+        for mk, mw in M.items():
+            for wk, ww in W.items():
+                base = gw * aw * mw * ww
+                used += apply(P, f'macrodetails/universal-{gk}-{ak}-{mk}-{wk}', base)
+                for hk, hw in H.items(): used += apply(P, f'macrodetails/height/{gk}-{ak}-{mk}-{wk}-{hk}', base * hw)
+                for pk, pw in PR.items(): used += apply(P, f'macrodetails/proportions/{gk}-{ak}-{mk}-{wk}-{pk}', base * pw)
+for k, v in cfg.get('extra', {}).items(): used += apply(P, k, v)
+print('targets applied', used, P.min(0).round(2), P.max(0).round(2))
+# ---- skeleton
+J = m['joints']; bones = m['bones']; BI = {b['name']: i for i, b in enumerate(bones)}
+jp = lambda n: P[J[n]].mean(0)
+head = np.array([jp(b['head']) for b in bones]); tail = np.array([jp(b['tail']) for b in bones])
+# ---- pose to Quaternius T: target world dirs per MH bone
+def norm(v): return v / (np.linalg.norm(v) + 1e-12)
+def swing(a, b):
+    a = norm(a); b = norm(b); v = np.cross(a, b); c = np.dot(a, b); s = np.linalg.norm(v)
+    if s < 1e-9: return np.eye(3)
+    k = v / s; K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]]); ang = np.arctan2(s, c)
+    return np.eye(3) + np.sin(ang) * K + (1 - np.cos(ang)) * K @ K
+tgt = {}
+for s, sx in (('L', 1), ('R', -1)):
+    for b in ('upperarm01', 'upperarm02', 'lowerarm01', 'lowerarm02'): tgt[f'{b}.{s}'] = np.array([sx, 0, 0.0])
+    tgt[f'shoulder01.{s}'] = np.array([sx, -0.12, -0.05])
+    for b in ('upperleg01', 'upperleg02', 'lowerleg01', 'lowerleg02'): tgt[f'{b}.{s}'] = np.array([0, -1, 0.0])
+    tgt[f'wrist.{s}'] = np.array([sx, 0, 0.0])
+order = []; seen = set()
+def visit(n):
+    if n in seen: return
+    p = bones[BI[n]]['parent']
+    if p: visit(p)
+    seen.add(n); order.append(n)
+for b in bones: visit(b['name'])
+R = {}; Hn = {}
+for n in order:
+    i = BI[n]; p = bones[i]['parent']
+    Rp = R[p] if p else np.eye(3)
+    hn = (Rp @ (head[i] - head[BI[p]]) + Hn[p]) if p else head[i]
+    Rb = Rp.copy()
+    if n in tgt: Rb = swing(Rp @ (tail[i] - head[i]), tgt[n]) @ Rp
+    R[n] = Rb; Hn[n] = hn
+# ---- skin (base): CSR -> dense per vertex top weights
+off, wb, wv = A['wOff'], A['wBone'], A['wVal']
+def lbs(X, vw):
+    out = np.zeros_like(X)
+    for v in range(len(X)):
+        acc = np.zeros(3); tw = 0
+        for bi, w in vw[v]:
+            n = bones[bi]['name']; acc += w * (R[n] @ (X[v] - head[bi]) + Hn[n]); tw += w
+        out[v] = acc / tw if tw > 0 else X[v]
+    return out
+base_w = [[(int(wb[k]), float(wv[k])) for k in range(off[v], off[v + 1])] for v in range(len(P))]
+# ---- UE mapping
+def ue(n):
+    s = n.split('.')[-1] if '.' in n else ''; side = {'L': '_l', 'R': '_r'}.get(s, ''); b = n.split('.')[0]
+    if b in ('root',) or b == 'pelvis': return 'pelvis'
+    if b in ('spine05', 'spine04'): return 'spine_01'
+    if b == 'spine03': return 'spine_02'
+    if b in ('spine02', 'spine01', 'breast'): return 'spine_03'
+    if b.startswith('neck'): return 'neck_01'
+    if b == 'clavicle': return 'clavicle' + side
+    if b in ('shoulder01', 'upperarm01', 'upperarm02'): return 'upperarm' + side
+    if b.startswith('lowerarm'): return 'lowerarm' + side
+    if b in ('wrist',) or b.startswith('metacarpal'): return 'hand' + side
+    if b.startswith('finger'):
+        f, seg = b[6], b.split('-')[1]; nm = {'1': 'thumb', '2': 'index', '3': 'middle', '4': 'ring', '5': 'pinky'}[f]
+        return f'{nm}_0{seg}' + side
+    if b.startswith('upperleg'): return 'thigh' + side
+    if b.startswith('lowerleg'): return 'calf' + side
+    if b == 'foot': return 'foot' + side
+    if b.startswith('toe'): return 'ball' + side
+    return 'Head'
+UEB = [ue(b['name']) for b in bones]
+def to4(vw):
+    acc = {}
+    for bi, w in vw: acc[UEB[bi]] = acc.get(UEB[bi], 0) + w
+    it = sorted(acc.items(), key=lambda x: -x[1])[:4]; t = sum(w for _, w in it) or 1
+    return [(k, w / t) for k, w in it]
+# ---- parts
+SC = 0.1  # dm -> m
+def faces_tris(fv, fu, sizes=None, keep=None):
+    tris = []; k = 0
+    n = len(fv) // 4 if sizes is None else len(sizes)
+    for f in range(n):
+        c = 4 if sizes is None else int(sizes[f]); vs = fv[k:k+c]; us = fu[k:k+c]; k += c
+        if keep is not None and not keep[f]: continue
+        for j in range(1, c - 1): tris.append([(vs[0], us[0]), (vs[j], us[j]), (vs[j+1], us[j+1])])
+    return tris
+def emit(name, X, vw, uvs, tris, mat):
+    key = {}; pos = []; uv = []; si = []; sw = []; idx = []
+    for t in tris:
+        for v, u in t:
+            kk = (int(v), int(u))
+            if kk not in key:
+                key[kk] = len(pos); pos.append((X[v] * SC).tolist()); uv.append([float(uvs[2*u]), float(uvs[2*u+1])])
+                w4 = to4(vw[v]) + [('pelvis', 0)] * 4; si.append([b for b, _ in w4[:4]]); sw.append([w for _, w in w4[:4]])
+            idx.append(key[kk])
+    return {'name': name, 'pos': pos, 'uv': uv, 'si': si, 'sw': sw, 'idx': idx, 'mat': mat}
+parts = []
+reg = A['regions']; fv = A['faceVerts']; fu = A['faceUVs']
+keep = np.array([all(reg[fv[4*f+j]] != 255 for j in range(4)) for f in range(len(fv) // 4)])
+# delete verts hidden under clothes (none used now)
+Xb = lbs(P, base_w)
+btris = faces_tris(fv, fu, None, keep)
+cat = json.load(open(D + 'catalog.json'))
+skin = cfg.get('skin', 'young_asian_male'); sk = [s for s in cat['skins'] if s['id'] == skin][0]
+bodyp = emit('SuperHero_Body', Xb, base_w, A['uvs'], btris, {'map': 'textures/' + sk['material']['diffuse'], 'color': sk['material']['color']})
+# kit regions: 0 skin, 1 jersey (sleeveless vest), 2 shorts
+wy = Hn['spine04'][1] - 0.15; nb = Hn['neck01'][1]; kneeY = Hn['lowerleg01.L'][1]; hipY = Hn['upperleg01.L'][1]
+shortY = kneeY + 0.55 * (hipY - kneeY); shX = abs(Hn['upperarm01.L'][0]) - 0.18
+armset = {BI[n] for n in BI if n.split('.')[0] in ('shoulder01','upperarm01','upperarm02','lowerarm01','lowerarm02','wrist') or n.startswith(('finger','metacarpal'))}
+headset = {BI[n] for n in BI if n.split('.')[0] in ('neck02','neck03','head') or BI[n] > 0 and n.split('.')[0] not in [b['name'].split('.')[0] for b in bones if b['name'].startswith(('spine','root','pelvis','upperleg','lowerleg','foot','toe','clavicle','breast','neck01'))] and n not in [x for x in BI if x.split('.')[0] in ('shoulder01','upperarm01','upperarm02','lowerarm01','lowerarm02','wrist')] and not n.startswith(('finger','metacarpal'))}
+vreg = np.zeros(len(P), np.uint8)
+for v in range(len(P)):
+    x, y, z = Xb[v]
+    wa = sum(w for bi, w in base_w[v] if bi in armset); wh = sum(w for bi, w in base_w[v] if bi in headset)
+    if wa > 0.3 or wh > 0.3: continue
+    if wy <= y <= nb - 0.05:
+        if abs(x) > shX and y > nb - 1.2: continue  # armhole
+        if z > 0 and abs(x) < 0.55 and y > nb - 0.55: continue  # scoop neck front
+        if z <= 0 and abs(x) < 0.6 and y > nb - 0.3: continue  # back neck
+        vreg[v] = 1
+    elif shortY <= y < wy: vreg[v] = 2
+# carry through emitted vertex map
+key = {}; reg = []
+for t in btris:
+    for v, u in t:
+        kk = (int(v), int(u))
+        if kk not in key: key[kk] = 1; reg.append(int(vreg[v]))
+bodyp['reg'] = reg
+# ---- kit mask in UV space (R = jersey, G = shorts), classified per texel from interpolated rest position
+from PIL import Image
+MS = cfg.get('maskSize', 1024)
+vpos = Xb; varm = np.array([sum(w for bi, w in base_w[v] if bi in armset) for v in range(len(P))]); vhead = np.array([sum(w for bi, w in base_w[v] if bi in headset) for v in range(len(P))])
+def classify(x, y, z, wa, wh):
+    j = (wa < 0.3) & (wh < 0.3) & (y >= wy) & (y <= nb - 0.05)
+    j &= ~((np.abs(x) > shX) & (y > nb - 1.2))
+    j &= ~((z > 0) & (np.abs(x) < 0.55) & (y > nb - 0.55))
+    j &= ~((z <= 0) & (np.abs(x) < 0.6) & (y > nb - 0.3))
+    sh = (wa < 0.3) & (wh < 0.3) & (y >= shortY) & (y < wy)
+    return j, sh
+mask = np.zeros((MS, MS, 3), np.uint8)
+uvs = A['uvs']
+for t in btris:
+    vs = [v for v, u in t]; us = np.array([[uvs[2*u] * MS, (1 - uvs[2*u+1]) * MS] for v, u in t])
+    x0, y0 = np.floor(us.min(0)).astype(int); x1, y1 = np.ceil(us.max(0)).astype(int)
+    x0 = max(x0 - 1, 0); y0 = max(y0 - 1, 0); x1 = min(x1 + 1, MS - 1); y1 = min(y1 + 1, MS - 1)
+    gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+    (ax, ay), (bx, by), (cx, cy) = us
+    den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+    if abs(den) < 1e-12: continue
+    l1 = ((by - cy) * (gx - cx) + (cx - bx) * (gy - cy)) / den; l2 = ((cy - ay) * (gx - cx) + (ax - cx) * (gy - cy)) / den; l3 = 1 - l1 - l2
+    ins = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+    if not ins.any(): continue
+    L = np.stack([l1[ins], l2[ins], l3[ins]], 1)
+    X = L @ vpos[vs]; wa = L @ varm[vs]; wh = L @ vhead[vs]
+    j, sh = classify(X[:, 0], X[:, 1], X[:, 2], wa, wh)
+    yy = (gy[ins] - 0.5).astype(int); xx = (gx[ins] - 0.5).astype(int)
+    mask[yy, xx, 0] = np.maximum(mask[yy, xx, 0], j * 255); mask[yy, xx, 1] = np.maximum(mask[yy, xx, 1], sh * 255)
+Image.fromarray(mask).save(OUT + '_kitmask.png')
+bodyp['mat']['kitmask'] = OUT + '_kitmask.png'
+parts.append(bodyp)
+def proxy(file, name, mat):
+    pm, PA = pack.load(D + file); refs = PA['refs'].reshape(-1, 3); ws = PA['weights'].reshape(-1, 3); of = PA['offsets'].reshape(-1, 3)
+    scl = np.array([abs(P[a][ax] - P[b][ax]) / s for ax, (a, b, s) in enumerate(pm['scale'])])
+    X = (P[refs] * ws[..., None]).sum(1) + of * scl
+    vw = []
+    for r, w in zip(refs, ws):
+        acc = {}
+        for rr, ww in zip(r, w):
+            for bi, bw in base_w[int(rr)]: acc[bi] = acc.get(bi, 0) + bw * ww
+        vw.append([(k, v) for k, v in acc.items() if v > 1e-4])
+    Xp = lbs(X, vw)
+    tris = faces_tris(PA['faceVerts'], PA['faceUVs'], PA['faceSizes'])
+    return emit(name, Xp, vw, PA['uvs'], tris, mat)
+def pmat(item): mm = item['material']; return {'map': 'textures/' + mm['diffuse'], 'color': mm['color'], 'alpha': mm['alpha'], 'double': mm['doubleSided']}
+eyes = [e for e in cat['eyes'] if e['id'] == cfg.get('eyes', 'brown')][0]
+parts.append(proxy(cat['eyeMesh'].replace('high-poly', 'low-poly'), 'Eyes', pmat(eyes)))
+for kind, idd, nm in (('eyebrows', cfg.get('brows', 'eyebrow001'), 'Brows'), ('eyelashes', 'eyelashes01', 'Lashes'), ('hair', cfg.get('hair', 'short02'), 'Hair')):
+    if not idd: continue
+    it = [x for x in cat[kind] if x['id'] == idd][0]; parts.append(proxy(it['file'], nm, pmat(it)))
+# UE joint world positions (posed, meters)
+def H2(n): return (Hn[n] * SC).tolist()
+def T2(n): i = BI[n]; return ((R[n] @ (tail[i] - head[i]) + Hn[n]) * SC).tolist()
+J = {'pelvis': H2('spine05'), 'spine_01': H2('spine04'), 'spine_02': H2('spine03'), 'spine_03': H2('spine02'), 'neck_01': H2('neck01'), 'Head': H2('head')}
+for s, sd in (('L', '_l'), ('R', '_r')):
+    J['clavicle' + sd] = H2(f'clavicle.{s}'); J['upperarm' + sd] = H2(f'upperarm01.{s}'); J['lowerarm' + sd] = H2(f'lowerarm01.{s}'); J['hand' + sd] = H2(f'wrist.{s}')
+    J['thigh' + sd] = H2(f'upperleg01.{s}'); J['calf' + sd] = H2(f'lowerleg01.{s}'); J['foot' + sd] = H2(f'foot.{s}')
+    J['ball' + sd] = np.mean([Hn[f'toe{k}-1.{s}'] for k in range(1, 6)], 0).__mul__(SC).tolist()
+    for f, nm in zip('12345', ('thumb', 'index', 'middle', 'ring', 'pinky')):
+        for seg in '123': J[f'{nm}_0{seg}{sd}'] = H2(f'finger{f}-{seg}.{s}')
+json.dump({'parts': parts, 'joints': J}, open(OUT + '.json', 'w'), default=lambda o: o.item())
+print('parts', [(p['name'], len(p['pos']), len(p['idx']) // 3) for p in parts]); print('pelvis', J['pelvis'], 'head', J['Head'], 'hand', J['hand_l'], 'foot', J['foot_l'])

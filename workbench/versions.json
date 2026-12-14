@@ -1,0 +1,174 @@
+{
+ "about": "Every version of each game asset. Nothing is deleted; gamedata.json says which version the game uses. Paths are relative to the project kabaddi/ folder, so each version maps to a file in the repo.",
+ "body": [
+  {
+   "id": "v1",
+   "label": "Mannequin (Quaternius base)",
+   "date": "2026-12-13",
+   "file": "raid/assets/athlete.glb",
+   "note": "Quaternius Universal Base Character, CC0. Smooth low-detail body, kit painted from bone weights."
+  },
+  {
+   "id": "v2",
+   "label": "Stocky athlete (MakeHuman)",
+   "date": "2026-12-14",
+   "file": "studio/athlete/athlete_mh.glb",
+   "note": "MakeHuman CC0 male, stocky and muscular, with hair and eyes. Same rig and bone names. Provisional: Utsav is still choosing between this, a stylized body and a paid one."
+  }
+ ],
+ "clips": {
+  "raider_walkin": [
+   {
+    "id": "v1",
+    "clip": "KB_idle_raider_walkin",
+    "kind": "hand-made",
+    "file": "studio/clips/kabaddi_moves.glb",
+    "note": ""
+   },
+   {
+    "id": "v2",
+    "clip": "MC_walk",
+    "kind": "real mocap (CMU)",
+    "file": "studio/mocap/kabaddi_mocap.glb",
+    "note": "CMU mocap 35_01, free for commercial use"
+   }
+  ],
+  "raider_idle": [
+   {
+    "id": "v1",
+    "clip": "KB_idle_raider_prowl",
+    "kind": "hand-made",
+    "file": "studio/clips/kabaddi_moves.glb",
+    "note": ""
+   },
+   {
+    "id": "v2",
+    "clip": "MC_prowl",
+    "kind": "real mocap (CMU)",
+    "file": "studio/mocap/kabaddi_mocap.glb",
+    "note": "CMU mocap 136_09"
+   },
+   {
+    "id": "v3",
+    "clip": "MC_stance",
+    "kind": "real mocap (CMU)",
+    "file": "studio/mocap/kabaddi_mocap.glb",
+    "note": "CMU mocap 136_09, one frame of a crouched walk"
+   }
+  ],
+  "raider_dubki": [
+   {
+    "id": "v1",
+    "clip": "KB_raid_dubki__raider",
+    "kind": "hand-made",
+    "file": "studio/clips/kabaddi_moves.glb",
+    "note": ""
+   },
+   {
+    "id": "v2",
+    "clip": "MC_duck",
+    "kind": "real mocap (CMU)",
+    "file": "studio/mocap/kabaddi_mocap.glb",
+    "note": "CMU mocap 128_04"
+   }
+  ],
+  "def_chain_shuffle": [
+   {
+    "id": "v1",
+    "clip": "KB_def_chain_shuffle__left_corner",
+    "kind": "hand-made",
+    "file": "studio/clips/kabaddi_moves.glb",
+    "note": ""
+   },
+   {
+    "id": "v2",
+    "clip": "MC_shuffle",
+    "kind": "real mocap (CMU)",
+    "file": "studio/mocap/kabaddi_mocap.glb",
+    "note": "CMU mocap 139_14"
+   }
+  ],
+  "def_ready": [
+   {
+    "id": "v1",
+    "clip": "KB_idle_def_ready",
+    "kind": "hand-made",
+    "file": "studio/clips/kabaddi_moves.glb",
+    "note": ""
+   },
+   {
+    "id": "v2",
+    "clip": "MC_stance_def",
+    "kind": "real mocap (CMU)",
+    "file": "studio/mocap/kabaddi_mocap.glb",
+    "note": "CMU mocap 136_09, hips lowered with leg IK"
+   }
+  ]
+ },
+ "music": [
+  {
+   "file": "audio/kabaddi_menu_A.mp3"
+  },
+  {
+   "file": "audio/kabaddi_menu_B.mp3"
+  },
+  {
+   "file": "audio/kabaddi_menu_C.mp3"
+  },
+  {
+   "file": "audio/kabaddi_menu_D.mp3"
+  },
+  {
+   "file": "audio/kabaddi_raidloop_A.mp3"
+  },
+  {
+   "file": "audio/kabaddi_raidloop_B.mp3"
+  },
+  {
+   "file": "audio/kabaddi_raidloop_C.mp3"
+  },
+  {
+   "file": "audio/kabaddi_raidloop_D.mp3"
+  },
+  {
+   "file": "audio/kabaddi_stinger_A.mp3"
+  },
+  {
+   "file": "audio/kabaddi_stinger_B.mp3"
+  },
+  {
+   "file": "audio/kabaddi_stinger_D.mp3"
+  },
+  {
+   "file": "audio/kabaddi_theme_A.mp3"
+  },
+  {
+   "file": "audio/kabaddi_theme_B.mp3"
+  },
+  {
+   "file": "audio/kabaddi_theme_C.mp3"
+  },
+  {
+   "file": "audio/kabaddi_theme_D.mp3"
+  },
+  {
+   "file": "audio/kabaddi_victory_B.mp3"
+  },
+  {
+   "file": "audio/kabaddi_victory_D.mp3"
+  }
+ ],
+ "design": [
+  {
+   "id": "v1",
+   "label": "Barlow Condensed + Inter",
+   "date": "2026-12-14"
+  },
+  {
+   "id": "v2",
+   "label": "Archivo + Mukta",
+   "date": "2026-12-14",
+   "file": "design/tokens.css"
+  }
+ ]
+}

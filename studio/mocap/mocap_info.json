@@ -1,0 +1,42 @@
+{
+"MC_walk": {
+"name": "Walk (real mocap)",
+"src": "CMU mocap 35_01, free for commercial use",
+"real": "A real person walking. Used for the raider's walk to the midline."
+},
+"MC_prowl": {
+"name": "Crouched prowl (real mocap)",
+"src": "CMU mocap 136_09",
+"real": "A real person walking forward in a low crouch: the raider's approach once he is in the opponents' half."
+},
+"MC_shuffle": {
+"name": "Side shuffle (real mocap)",
+"src": "CMU mocap 139_14",
+"real": "A real person sneaking sideways, low: the raider shuffling along the baulk line and the defenders sliding in a chain."
+},
+"MC_duck": {
+"name": "Duck under (real mocap)",
+"src": "CMU mocap 128_04",
+"real": "A real person ducking under a bar: the base for the dubki escape under a chain."
+},
+"MC_cmu_135_01": {
+"name": "Martial arts stances (real mocap)",
+"src": "CMU mocap 135_01",
+"real": "Low wide stances and guard hands: reference for the defender ready stance."
+},
+"MC_cmu_135_02": {
+"name": "Martial arts form 2 (real mocap)",
+"src": "CMU mocap 135_02",
+"real": "Stepping in and out of low stances with quick direction changes, like a raider's feints."
+},
+"MC_stance": {
+"name": "Ready stance (real mocap pose)",
+"src": "CMU mocap 136_09, one frame of a crouched walk",
+"real": "A real low-crouch posture held still: the base for the raider and defender ready stance."
+},
+"MC_stance_def": {
+"name": "Defender low stance (real mocap pose)",
+"src": "CMU mocap 136_09, hips lowered with leg IK",
+"real": "Wide, low defender stance built on a real captured posture."
+}
+}

@@ -3,17 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Kabaddi Online: a three.js kabaddi game, the Raid Lab and an animation studio",
+  "description": "Kabaddi Online: a three.js kabaddi game, the Raid Lab, the Kabaddi Studio workbench and an animation studio",
   "scripts": {
-    "build": "npm run build:raid && npm run build:raidlab && npm run build:studio && npm run build:3d",
+    "build": "npm run build:raid && npm run build:raidlab && npm run build:studio && npm run build:workbench && npm run build:3d",
     "build:raid": "cd raid && node build.mjs",
     "build:raidlab": "cd raidlab && node build.mjs",
     "build:studio": "cd studio && node build.mjs",
+    "build:workbench": "cd workbench && node build.mjs",
     "build:3d": "cd 3d && node build.mjs",
     "serve": "npx --yes serve ."
   },
   "dependencies": {
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "agentation": "^3.1.2"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

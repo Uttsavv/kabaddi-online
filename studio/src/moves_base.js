@@ -6,7 +6,7 @@ export const GROUPS = [
   { id: 'fall', name: 'Falls and reactions', dot: 'x' },
   { id: 'cel', name: 'Celebrations', dot: 'c' },
   { id: 'game', name: 'As the game plays it today', dot: 'x' },
-  { id: 'clip', name: 'Raw mocap clips', dot: 'x' },
+  { id: 'mocap', name: 'Real mocap (motion capture)', dot: 'g' },
   { id: 'lab', name: 'Blend lab', dot: 'g' },
 ];
 export const KITS = [

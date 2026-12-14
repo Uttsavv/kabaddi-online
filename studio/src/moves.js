@@ -8,13 +8,14 @@
 // A key whose target is 0 means "let go".
 export * from './moves_base.js';
 
-const ST = [['Idle_Loop', 0.45], ['Crouch_Idle_Loop', 0.55]]; // half-crouch kabaddi stance
-const LOW = [['Idle_Loop', 0.3], ['Crouch_Idle_Loop', 0.7]];
-const LEAN = { spine_01: [8, 0, 0], spine_02: [10, 0, 0], Head: [-14, 0, 0] };
-const DLEAN = { spine_01: [12, 0, 0], spine_02: [8, 0, 0], neck_01: [-12, 0, 0], Head: [-28, 0, 0] };
+// Stances now come from real motion capture (CMU 136_09, a held low-crouch frame).
+const ST = [['MC_stance', 1]]; // raider half-crouch
+const LOW = [['MC_stance_def', 1]]; // defender low stance
+const LEAN = { spine_01: [3, 0, 0], spine_02: [4, 0, 0], neck_01: [-6, 0, 0], Head: [-16, 0, 0] }; // chest forward, head up
+const DLEAN = { spine_01: [6, 0, 0], spine_02: [5, 0, 0], neck_01: [-12, 0, 0], Head: [-24, 0, 0] };
 const FEET = { stance: [[-0.2, 0.1], [0.2, -0.1]] };
 const DFEET = { stance: [[-0.27, 0.12], [0.27, -0.08]] };
-const RL = (t) => [t, { l: [-0.36, 0.95, 0.42] }], RR = (t) => [t, { l: [0.36, 0.95, 0.42] }];
+const RL = (t) => [t, { l: [-0.3, 0.92, 0.48] }], RR = (t) => [t, { l: [0.3, 0.92, 0.48] }];
 const DR = (t) => [t, { l: [-0.34, 0.82, 0.5] }], DRR = (t) => [t, { l: [0.34, 0.82, 0.5] }];
 const R = (o) => ({ name: 'Raider', team: 0, ...o });
 const D = (o) => ({ name: 'Defender', team: 1, ...o });
@@ -42,15 +43,15 @@ add({ id: 'char-turntable', name: 'Turntable', group: 'chars', dur: 8, cam: 'clo
 
 // ================================================================ base
 add({ id: 'idle-raider-walkin', name: 'Raider walk-in', group: 'base', dur: 4.2, cam: 'side', lines: [MID(-2.2)],
-  real: 'Walks to the midline calm and upright, crosses it, slaps both thighs and drops into the ready crouch. The chant ("kabaddi, kabaddi") runs the whole raid.',
+  real: 'Walks to the midline calm and upright, crosses it and drops into the ready crouch: knees bent, chest up, hands out in front. The chant ("kabaddi, kabaddi") runs the whole raid.',
   actors: [R({
-    seq: [[0, 'Walk_Loop', { speed: 1.1 }], [1.9, ST, { fade: 0.45 }]],
-    root: [[0, -3.6, 0, 90], [1.9, -1.2, 0, 90], [2.3, -1.05, 0, 90, -0.02, 'o'], [4.2, -1.05, 0, 90, -0.02]],
-    feet: { ...FEET, from: 1.75, ramp: 0.3 },
-    pose: [[0, {}], [1.9, {}], [2.4, LEAN], [4.2, LEAN]],
+    seq: [[0, 'MC_walk', { speed: 1.1 }], [1.5, ST, { fade: 0.4 }]],
+    root: [[0, -3.6, 0, 90], [1.5, -1.71, 0, 90], [2.0, -1.45, 0, 90, -0.02, 'o'], [4.2, -1.45, 0, 90, -0.02]],
+    feet: { ...FEET, from: 1.45, ramp: 0.25 },
+    pose: [[0, {}], [1.7, {}], [2.3, LEAN], [4.2, LEAN]],
     ik: {
-      hl: [[2.0, 0], [2.4, { b: 'thigh_l', o: [0, -0.2, 0.12] }], [2.55, { l: [-0.3, 0.95, 0.3] }], [2.75, { b: 'thigh_l', o: [0, -0.2, 0.12] }], RL(3.0), RL(4.2)],
-      hr: [[2.0, 0], [2.4, { b: 'thigh_r', o: [0, -0.2, 0.12] }], [2.55, { l: [0.3, 0.95, 0.3] }], [2.75, { b: 'thigh_r', o: [0, -0.2, 0.12] }], RR(3.0), RR(4.2)],
+      hl: [[1.8, 0], RL(2.5), RL(4.2)],
+      hr: [[1.8, 0], RR(2.5), RR(4.2)],
     },
   })] });
 
@@ -209,7 +210,7 @@ add({ id: 'raid-scorpion-kick', name: 'Scorpion kick', group: 'raid', dur: 2.4, 
 add({ id: 'raid-dubki', name: 'Dubki (duck under the chain)', group: 'raid', dur: 2.6, cam: 'tq', vs: 'game-dubki', lines: [MID(-1.6)],
   real: 'Squat and pass underneath the linked arms of a chain toward the midline. Low and diving; one hand can touch the mat and it can end on hands and knees. Used against a super-tackle setup.',
   actors: [
-    R({ seq: [[0, ST], [0.3, 'Jog_Fwd_Loop', { fade: 0.15 }], [0.75, 'Crouch_Fwd_Loop', { speed: 1.9, fade: 0.15 }], [1.55, 'Jog_Fwd_Loop', { fade: 0.2 }]],
+    R({ seq: [[0, ST], [0.3, 'Jog_Fwd_Loop', { fade: 0.15 }], [0.75, 'MC_prowl', { speed: 1.9, fade: 0.15 }], [1.55, 'Jog_Fwd_Loop', { fade: 0.2 }]],
       root: [[0, 2.6, 0, -90], [0.3, 2.5, 0, -90], [0.75, 1.75, 0, -90], [1.15, 1.0, 0, -90, -0.18, 'o'], [1.55, 0.25, 0, -90, -0.05], [2.6, -2.2, 0, -90]],
       feet: { ...FEET, to: 0.3 },
       pose: [[0, LEAN], [0.6, {}], [0.85, { spine_01: [22, 0, 0], spine_02: [24, 0, 0], Head: [-30, 0, 0] }], [1.35, { spine_01: [22, 0, 0], spine_02: [24, 0, 0], Head: [-30, 0, 0] }], [1.7, {}]],
@@ -258,7 +259,7 @@ add({ id: 'raid-escape-reach', name: 'Escape reach (drag to the midline)', group
       feet: { ...FEET, to: 2.1, stride: 0.22 },
       pose: [[0, { spine_01: [12, 0, 0], spine_02: [10, 0, 0] }], [2.1, { spine_01: [12, 0, 0], spine_02: [10, 0, 0] }], [2.6, { spine_01: [25, 0, 0], spine_02: [20, 0, 0], Head: [-25, 0, 0] }]],
       ik: { hr: [[0.6, 0], [1.1, { l: [0.25, 0.75, 0.75] }], [1.5, { l: [0.2, 0.6, 0.8] }], [2.1, { l: [0.2, 0.5, 0.85] }], [2.55, { g: [-1.55, 0.1] }], [3.4, { g: [-1.55, 0.1] }]] } }),
-    D({ name: 'Corner', seq: [[0, 'Crouch_Fwd_Loop', { speed: -0.6 }], [2.1, LOW, { fade: 0.3 }]],
+    D({ name: 'Corner', seq: [[0, 'MC_prowl', { speed: -0.6 }], [2.1, LOW, { fade: 0.3 }]],
       root: [[0, 0.82, 0, -90, -0.05], [2.1, 0.08, 0, -90, -0.08], [2.6, -0.2, 0, -90, -0.25, 'o'], [3.4, -0.2, 0, -90, -0.25]],
       feet: { ...DFEET, stride: 0.22, to: 2.2 },
       pose: [[0, { spine_01: [-10, 0, 0], spine_02: [-6, 0, 0] }], [2.1, { spine_01: [-10, 0, 0] }], [2.6, { spine_01: [30, 0, 0], spine_02: [20, 0, 0] }]],
@@ -279,7 +280,7 @@ add({ id: 'def-ankle-hold', name: 'Ankle hold (pull back)', group: 'def', dur: 3
         hl: [RL(0), [0.6, { l: [-0.55, 1.0, -0.05] }], [1.2, { l: [-0.7, 1.3, 0.05] }], [1.7, { l: [-0.6, 0.9, 0.3] }], [2.2, 0]],
         hr: [RR(0), [0.6, { l: [0.55, 1.05, 0.1] }], [1.2, { l: [0.65, 1.4, 0.0] }], [1.7, { l: [0.6, 0.85, 0.35] }], [2.2, 0]],
       } }),
-    D({ name: 'Corner', seq: [[0, LOW], [1.1, 'Crouch_Fwd_Loop', { speed: -0.8, fade: 0.25 }], [2.3, LOW, { fade: 0.3 }]],
+    D({ name: 'Corner', seq: [[0, LOW], [1.1, 'MC_prowl', { speed: -0.8, fade: 0.25 }], [2.3, LOW, { fade: 0.3 }]],
       root: [[0, 1.25, 0, -90, -0.03], [0.55, 1.25, 0, -90, -0.03], [0.75, 1.12, 0.12, -100, -0.24, 'o'], [1.1, 1.18, 0.15, -100, -0.2], [2.1, 1.75, 0.2, -95, -0.12], [3.6, 1.8, 0.2, -95, -0.08]],
       feet: { ...DFEET, stride: 0.24 },
       pose: [[0, DLEAN], [0.55, DLEAN], [0.75, { spine_01: [30, 0, 0], spine_02: [26, 0, 0], Head: [-26, 0, 0] }], [2.1, { spine_01: [16, 0, 0], spine_02: [6, 0, 0], Head: [-10, 0, 0] }], [3.0, DLEAN]],
@@ -297,7 +298,7 @@ add({ id: 'def-thigh-hold', name: 'Thigh hold', group: 'def', dur: 3.2, cam: 'tq
       feet: { ...FEET, to: 0.5 },
       pose: [[1.0, {}], [1.2, { spine_01: [18, 0, 0], spine_02: [14, 0, 0] }], [1.75, { spine_01: [18, 0, 0] }], [2.0, {}]],
       ik: { hl: [RL(0), [0.45, 0], [1.1, 0], [1.4, { l: [-0.3, 0.6, 0.8] }], [1.8, 0]], hr: [RR(0), [0.45, 0], [1.1, 0], [1.4, { l: [0.3, 0.65, 0.8] }], [1.8, 0]] } }),
-    D({ name: 'Cover', seq: [[0, LOW], [0.4, 'Crouch_Fwd_Loop', { speed: 1.6, fade: 0.15 }], [1.0, LOW, { fade: 0.2 }], [2.5, ST, { fade: 0.4 }]],
+    D({ name: 'Cover', seq: [[0, LOW], [0.4, 'MC_prowl', { speed: 1.6, fade: 0.15 }], [1.0, LOW, { fade: 0.2 }], [2.5, ST, { fade: 0.4 }]],
       root: [[0, 1.4, 0, -90, -0.03], [0.4, 1.4, 0, -90], [1.0, -0.05, 0.1, -95, -0.16], [1.75, -0.35, 0.1, -110, -0.18], [2.4, -0.25, 0.1, -150, -0.12, 's'], [3.2, -0.2, 0.1, -150, -0.04]],
       feet: { ...DFEET, stride: 0.26 },
       pose: [[0, DLEAN], [0.6, DLEAN], [1.0, { spine_01: [32, 0, 0], spine_02: [24, -10, 0], Head: [-14, 0, 0] }], [1.75, { spine_01: [32, 0, 0], spine_02: [24, -20, 0], Head: [-14, 0, 0] }], [2.4, { spine_01: [26, 0, 0], spine_02: [14, -30, 0] }], [3.2, DLEAN]],
@@ -338,7 +339,7 @@ add({ id: 'def-block', name: 'Block', group: 'def', dur: 2.8, cam: 'side',
     R({ seq: [[0, ST], [0.9, 'Push_Loop', { fade: 0.2, speed: 0.8 }]], root: [[0, 0.2, 0, 90], [0.9, 0.55, 0, 90], [2.2, 0.0, 0, 90], [2.8, 0.0, 0, 90]], feet: { ...FEET, stride: 0.2 },
       pose: [[0, LEAN], [0.9, LEAN], [1.2, { spine_01: [14, 0, 0], spine_02: [8, 0, 0] }]],
       ik: { hl: [RL(0), RL(0.8), [1.0, { a: 1, b: 'upperarm_r' }], [2.8, { a: 1, b: 'upperarm_r' }]], hr: [RR(0), RR(0.8), [1.0, { a: 1, b: 'upperarm_l' }], [2.8, { a: 1, b: 'upperarm_l' }]] } }),
-    D({ name: 'Centre', seq: [[0, LOW], [0.5, 'Crouch_Fwd_Loop', { speed: 1.4, fade: 0.15 }], [0.95, 'Push_Loop', { fade: 0.2 }]],
+    D({ name: 'Centre', seq: [[0, LOW], [0.5, 'MC_prowl', { speed: 1.4, fade: 0.15 }], [0.95, 'Push_Loop', { fade: 0.2 }]],
       root: [[0, 1.9, 0.6, -90, -0.03], [0.5, 1.9, 0.6, -90], [0.95, 1.15, 0, -90], [2.2, 0.6, 0, -90], [2.8, 0.6, 0, -90]], feet: { ...DFEET, stride: 0.22 },
       pose: [[0, DLEAN], [0.95, DLEAN], [1.2, { spine_01: [18, 0, 0], spine_02: [10, 0, 0] }]],
       ik: { hl: [DR(0), DR(0.8), [1.0, { a: 0, b: 'spine_03', o: [0.17, -0.1, 0.02] }], [2.8, { a: 0, b: 'spine_03', o: [0.17, -0.1, 0.02] }]], hr: [DRR(0), DRR(0.8), [1.0, { a: 0, b: 'spine_03', o: [-0.17, -0.1, 0.02] }], [2.8, { a: 0, b: 'spine_03', o: [-0.17, -0.1, 0.02] }]] } }),
@@ -363,12 +364,12 @@ add({ id: 'def-chain-close', name: 'Chain tackle', group: 'def', dur: 3.2, cam: 
       root: [[0, 0.3, 0, 90], [0.55, 0.45, 0, 90, -0.06], [0.75, 0.38, 0, 90], [1.0, 0.25, 0, 90], [1.9, 0.0, 0, 70], [3.2, 0.0, 0, 70]], feet: { ...FEET, to: 1.0 },
       pose: [[0, LEAN], [0.75, LEAN], [1.1, { spine_01: [-10, 0, 0] }]],
       ik: { hl: [RL(0), [1.0, 0]], hr: [RR(0), [0.55, { a: 1, b: 'lowerarm_r' }], RR(0.7), [1.0, 0]] } }),
-    D({ name: 'Left cover', seq: [[0, LOW], [0.6, 'Crouch_Fwd_Loop', { speed: 1.8, fade: 0.1 }], [1.05, 'Push_Loop', { fade: 0.15 }], [2.0, LOW, { fade: 0.3 }]],
+    D({ name: 'Left cover', seq: [[0, LOW], [0.6, 'MC_prowl', { speed: 1.8, fade: 0.1 }], [1.05, 'Push_Loop', { fade: 0.15 }], [2.0, LOW, { fade: 0.3 }]],
       root: [[0, 1.3, -0.45, -90, -0.03], [0.6, 1.3, -0.45, -90], [1.05, 0.35, -0.42, -10, -0.08], [1.9, 0.1, -0.42, -10, -0.15], [3.2, 0.1, -0.42, -10, -0.25]], feet: { ...DFEET, stride: 0.24 },
       pose: [[0, DLEAN], [0.7, DLEAN], [1.05, { spine_01: [24, 0, 0], spine_02: [16, 0, 0] }], [2.1, { spine_01: [34, 0, 0] }]],
       ik: { hr: [[0, { mid: [1, 2], y: 0.82 }], [0.9, { mid: [1, 2], y: 0.9 }], [1.05, { a: 0, b: 'spine_01', o: [0, 0, -0.17] }], [2.4, { a: 0, b: 'spine_01', o: [0, 0, -0.17] }]],
         hl: [DR(0), [0.8, { l: [-0.3, 0.9, 0.5] }], [1.1, { a: 0, b: 'thigh_l', o: [0, -0.1, 0.1] }], [2.4, { a: 0, b: 'thigh_l', o: [0, -0.1, 0.1] }]] } }),
-    D({ name: 'Right cover', seq: [[0, LOW], [0.65, 'Crouch_Fwd_Loop', { speed: 1.8, fade: 0.1 }], [1.1, 'Push_Loop', { fade: 0.15 }], [2.0, LOW, { fade: 0.3 }]],
+    D({ name: 'Right cover', seq: [[0, LOW], [0.65, 'MC_prowl', { speed: 1.8, fade: 0.1 }], [1.1, 'Push_Loop', { fade: 0.15 }], [2.0, LOW, { fade: 0.3 }]],
       root: [[0, 1.3, 0.45, -90, -0.03], [0.65, 1.3, 0.45, -90], [1.1, 0.35, 0.42, -170, -0.08], [1.9, 0.1, 0.42, -170, -0.15], [3.2, 0.1, 0.42, -170, -0.25]], feet: { ...DFEET, stride: 0.24 },
       pose: [[0, DLEAN], [0.7, DLEAN], [1.1, { spine_01: [24, 0, 0], spine_02: [16, 0, 0] }], [2.1, { spine_01: [34, 0, 0] }]],
       ik: { hl: [[0, { mid: [1, 2], y: 0.82 }], [0.9, { mid: [1, 2], y: 0.9 }], [1.1, { a: 0, b: 'spine_01', o: [0, 0, -0.17] }], [2.4, { a: 0, b: 'spine_01', o: [0, 0, -0.17] }]],
@@ -397,7 +398,7 @@ add({ id: 'react-knockback', name: 'Knocked back', group: 'fall', dur: 3.4, cam:
   actors: [R({ seq: [[0, ST], [0.3, 'Hit_Knockback', { once: true, fade: 0.08 }], [1.5, 'LayToIdle', { once: true, fade: 0.35 }], [3.0, 'Idle_Loop', { fade: 0.2 }]], root: [[0, 0, 0, 90], [0.3, 0, 0, 90], [0.9, -0.7, 0, 90, 0, 'o'], [3.4, -0.7, 0, 90]], feet: { ...FEET, to: 0.3 } })] });
 add({ id: 'react-dejected', name: 'Dejected walk back', group: 'fall', dur: 3, cam: 'tq',
   real: 'After being tackled: hands on head, eyes down, a slow walk back to the bench.',
-  actors: [R({ seq: [[0, 'Walk_Loop', { speed: 0.8 }]], root: [[0, 1.5, 0, -90], [3, -1.1, 0, -90]],
+  actors: [R({ seq: [[0, 'MC_walk', { speed: 0.8 }]], root: [[0, 1.5, 0, -90], [3, -1.1, 0, -90]],
     pose: [[0, { spine_01: [8, 0, 0], neck_01: [14, 0, 0], Head: [12, 0, 0] }]],
     ik: { hl: [[0, { b: 'Head', o: [-0.09, 0.09, -0.02] }]], hr: [[0, { b: 'Head', o: [0.09, 0.09, -0.02] }]] } })] });
 add({ id: 'react-revival', name: 'Revival jog (clapping)', group: 'fall', dur: 2.4, cam: 'tq',
@@ -516,7 +517,7 @@ add({ id: 'cel-fist-pump', name: 'Fist pump', group: 'cel', dur: 2.5, cam: 'fron
 const G = { group: 'game', src: 'what kabaddi/raid plays now' };
 add({ ...G, id: 'game-stance', name: 'Stance (game today)', dur: 3, cam: 'tq', game: 'Crouch_Idle_Loop / Crouch_Fwd_Loop',
   real: 'The game uses the full deep-crouch clip as the ready stance, with no hand pose, and switches to the crouch walk to move, so the feet slide on small moves.',
-  actors: [R({ seq: [[0, 'Crouch_Idle_Loop'], [0.4, 'Crouch_Fwd_Loop', { speed: 0.7, fade: 0.18 }], [0.75, 'Crouch_Idle_Loop', { fade: 0.18 }], [1.25, 'Crouch_Fwd_Loop', { speed: 0.7, fade: 0.18 }], [1.55, 'Crouch_Idle_Loop', { fade: 0.18 }], [2.1, 'Crouch_Fwd_Loop', { speed: 0.7, fade: 0.18 }], [2.6, 'Crouch_Idle_Loop', { fade: 0.18 }]],
+  actors: [R({ seq: [[0, 'Crouch_Idle_Loop'], [0.4, 'MC_prowl', { speed: 0.7, fade: 0.18 }], [0.75, 'Crouch_Idle_Loop', { fade: 0.18 }], [1.25, 'MC_prowl', { speed: 0.7, fade: 0.18 }], [1.55, 'Crouch_Idle_Loop', { fade: 0.18 }], [2.1, 'MC_prowl', { speed: 0.7, fade: 0.18 }], [2.6, 'Crouch_Idle_Loop', { fade: 0.18 }]],
     root: [[0, 0, 0, 90], [0.4, 0.05, 0.28, 90], [0.75, 0.05, 0.28, 90], [1.25, -0.05, -0.22, 90], [1.55, -0.05, -0.22, 90], [2.1, 0.1, 0.05, 90], [3, 0, 0, 90]] })] });
 add({ ...G, id: 'game-hand-touch', name: 'Hand touch (game today)', dur: 2.2, cam: 'side', game: 'Punch_Jab',
   real: 'The game plays a boxing jab for the hand touch and bends the arm toward the defender. The body does not lean or lunge.',
@@ -550,7 +551,7 @@ add({ ...G, id: 'game-struggle', name: 'Struggle (game today)', dur: 3.4, cam: '
     D({ seq: [[0, 'Push_Loop', { speed: 0.9 }]], root: [[0, 0.95, 0, -90], [3.4, 0.05, 0, -90]], ik: { hl: [[0, { a: 0, b: 'pelvis', o: [0.12, 0, 0] }]], hr: [[0, { a: 0, b: 'pelvis', o: [-0.12, 0, 0] }]] } })] });
 add({ ...G, id: 'game-chain', name: 'Chain (game today)', dur: 3.2, cam: 'tq', game: 'Crouch clips + hand links',
   real: 'The game moves linked defenders with the deep crouch walk, turning the body to the direction of travel, and pins their hands together.',
-  actors: [0, 1, 2].map((i) => { const z0 = [-0.95, 0, 0.95][i]; const d = D({ seq: [[0, 'Crouch_Fwd_Loop', { speed: 0.8 }]], root: [[0, 1.3, z0, 0], [1.6, 1.3, z0 + 0.7, 0], [1.61, 1.3, z0 + 0.7, 180], [3.2, 1.3, z0, 180]], ik: {} });
+  actors: [0, 1, 2].map((i) => { const z0 = [-0.95, 0, 0.95][i]; const d = D({ seq: [[0, 'MC_prowl', { speed: 0.8 }]], root: [[0, 1.3, z0, 0], [1.6, 1.3, z0 + 0.7, 0], [1.61, 1.3, z0 + 0.7, 180], [3.2, 1.3, z0, 180]], ik: {} });
     if (i < 2) d.ik.hl = [[0, { mid: [i, i + 1], y: 0.75 }]]; if (i > 0) d.ik.hr = [[0, { mid: [i - 1, i], y: 0.75 }]]; return d; }) });
 add({ ...G, id: 'game-celebrate', name: 'Celebration (game today)', dur: 2.5, cam: 'front', game: 'Yes',
   real: 'After a point the game plays the stock fist pump for everyone on the scoring side.',

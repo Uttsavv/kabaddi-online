@@ -1,14 +1,18 @@
 # Kabaddi Online
 
-A browser kabaddi game built with [three.js](https://threejs.org/), plus the tools used to make it: a one-raid Raid Lab, an animation studio for kabaddi moves, an earlier 3D first-person prototype and five 2D prototypes. Everything runs as a single HTML file, with no server and no install for players.
+A browser kabaddi game built with [three.js](https://threejs.org/), plus the tools used to make it: the Kabaddi Studio workbench, a one-raid Raid Lab, an animation studio for kabaddi moves, a design system, an earlier 3D first-person prototype and five 2D prototypes.
+
+Replacing models or clips? Read [ASSETS.md](ASSETS.md) first: it gives the rig, scale and file formats the game expects. Everything runs as a single HTML file, with no server and no install for players.
 
 | Folder | What it is | Play |
 |---|---|---|
 | [`raid/`](raid/) | **Kabaddi Raid**, the main 3D game. Raid with an over-the-shoulder camera and defend by steering a chain of linked defenders. PKL rules, player stats, three looks (Spike, Prime Time, Neon), phone and desktop controls, and a dev panel. | `raid/index.html` |
+| [`workbench/`](workbench/) | **Kabaddi Studio workbench**, the newest tool: tabs for animations, players and body versions, arenas, sounds, tuning, the design system and the real-match video library (358 timestamped clips). | `workbench/index.html` |
 | [`raidlab/`](raidlab/) | **Raid Lab**, a phone-first prototype of a single raid: you against four defenders, tag one and race back to the midline. Uses the studio's baked move clips. | `raidlab/index.html` |
 | [`studio/`](studio/) | **Animation studio**, a workbench that shows every raid move, hold and celebration on the rigged athletes. Scrub, slow down, blend and compare clips, check foot sliding, and bake all moves to `studio/clips/kabaddi_moves.glb`. | `studio/index.html` |
 | [`3d/`](3d/) | **Kabaddi 3D**, an earlier first-person prototype with visible arms, a radar, a TV camera and replays. | `3d/index.html` |
 | root `*.html` | Five retro 2D prototypes (1v1 duel, 7v7 team, breath-hold raid, rope-physics chain, raider cam) with a hub page. | `index.html` |
+| [`design/`](design/) | Design system: tokens, components CSS, logos, HUD icons and component previews. See [`design/README.md`](design/README.md). | `design/previews/` |
 | [`data/moves/`](data/moves/) | `kabaddi_moves.csv`, a table of kabaddi moves, and [its schema](data/moves/kabaddi_moves_SCHEMA.md). | |
 | [`audio/`](audio/) | Music candidates: menu, theme, raid loop, stinger and victory tracks in variants A to D (MP3, about 12 MB in all). Not wired into the builds yet. | |
 | [`reference/`](reference/), [`research/`](research/) | Notes on Pro Kabaddi movement and on what other sports games teach about kabaddi. Design notes for the main game are in [`raid/DESIGN.md`](raid/DESIGN.md) and [`raid/NOTES.md`](raid/NOTES.md). | |
@@ -29,16 +33,17 @@ Needs Node 18 or newer.
 
 ```sh
 npm install
-npm run build              # all four 3D builds
-npm run build:raid         # or one at a time: raid, raidlab, studio, 3d
+npm run build              # all five 3D builds
+npm run build:raid         # or one at a time: raid, raidlab, studio, workbench, 3d
 ```
 
-Each build bundles `src/` with esbuild, inlines the character model (and, for the Raid Lab, the move clips) as base64, and writes one self-contained file to `<folder>/dist/index.html`. Copy it over `<folder>/index.html` to update the playable version. The builds in this commit reproduce the committed `index.html` files byte for byte.
+Each build bundles `src/` with esbuild, inlines the character model (and, for the Raid Lab, the move clips) as base64, and writes one self-contained file to `<folder>/dist/index.html`. Copy it over `<folder>/index.html` to update the playable version. The raid, Raid Lab, workbench and 3D builds reproduce the committed `index.html` files byte for byte. The committed `studio/index.html` is an older build that embeds a larger set of mocap clips than `studio/mocap/kabaddi_mocap.glb` now holds, so a fresh studio build has fewer "Real mocap" clips.
 
 How the pieces fit:
 
 - `raid/assets/athlete.glb` is the rigged athlete used by the game, the Raid Lab and the studio.
 - `studio/clips/kabaddi_moves.glb` holds 73 baked move clips for that rig; see [`studio/clips/README.md`](studio/clips/README.md). To re-bake after editing `studio/src/moves.js`, build the studio and run `node bakerun.mjs` (needs `playwright-core` and Chrome; the paths at the top of the script point at the original build machine, so edit them first).
+- The workbench inlines the athlete, the MakeHuman body (`studio/athlete/athlete_mh.glb`), the move clips, the mocap clips and the whole `design/` folder.
 - `raidlab/src/lab.js` reuses the arena and audio from `raid/src/` and has its own `athletes.js` that adds the baked clips.
 - `raid/src/phoneplay.mjs`, `raid/src/hand.mjs` and `raidlab/labplay.mjs` are Playwright scripts that play the game with emulated touch for testing. Like `bakerun.mjs`, they have hard-coded file paths to adjust.
 
@@ -48,6 +53,9 @@ How the pieces fit:
 |---|---|---|
 | `raid/assets/athlete.glb` (character mesh and skeleton) | [Quaternius, Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | CC0 1.0 (public domain) |
 | Base animation clips used by the athletes, and the skeleton that `studio/clips/kabaddi_moves.glb` is keyed to | [Quaternius, Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | CC0 1.0 (public domain) |
+| `studio/athlete/athlete_mh.glb` (stocky body) | [MakeHuman](http://www.makehumancommunity.org/), via ara3d-data | CC0 1.0 |
+| `studio/mocap/kabaddi_mocap.glb` (`MC_*` clips) | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) | Free to use, including commercially; CMU asks for a credit line |
+| `workbench/src/videos_db.json` | Links and timestamps to YouTube videos (no video is stored here) | The videos belong to their channels |
 | `studio/clips/kabaddi_moves.glb` and `kabaddi_moves_rootmotion.json` | Made in this repo's studio (`studio/src/moves.js`) | Same as this repo |
 | three.js r187 (bundled into the built HTML files) | [mrdoob/three.js](https://github.com/mrdoob/three.js) | MIT |
 | `audio/*.mp3` | Generated with ElevenLabs (each file carries an ElevenLabs C2PA content credential) | Governed by the ElevenLabs terms of the account that made them. Paid plans allow commercial use; the free plan needs attribution and is non-commercial. Check the plan before shipping these publicly. |
