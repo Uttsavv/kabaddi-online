@@ -273,7 +273,7 @@ K.drawPlayer = (c, p) => {
 
 // ---------- main loop ----------
 K.fps = 0; K.showFps = true;
-let last = 0, acc = 0, frames = 0, fpsT = 0;
+let last = 0, frames = 0, fpsT = 0;
 K.start = (update, draw) => {
   function frame(t) {
     requestAnimationFrame(frame);

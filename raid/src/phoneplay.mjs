@@ -1,11 +1,11 @@
 // Real touch play on an emulated iPhone: thumb on the joystick, taps on the buttons.
-import { chromium } from 'playwright-core';
+import { launch, fileUrl } from '../../tools/browser.mjs';
 const [,, W='390', H='844', tag='p'] = process.argv;
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] });
+const browser = await launch();
 const ctx = await browser.newContext({ viewport: { width: +W, height: +H }, isMobile: true, hasTouch: true });
 const page = await ctx.newPage(); const cdp = await ctx.newCDPSession(page);
 const errs = []; page.on('pageerror', e => errs.push(e.message));
-await page.goto('file:///home/claude/kb/dist/index.html');
+await page.goto(fileUrl(import.meta.url, '../dist/index.html'));
 await page.waitForFunction(() => document.getElementById('load').classList.contains('hide'));
 await page.tap('#play');
 let n = 0; const snap = async (l) => page.screenshot({ path: `shots/hand/${tag}_${String(n++).padStart(2,'0')}_${l}.png` });

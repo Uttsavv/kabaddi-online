@@ -172,7 +172,6 @@ export class Game {
 
   // ---------------------------------------------------------------- raider --
   raiderUpdate(r, inp, dt) {
-    const s = this.sideSign(this.raiding);
     const act = r.act;
     let sp = C.raidSpeed * this.pSpeed(r);
     if (inp.sprint) sp *= C.sprintMul;
@@ -271,7 +270,7 @@ export class Game {
     r.act = a;
     this.emit('reach', { p: r, kind: type, tgt });
     // defenders who see it coming may react with a hold (CPU)
-    if (!this.userDefending() || true) for (const d of this.alive(this.defTeam)) {
+    for (const d of this.alive(this.defTeam)) {
       if (this.userDefending() && d.chain === this.chains[this.userChain]) continue;
       const dist = Math.hypot(d.x - r.x, d.z - r.z);
       if (dist < a.reach + 0.5 && d.state === 'idle' && this.teamCd <= 0 && rnd() < C.cpuReact * (0.5 + 0.5 * d.st.tkl) * (d === tgt ? 1 : 0.4) * this.ease()) {
@@ -395,7 +394,7 @@ export class Game {
 
   // -------------------------------------------------------------- defence --
   defenseUpdate(dt, inp, struggling = false) {
-    const D = this.defTeam, sg = this.sideSign(this.raiding); // defenders' half is depth>0
+    const sg = this.sideSign(this.raiding); // defenders' half is depth>0
     const r = this.raider, rd = this.depth(r.x), rz = r.z;
     const userC = inp ? this.chains[this.userChain] : null;
     // which chain you control: auto-follows the chain nearest the raider (like FIFA auto-switch),

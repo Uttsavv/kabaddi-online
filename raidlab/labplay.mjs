@@ -1,12 +1,12 @@
 // Plays the raid lab with one thumb, like a person: drag up toward a defender, then drag down home.
-import { chromium } from 'playwright-core';
+import { launch, fileUrl } from '../tools/browser.mjs';
 const [,, W='390', H='844', N='6', tag='lp'] = process.argv;
 const SHOTS = process.env.SHOTS === '1';
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] });
+const browser = await launch();
 const ctx = await browser.newContext({ viewport: { width: +W, height: +H }, isMobile: true, hasTouch: true });
 const page = await ctx.newPage(); const cdp = await ctx.newCDPSession(page);
 const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-await page.goto('file:///home/claude/kb/dist/lab.html');
+await page.goto(fileUrl(import.meta.url, 'dist/index.html'));
 await page.waitForFunction(() => !document.getElementById('goBtn').classList.contains('hide'), null, { timeout: 60000 });
 if (SHOTS) await page.screenshot({ path: `shots/lab/${tag}_intro.png` });
 await page.tap('#goBtn');

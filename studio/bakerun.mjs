@@ -1,9 +1,9 @@
-import { chromium } from 'playwright-core';
+import { launch, fileUrl } from '../tools/browser.mjs';
 import fs from 'fs';
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] });
+const browser = await launch();
 const page = await (await browser.newContext({ viewport: { width: 800, height: 500 } })).newPage();
 const errs = []; page.on('pageerror', e => errs.push(e.message));
-await page.goto('file:///root/wb/dist/index.html');
+await page.goto(fileUrl(import.meta.url, 'dist/index.html'));
 await page.waitForFunction(() => document.getElementById('load').classList.contains('hide'), null, { timeout: 60000 });
 const r = await page.evaluate(async () => {
   const ids = WB.MOVES.filter(m => !['game','clip','lab','chars'].includes(m.group)).map(m => m.id);
@@ -14,8 +14,8 @@ const r = await page.evaluate(async () => {
   return { b64: btoa(s), motion, names, back: clips.length, tracks: clips[0].tracks.length };
 });
 fs.mkdirSync('out', { recursive: true });
-fs.writeFileSync('out/kabaddi_moves.glb', Buffer.from(r.b64, 'base64'));
-fs.writeFileSync('out/kabaddi_moves_rootmotion.json', JSON.stringify(r.motion));
+fs.writeFileSync(new URL('clips/kabaddi_moves.glb', import.meta.url), Buffer.from(r.b64, 'base64'));
+fs.writeFileSync(new URL('clips/kabaddi_moves_rootmotion.json', import.meta.url), JSON.stringify(r.motion));
 console.log(r.names.length, 'clips; reloaded', r.back, 'tracks', r.tracks, 'bytes', Buffer.from(r.b64,'base64').length, errs);
 console.log(r.names.join(' '));
 await browser.close();

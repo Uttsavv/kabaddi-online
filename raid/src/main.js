@@ -447,7 +447,6 @@ function handleEvents() {
 function raidEnd(res) {
   const T = game.teams, r = res.raider, t = r.team;
   sfx.whistle();
-  const pts = res.pts[0] + res.pts[1];
   let title = '', sub = '';
   const who = `#${r.num} ${r.name}`;
   if (res.kind === 'success') { title = `+${res.pts[t]} ${T[t].short}`; sub = `${who} · ${res.touched.length} tag${res.touched.length !== 1 ? 's' : ''}${res.bonus ? ' + yellow line' : ''}`; if (res.why) callout('line'); else if (res.touched.length) callout('escape', `+${res.pts[t]}`); sfx.roar(); }

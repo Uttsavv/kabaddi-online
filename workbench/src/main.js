@@ -30,9 +30,9 @@ let D = DATA.merge(DATA.defaults(), store.get('data', null));
 DATA.mergeVideoDb(D.videos);
 const getP = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((a, k) => a[k], o); t[last] = v; };
-let dirty = 0, saveH = 0;
+let saveH = 0;
 function changed(why) {
-  dirty++; $('status').classList.add('dirty'); $('status').querySelector('span').textContent = 'Saving…';
+  $('status').classList.add('dirty'); $('status').querySelector('span').textContent = 'Saving…';
   clearTimeout(saveH); saveH = setTimeout(saveNow, 600);
 }
 function saveNow() {
@@ -338,7 +338,6 @@ const anTab = tab({
     for (const L of lanes) { L.actor = new Actor(kitFor(L.team)); actors.push(L.actor); if (AN.skel) { const h = new THREE.SkeletonHelper(L.actor.root); extras.add(h); skelHelpers.push(h); } }
     this.lanes = lanes;
     P.dur = Math.max(...lanes.map((L) => seqDur(L.seq))); if (P.t > P.dur) P.t = 0; P.playing = true; syncTr();
-    const m = META[clip];
     hud(AN.mode === 'slots' ? (DATA.SLOTS.find((s) => s.id === AN.slot)?.name || AN.slot) : clipLabel(clip), clip + (AN.from ? '  ·  transition test' : ''));
     $('hudl').insertAdjacentHTML('beforeend', '<div class="badge fs" id="fsPill" title="Average speed of a foot that is on the mat">Measuring feet…</div>'); this.fs = null;
     if (reframe) this.frame();
@@ -383,7 +382,7 @@ const anTab = tab({
   update(dt) {
     for (const L of this.lanes || []) {
       const ent = seqEntries(L.seq, P.t); L.actor.pose(ent); if (L === this.lanes[0]) this.mainEnt = ent;
-      let [x, z, yaw] = L.start; const lastE = L.seq[L.seq.length - 1];
+      let [x, z, yaw] = L.start;
       if (AN.travel && L.travel) {
         let mo = [0, 0, 0];
         // travel comes from the clip that is playing (the later one during a crossfade)
@@ -1321,7 +1320,6 @@ applyGameData(data, { C, SQUADS, STYLES, COURT, sfx });
   },
 });
 // squads: the game reads .n; keep .n in step with the name field
-const _changed = changed;
 
 // ------------------------------------------------------------------- loop --
 const clock = new THREE.Clock();

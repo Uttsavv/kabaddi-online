@@ -1,7 +1,7 @@
 // Indoor arena: mat with regulation markings, sitting blocks, LED boards and a
 // GPU-animated crowd (one instanced draw call; bounce happens in the shader).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toonGradient, outlineMaterial } from './rig.js';
 
 export const FX = 5, LX = 6, EZ = 6.5, BAULK = 3.75, BONUS = 4.75;
