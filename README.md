@@ -9,6 +9,8 @@ A browser kabaddi game built with [three.js](https://threejs.org/), plus the too
 | [`studio/`](studio/) | **Animation studio**, a workbench that shows every raid move, hold and celebration on the rigged athletes. Scrub, slow down, blend and compare clips, check foot sliding, and bake all moves to `studio/clips/kabaddi_moves.glb`. | `studio/index.html` |
 | [`3d/`](3d/) | **Kabaddi 3D**, an earlier first-person prototype with visible arms, a radar, a TV camera and replays. | `3d/index.html` |
 | root `*.html` | Five retro 2D prototypes (1v1 duel, 7v7 team, breath-hold raid, rope-physics chain, raider cam) with a hub page. | `index.html` |
+| [`data/moves/`](data/moves/) | `kabaddi_moves.csv`, a table of kabaddi moves, and [its schema](data/moves/kabaddi_moves_SCHEMA.md). | |
+| [`audio/`](audio/) | Music candidates: menu, theme, raid loop, stinger and victory tracks in variants A to D (MP3, about 12 MB in all). Not wired into the builds yet. | |
 | [`reference/`](reference/), [`research/`](research/) | Notes on Pro Kabaddi movement and on what other sports games teach about kabaddi. Design notes for the main game are in [`raid/DESIGN.md`](raid/DESIGN.md) and [`raid/NOTES.md`](raid/NOTES.md). | |
 
 ## Play
@@ -48,6 +50,7 @@ How the pieces fit:
 | Base animation clips used by the athletes, and the skeleton that `studio/clips/kabaddi_moves.glb` is keyed to | [Quaternius, Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | CC0 1.0 (public domain) |
 | `studio/clips/kabaddi_moves.glb` and `kabaddi_moves_rootmotion.json` | Made in this repo's studio (`studio/src/moves.js`) | Same as this repo |
 | three.js r187 (bundled into the built HTML files) | [mrdoob/three.js](https://github.com/mrdoob/three.js) | MIT |
+| `audio/*.mp3` | Generated with ElevenLabs (each file carries an ElevenLabs C2PA content credential) | Governed by the ElevenLabs terms of the account that made them. Paid plans allow commercial use; the free plan needs attribution and is non-commercial. Check the plan before shipping these publicly. |
 | esbuild (build only) | [evanw/esbuild](https://github.com/evanw/esbuild) | MIT |
 | Press Start 2P and Chakra Petch fonts (2D prototypes, loaded from Google Fonts) | Google Fonts | SIL Open Font License 1.1 |
 

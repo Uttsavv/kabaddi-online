@@ -211,3 +211,89 @@ Short vertical cuts, good for single moves:
 ### A warning about TikTok search
 
 The most-liked "kabaddi" TikToks (up to 47M views, e.g. [@kabaddimax92](https://www.tiktok.com/@kabaddimax92/video/7707681878773370114)) are almost all **circle-style (Punjabi / Pakistani) kabaddi**, not PKL. Players there are shirtless on grass, play one-on-one, and use slaps and chest pushes. That's a different sport with different moves, so don't use those clips for PKL characters. The only PKL-relevant TikTok results were the official @prokabaddi11 account and a [Uganda ankle hold from AFCON Kabaddi 2026](https://www.tiktok.com/@afrikabaddi/video/7672032713943076116) (mat-style rules).
+
+---
+
+## 9. The sport itself: rules, roles, tactics, numbers (research pass, 14 Dec 2026)
+
+This section is for designing the game, not just animating it. Tags: **(rule)** is from the official rules or sports sources; **(stat)** is measured data; **(derived)** is my arithmetic on that data; **(inferred)** is a judgement call.
+
+### 9.1 Rules as played in PKL (rule)
+- **Court (men):** 13 m × 10 m. **Baulk line** 3.75 m from the midline. **Bonus line** 1 m beyond the baulk line. Lobbies are strips about 1 m wide along each side, and they're **only in play once the raider has touched a defender** (the "struggle"). ([Olympics.com](https://olympics.com/en/news/kabaddi-rules-regulations-how-to-play), [Wikipedia glossary](https://en.wikipedia.org/wiki/Glossary_of_kabaddi_terms))
+- **Teams:** 7 on the mat, 12 in the squad (5 subs). **Match:** two 20-minute halves with a 5-minute break. ([Khel Now](https://khelnow.com/kabaddi/kabaddi-rules-history-pkl))
+- **Raid:** a **30-second** limit. The raider must cross the baulk line (one foot over, the other in the air) and keep chanting "kabaddi". Losing the chant puts him out. ([Olympics.com](https://olympics.com/en/news/kabaddi-rules-regulations-how-to-play), [Sportskeeda](https://www.sportskeeda.com/kabaddi/pro-kabaddi-rules))
+- **Do-or-die:** after **two empty raids in a row**, the third raid must score. If it's empty, the raider is out and the defence gets 1 point.
+- **Bonus:** 1 point for planting a foot past the bonus line with the trailing foot in the air. It's only available when **6 or more defenders** are on the mat.
+- **Super raid:** 3 or more points in one raid. **Super tackle:** a tackle made when **3 or fewer** defenders are on the mat, worth 2 points.
+- **All out (lona):** all 7 defenders out gives **+2 points**, and the whole team comes back.
+- **Revival:** one player comes back per point your side scores, in the order they went out.
+- **Technical point:** a defender stepping out of bounds before any contact gives the raider's team a point.
+- **Holds:** only limbs and torso. **No neck, hair or clothing** (a neck hold drew a warning on the PKL 12 broadcast: section 4 notes).
+- **Officials and tactics:** 2 timeouts per team per half. One coach consultation per half (up to 20 s). One unsuccessful **referral** (TV review) per team in the playoffs. ([Olympics.com](https://olympics.com/en/news/kabaddi-rules-regulations-how-to-play), [Sportskeeda](https://www.sportskeeda.com/kabaddi/pro-kabaddi-rules))
+- **PKL 12 tie-breaker (league stage):** a **5-raid shootout** with 7 a side, no outs or revivals, and the baulk line counting as the bonus line. If still tied, a **golden raid**, then a coin toss. **League format:** 12 teams, double round-robin (18 matches each), top 8 into playoffs with play-ins. ([Wikipedia: 2025 PKL](https://en.wikipedia.org/wiki/2025_Pro_Kabaddi_League))
+
+### 9.2 Positions and roles (rule + written source)
+Left to right across the defence: **left corner, left cover, left in, centre, right in, right cover, right corner**. ([Wikipedia glossary](https://en.wikipedia.org/wiki/Glossary_of_kabaddi_terms))
+- **Corners** are the best defenders, and they start the tackle at the right moment: ankle hold, thigh hold, dash. Against a **right raider** (who attacks the left corner), the left corner sits **deep behind the bonus line to lure him in** while the right corner **cuts off the route back**. ([Sportskeeda](https://www.sportskeeda.com/kabaddi/explaining-defensive-positions-in-kabaddi-and-their-significance))
+- **Covers** support the corners and the chain: double knee hold, waist hold. Some teams use a cover as a back-up raider.
+- **Ins** are usually **raiders** who stand in the chain with the corners. Their job is to block and force the raider into harder moves (dubki, jump).
+- **Raiders** are specialised: left raider, right raider, reach raider, lure-and-sprint raider. **All-rounders** raid and defend.
+- **For our game:** each of the 7 slots needs its own AI personality. Corners are aggressive grabbers, covers are support divers and dashers, ins are chain-linkers. Raiders get a "side" preference.
+
+### 9.3 Tactics that shape gameplay
+- **5 defenders is the hardest defence to raid, then 4.** 6 or 7 is easier "because the bonus is available". ([PKL](https://www.prokabaddi.com/features/might-of-the-mind-the-strategic-side-of-kabaddi)) So the game should get harder in the middle of an all-out cycle.
+- **The super tackle threat** at 3 or fewer defenders flips risk onto the raider. It's the main comeback mechanic before an all out.
+- **Situational raiders:** teams use specialist raiders for do-or-die, deep lures and bonus hunting. When a team is down to 3 raiders on the mat, a raider is swapped for a defender. ([PKL](https://www.prokabaddi.com/features/might-of-the-mind-the-strategic-side-of-kabaddi))
+- **Scouted counters (clip-confirmed, coach):** a raider's kick at the corner triggers a cover's dash. A tall raider gets the ankle hold rather than the chain. With a lead, play slow and run the clock on the third raid. ([PKL 11 final presser](https://www.youtube.com/watch?v=WRj8jnZ9i5c))
+- **Defence counters (clip-confirmed):** a low chain set for a dubki is beaten by a lion jump, and a dubki is the answer to a super-tackle setup (section 3 notes).
+
+### 9.4 The numbers (stat), for tuning AI and difficulty
+From a notational analysis of **all 7 PKL seasons up to then (653 matches)**, per team ([Dialnet PDF](https://dialnet.unirioja.es/descarga/articulo/9236043.pdf)):
+
+| Metric | Value |
+|---|---|
+| Raid points per match | **18.2 ± 2.6** |
+| Tackle points per match | **9.6 ± 1.2** |
+| Successful raid rate | **34.0% ± 5.6** |
+| Empty raid rate | **43.4% ± 5.8** |
+| Raider caught (derived: 100 − success − empty) | **≈ 23%** |
+| Successful tackle rate | **38.1% ± 5.2** |
+| Super raid rate | **≈ 1.2%** of raids |
+| Super tackle rate | **≈ 3.8%** of tackles |
+| Raids per team-season | **819 ± 183** |
+| All outs inflicted per team-season | **22.9** |
+
+- **Best predictors of league position:** all outs inflicted (r = −0.55), then successful tackle rate (r = −0.48). Defence and all outs win leagues.
+- **Season 11 team successful-raid %** ranged from **30.4% (Bengaluru) to 41.9% (Patna)**. ([PKL stats](https://www.prokabaddi.com/stats/147-17-team-successful-raid-percent-statistics))
+- **PKL 12 leaders:** Ayan Lohchab 316 raid points in 22 matches (about 14 a game). Navdeep 73 tackle points in 21 matches. MVP Fazel Atrachali. Champion Dabang Delhi K.C. ([Wikipedia](https://en.wikipedia.org/wiki/2025_Pro_Kabaddi_League))
+- **Pacing (derived):** about 819 raids over roughly 22 matches is ~37 raids per team per match, so ~74 raids in 40 minutes, one about every 32 s of match clock including resets. Most raids end well before the 30-second cap. **(inferred:** typically 8–20 s).
+- **All outs (derived):** about 1 per team per match.
+- **Design targets:** with even teams, the AI should land close to these numbers: raider scores about 1 in 3 raids, about 4 in 10 raids come back empty, and the raider is caught about 1 in 4 times. The defence wins about 38% of tackle attempts, super tackles are rare (about 4%), and there's roughly one all out each per match. A final score around **30–35 per team** fits real PKL.
+
+### 9.5 Star styles to base our (fictional) archetypes on
+| Real player | Style | Our archetype |
+|---|---|---|
+| Pardeep Narwal, "Dubki King" / "Record Breaker" | ducks under chains | low dodger |
+| Pawan Sehrawat, "Hi-Flyer" | lion jump and frog jump over defenders | jumper |
+| Naveen Kumar, "Naveen Express" | pure speed and dodging | sprinter |
+| Maninder Singh, "Super Mani" | brute strength, drags defenders | power raider |
+| Ajay Thakur | running hand touch | reacher |
+| Jasvir Singh | scorpion kick | trickster |
+| Anup Kumar | toe touch | technician |
+| Devank Dalal (PKL 12) | multi-point power raids, moustache-twirl showman | showman |
+| Fazel Atrachali, "Sultan" | left corner, waist hold, "iron grip" | anchor corner |
+| Mohammadreza Shadloui, "Showstopper" | left corner ankle hold, clap-and-crouch taunts | taunting corner |
+| Surender Nada / Ravinder Pahal | ankle hold / double thigh hold specialists | grip specialist |
+
+Sources: [PKL nicknames](https://prokabaddi.com/features/players-with-famous-nicknames-in-vivo-pro-kabaddi-league), [signature moves](https://charlie-www.soapcentral.com/kabaddi/top-5-signature-moves-of-pkl-raiders). **Use invented names and looks in the game.**
+
+### 9.6 Broadcast presentation (for the camera and UI)
+- **Cameras:** about **27 camera feeds** per venue. ([SVG](https://www.sportsvideo.org/2019/01/15/tata-communications-nep-group-conduct-remote-production-of-vivo-pro-kabaddi-league-2018/))
+- **Graphics:** tracked-camera **VR graphics drawn on the mat floor** (phases of play, player profiles, scores) and an **AR "jumbotron"** on a jib. ([AE Live](https://ae.live/news/ae-delivers-a-new-graphics-style-for-the-pkl))
+- **Clock:** stadium countdown clocks drive the raid timer.
+- **Commentary languages:** English, Hindi, Tamil, Kannada and Telugu, plus Haryanvi and Bhojpuri feeds in PKL 12.
+- **Rhythm (clip-confirmed from transcripts):** live action, then "take another look" slow-mo, then TV review replays for close calls. Sponsor-branded moments ("first successful tackle celebrated by…", "winning moment"). Stock commentary lines like "**magar ki jakad**" (the crocodile's grip) for a super tackle. The raider's "kabaddi kabaddi" chant is audible under the commentary.
+- **For our game:** a raid-clock ring, a do-or-die badge, a players-on-mat strip, floor-projected callouts ("SUPER TACKLE ON", "BONUS LIVE"), and an auto slow-mo replay of every multi-point raid or super tackle.
+
+### 9.7 The moves database
+The clip-level evidence now lives in `kabaddi_moves.csv` (schema in `kabaddi_moves_SCHEMA.md`): **358 views of 335 real moves from 53 videos**, each with a timestamp and a commentary quote. Use it to pick reference clips for each animation, and later as a training and reference set.
