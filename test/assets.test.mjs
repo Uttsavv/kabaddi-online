@@ -2,18 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { CONTRACT, checkAsset, readGlb } from '../tools/check-assets.mjs';
+import { writeGlb } from './lib/glb.mjs';
 
 const ATHLETE = 'raid/assets/athlete.glb';
-
-function writeGlb({ json, bin }) {
-  const pad = (b, fill) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, fill)]);
-  const j = pad(Buffer.from(JSON.stringify(json)), 0x20), chunks = [j, bin && pad(bin, 0)].filter(Boolean);
-  const total = 12 + chunks.reduce((n, c) => n + 8 + c.length, 0), out = Buffer.alloc(total);
-  out.write('glTF', 0); out.writeUInt32LE(2, 4); out.writeUInt32LE(total, 8);
-  let off = 12;
-  chunks.forEach((c, i) => { out.writeUInt32LE(c.length, off); out.writeUInt32LE(i ? 0x004e4942 : 0x4e4f534a, off + 4); c.copy(out, off + 8); off += 8 + c.length; });
-  return out;
-}
 
 const mutate = (file, fn) => { const g = readGlb(fs.readFileSync(file)); fn(g.json); return writeGlb(g); };
 const errorsOf = (buf, kind) => checkAsset(buf, kind).errors.join('\n');

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
+import { clampPose, restFrames } from '../../raid/src/anatomy.js';
 import { mixClean } from '../../raid/src/clippose.js';
 
 export async function loadAthlete(b64) {
@@ -136,6 +137,7 @@ export class Athletes {
           } else if (style === 'spike') { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: _grad || (_grad = toonGradient()), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
         }
       });
+      rec.rest = restFrames(root, rec.bones);
       for (const k in asset.clips) { const a = rec.mixer.clipAction(asset.clips[k]); rec.actions[k] = a; }
       scene.add(root); this.list.push(rec);
     });
@@ -182,6 +184,7 @@ export class Athletes {
     if (wl > 0.01 && r.tl) twoBone(B.upperarm_l, B.lowerarm_l, B.hand_l, r.tl, _d.copy(fwd).multiplyScalar(-1).add(_c.set(0, -1, 0)).normalize(), wl);
     if (wr > 0.01 && r.tr) twoBone(B.upperarm_r, B.lowerarm_r, B.hand_r, r.tr, _d.copy(fwd).multiplyScalar(-1).add(_c.set(0, -1, 0)).normalize(), wr);
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
+    clampPose(r.root, r.bones, r.rest);
     // hit flash
     r.flash = Math.max(0, r.flash - dt * 3);
     if (r.mats[0]) r.mats[0].userData.U.uFlash.value = r.flash * 0.8;

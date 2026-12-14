@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { mixClean } from '../../raid/src/clippose.js';
+import { clampPose, restFrames } from '../../raid/src/anatomy.js';
 import { bodyMaterial, outlineMaterial, toonGradient, twoBone, rotateBoneWorld } from './athletes.js';
 
 const D2R = Math.PI / 180;
@@ -70,8 +71,9 @@ export class Actor {
       a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
       this.actions[k] = a;
     }
+    this.rest = restFrames(root, this.bones);
     const s = build || [1, 1];
-    this.scale = new THREE.Vector3(s[1], s[0], s[1]);
+    this.scale = new THREE.Vector3(s[0], s[0], s[0]); // height only: a width scale shears a bending body
     root.scale.copy(this.scale);
     this.ikw = {}; this.ikPts = {};
   }
@@ -175,6 +177,7 @@ export class Stage {
     for (const A of actors) this.evalBody(A, t, ox, move);
     // pass 2: IK (may read other actors' bones)
     for (const A of actors) this.evalIK(A, t, ox, actors, move);
+    for (const A of actors) clampPose(A.root, A.bones, A.rest);
   }
 
   evalBody(A, t, ox, move) {
