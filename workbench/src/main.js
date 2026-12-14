@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { mixClean } from '../../raid/src/clippose.js';
+import { clampPose, restFrames, legLength, fitClip, CLIP_LEG } from '../../raid/src/anatomy.js';
 import { loadAthlete, loadBody, bodyMaterial, outlineMaterial, toonGradient } from './athletes_lab.js';
 import * as DATA from './data.js';
 import { Arena } from './arena.js';
@@ -28,6 +29,7 @@ const isPhone = () => matchMedia('(max-width:860px)').matches;
 const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 
 let D = DATA.merge(DATA.defaults(), store.get('data', null));
+DATA.migrate(D, store.get('data', null)?.version || (store.get('data', null) ? 1 : DATA.VERSION));
 DATA.mergeVideoDb(D.videos);
 const getP = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((a, k) => a[k], o); t[last] = v; };
@@ -46,7 +48,7 @@ function saveNow() {
 
 const CAP = { db: null, files: null, downloads: null };
 const SECTIONS = ['tuning', 'squads', 'arenas', 'slots', 'items', 'sounds', 'models', 'videos', 'music', 'looks', 'materials', 'animGraphs', 'sequences', 'misc'];
-function sectionJSON(k) { return k === 'misc' ? JSON.stringify({ arena: D.arena, crowd: D.crowd, clipFiles: D.clipFiles || [], poseEdits: D.poseEdits || {}, version: D.version }) : JSON.stringify(D[k]); }
+function sectionJSON(k) { return k === 'misc' ? JSON.stringify({ arena: D.arena, crowd: D.crowd, clipFiles: D.clipFiles || [], poseEdits: D.poseEdits || {}, partnerGap: D.partnerGap || {}, version: D.version }) : JSON.stringify(D[k]); }
 let lastSync = {}, syncH = 0;
 function syncDb() {
   clearTimeout(syncH); syncH = setTimeout(async () => {
@@ -64,7 +66,7 @@ async function loadDb(apply) {
   for (const k of SECTIONS) {
     try { const s = await CAP.db.doc('gamedata/' + k).get(); if (s.exists && !s.metadata?.fromCache) { const j = s.data().json; lastSync[k] = j; const v = JSON.parse(j); if (k === 'misc') Object.assign(inc, v); else inc[k] = v; n++; } else if (s.exists) { const v = JSON.parse(s.data().json); if (k === 'misc') Object.assign(inc, v); else inc[k] = v; n++; } } catch (e) { console.warn(e); }
   }
-  if (n && apply) { D = DATA.merge(DATA.defaults(), inc); if (DATA.mergeVideoDb(D.videos)) changed(); store.set('data', D); }
+  if (n && apply) { D = DATA.merge(DATA.defaults(), inc); DATA.migrate(D, inc.version || 1); if (DATA.mergeVideoDb(D.videos)) changed(); store.set('data', D); }
   return n > 0;
 }
 (async () => {
@@ -135,6 +137,7 @@ const DUR = (n) => (CLIPS[n] ? CLIPS[n].duration : 1);
 const skinCol = (s) => new THREE.Color().setHSL(0.07, 0.35, 0.36 + 0.3 * (s ?? 0.5)).multiplyScalar(1.9);
 class Actor {
   constructor(kit = {}, build = [1, 1], style = surfaceStyle(), outline = outlineOn(), body) {
+    this.bodyV = BODIES[body] ? body : BODIES[D.models.athlete.body] ? D.models.athlete.body : 'v1';
     const root = SU.clone(bodyOf(body).scene); this.root = root; this.bones = {}; this.mats = [];
     root.traverse((o) => {
       if (o.isBone) this.bones[o.name] = o;
@@ -148,26 +151,28 @@ class Actor {
         } else if (style === 'spike') { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: toonGradient(), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
       }
     });
+    this.rest = restFrames(root, this.bones); this.fit = legLength(this.bones) / CLIP_LEG;
     this.mixer = new THREE.AnimationMixer(root); this.acts = {}; this.used = new Set();
     this.setBuild(build); world.add(root);
     this.gy = 0; this.baseY = 0;
     this.shadow = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT); this.shadow.renderOrder = 1; world.add(this.shadow);
   }
-  setBuild(b) { const s = D.models.athlete.scale || 1; this.root.scale.set(b[1] * s, b[0] * s, b[1] * s); }
+  setBuild(b) { const s = (D.models.athlete.scale || 1) * b[0]; this.root.scale.set(s, s, s); } // height only: a width scale shears a bending body
   setKit(kit) { for (const m of this.mats) { const U = m.userData.U; if (!U) continue; if (kit.jersey) U.uJersey.value.set(kit.jersey); if (kit.shorts) U.uShorts.value.set(kit.shorts); if (kit.skin != null) U.uSkin.value.copy(skinCol(kit.skin)); } }
   act(n) {
     if (this.acts[n]) return this.acts[n];
     const c = CLIPS[n]; if (!c) return null;
-    const a = this.mixer.clipAction(c); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.acts[n] = a; return a;
+    const a = this.mixer.clipAction(fitClip(c, this.fit)); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.acts[n] = a; return a;
   }
   // entries: [{clip, time, w}]
   pose(entries) {
     for (const n of this.used) this.acts[n].setEffectiveWeight(0);
     this.used.clear();
     let gy = 0;
-    for (const e of entries) { const a = this.act(e.clip); if (!a) continue; a.time = e.time; a.setEffectiveWeight(e.w); this.used.add(e.clip); if (!this.noGround) gy += groundOffset(e.clip) * e.w; }
+    for (const e of entries) { const a = this.act(e.clip); if (!a) continue; a.time = e.time; a.setEffectiveWeight(e.w); this.used.add(e.clip); if (!this.noGround) gy += groundOffset(e.clip, this.bodyV) * e.w; }
     mixClean(this.mixer, 0);
     if (D.poseEdits) for (const e of entries) { const ed = D.poseEdits[e.clip]; if (ed && e.w > 0.001) applyEdits(this.bones, ed, e.time, e.w); }
+    clampPose(this.root, this.bones, this.rest);
     this.gy = gy; this.root.position.y = this.baseY + gy * this.root.scale.y;
   }
   place(x, z, yawDeg, y = 0) {
@@ -193,16 +198,16 @@ function applyEdits(bones, ed, t, w) {
 // far that is below the feet in the standing idle (jumps keep their height).
 const SHADOW_MAT = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })() });
 const SHADOW_GEO = new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2);
-const GROUND = {}; let gActor = null, gRef = null;
-function groundOffset(clip) {
-  if (clip in GROUND) return GROUND[clip];
+const GROUND = {}, G_ACT = {}, G_REF = {};
+function groundOffset(clip, body = 'v1') {
+  const key = body + ':' + clip; if (key in GROUND) return GROUND[key];
   if (!CLIPS[clip]) return 0;
-  if (!gActor) { gActor = new Actor({}, [1, 1], undefined, false, 'v1'); gActor.noGround = true; gActor.root.removeFromParent(); gActor.shadow.removeFromParent(); gActor.root.scale.set(1, 1, 1); }
+  let gActor = G_ACT[body]; if (!gActor) { gActor = G_ACT[body] = new Actor({}, [1, 1], undefined, false, body); gActor.noGround = true; gActor.root.removeFromParent(); gActor.shadow.removeFromParent(); gActor.root.scale.set(1, 1, 1); }
   const bones = ['foot_l', 'foot_r', 'ball_l', 'ball_r', 'ball_leaf_l', 'ball_leaf_r'].map((n) => gActor.bones[n]).filter(Boolean);
   const v = new THREE.Vector3();
   const low = (c) => { const d = DUR(c), N = Math.max(10, Math.ceil(d * 24)); let mn = Infinity; for (let i = 0; i <= N; i++) { gActor.pose([{ clip: c, time: Math.min(d - 1e-4, d * i / N), w: 1 }]); gActor.root.updateMatrixWorld(true); for (const b of bones) { b.getWorldPosition(v); if (v.y < mn) mn = v.y; } } return mn; };
-  if (gRef == null) gRef = CLIPS.Idle_Loop ? low('Idle_Loop') : 0;
-  return (GROUND[clip] = Math.max(0, gRef - low(clip)));
+  if (G_REF[body] == null) G_REF[body] = CLIPS.Idle_Loop ? low('Idle_Loop') : 0;
+  return (GROUND[key] = Math.max(0, G_REF[body] - low(clip)));
 }
 // Sample a sequence of clips at time t. seq: [{clip, start, speed, loop, fade}]
 function seqEntries(seq, t) {
@@ -326,8 +331,10 @@ const anTab = tab({
     const kitFor = (team) => { const t = team ? T1 : T0; return { jersey: t.color, shorts: t.alt, skin: team ? 0.45 : 0.55 }; };
     const main = { seq, team: META[clip]?.team || 0, start: [0, 0, META[clip]?.start?.[2] ?? 90], travel: true };
     const parts = AN.partners ? partnersOf(clip) : [clip];
+    const mainSt = META[clip]?.start || [0, 0, 90], gap = (D.partnerGap || {})[META[clip]?.move];
     for (const pc of parts) {
-      const m = META[pc]; const st = m ? m.start : [0, 0, 90];
+      const m = META[pc]; let st = m ? m.start : [0, 0, 90];
+      if (gap && pc !== clip) { const dx = st[0] - mainSt[0], dz = st[1] - mainSt[1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; st = [st[0] + ux * gap[0] - uz * gap[1], st[1] + uz * gap[0] + ux * gap[1], st[2]]; }
       if (pc === clip) { main.start = st; lanes.push(main); }
       else lanes.push({ seq: [{ clip: pc, start: seq[seq.length - 1].start, speed: seq[seq.length - 1].speed, loop: false }], team: m.team, start: st, travel: true, partner: true });
     }
@@ -436,6 +443,8 @@ const anTab = tab({
       <label class="fld"><span>Bone</span><select id="ptB">${TWEAK_BONES.filter((b) => rigBones().includes(b)).map((b) => `<option ${b === AN.tb ? 'selected' : ''}>${b}${pe[b] ? ' •' : ''}</option>`).join('')}</select></label>
       ${[['ptP', 'Bend'], ['ptY', 'Twist'], ['ptR', 'Tilt']].map(([id, l]) => `<label class="fld"><span>${l}</span><div class="rng"><input type="range" id="${id}" min="-60" max="60" step="1"><output id="${id}V" class="mono small">0°</output></div></label>`).join('')}
       <div class="row"><button class="sm" id="ptDel">Remove key here</button><button class="sm ghost" id="ptClr">Clear this bone</button>${nk ? '<button class="sm ghost" id="ptAll">Clear all</button>' : ''}</div></div>`;
+    const mv = META[clip]?.move, gp = (D.partnerGap || {})[mv];
+    if (AN.partners && partnersOf(clip).length > 1) h += `<div class="sec" data-k="spacing"${gp ? '' : ' data-closed="1"'}><h3>Partner spacing</h3>${gp ? F.num('Further apart (m)', `partnerGap.${mv}.0`, -0.3, 0.5, 0.01) + F.num('Sideways (m)', `partnerGap.${mv}.1`, -0.3, 0.3, 0.01) : `<div class="row"><button class="sm" id="anGap">Adjust spacing for this move</button></div>`}<p class="small mute">Moves the partners for this move in the game too (data.partnerGap).</p></div>`;
     h += `<div class="sec"><h3>View</h3>
       <label class="row" style="justify-content:space-between"><span>Partners</span><input type="checkbox" id="anPart" ${AN.partners ? 'checked' : ''}></label>
       <label class="row" style="justify-content:space-between"><span>Root motion</span><input type="checkbox" id="anTrav" ${AN.travel ? 'checked' : ''}></label>
@@ -453,6 +462,7 @@ const anTab = tab({
     S.querySelector('#anTrav').onchange = (e) => { AN.travel = e.target.checked; };
     S.querySelector('#anCmp').onchange = (e) => { AN.cmp = e.target.value; this.rebuild(true); };
     this.bindTweak(S, curClip());
+    const ag = S.querySelector('#anGap'); if (ag) ag.onclick = () => { const mv = META[curClip()]?.move; (D.partnerGap = D.partnerGap || {})[mv] = [0, 0]; changed(); renderSide(); };
     S.querySelectorAll('[data-vcmp]').forEach((b) => b.onclick = () => { AN.cmp = AN.cmp === b.dataset.vcmp ? '' : b.dataset.vcmp; this.rebuild(true); renderSide(); });
     S.querySelectorAll('[data-vuse]').forEach((b) => b.onclick = () => { D.slots[AN.slot].clip = b.dataset.vuse; AN.cmp = ''; changed(); renderLib(); this.rebuild(true); renderSide(); });
     const fr = S.querySelector('#anFrom'); if (fr) fr.onchange = (e) => { AN.from = e.target.value; P.t = 0; this.rebuild(); };
@@ -463,7 +473,7 @@ const anTab = tab({
     const pj = S.querySelector('#anProj'); if (pj) pj.onclick = () => projectPicker(/\.glb$/i, (p) => loadProjectClip(p));
     bindVideoCards(S);
   },
-  onChange(p, ev) { if (p.startsWith('slots.')) { if (p.endsWith('.clip')) { this.rebuild(true); renderLib(); } else this.rebuild(); } },
+  onChange(p, ev) { if (p.startsWith('partnerGap.')) { this.rebuild(); return; } if (p.startsWith('slots.')) { if (p.endsWith('.clip')) { this.rebuild(true); renderLib(); } else this.rebuild(); } },
 });
 $('libhead').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b && TAB === anTab) { AN.mode = b.dataset.mode; store.set('an.mode', AN.mode); AN.from = ''; renderLib(); renderSide(); anTab.rebuild(true); } });
 $('libhead').addEventListener('input', (e) => { if (e.target.id === 'anQ') { AN.q = e.target.value; $('list').innerHTML = anTab.list(); } });
@@ -1308,7 +1318,7 @@ applyGameData(data, { C, SQUADS, STYLES, COURT, sfx });
     const dl = S.querySelector('#daDl'); if (dl) dl.onclick = async () => { try { await CAP.downloads.save({ filename: 'gamedata.json', data: new Blob([exportJSON()], { type: 'application/json' }) }); toast('Saved gamedata.json'); } catch (e) { toast('Download was declined'); } };
     S.querySelector('#daCopy').onclick = async () => { try { await navigator.clipboard.writeText(exportJSON()); toast('Copied the game data'); } catch (e) { modal(`<h3>Copy this</h3><textarea style="min-height:50vh">${esc(exportJSON())}</textarea><div class="row"><button data-close>Close</button></div>`); } };
     S.querySelector('#daLoader').onclick = async () => { try { await navigator.clipboard.writeText(window.__LOADER__ || ''); toast('Copied gamedata.js'); } catch (e) { modal(`<h3>gamedata.js</h3><textarea style="min-height:50vh">${esc(window.__LOADER__ || '')}</textarea><div class="row"><button data-close>Close</button></div>`); } };
-    const load = (txt, from) => { try { const j = JSON.parse(txt); if (j.format && j.format !== 'kabaddi-gamedata') throw new Error('not a kabaddi gamedata file'); D = DATA.merge(DATA.defaults(), j); for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name = p.n; changed(); toast('Loaded ' + from); rebuildAll(); } catch (e) { toast('Could not load: ' + e.message); } };
+    const load = (txt, from) => { try { const j = JSON.parse(txt); if (j.format && j.format !== 'kabaddi-gamedata') throw new Error('not a kabaddi gamedata file'); D = DATA.merge(DATA.defaults(), j); DATA.migrate(D, j.version || 1); for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name = p.n; changed(); toast('Loaded ' + from); rebuildAll(); } catch (e) { toast('Could not load: ' + e.message); } };
     S.querySelector('#daFile').onclick = async () => { const f = await pickFile('.json,application/json'); if (f) load(await f.text(), f.name); };
     S.querySelector('#daPaste').onclick = () => { modal(`<h3>Paste game data</h3><textarea id="daTxt" style="min-height:40vh"></textarea><div class="row"><button class="pri" id="daGo">Load</button><button data-close>Cancel</button></div>`); $('daGo').onclick = () => { load($('daTxt').value, 'pasted data'); closeModal(); }; };
     const pj = S.querySelector('#daProj'); if (pj) pj.onclick = () => projectPicker(/gamedata.*\.json$/i, async (p) => { const r = await CAP.files.read(p); load(new TextDecoder().decode(r.bytes), p); });
@@ -1356,7 +1366,7 @@ function loop() {
   $('status').querySelector('span').textContent = store.get('data', null) ? 'Saved in this browser' : 'Defaults';
   const h = location.hash.slice(1); go(TABS.some((t) => t.id === h) ? h : 'animations');
   resize(); loop();
-  window.WB = { D: () => D, go, P, AN, CLIPS, ENG, IT, AR, VS };
+  window.WB = { D: () => D, go, P, AN, CLIPS, actors: () => actors, tab: () => TAB, ENG, IT, AR, VS };
   try {
     mountFeedback($('fb'), { toast,
       onSend: async (md, notes) => {

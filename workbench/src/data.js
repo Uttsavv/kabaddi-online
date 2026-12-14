@@ -4,7 +4,9 @@
 import { SPEC, DEFAULT_SQUADS } from './cfg_game.js';
 import VIDEOS_DB from './videos_db.json';
 
-export const VERSION = 1;
+export const VERSION = 2;
+// Bring older saved data forward. v2: the workbench previews the newest athlete body by default.
+export function migrate(d, from) { if ((from || 1) < 2 && d.models && d.models.athlete) d.models.athlete.body = VERSIONS.body[VERSIONS.body.length - 1].id; d.version = VERSION; return d; }
 
 // Raid Lab's own constants (kabaddi/raidlab/lab.js, const T) next to the
 // main game's SPEC, in the same [default, min, max, step, label] shape.
@@ -183,7 +185,7 @@ export const VERSIONS = {
   },
 };
 export function defaultModels() {
-  return { athlete: { name: 'Athlete', src: 'builtin', body: 'v1', scale: 1, yOffset: 0, outline: 0.012, toon: 1 } };
+  return { athlete: { name: 'Athlete', src: 'builtin', body: 'v2', scale: 1, yOffset: 0, outline: 0.012, toon: 1 } };
 }
 
 // Clips of real kabaddi on official PKL / broadcaster YouTube channels, cut to
@@ -254,6 +256,9 @@ export function defaults() {
     items: defaultItems(),
     sounds: defaultSounds(), crowd: { ...CROWD_DEFAULT },
     music: JSON.parse(JSON.stringify(MUSIC_DEFAULT)), poseEdits: {},
+    // Extra space between partners in a two-player move, in metres: [along the line between them, sideways].
+    // Toe touch: the raider's toe should brush the side of the defender's foot, not jam into it.
+    partnerGap: { 'raid-toe-touch': [0.05, 0.06] },
     models: defaultModels(),
     videos: defaultVideos(),
     // Engine sections (workbench/src/engine): filled on first edit, so older files load unchanged.
