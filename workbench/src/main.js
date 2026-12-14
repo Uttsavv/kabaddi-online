@@ -12,6 +12,7 @@ import * as SND from './sound.js';
 import META from './clipmeta.json';
 import ROOTMO from '../../studio/clips/kabaddi_moves_rootmotion.json';
 import { mountFeedback } from './feedback.js';
+import { mountEngine } from './engine/index.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,6 +32,7 @@ DATA.mergeVideoDb(D.videos);
 const getP = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((a, k) => a[k], o); t[last] = v; };
 let saveH = 0;
+let ENG = null; // engine modules, mounted once the tabs exist
 function changed(why) {
   $('status').classList.add('dirty'); $('status').querySelector('span').textContent = 'Saving…';
   clearTimeout(saveH); saveH = setTimeout(saveNow, 600);
@@ -43,7 +45,7 @@ function saveNow() {
 }
 
 const CAP = { db: null, files: null, downloads: null };
-const SECTIONS = ['tuning', 'squads', 'arenas', 'slots', 'items', 'sounds', 'models', 'videos', 'music', 'misc'];
+const SECTIONS = ['tuning', 'squads', 'arenas', 'slots', 'items', 'sounds', 'models', 'videos', 'music', 'looks', 'materials', 'animGraphs', 'sequences', 'misc'];
 function sectionJSON(k) { return k === 'misc' ? JSON.stringify({ arena: D.arena, crowd: D.crowd, clipFiles: D.clipFiles || [], poseEdits: D.poseEdits || {}, version: D.version }) : JSON.stringify(D[k]); }
 let lastSync = {}, syncH = 0;
 function syncDb() {
@@ -120,6 +122,7 @@ function setBackdrop(key, force) {
   if (studio) { scene.remove(studio); studio = null; }
   if (key === 'studio' || !D.arenas[key]) { studio = studioStage(); scene.add(studio); scene.background = new THREE.Color(0x12151c); scene.fog = new THREE.Fog(0x12151c, 14, 40); renderer.toneMapping = THREE.ACESFilmicToneMapping; }
   else { arena = new Arena(scene, D.arenas[key], D.items); renderer.toneMapping = D.arenas[key].surface === 'standard' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; }
+  if (ENG) ENG.backdropChanged(key);
 }
 const surfaceStyle = () => { const A = D.arenas[backdropKey]; if (!A) return 'prime'; return A.surface === 'toon' ? 'spike' : A.venue === 'neon' ? 'neon' : 'prime'; };
 const outlineOn = () => { const A = D.arenas[backdropKey]; return !!(A && A.surface === 'toon' && A.outline); };
@@ -264,7 +267,7 @@ function pickFile(accept) { return new Promise((res) => { const i = document.cre
 const TABS = [];
 let TAB = { id: '' };
 const tab = (o) => { TABS.push(o); return o; };
-function renderTabs() { $('tabs').innerHTML = TABS.map((t) => `<button data-tab="${t.id}" class="${t.id === TAB.id ? 'on' : ''}">${t.name}</button>`).join(''); }
+function renderTabs() { $('tabs').innerHTML = TABS.map((t, i) => (t.group !== TABS[i - 1]?.group && i ? '<span class="tabsep"></span>' : '') + `<button data-tab="${t.id}" class="${t.id === TAB.id ? 'on' : ''}">${t.name}</button>`).join(''); }
 $('tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
 function go(id, keep) {
   const t = TABS.find((x) => x.id === id) || TABS[0];
@@ -272,7 +275,7 @@ function go(id, keep) {
   TAB = t; renderTabs(); if (location.hash.slice(1) !== t.id) history.replaceState(null, '', '#' + t.id);
   $('lib').classList.toggle('fold', isPhone() && store.get('fold', false));
   $('wave').style.display = 'none'; $('vid').style.display = 'none'; $('tr').style.display = t.transport ? '' : 'none'; $('vtools').innerHTML = ''; $('hudl').innerHTML = '';
-  clearWorld(); t.enter(); renderLib(); renderSide();
+  clearWorld(); if (ENG) ENG.tabChanged(t); t.enter(); renderLib(); renderSide();
   document.querySelector('#tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== TAB.id && TABS.some((t) => t.id === h)) go(h); });
@@ -1315,6 +1318,19 @@ applyGameData(data, { C, SQUADS, STYLES, COURT, sfx });
 });
 // squads: the game reads .n; keep .n in step with the name field
 
+// Engine modules (workbench/src/engine): lighting, post-process, perf HUD and the editor tabs.
+const ctx = {
+  THREE, $, esc, clamp, store, toast, isPhone, renderer, scene, camera, controls, world, extras, view,
+  get D() { return D; }, changed, getP, setP, F, hud, frame, setBackdrop, backdropSelect, ring, modal, closeModal, pickFile, DATA,
+  get backdropKey() { return backdropKey; }, get arena() { return arena; }, get TAB() { return TAB; }, get actors() { return actors; },
+  tab, go, renderLib, renderSide, renderTabs, P, syncTr, CLIPS, DUR, clipLabel, META, SPOT, spots,
+  // An athlete in the editor world; it is disposed with the rest when the tab changes.
+  addActor(kit, build, opt = {}) { const a = new Actor(kit, build, opt.style, opt.outline, opt.body); actors.push(a); return a; },
+  dropActor(a) { const i = actors.indexOf(a); if (i >= 0) actors.splice(i, 1); a.dispose(); },
+  get camGoal() { return camGoal; }, set camGoal(v) { camGoal = v; },
+};
+ENG = mountEngine(ctx);
+
 const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop);
@@ -1324,7 +1340,8 @@ function loop() {
   if (TAB.update && asset) TAB.update(dt);
   if (arena && TAB !== arTab && TAB !== daTab) arena.update(dt, performance.now() / 1000, 0.3);
   controls.update();
-  if (TAB.id !== 'sounds') renderer.render(scene, camera);
+  ENG.frame(dt);
+  if (TAB.id !== 'sounds') ENG.render(dt);
 }
 
 (async () => {
@@ -1339,7 +1356,7 @@ function loop() {
   $('status').querySelector('span').textContent = store.get('data', null) ? 'Saved in this browser' : 'Defaults';
   const h = location.hash.slice(1); go(TABS.some((t) => t.id === h) ? h : 'animations');
   resize(); loop();
-  window.WB = { D: () => D, go, P, AN, CLIPS };
+  window.WB = { D: () => D, go, P, AN, CLIPS, ENG };
   try {
     mountFeedback($('fb'), { toast,
       onSend: async (md, notes) => {

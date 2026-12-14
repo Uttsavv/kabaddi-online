@@ -256,6 +256,8 @@ export function defaults() {
     music: JSON.parse(JSON.stringify(MUSIC_DEFAULT)), poseEdits: {},
     models: defaultModels(),
     videos: defaultVideos(),
+    // Engine sections (workbench/src/engine): filled on first edit, so older files load unchanged.
+    looks: {}, materials: {}, animGraphs: {}, sequences: {},
   };
 }
 

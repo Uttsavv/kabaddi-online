@@ -244,6 +244,12 @@ pre{background:#0b0c10;border-radius:var(--r2);padding:10px 12px;overflow:auto;f
   #vid .vfall{padding:10px}
   #vid .vfall .big{margin:8px 0 0}
 }
+/* Engine modules: top-bar tools, persistent viewport overlays, tab group separator. */
+#etools{flex:none;display:flex;gap:4px;align-items:center}
+#etools:empty{display:none}
+#ehud{position:absolute;right:6px;bottom:calc(var(--trh,44px) + 6px);display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none;z-index:3}
+#ehud>*{pointer-events:auto}
+#tabs .tabsep{flex:none;width:1px;align-self:stretch;margin:4px 6px;background:var(--line)}
 #hud .badge.fs{font:600 11px var(--font-ui);color:var(--ink-muted)}
 #hud .badge.fs.ok{color:var(--jeet)}#hud .badge.fs.mid{color:var(--haldi)}#hud .badge.fs.bad{color:var(--out)}
 /* Music takes: one row per take, play to compare, pick the one the game uses. */
@@ -324,12 +330,14 @@ input[type=range],input[type=checkbox]{accent-color:var(--acc)}
   <header id="top">
     <div class="brand"><svg viewBox="0 0 184 176" aria-hidden="true"><path fill="#FF7A1A" d="M36 8H176L148 168H8Z"/><path fill="#120D08" transform="translate(65.8,141)" d="M-.75 0 17.25-103.2H44.7L37.5-62.25 57.75-103.2H86.1L60.9-56.55 68.7 0H40.95L37.8-34.65 31.5-28.8 26.55 0Z"/></svg><h1>Kabaddi<span>Workbench</span></h1></div>
     <nav id="tabs" aria-label="Sections"></nav>
+    <div id="etools"></div>
     <div id="status" title="Saved"><i></i><span>Loading…</span></div>
   </header>
   <aside id="lib"><div id="libhead"></div><div id="list"></div></aside>
   <main id="view">
     <div id="wave"><canvas id="wavec" style="width:100%;height:100%;display:block"></canvas></div>
     <div id="hud"><div id="hudl"></div><div id="vtools"></div></div>
+    <div id="ehud"></div>
     <div id="vid"></div>
     <div id="design"></div>
     <div id="tr">
