@@ -87,6 +87,7 @@ function outlineMaterial(color, w) {
   return m;
 }
 
+// ------------------------------------------------------------------ IK utils --
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 function rotateBoneWorld(bone, qWorld) {
@@ -117,6 +118,7 @@ function twoBone(upper, lower, end, target, pole, w) {
   aimBone(lower, end, _end.clone(), w);
 }
 
+// ------------------------------------------------------------------ squad --
 export class Athletes {
   constructor(scene, style, players, asset, opt = {}) {
     this.scene = scene; this.style = style; this.players = players; this.list = [];
