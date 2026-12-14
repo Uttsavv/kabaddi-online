@@ -261,6 +261,8 @@ export function defaults() {
     partnerGap: { 'raid-toe-touch': [0.05, 0.06] },
     models: defaultModels(),
     videos: defaultVideos(),
+    // Engine sections (workbench/src/engine): filled on first edit, so older files load unchanged.
+    looks: {}, materials: {}, animGraphs: {}, sequences: {},
   };
 }
 

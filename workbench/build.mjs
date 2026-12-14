@@ -15,6 +15,7 @@ const previews = fs.readdirSync('../design/previews').filter((f) => f.endsWith('
 const design = { logos: svgs('../design/logos'), icons: svgs('../design/icons'), previews };
 const html = fs.readFileSync('src/index.html', 'utf8').replace('/*TOKENS*/', () => tokens).replace('<script>/*BUNDLE*/</script>', () =>
   `<script>window.__ATHLETE__="${ath}";window.__MOVES__="${mv}";window.__BODY_MH__="${mh}";window.__MOCAP__="${mc}";window.__MOCAP_INFO__=${mcInfo};window.__LOADER__=${JSON.stringify(loader).replace(/</g, '\\u003c')};window.__DESIGN__=${JSON.stringify(design).replace(/</g, '\\u003c')};</script><script>${js.replace(/<\/script/g, '<\\/script')}</script>`);
-fs.mkdirSync('dist', { recursive: true });
-fs.writeFileSync('dist/index.html', html);
+const out = process.env.WB_OUT || 'dist/index.html';
+fs.mkdirSync(out.replace(/\/[^/]*$/, ''), { recursive: true });
+fs.writeFileSync(out, html);
 console.log('bytes', html.length);
