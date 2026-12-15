@@ -11,6 +11,7 @@ import { restFrames, clampPose, fitClip, clipFit } from '../raid/src/anatomy.js'
 import { mixClean } from '../raid/src/clippose.js';
 import { restPosture, posture, outOfRange, soleHeight, STANCE_RANGES, STEP_RANGES } from '../raid/src/posture.js';
 
+const lowestPoint = (m) => { const v = new THREE.Vector3(); let low = Infinity; for (let i = 0; i < m.geometry.attributes.position.count; i++) low = Math.min(low, m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).y); return low; };
 const SAMPLES = 24, FOOT_TOL = 0.015, DOWN = 0.005; // m: a foot is down within DOWN of its rest height; none may sink past FOOT_TOL (shoe soles differ by body)
 const STANCE_CLIPS = { MC_stance: 'raider', MC_stance_def: 'defender', KB_idle_raider_prowl: 'raider', KB_idle_def_ready: 'defender' };
 const files = Object.entries(CONTRACT.files);
@@ -46,3 +47,18 @@ for (const [body] of files.filter(([, k]) => k === 'body')) {
     assert.deepEqual(bad, []);
   });
 }
+
+test('no studio move puts the reference body through the mat', async () => {
+  const g = await parse('raid/assets/athlete.glb'), bad = [];
+  for (const clip of clips.filter((c) => c.name.startsWith('KB_'))) {
+    const root = SU.clone(g.scene), skin = []; root.traverse((o) => { if (o.isSkinnedMesh) skin.push(o); });
+    const a = new THREE.AnimationMixer(root).clipAction(clip); a.play();
+    let low = 0, at = 0;
+    for (let t = 0; t <= clip.duration + 1e-6; t += 0.05) {
+      a.time = t; mixClean(a.getMixer(), 0); root.updateMatrixWorld(true);
+      const y = Math.min(...skin.map(lowestPoint)); if (y < low) { low = y; at = t; }
+    }
+    if (low < -FOOT_TOL) bad.push(`${clip.name} @${at.toFixed(2)}s: ${(-low * 100).toFixed(1)} cm into the mat`);
+  }
+  assert.deepEqual(bad, []);
+});
