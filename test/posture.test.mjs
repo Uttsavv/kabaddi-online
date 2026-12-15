@@ -26,7 +26,7 @@ for (const [body] of files.filter(([, k]) => k === 'body')) {
     for (const clip of clips.filter((c) => STANCE_CLIPS[c.name])) {
       // a fresh body per clip: nothing of the last clip's pose carries over
       const root = SU.clone(scene), bones = {};
-      let feet; root.traverse((o) => { if (o.isBone) bones[o.name] = o; if (o.isSkinnedMesh && (!feet || o.name === 'Shoes')) feet = o; });
+      const feet = []; root.traverse((o) => { if (o.isBone) bones[o.name] = o; if (o.isSkinnedMesh) feet.push(o); });
       const sole0 = soleHeight(feet), rest = restFrames(root, bones), rp = restPosture(root, bones), fit = clipFit(bones);
       const ranges = STANCE_RANGES[STANCE_CLIPS[clip.name]];
       const a = new THREE.AnimationMixer(root).clipAction(fitClip(clip, fit.ratio, fit.offset)); a.play();

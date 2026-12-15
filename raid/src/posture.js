@@ -96,7 +96,10 @@ export function outOfRange(m, ranges) {
 
 // lowest point of the feet's skin (shoes on a dressed body): what actually touches the mat
 const SOLES = new WeakMap();
-export function soleHeight(mesh) {
+export function soleHeight(meshes) {
+  return Math.min(...[].concat(meshes).map(sole));
+}
+function sole(mesh) {
   const g = mesh.geometry;
   if (!SOLES.has(g)) {
     const foot = mesh.skeleton.bones.map((b) => /^(foot|ball)_[lr]$/.test(b.name)), si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ids = [];
