@@ -1,3 +1,7 @@
+import { shuffle, cycle } from './footwork.js';
+import { groundOffset } from './groundOffset.js';
+import { fmtT, parseT, referenceTime } from './referenceTime.js';
+import { leagueKit } from '../../raid/src/league.js';
 // KABADDI WORKBENCH: one place to look at and tune everything the game uses.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -21,8 +25,6 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sm = (x) => x * x * (3 - 2 * x);
 const D2R = Math.PI / 180;
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const fmtT = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-const parseT = (v) => { v = String(v).trim(); if (/^\d+:\d+$/.test(v)) { const [m, s] = v.split(':'); return +m * 60 + +s; } return +v || 0; };
 const store = { get(k, d) { try { const v = localStorage.getItem('kbw:' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('kbw:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
 function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms); }
 const isPhone = () => matchMedia('(max-width:860px)').matches;
@@ -144,7 +146,7 @@ class Actor {
       if (o.isSkinnedMesh) {
         o.frustumCulled = false;
         if (/SuperHero/i.test(o.name)) {
-          o.material = bodyMaterial(style, o.material.map, { jersey: kit.jersey || '#ff7a1a', shorts: kit.shorts || '#1b1b2a', skin: skinCol(kit.skin) }, o.material.aoMap);
+          o.material = /League/.test(o.name) ? leagueKit(o, style, { jersey: kit.jersey || "#ff7a1a", shorts: kit.shorts || "#1b1b2a", skin: skinCol(kit.skin) }, kit.num) : bodyMaterial(style, o.material.map, { jersey: kit.jersey || '#ff7a1a', shorts: kit.shorts || '#1b1b2a', skin: skinCol(kit.skin) }, o.material.aoMap);
           this.mats.push(o.material); this.body = o;
           const ow = D.models.athlete.outline;
           if (outline && ow > 0) { const ol = new THREE.SkinnedMesh(o.geometry, outlineMaterial(0x0b0810, ow)); ol.frustumCulled = false; o.parent.add(ol); ol.bind(o.skeleton, o.bindMatrix); this.outline = ol; }
@@ -168,12 +170,12 @@ class Actor {
   pose(entries) {
     for (const n of this.used) this.acts[n].setEffectiveWeight(0);
     this.used.clear();
-    let gy = 0;
-    for (const e of entries) { const a = this.act(e.clip); if (!a) continue; a.time = e.time; a.setEffectiveWeight(e.w); this.used.add(e.clip); if (!this.noGround) gy += groundOffset(e.clip, this.bodyV) * e.w; }
+    for (const e of entries) { const a = this.act(e.clip); if (!a) continue; a.time = e.time; a.setEffectiveWeight(e.w); this.used.add(e.clip); }
     mixClean(this.mixer, 0);
     if (D.poseEdits) for (const e of entries) { const ed = D.poseEdits[e.clip]; if (ed && e.w > 0.001) applyEdits(this.bones, ed, e.time, e.w); }
     clampPose(this.root, this.bones, this.rest);
-    this.gy = gy; this.root.position.y = this.baseY + gy * this.root.scale.y;
+    this.gy = this.noGround ? 0 : groundOffset(this);
+    this.root.position.y = this.baseY + this.gy * this.root.scale.y;
   }
   place(x, z, yawDeg, y = 0) {
     this.baseY = y + (D.models.athlete.yOffset || 0);
@@ -193,22 +195,8 @@ function sampleKeys(K, t) {
 function applyEdits(bones, ed, t, w) {
   for (const b in ed) { const bn = bones[b]; if (!bn || !ed[b].length) continue; const v = sampleKeys(ed[b], t); _e.set(v[0] * D2R * w, v[1] * D2R * w, v[2] * D2R * w); bn.quaternion.multiply(_q.setFromEuler(_e)); }
 }
-// Keep feet on the floor: some baked clips dip the root below the mat. For each
-// clip, find the lowest the feet go over the whole clip and lift the clip by how
-// far that is below the feet in the standing idle (jumps keep their height).
 const SHADOW_MAT = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })() });
 const SHADOW_GEO = new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2);
-const GROUND = {}, G_ACT = {}, G_REF = {};
-function groundOffset(clip, body = 'v1') {
-  const key = body + ':' + clip; if (key in GROUND) return GROUND[key];
-  if (!CLIPS[clip]) return 0;
-  let gActor = G_ACT[body]; if (!gActor) { gActor = G_ACT[body] = new Actor({}, [1, 1], undefined, false, body); gActor.noGround = true; gActor.root.removeFromParent(); gActor.shadow.removeFromParent(); gActor.root.scale.set(1, 1, 1); }
-  const bones = ['foot_l', 'foot_r', 'ball_l', 'ball_r', 'ball_leaf_l', 'ball_leaf_r'].map((n) => gActor.bones[n]).filter(Boolean);
-  const v = new THREE.Vector3();
-  const low = (c) => { const d = DUR(c), N = Math.max(10, Math.ceil(d * 24)); let mn = Infinity; for (let i = 0; i <= N; i++) { gActor.pose([{ clip: c, time: Math.min(d - 1e-4, d * i / N), w: 1 }]); gActor.root.updateMatrixWorld(true); for (const b of bones) { b.getWorldPosition(v); if (v.y < mn) mn = v.y; } } return mn; };
-  if (G_REF[body] == null) G_REF[body] = CLIPS.Idle_Loop ? low('Idle_Loop') : 0;
-  return (GROUND[key] = Math.max(0, G_REF[body] - low(clip)));
-}
 // Sample a sequence of clips at time t. seq: [{clip, start, speed, loop, fade}]
 function seqEntries(seq, t) {
   let i = 0; while (i < seq.length - 1 && seq[i + 1].start <= t) i++;
@@ -423,7 +411,8 @@ const anTab = tab({
   side() {
     const clip = curClip(); const m = META[clip]; const s = D.slots[AN.slot]; const SD = DATA.SLOTS.find((x) => x.id === AN.slot);
     const clipOpts = Object.keys(CLIPS).map((n) => [n, clipLabel(n) + '  (' + n + ')']);
-    const vids = AN.mode === 'slots' ? D.videos.filter((v) => v.slot === AN.slot) : [];
+    const vids = AN.mode === 'slots' ? D.videos.filter(v => v.slot === AN.slot)
+      .sort((a, b) => Number(b.check === 'eye') - Number(a.check === 'eye')) : [];
     let h = `<div class="sec" data-k="about" data-closed="1"><h3>About: ${esc(AN.mode === 'slots' ? SD?.name : clipLabel(clip))}</h3><div class="mute small">${esc(clip || '')} · ${clip && CLIPS[clip] ? DUR(clip).toFixed(2) + ' s' : 'not loaded'} · ${esc(CLIPSRC[clip] || '')}</div>${m?.real ? `<p>${esc(m.real)}</p>` : ''}</div>`;
     if (AN.mode === 'slots' && s) {
       h += `<div class="sec"><h3>What the game plays</h3>
@@ -468,7 +457,11 @@ const anTab = tab({
     const fr = S.querySelector('#anFrom'); if (fr) fr.onchange = (e) => { AN.from = e.target.value; P.t = 0; this.rebuild(); };
     const rs = S.querySelector('#anReset'); if (rs) rs.onclick = () => { const d = DATA.SLOTS.find((x) => x.id === AN.slot); D.slots[AN.slot] = { clip: d.clip, speed: d.speed, fade: d.fade, loop: d.loop }; changed(); this.rebuild(); renderSide(); renderLib(); };
     const as = S.querySelector('#anAssign'); if (as) as.onchange = (e) => { if (!e.target.value) return; D.slots[e.target.value].clip = AN.clip; changed(); toast('"' + DATA.SLOTS.find((x) => x.id === e.target.value).name + '" now plays ' + clipLabel(AN.clip)); renderSide(); };
-    const vb = S.querySelector('#anVids'); if (vb) vb.onclick = () => { VD.slot = AN.slot; VD.sel = D.videos.findIndex((v) => v.slot === AN.slot); go('videos'); };
+    const vb = S.querySelector('#anVids'); if (vb) vb.onclick = () => {
+      const first = S.querySelector('[data-vopen]');
+      if (!first) return toast('No reference for this action yet. Add a clip in Videos.');
+      first.click();
+     };
     S.querySelector('#anImp').onclick = async () => { const f = await pickFile('.glb,.gltf'); if (f) importClipFile(f); };
     const pj = S.querySelector('#anProj'); if (pj) pj.onclick = () => projectPicker(/\.glb$/i, (p) => loadProjectClip(p));
     bindVideoCards(S);
@@ -541,7 +534,7 @@ const plTab = tab({
       const T = D.squads[ti], sp = spots(T), side = ti === PL.team ? 1 : -1;
       T.players.forEach((p, i) => {
         const raider = p.role === 'Raider';
-        const a = new Actor({ jersey: T.color, shorts: T.alt, skin: p.skin }, DATA.BUILDS[p.build]?.s || [1, 1]); actors.push(a);
+        const a = new Actor({ jersey: T.color, shorts: T.alt, num: p.num, skin: p.skin }, DATA.BUILDS[p.build]?.s || [1, 1]); actors.push(a);
         const [x, z] = sp[i]; a.place(side * x, side * z, (raider ? 90 : -90) * side);
         const slot = D.slots[raider ? 'raider_idle' : 'def_ready'];
         this.cast.push({ a, clip: slot.clip, off: i * 0.37 + ti, ti, i });
@@ -590,71 +583,131 @@ $('list').addEventListener('click', (e) => {
 for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name = p.n;
 
 // ================================================================= MODELS ==
-const MD = { sel: 'athlete', wire: false, skel: true, box: true, clip: 'Idle_Loop' };
-if (MD.sel === 'athlete') MD.sel = 'body:' + (D.models.athlete.body || 'v1');
+const MD = { sel:'body:v4', angle:0, clip:'study', process:false };
 const bodyV = () => (MD.sel.startsWith('body:') ? MD.sel.slice(5) : null);
 const verOf = (id) => DATA.VERSIONS.body.find((v) => v.id === id);
 const loadedModels = {}; // id -> { scene, clips, name, bytes }
 const mdTab = tab({
-  id: 'models', name: 'Models', transport: false,
+  id: 'models', name: 'Models', transport: true,
   enter() { setBackdrop(store.get('bd.models', 'studio')); this.rebuild(true); },
   rebuild(reframe) {
-    actors.forEach((a) => a.dispose()); actors = []; extras.clear(); this.mixer = null; this.obj = null;
+    actors.forEach((a) => a.dispose()); actors = []; extras.children.forEach(o=>o.dispose?.()); extras.clear();
+    this.obj?.removeFromParent(); this.obj = null;
+    this.wires?.forEach(m=>m.dispose()); this.wires=[];
     $('vtools').innerHTML = backdropSelect(backdropKey) + ['wire:Wireframe', 'skel:Skeleton', 'box:Size box'].map((s) => { const [k, l] = s.split(':'); return `<button data-mt="${k}" class="${MD[k] ? 'on' : ''}">${l}</button>`; }).join('');
     $('vtools').onclick = (e) => { const b = e.target.closest('[data-mt]'); if (b) { MD[b.dataset.mt] = !MD[b.dataset.mt]; this.rebuild(); } };
-    let obj;
-    if (MD.sel === 'athlete') MD.sel = 'body:' + (D.models.athlete.body || 'v1');
-    this.cmpActor = null;
-    if (bodyV()) {
-      const a = new Actor({ jersey: D.squads[0].color, shorts: D.squads[0].alt, skin: 0.5 }, [1, 1], undefined, undefined, bodyV()); actors.push(a); obj = a.root; this.actor = a;
-      if (MD.cmp && MD.cmp !== bodyV() && BODIES[MD.cmp]) { const b = new Actor({ jersey: D.squads[1].color, shorts: D.squads[1].alt, skin: 0.5 }, [1, 1], undefined, undefined, MD.cmp); actors.push(b); b.place(0.55, 0, -10); a.place(-0.55, 0, 10); this.cmpActor = b; }
-      else a.place(0, 0, 25);
+    const id = bodyV(), src = id ? bodyOf(id) : loadedModels[MD.sel];
+    const embedded = id ? Object.fromEntries(Object.entries(src.clips).filter(([n]) => id !== 'v1' || CLIPSRC[n] === 'base')) :
+      Object.fromEntries(src.clips.map((clip,i) => ['file'+i,clip]));
+    this.embedded = embedded;
+    const shared = id ? CLIPS : {};
+    if (!(MD.clip in embedded || MD.clip in shared || MD.clip === 'bind' || (id && MD.clip === 'study'))) MD.clip = Object.keys(embedded)[0] || 'bind';
+    const clip = embedded[MD.clip] || shared[MD.clip];
+    this.process = !!(id && clip && shared[MD.clip]);
+    const edited = this.process && MD.process;
+    P.dur = clip?.duration || (MD.clip === 'study' ? cycle : 1);
+    P.t = Math.min(P.t, P.dur);
+    $('tr').style.display = MD.clip === 'bind' ? 'none' : '';
+    syncTr();
+    const compare = id && MD.cmp && MD.cmp !== id && BODIES[MD.cmp];
+    const gap = MD.clip === 'bind' ? 1.08 : .76;
+    this.samples = [];
+    for (const [i,version] of (compare ? [id,MD.cmp] : [id]).entries()) {
+      const x = compare ? (i ? gap : -gap) : 0;
+      const a = id ? new Actor({jersey:D.squads[i].color, shorts:D.squads[i].alt, skin:.5},[1,1],'standard',false,version) : null;
+      const obj = a ? a.root : SU.clone(src.scene);
+      if (a) {
+        actors.push(a);
+        // Offset along camera right before capturing the study's foot anchors.
+        const yaw = MD.angle * D2R;
+        a.place(x*Math.cos(yaw),-x*Math.sin(yaw),0);
+        if (!edited) { obj.scale.setScalar(1); obj.position.y = 0; }
+      } else { this.obj = obj; world.add(obj); }
+      obj.traverse(o => {
+        if (!o.isMesh || !MD.wire) return;
+        const wire = m => {
+          const own = a?.mats.includes(m) ? m : m.clone();
+          own.wireframe = true;
+          if (own !== m) this.wires.push(own);
+          return own;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(wire) : wire(o.material);
+      });
+      if (MD.skel) extras.add(new THREE.SkeletonHelper(obj));
+      obj.updateMatrixWorld(true);
+      const st = modelStats(obj, i ? bodyOf(version) : src);
+      if (!i) { this.stats = st; st.clips = Object.keys(embedded).length; }
+      if (MD.box) extras.add(new THREE.Box3Helper(st.box,0x2f7bff));
+      if (MD.clip === 'study') {
+        const sample = shuffle(a.bones);
+        this.samples.push(t => {
+          sample(t);
+          const center = a.bones.pelvis.getWorldPosition(new THREE.Vector3());
+          a.shadow.position.x = center.x;
+          a.shadow.position.z = center.z;
+        });
+      }
+      else if (edited) this.samples.push(t => a.pose([{clip:MD.clip,time:t,w:1}]));
+      else if (clip) {
+        const mixer = a?.mixer || new THREE.AnimationMixer(obj);
+        const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce,1).play();
+        action.clampWhenFinished = true;
+        this.samples.push(t => { action.time = t; mixClean(mixer,0); });
+      }
     }
-    else { const m = loadedModels[MD.sel]; if (!m) return; obj = SU.clone(m.scene); world.add(obj); this.mixer = new THREE.AnimationMixer(obj); if (m.clips[0]) this.mixer.clipAction(m.clips[0]).play(); this.actor = null; obj.rotation.y = 25 * D2R; }
-    this.obj = obj;
-    obj.traverse((o) => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((mm) => { mm.wireframe = MD.wire; }); } });
-    if (MD.skel) extras.add(new THREE.SkeletonHelper(obj));
-    obj.updateMatrixWorld(true);
-    const st = this.stats = modelStats(obj, bodyV() ? bodyOf(bodyV()) : loadedModels[MD.sel]);
-    if (MD.box) { const bh = new THREE.Box3Helper(st.box, 0x2f7bff); extras.add(bh); }
-    if (bodyV()) { const v = verOf(bodyV()); hud(`${v.id} · ${v.label}${this.cmpActor ? '  vs  ' + MD.cmp + ' · ' + verOf(MD.cmp).label : ''}`, this.cmpActor ? 'left: ' + v.id + ' · right: ' + MD.cmp : `${st.h.toFixed(2)} m tall · ${st.tris.toLocaleString()} triangles`); }
-    else hud(loadedModels[MD.sel].name, `${st.h.toFixed(2)} m tall · ${st.tris.toLocaleString()} triangles`);
-    if (reframe) { const w = this.cmpActor ? 1.6 : 1; frame([0, st.h / 2, 0], [st.h * 0.9 * w, st.h * 0.75, st.h * 2.3 * w]); }
+    this.gap = compare ? gap : 0;
+    const mode = MD.clip === 'study' ? 'Original study' : MD.clip === 'bind' ? 'Bind pose' : edited ? 'Workbench' : 'Raw motion';
+    hud(id ? id+' · '+verOf(id).label+(compare ? '   /   '+MD.cmp+' · '+verOf(MD.cmp).label : '') : esc(src.name), mode+(clip ? '  ·  '+esc(clip.name) : MD.clip === 'study' ? '  ·  Chain shuffle' : ''));
+    if (reframe) this.view();
+    this.update();
   },
-  update(dt) {
-    if (this.actor && CLIPS[MD.clip]) { const e = [{ clip: MD.clip, time: (performance.now() / 1000) % DUR(MD.clip), w: 1 }]; this.actor.pose(e); this.cmpActor?.pose(e); }
-    if (this.mixer) mixClean(this.mixer, dt);
+  view() {
+    const h = Math.max(.25,this.stats.h);
+    const yaw = MD.angle * D2R;
+    const d = Math.max(h*1.85,(this.gap + h*.56)*3.05/Math.max(.25,camera.aspect));
+    frame([0,h*.5,0],[d*Math.sin(yaw),h*.59,d*Math.cos(yaw)],true);
   },
+  update() { for (const sample of this.samples) sample(P.t); },
+  exit() { this.wires?.forEach(m=>m.dispose()); this.samples=[]; clearTimeout(this.h); },
   list() {
-    return `<div class="grp">Athlete body · versions</div>` + DATA.VERSIONS.body.slice().reverse().map((v) => `<button class="it ${MD.sel === 'body:' + v.id ? 'on' : ''}" data-md="body:${v.id}"><span class="dot" style="background:${D.models.athlete.body === v.id ? 'var(--acc)' : 'var(--dim)'}"></span><span>${esc(v.id)} · ${esc(v.label)}<small>${esc(v.date)} · ${esc(v.file.split('/').pop())}</small></span>${D.models.athlete.body === v.id ? '<span class="tag">in game</span>' : ''}</button>`).join('') +
+    return `<div class="grp">Athlete body · versions</div>` + DATA.VERSIONS.body.slice().reverse().map((v) => `<button class="it ${MD.sel === 'body:' + v.id ? 'on' : ''}" data-md="body:${v.id}"><span class="dot" style="background:${D.models.athlete.body === v.id ? 'var(--acc)' : 'var(--dim)'}"></span><span>${esc(v.id)} · ${esc(v.label)}<small>${esc(v.date)} · ${esc(v.file.split('/').pop())}</small></span>${D.models.athlete.body === v.id ? '<span class="tag">selected</span>' : ''}</button>`).join('') +
       (Object.keys(loadedModels).length ? `<div class="grp">Loaded to check</div>` + Object.entries(loadedModels).map(([k, m]) => `<button class="it ${MD.sel === k ? 'on' : ''}" data-md="${esc(k)}"><span class="dot"></span><span>${esc(m.name)}<small>${(m.bytes / 1048576).toFixed(1)} MB</small></span></button>`).join('') : '') +
       `<div class="row" style="padding:8px"><button class="sm" id="mdImp">Load a .glb model…</button>${CAP.files ? '<button class="sm" id="mdProj">From project…</button>' : ''}</div>`;
   },
   side() {
     const st = this.stats; if (!st) return '';
-    let h = '';
+    const option = (key,label) => `<option value="${esc(key)}" ${MD.clip===key?'selected':''}>${esc(label)}</option>`;
+    const library = Object.keys(CLIPS).filter(n=>!this.embedded[n]);
+    let h = `<div class="sec"><h3>Motion inspector</h3>
+      <select aria-label="Motion" style="width:100%" id="mdClip">${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
+      <optgroup label="In this file">${Object.entries(this.embedded).map(([n,c])=>option(n,c.name||n)).join('')}</optgroup>
+      ${bodyV()?'<optgroup label="Shared library">'+library.map(n=>option(n,clipLabel(n))).join('')+'</optgroup>':''}</select>
+      ${this.process ? `<div class="row"><button id="mdRaw" class="sm ${MD.process?'':'pri'}">Raw motion</button><button id="mdProcessed" class="sm ${MD.process?'pri':''}">Workbench</button></div>`:''}
+      <p class="small mute">${MD.clip==='study'?'Load the outside foot, step, then gather. Authored drill with a low free hand. <a href="https://www.youtube.com/watch?v=uDA3kOwmD-g&amp;t=78s" target="_blank" rel="noopener">Match reference ↗</a>': MD.clip==='bind'?'Rest skeleton with no animation.':this.process && MD.process?'Applies hip fit, edits, joint limits and floor correction.':'Original clip transforms. No edits, scaling or floor correction.'}</p>
+      <div class="row">${['Front','¾','Side','Back'].map((s,i)=>`<button class="sm" data-view="${[0,40,90,180][i]}">${s}</button>`).join('')}</div></div>`;
     if (bodyV()) { const v = verOf(bodyV()), cur = D.models.athlete.body === v.id;
-      h += `<div class="sec"><h3>Version ${esc(v.id)} ${cur ? '<span class="tag">in game</span>' : '<button class="sm pri" id="mdUse">Use in game</button>'}</h3><p><b>${esc(v.label)}</b></p><p class="small mute">${esc(v.date)} · <code>kabaddi/${esc(v.file)}</code></p><p class="small mute">${esc(v.note)}</p>
+      h += `<div class="sec"><h3>Version ${esc(v.id)} ${cur ? '<span class="tag">selected</span>' : '<button class="sm pri" id="mdUse">Use for previews</button>'}</h3><p><b>${esc(v.label)}</b></p><p class="small mute">${esc(v.date)} · <code>kabaddi/${esc(v.file)}</code></p><p class="small mute">${esc(v.note)}</p>
         <label class="fld"><span>Compare with</span><select id="mdCmp"><option value="">(nothing)</option>${DATA.VERSIONS.body.filter((x) => x.id !== v.id).map((x) => `<option value="${x.id}" ${MD.cmp === x.id ? 'selected' : ''}>${esc(x.id + ' · ' + x.label)}</option>`).join('')}</select></label></div>`; }
     h += `<div class="sec"><h3>${bodyV() ? 'Stats' : esc(loadedModels[MD.sel].name)}</h3>
       <div class="stat"><div><b>${st.h.toFixed(2)} m</b><span>height</span></div><div><b>${(st.tris / 1000).toFixed(1)}k</b><span>triangles</span></div><div><b>${st.bones}</b><span>bones</span></div><div><b>${st.meshes}</b><span>meshes</span></div><div><b>${st.mats}</b><span>materials</span></div><div><b>${st.clips}</b><span>clips</span></div></div>
       <p class="small mute">Textures: ${st.tex.map((t) => `${t.w}×${t.h}`).join(', ') || 'none'}</p></div>`;
     if (bodyV()) {
-      h += `<div class="sec"><h3>How the game draws it</h3>${F.num('Scale', 'models.athlete.scale', 0.8, 1.2, 0.01)}${F.num('Lift (m)', 'models.athlete.yOffset', -0.1, 0.1, 0.005)}${F.num('Ink outline', 'models.athlete.outline', 0, 0.03, 0.001)}
-        <label class="fld"><span>Preview clip</span><select id="mdClip">${Object.keys(CLIPS).map((n) => `<option ${n === MD.clip ? 'selected' : ''} value="${esc(n)}">${esc(clipLabel(n))}</option>`).join('')}</select></label>
-        <p class="small mute">The outline shows on arenas with the toon surface. Jersey, shorts and skin are painted by region (worked out from bone weights), so any team colour works.</p></div>`;
+      h += `<div class="sec"><h3>Workbench settings</h3>${F.num('Scale', 'models.athlete.scale', 0.8, 1.2, 0.01)}${F.num('Lift (m)', 'models.athlete.yOffset', -0.1, 0.1, 0.005)}${F.num('Ink outline', 'models.athlete.outline', 0, 0.03, 0.001)}
+        <p class="small mute">Scale and lift apply in Workbench playback. Ink applies to toon arenas outside the inspector.</p></div>`;
     } else {
       const rc = st.rig;
       h += `<div class="sec"><h3>Fits the game's rig?</h3><p><b class="${rc.pct > 0.9 ? 'ok' : rc.pct > 0.5 ? 'warn' : ''}">${Math.round(rc.pct * 100)}%</b> of the athlete's ${rc.need} bones are in this model by name.</p>
-        ${rc.missing.length ? `<p class="small mute">Missing: ${rc.missing.slice(0, 30).map(esc).join(', ')}${rc.missing.length > 30 ? '…' : ''}</p>` : '<p class="ok">Every bone matches, so the kabaddi clips will play on it.</p>'}
+        ${rc.missing.length ? `<p class="small mute">Missing: ${rc.missing.slice(0, 30).map(esc).join(', ')}${rc.missing.length > 30 ? '…' : ''}</p>` : '<p class="ok">All bone names match. Check the bind pose and axes before retargeting.</p>'}
         <div class="row"><button class="sm" id="mdUseClips">Add its clips to the library</button><button class="sm ghost" id="mdDrop">Remove</button></div></div>`;
     }
     return h;
   },
   afterSide() {
     const S = $('side');
-    const c = S.querySelector('#mdClip'); if (c) c.onchange = (e) => { MD.clip = e.target.value; };
-    const us = S.querySelector('#mdUse'); if (us) us.onclick = () => { D.models.athlete.body = bodyV(); changed(); toast('The game now uses ' + verOf(bodyV()).label); renderLib(); renderSide(); };
+    $('mdClip').onchange = e => { MD.clip=e.target.value; P.t=0; this.rebuild(true); renderSide(); };
+    for (const b of S.querySelectorAll('[data-view]')) b.onclick = () => { MD.angle=Number(b.dataset.view); this.rebuild(true); };
+    for (const id of ['mdRaw','mdProcessed']) if ($(id)) $(id).onclick=()=>{ MD.process=id==='mdProcessed'; this.rebuild(true); renderSide(); };
+    const us = S.querySelector('#mdUse'); if (us) us.onclick = () => { D.models.athlete.body = bodyV(); changed(); toast('Preview body set to ' + verOf(bodyV()).label); renderLib(); renderSide(); };
     const mc = S.querySelector('#mdCmp'); if (mc) mc.onchange = (e) => { MD.cmp = e.target.value; this.rebuild(true); renderSide(); };
     const u = S.querySelector('#mdUseClips'); if (u) u.onclick = async () => { const m = loadedModels[MD.sel]; const r = await addClipsFromGLB(m.buf, m.name); toast(`Added ${r.n} clips`); };
     const d = S.querySelector('#mdDrop'); if (d) d.onclick = () => { delete loadedModels[MD.sel]; MD.sel = 'body:' + D.models.athlete.body; renderLib(); this.rebuild(true); renderSide(); };
@@ -991,7 +1044,7 @@ $('list').addEventListener('click', (e) => {
 });
 
 // ================================================================= VIDEOS ==
-const VD = { sel: store.get('vd.sel', 0), filter: 'all', slot: '', local: null, sync: store.get('vd.sync', true), loop: store.get('vd.loop', true) };
+const VD = { sel: D.videos.findIndex(v => v.check === 'eye' && v.id === store.get('vd.id', 'final_hold_wide')), filter: 'eye', slot: '', local: null, sync: store.get('vd.sync', true), loop: store.get('vd.loop', true) };
 const embedOK = !/claude|anthropic/.test(location.hostname + ' ' + document.referrer) && location.protocol !== 'about:';
 function ytLink(v) { if (v.url && /^tt:/.test(v.vid)) return v.url; return `https://www.youtube.com/watch?v=${encodeURIComponent(v.vid)}${v.start ? '&t=' + Math.floor(v.start) + 's' : ''}`; }
 function videoCard(v) {
@@ -999,9 +1052,9 @@ function videoCard(v) {
   const pill = v.check === 'captions' ? '<span class="pill cap">timed from commentary</span>' : v.check === 'eye' ? '<span class="pill eye">checked by eye</span>' : '<span class="pill tit">times not checked</span>';
   return `<div class="card"><div class="row" style="margin:0;justify-content:space-between"><b>${esc(v.title)}</b>${pill}</div><div class="small mute">${esc(v.ch)} · ${v.end ? `${fmtT(v.start)}–${fmtT(v.end)}` : 'whole video'}</div>${v.note ? `<q>${esc(v.note)}</q>` : ''}<div class="row"><a href="${esc(ytLink(v))}" target="_blank" rel="noopener">Watch on YouTube${v.start ? ' at ' + fmtT(v.start) : ''} ↗</a><button class="sm" data-vopen="${i}">Side by side</button></div></div>`;
 }
-function bindVideoCards(S) { S.querySelectorAll('[data-vopen]').forEach((b) => b.onclick = () => { VD.sel = +b.dataset.vopen; go('videos'); }); }
+function bindVideoCards(S) { S.querySelectorAll('[data-vopen]').forEach((b) => b.onclick = () => { VD.sel = +b.dataset.vopen; VD.filter = D.videos[VD.sel]?.check === 'eye' ? 'eye' : 'all'; go('videos'); }); }
 // Reference player: YouTube IFrame Player API outside the Claude viewer, or a local file.
-// Both sit behind one small adapter so the animation timeline can drive them.
+// The reference clock drives poses. Manual animation scrubbing seeks the reference.
 let ytApi = null;
 function loadYT() {
   if (ytApi) return ytApi;
@@ -1017,9 +1070,10 @@ const nearRate = (r) => YT_RATES.reduce((a, b) => (Math.abs(b - r) < Math.abs(a 
 function ytAdapter(el, v, onReady) {
   const a = { ready: false, kind: 'yt' };
   loadYT().then((YT) => {
+    if (!el.isConnected) return;
     const p = new YT.Player(el, { videoId: v.vid, host: 'https://www.youtube-nocookie.com', playerVars: { start: Math.floor(v.start || 0), rel: 0, playsinline: 1, modestbranding: 1, mute: 1, controls: 1, iv_load_policy: 3, origin: location.origin && location.origin !== 'null' ? location.origin : undefined },
-      events: { onReady: () => { a.ready = true; onReady && onReady(); }, onError: (e) => { a.err = e.data; onReady && onReady(e.data); } } });
-    Object.assign(a, { p, play: () => p.playVideo(), pause: () => p.pauseVideo(), seek: (t) => p.seekTo(t, true), rate: (r) => { const n = nearRate(r); if (p.getPlaybackRate() !== n) p.setPlaybackRate(n); }, time: () => p.getCurrentTime() || 0, destroy: () => { try { p.destroy(); } catch (e) {} } });
+      events: { onReady: () => { p.mute(); a.ready = true; onReady && onReady(); }, onError: (e) => { a.err = e.data; onReady && onReady(e.data); } } });
+    Object.assign(a, { p, play: () => { p.mute(); p.playVideo(); }, pause: () => p.pauseVideo(), seek: (t) => p.seekTo(t, true), rate: (r) => { const n = nearRate(r); if (p.getPlaybackRate() !== n) p.setPlaybackRate(n); }, time: () => p.getCurrentTime() || 0, destroy: () => { try { p.destroy(); } catch (e) {} } });
   }).catch(() => { a.err = 'api'; onReady && onReady('api'); });
   return a;
 }
@@ -1028,68 +1082,156 @@ function fileAdapter(vEl) {
 }
 const vdTab = tab({
   id: 'videos', name: 'Videos', transport: true,
-  enter() { setBackdrop(store.get('bd.videos', 'studio')); if (!D.videos[VD.sel]) VD.sel = 0; view.classList.add('split'); resize(); this.show(); },
+  enter() { setBackdrop(store.get('bd.videos', 'studio')); if (!D.videos[VD.sel]) VD.sel = Math.max(0, D.videos.findIndex(v => v.check === 'eye'));
+    if (D.videos[VD.sel]?.check !== 'eye') VD.filter = 'all'; view.classList.add('split'); resize(); this.show(); },
   show() {
     const v = D.videos[VD.sel]; if (this.pl) { this.pl.destroy && this.pl.destroy(); this.pl = null; }
-    if (!v) { $('vid').style.display = 'none'; return; }
-    const aSlot = D.slots[v.slot] ? v.slot : DATA.VIDEO_ANIM[v.slot] || AN.slot;
+    if (!v) { $('vid').style.display = 'none'; this.lanes = anTab.lanes = []; actors.forEach(a => a.dispose()); actors = []; return; }
+    // Broad labels like “super raid” describe an outcome, not a technique.
+    if (VD.local && VD.local.vid !== v.vid) { URL.revokeObjectURL(VD.local.url); VD.local = null; }
+    const aSlot = D.slots[v.slot] ? v.slot : '';
+    P.t = 0;
+    anTab.lanes = [];
+    const previous = { ...AN };
     AN.mode = 'slots'; AN.slot = aSlot; AN.from = ''; AN.cmp = '';
     anTab.rebuild.call(anTab, true); this.lanes = anTab.lanes;
+    if (!this.lanes.length) {
+      P.dur = Math.max(.1, v.end - v.start || 1); P.playing = true; syncTr();
+      Object.assign(AN, previous);
+    }
     $('vtools').innerHTML = backdropSelect(backdropKey);
     const box = $('vid'); box.style.display = 'block';
     const slotName = DATA.SLOTS.find((s) => s.id === aSlot)?.name || aSlot;
     const seg = v.end ? `${fmtT(v.start)}–${fmtT(v.end)}` : `from ${fmtT(v.start || 0)}`;
-    const canYT = embedOK && v.vid && !/^tt:/.test(v.vid);
-    const fall = `<div class="vfall"><div style="color:var(--ink);font-weight:600">The reference plays here when the workbench runs outside the Claude viewer</div>
+    const canYT = embedOK && location.protocol !== 'file:' && v.vid && !/^tt:/.test(v.vid);
+    const fall = `<div class="vfall"><div style="color:var(--ink);font-weight:600">Embedded reference unavailable</div>
       <a class="big" href="${esc(ytLink(v))}" target="_blank" rel="noopener">▶ Watch on YouTube${v.start ? ' at ' + fmtT(v.start) : ''}</a>
-      <div>Claude's viewer blocks other sites' video players. Open the workbench file from the project in a browser (served over http, for example from GitHub Pages) and this panel plays the exact segment in sync with the animation. You can also load your own video file in the side panel.</div></div>`;
-    const stage = VD.local ? `<video id="lv" src="${VD.local.url}" playsinline muted></video>` : canYT ? '<div id="ytp"></div>' : fall;
+      <div>Open the source at the start time above or load a local copy in the side panel. A source may block embedded playback.</div></div>`;
+    const stage = VD.local ? `<video id="lv" src="${VD.local.url}" controls playsinline muted></video>` : canYT ? '<div id="ytp"></div>' : fall;
     box.innerHTML = `<div class="vstage">${stage}</div><div class="vbar"><div class="t"><h3>${esc(v.title)}</h3><span class="seg">${seg}${v.angle && v.angle !== 'unknown' ? ' · ' + esc(v.angle) : ''}${v.replay ? ' · replay' : ''}</span></div>
-      <div class="ctl"><button id="vSync" class="${VD.sync ? 'on' : ''}" title="Play, pause, speed and scrub follow the animation">Sync to animation</button><button id="vLoop" class="${VD.loop ? 'on' : ''}">Loop segment</button><button id="vRe" title="Jump both to the start">⟲ Restart</button><button id="vVer" class="${v.check === 'eye' ? 'on' : ''}" title="You watched it and the range and move are right">${v.check === 'eye' ? '✓ Verified' : 'Mark verified'}</button>
-      <span class="sp"></span><span class="off">start ${fmtT(v.start || 0)}${(v.start % 1) ? '.' + Math.round((v.start % 1) * 10) : ''}</span><button data-nudge="-1" title="Start 1 s earlier">−1s</button><button data-nudge="-0.1">−0.1s</button><button data-nudge="0.1">+0.1s</button><button data-nudge="1">+1s</button><button id="vSetS" title="Use the video's current time as the start">Set start</button>${v.vid ? `<a href="${esc(ytLink(v))}" target="_blank" rel="noopener">YouTube ↗</a>` : ''}</div></div>`;
-    hud('Game: ' + slotName, D.slots[v.slot]?.clip || '');
+      <div class="ctl"><button id="vSync" class="${VD.sync ? 'on' : ''}" title="Use reference time for the animation and scrub both together">Sync playback</button><button id="vLoop" class="${VD.loop ? 'on' : ''}">Loop segment</button><button id="vRe" title="Jump both to the start">⟲ Restart</button><button id="vVer" class="${v.check === 'eye' ? 'on' : ''}" title="You watched it and the range and move are right">${v.check === 'eye' ? '✓ Verified' : 'Mark verified'}</button>
+      <span class="sp"></span><span class="off">start ${fmtT(v.start || 0)}</span><button data-nudge="-1" title="Start 1 s earlier">−1s</button><button data-nudge="-0.1">−0.1s</button><button data-nudge="0.1">+0.1s</button><button data-nudge="1">+1s</button><button id="vSetS" title="Use the video's current time as the start">Set start</button>${v.vid ? `<a href="${esc(ytLink(v))}" target="_blank" rel="noopener">YouTube ↗</a>` : ''}</div></div>`;
+    const timing = this.timing();
+    const label = v.check !== 'eye' ? 'Unreviewed' : timing.anchored ? v.event + ' · ' + fmtT(v.cue) : 'Range only';
+    hud(this.lanes.length ? slotName : 'No matching clip', label);
     const S = box;
-    S.querySelector('#vSync').onclick = (e) => { VD.sync = !VD.sync; store.set('vd.sync', VD.sync); e.target.classList.toggle('on', VD.sync); this.resync(true); };
+    if (v.inst && v.check === 'eye') {
+      const angles = D.videos.filter(other => other.inst === v.inst && other.slot === v.slot && other.check === 'eye');
+      const alternate = angles.length > 1 ? D.videos.indexOf(angles[(angles.indexOf(v) + 1) % angles.length]) : -1;
+      if (alternate >= 0) {
+        const angle = document.createElement('button');
+        angle.textContent = 'Switch angle';
+        angle.onclick = () => {
+          const fraction = P.t / P.dur, playing = P.playing;
+          VD.sel = alternate; store.set('vd.id', D.videos[VD.sel].id);
+          this.show(); renderLib(); renderSide();
+          P.t = fraction * P.dur; P.playing = playing; syncTr();
+        };
+        S.querySelector('#vRe').after(angle);
+      }
+    }
+    if (timing.anchored) {
+      const cue = document.createElement('button');
+      cue.textContent = 'Jump to ' + String(v.event || 'cue').toLowerCase();
+      cue.onclick = () => {
+        P.t = this.timing().animation(v.cue); P.playing = false;
+        syncTr(); this.resync(true); this.pl?.pause?.();
+      };
+      S.querySelector('#vRe').after(cue);
+    }
+    S.querySelector('#vSync').onclick = (e) => { VD.sync = !VD.sync; store.set('vd.sync', VD.sync); e.target.classList.toggle('on', VD.sync); if (VD.sync) this.resync(true); };
     S.querySelector('#vLoop').onclick = (e) => { VD.loop = !VD.loop; store.set('vd.loop', VD.loop); e.target.classList.toggle('on', VD.loop); };
-    S.querySelector('#vVer').onclick = (e) => { v.check = v.check === 'eye' ? (v.db ? 'captions' : 'title') : 'eye'; changed(); renderLib(); renderSide(); e.target.classList.toggle('on', v.check === 'eye'); e.target.textContent = v.check === 'eye' ? '✓ Verified' : 'Mark verified'; };
+    S.querySelector('#vVer').onclick = () => {
+      v.check = v.check === 'eye' ? (v.db ? 'captions' : 'title') : 'eye';
+      VD.filter = v.check === 'eye' ? 'eye' : 'todo';
+      changed(); this.show(); renderLib(); renderSide();
+    };
     S.querySelector('#vRe').onclick = () => { P.t = 0; P.playing = true; syncTr(); this.resync(true); };
-    S.querySelectorAll('[data-nudge]').forEach((b) => b.onclick = () => { v.start = Math.max(0, +((v.start || 0) + +b.dataset.nudge).toFixed(1)); if (v.end && v.end <= v.start) v.end = 0; changed(); renderLib(); renderSide(); this.updBar(); this.resync(true); });
-    S.querySelector('#vSetS').onclick = () => { if (!this.pl?.ready) return; v.start = +this.pl.time().toFixed(1); changed(); renderLib(); renderSide(); this.updBar(); P.t = 0; syncTr(); this.resync(true); };
+    S.querySelectorAll('[data-nudge]').forEach((b) => b.onclick = () => { v.start = Math.max(0, +((v.start || 0) + +b.dataset.nudge).toFixed(2)); if (v.end && v.end <= v.start) v.start = Math.max(0, v.end - .01); changed(); renderLib(); renderSide(); this.updBar(); this.resync(true); });
+    S.querySelector('#vSetS').onclick = () => { if (!this.pl?.ready) return; const at = +this.pl.time().toFixed(2); if (v.end && at >= v.end) return toast('Start must precede end'); v.start = at; changed(); renderLib(); renderSide(); this.updBar(); P.t = 0; syncTr(); this.resync(true); };
     const lv = $('lv');
-    if (lv) { this.pl = fileAdapter(lv); lv.onloadedmetadata = () => this.resync(true); }
-    else if (canYT) { const pl = ytAdapter($('ytp'), v, (err) => { if (err) { const st = box.querySelector('.vstage'); st.innerHTML = fall; if (location.protocol === 'file:') st.querySelector('.vfall div:last-child').textContent = 'YouTube will not play inside a page opened straight from disk. Serve the folder over http (for example: npx serve) or use GitHub Pages.'; } else this.resync(true); }); this.pl = pl; }
-    this.lastT = P.t; this.lastPlay = null;
+    if (lv) {
+      const pl = this.pl = fileAdapter(lv);
+      pl.ready = false;
+      lv.onloadedmetadata = () => {
+        if (this.pl !== pl) return;
+        pl.ready = true;
+        if (v.start >= lv.duration || v.end > lv.duration + .05) {
+          VD.sync = false; S.querySelector('#vSync').classList.remove('on');
+          toast('Local file has different timing. Set its start and end before syncing.');
+        } else this.resync(true);
+      };
+      lv.onerror = () => { if (this.pl === pl) { this.pl = null; toast('Cannot play this video format'); } };
+    }
+    else if (canYT) {
+      const pl = ytAdapter($('ytp'), v, (err) => {
+        if (this.pl !== pl) return;
+        if (err) {
+          this.pl = null; pl.destroy?.();
+          box.querySelector('.vstage').innerHTML = fall;
+        } else this.resync(true);
+      });
+      this.pl = pl;
+    }
+    this.lastT = P.t; this.lastPlay = null; this.seekingUntil = 0;
   },
-  updBar() { const v = D.videos[VD.sel]; const o = $('vid').querySelector('.off'); if (o && v) o.textContent = 'start ' + fmtT(v.start || 0) + ((v.start % 1) ? '.' + Math.round((v.start % 1) * 10) : ''); const sg = $('vid').querySelector('.seg'); if (sg && v) sg.textContent = v.end ? `${fmtT(v.start)}–${fmtT(v.end)}` : `from ${fmtT(v.start || 0)}`; },
-  // Put the video where the animation is: start + animation time.
+  updBar() { const v = D.videos[VD.sel]; const o = $('vid').querySelector('.off'); if (o && v) o.textContent = 'start ' + fmtT(v.start || 0); const sg = $('vid').querySelector('.seg'); if (sg && v) sg.textContent = v.end ? `${fmtT(v.start)}–${fmtT(v.end)}` : `from ${fmtT(v.start || 0)}`; },
+  timing() {
+    const v = D.videos[VD.sel];
+    return referenceTime(v, D.slots[v.slot], P.dur);
+  },
   resync(force) {
-    const pl = this.pl, v = D.videos[VD.sel]; if (!pl || !pl.ready || !v) return;
-    if (!VD.sync && !force) return;
-    pl.seek((v.start || 0) + P.t); pl.rate(P.speed);
+    const pl = this.pl;
+    if (!pl?.ready || (!VD.sync && !force)) return;
+    pl.seek(this.timing().video(P.t)); pl.rate(P.speed);
+    // YouTube can briefly return the old time after seeking, especially on a loop.
+    this.seekingUntil = performance.now() + 550;
+    this.lastT = P.t;
     if (VD.sync) { P.playing ? pl.play() : pl.pause(); this.lastPlay = P.playing; }
   },
+  followVideo() {
+    const pl = this.pl, v = D.videos[VD.sel];
+    if (!pl?.ready || !v) return;
+    if (VD.sync) {
+      if (P.t !== this.lastT) return this.resync();
+      if (this.lastPlay !== P.playing) {
+        this.lastPlay = P.playing; P.playing ? pl.play() : pl.pause();
+      }
+      pl.rate(P.speed);
+      if (!P.playing) return;
+    }
+    const t = pl.time(), timing = this.timing();
+    if (performance.now() < this.seekingUntil && (t < timing.start || t >= timing.end)) return;
+    if (!VD.sync) {
+      if (VD.loop && v.end > v.start && t >= v.end) pl.seek(v.start);
+      return;
+    }
+    if (t >= timing.end || t < timing.start - .15) {
+      if (VD.loop || t < timing.start) {
+        P.t = 0;
+      } else {
+        P.t = P.dur; P.playing = false;
+      }
+      this.resync();
+    } else {
+      P.t = this.lastT = timing.animation(t);
+    }
+    syncTr();
+  },
   update(dt) {
+    this.followVideo();
     anTab.update.call(anTab, dt);
     // Keep travelling moves (dubki, lion jump) in the half-width view: the camera drifts after the players.
     if (!camGoal && actors.length) { let x = 0, z = 0, n = 0; for (const a of actors) { if (!a.root.visible) continue; x += a.root.position.x; z += a.root.position.z; n++; }
       if (n) { const k = Math.min(1, dt * 3), dx = (x / n - controls.target.x) * k, dz = (z / n - controls.target.z) * k; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } }
-    const pl = this.pl, v = D.videos[VD.sel]; if (!pl || !pl.ready || !v) return;
-    const t = pl.time();
-    if (VD.loop && v.end && t > v.end) { pl.seek(v.start || 0); if (VD.sync) { P.t = 0; syncTr(); } }
-    if (!VD.sync) { this.lastT = P.t; return; }
-    pl.rate(P.speed);
-    if (this.lastPlay !== P.playing) { this.lastPlay = P.playing; P.playing ? pl.play() : pl.pause(); }
-    const jumped = Math.abs(P.t - this.lastT - (P.playing ? dt * P.speed : 0)) > 0.08; // wrap or scrub
-    if (jumped) { clearTimeout(this.sh); this.sh = setTimeout(() => this.resync(), P.playing ? 0 : 120); }
-    this.lastT = P.t;
   },
   exit() { if (this.pl) { this.pl.destroy && this.pl.destroy(); this.pl = null; } $('vid').innerHTML = ''; view.classList.remove('split'); },
-  libHead() { return `<div class="chips">${[['all', 'All'], ['todo', 'To check'], ['eye', 'Verified']].map(([k, l]) => `<button data-vf="${k}" class="${VD.filter === k ? 'on' : ''}">${l}</button>`).join('')}</div><input type="search" id="vdQ" placeholder="Search player, move, quote" value="${esc(VD.q || '')}">`; },
+  libHead() { return `<div class="chips">${[['eye', 'Reviewed'], ['todo', 'To check'], ['all', 'All']].map(([k, l]) => `<button data-vf="${k}" class="${VD.filter === k ? 'on' : ''}">${l}</button>`).join('')}</div><input type="search" id="vdQ" placeholder="Move, player, angle or tutorial" value="${esc(VD.q || '')}">`; },
   list() {
     const q = (VD.q || '').toLowerCase(), by = {};
     D.videos.forEach((v, i) => {
       if (VD.filter === 'eye' && v.check !== 'eye') return; if (VD.filter === 'todo' && v.check === 'eye') return;
-      if (q && !(v.title + ' ' + (v.note || '') + ' ' + (v.move || '') + ' ' + v.slot).toLowerCase().includes(q)) return;
+      if (q && !(v.title + ' ' + (v.angle || '') + ' ' + (v.kind || '') + ' ' + (v.note || '') + ' ' + (v.move || '') + ' ' + v.slot).toLowerCase().includes(q)) return;
       (by[v.slot] = by[v.slot] || []).push([v, i]);
     });
     const order = [...DATA.SLOTS.map((s) => s.id), ...Object.keys(DATA.VIDEO_GROUPS), ...Object.keys(by)].filter((k, i, a) => by[k] && a.indexOf(k) === i);
@@ -1106,47 +1248,90 @@ const vdTab = tab({
   },
   side() {
     const v = D.videos[VD.sel]; if (!v) return '<p class="mute">No clip selected.</p>'; const b = 'videos.' + VD.sel;
-    return `<div class="sec"><h3>Reference clip <button class="sm ghost" id="vdDel">Delete</button></h3>${F.text('Title', b + '.title')}${F.sel('Game action', b + '.slot', [...DATA.SLOTS.map((s) => [s.id, s.name]), ...Object.entries(DATA.VIDEO_GROUPS)])}
+    const slot = D.slots[v.slot];
+    const cueEditor = slot && this.lanes.length ? `<div class="sec" data-closed="1"><h3>Align a key moment</h3>
+      <p class="small mute">Use source seconds and the original animation time at 1×. Mark the range verified to activate this alignment for ${esc(slot.clip)}.</p>
+      <label class="fld"><span>Moment</span><input id="vdEvent" value="${esc(v.event || '')}" placeholder="Hand plant"></label>
+      <label class="fld"><span>Video (s)</span><input id="vdCue" inputmode="decimal" value="${esc(v.cue ?? '')}"></label>
+      <label class="fld"><span>Animation (s)</span><input id="vdPose" inputmode="decimal" value="${esc(v.clip === slot.clip ? v.clipTime : '')}"></label>
+      <div class="row"><button class="sm" id="vdPin">Save alignment</button><button class="sm ghost" id="vdClear">Clear</button></div></div>` : '';
+    return `${v.kind ? `<div class="sec"><h3>${esc(v.kind)} · ${esc(v.angle)}</h3><p>${esc(v.note)}</p>${this.timing().anchored ? `<p class="small mute">${esc(v.event)} · video ${fmtT(v.cue)} ↔ animation ${Number(v.clipTime).toFixed(2)} s at 1×</p>` : '<p class="small mute">Compare posture and spacing over the full range.</p>'}</div>` : ''}<div class="sec"><h3>Reference clip <button class="sm ghost" id="vdDel">Delete</button></h3>${F.text('Title', b + '.title')}${F.sel('Game action', b + '.slot', [...DATA.SLOTS.map((s) => [s.id, s.name]), ...Object.entries(DATA.VIDEO_GROUPS)])}
       <label class="fld"><span>YouTube link or id</span><input type="text" id="vdId" value="${esc(v.vid)}"></label>
-      <label class="fld"><span>Start (m:ss)</span><input type="text" id="vdS" value="${fmtT(v.start)}" inputmode="numeric"></label>
-      <label class="fld"><span>End (m:ss)</span><input type="text" id="vdE" value="${v.end ? fmtT(v.end) : ''}" placeholder="whole video" inputmode="numeric"></label>
+      <label class="fld"><span>Start (m:ss)</span><input type="text" id="vdS" value="${fmtT(v.start)}" inputmode="decimal"></label>
+      <label class="fld"><span>End (m:ss)</span><input type="text" id="vdE" value="${v.end ? fmtT(v.end) : ''}" placeholder="whole video" inputmode="decimal"></label>
       ${F.sel('Timing', b + '.check', [['captions', 'From commentary (±3 s)'], ['title', 'Not checked yet'], ['eye', 'Verified by eye']])}${v.inst ? `<p class="small mute">${esc(v.move || '')} · ${esc(v.inst)}${v.outcome ? ' · ' + esc(v.outcome) : ''}${v.sit ? ' · ' + esc(v.sit.replace(/;/g, ', ')) : ''}</p>` : ''}${F.text('Channel', b + '.ch')}
       <label class="fld"><span>Note</span><textarea data-b="${b}.note" style="min-height:70px;font:14px/1.45 var(--ft)">${esc(v.note)}</textarea></label></div>
+      ${cueEditor}
       <div class="sec"><h3>Your own video</h3><p class="small mute">Load a clip you recorded or downloaded to play it next to the animation, slowed down with the same speed control. It stays on this device.</p>
       <div class="row"><button class="sm" id="vdLocal">Load a video file…</button>${VD.local ? `<button class="sm" id="vdIn">Set start here</button><button class="sm" id="vdOut">Set end here</button><button class="sm ghost" id="vdUnload">Unload</button>` : ''}</div></div>
-      <div class="sec" data-closed="1"><h3>About the timings</h3><p class="small mute">Most clips are timed from the commentary: the range sits around the moment the commentator names the move, so it can be about 3 s off and the move often starts a little earlier. Line it up with the nudge buttons, then press Mark verified. Export CSV writes the reviewed list back in the moves database format.</p></div>`;
+      <div class="sec" data-closed="1"><h3>About the timings</h3><p class="small mute">Reviewed clips have been checked visually. A key moment, when available, aligns both timelines for the named animation. Other ranges use proportional timing. Commentary matches in To check are search leads. Verify the action and boundaries before relying on them.</p></div>`;
   },
   afterSide() {
     const S = $('side'); const v = D.videos[VD.sel]; if (!v) return;
-    S.querySelector('#vdDel').onclick = () => { D.videos.splice(VD.sel, 1); VD.sel = Math.max(0, VD.sel - 1); changed(); renderLib(); renderSide(); this.show(); };
-    S.querySelector('#vdId').onchange = (e) => { const m = e.target.value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/) || e.target.value.match(/^([A-Za-z0-9_-]{11})$/); if (!m) { toast('That does not look like a YouTube link'); return; } v.vid = m[1]; const t = e.target.value.match(/[?&]t=(\d+)/); if (t) v.start = +t[1]; changed(); renderSide(); this.show(); };
-    S.querySelector('#vdS').onchange = (e) => { v.start = parseT(e.target.value); changed(); renderLib(); this.show(); };
-    S.querySelector('#vdE').onchange = (e) => { v.end = e.target.value ? parseT(e.target.value) : 0; changed(); renderLib(); this.show(); };
-    S.querySelector('#vdLocal').onclick = async () => { const f = await pickFile('video/*'); if (!f) return; if (VD.local) URL.revokeObjectURL(VD.local.url); VD.local = { url: URL.createObjectURL(f), name: f.name }; renderSide(); this.show(); };
+    const pin = S.querySelector('#vdPin');
+    if (pin) {
+      pin.onclick = () => {
+        const clip = D.slots[v.slot].clip, cue = parseT($('vdCue').value), clipTime = parseT($('vdPose').value);
+        if (!(cue > v.start && cue < v.end && clipTime > 0 && clipTime < DUR(clip))) {
+          toast('Both times must be inside their respective ranges'); return;
+        }
+        Object.assign(v, { event: $('vdEvent').value.trim() || 'Cue', cue, clip, clipTime });
+        changed(); this.show(); renderSide();
+      };
+      S.querySelector('#vdClear').onclick = () => {
+        for (const k of ['event', 'cue', 'clip', 'clipTime']) delete v[k];
+        changed(); this.show(); renderSide();
+      };
+    }
+    S.querySelector('#vdDel').onclick = () => { D.videos.splice(VD.sel, 1); VD.sel = Math.max(0, VD.sel - 1); changed(); this.show(); renderLib(); renderSide(); };
+    S.querySelector('#vdId').onchange = (e) => { const m = e.target.value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/) || e.target.value.match(/^([A-Za-z0-9_-]{11})$/); if (!m) { toast('That does not look like a YouTube link'); return; } if (v.vid !== m[1]) {
+        for (const k of ['cue', 'event', 'clip', 'clipTime', 'kind', 'inst', 'angle', 'replay']) delete v[k];
+        v.check = 'title'; VD.filter = 'all';
+      } v.vid = m[1]; const t = e.target.value.match(/[?&]t=(\d+)/); if (t) v.start = +t[1]; if (v.end <= v.start) v.end = 0; changed(); this.show(); renderLib(); renderSide(); };
+    S.querySelector('#vdS').onchange = (e) => { const at = parseT(e.target.value);
+      if (!Number.isFinite(at) || (v.end && at >= v.end)) { e.target.value = fmtT(v.start); return toast('Enter a start before the end'); }
+      v.start = at; changed(); renderLib(); this.show(); renderSide(); };
+    S.querySelector('#vdE').onchange = (e) => { const at = e.target.value ? parseT(e.target.value) : 0;
+      if (!Number.isFinite(at) || (at && at <= v.start)) { e.target.value = v.end ? fmtT(v.end) : ''; return toast('End must follow start'); }
+      v.end = at; changed(); renderLib(); this.show(); renderSide(); };
+    S.querySelector('#vdLocal').onclick = async () => { const f = await pickFile('video/*'); if (!f) return; if (VD.local) URL.revokeObjectURL(VD.local.url); VD.local = { url: URL.createObjectURL(f), name: f.name, vid: v.vid }; renderSide(); this.show(); };
     const lv = () => $('lv');
-    const vi = S.querySelector('#vdIn'); if (vi) vi.onclick = () => { if (lv()) { v.start = +lv().currentTime.toFixed(1); changed(); renderSide(); renderLib(); } };
-    const vo = S.querySelector('#vdOut'); if (vo) vo.onclick = () => { if (lv()) { v.end = +lv().currentTime.toFixed(1); changed(); renderSide(); renderLib(); } };
+    const vi = S.querySelector('#vdIn'); if (vi) vi.onclick = () => { if (lv()) { v.start = +lv().currentTime.toFixed(2); if (v.end <= v.start) v.end = 0; this.updBar(); changed(); renderSide(); renderLib(); } };
+    const vo = S.querySelector('#vdOut'); if (vo) vo.onclick = () => { if (lv()) { if (lv().currentTime <= v.start) return toast('End must follow start'); v.end = +lv().currentTime.toFixed(2); this.updBar(); changed(); renderSide(); renderLib(); } };
     const vu = S.querySelector('#vdUnload'); if (vu) vu.onclick = () => { URL.revokeObjectURL(VD.local.url); VD.local = null; renderSide(); this.show(); };
   },
-  onChange(p) { if (/\.(slot|title|check)$/.test(p)) { renderLib(); this.show(); } },
+  onChange(p) {
+    if (p.endsWith('.title')) { renderLib(); $('vid').querySelector('h3').textContent = D.videos[VD.sel].title; }
+    if (/\.(slot|check)$/.test(p)) {
+      const v = D.videos[VD.sel];
+      if (p.endsWith('.slot')) { v.check = 'title'; v.move = v.slot; }
+      VD.filter = v.check === 'eye' ? 'eye' : 'todo';
+      this.show(); renderLib(); renderSide();
+    }
+  },
 });
-$('libhead').addEventListener('click', (e) => { const b = e.target.closest('[data-vf]'); if (b && TAB === vdTab) { VD.filter = b.dataset.vf; renderLib(); } });
+$('libhead').addEventListener('click', (e) => { const b = e.target.closest('[data-vf]'); if (b && TAB === vdTab) { VD.filter = b.dataset.vf;
+    if (VD.filter !== 'all' && (D.videos[VD.sel]?.check === 'eye') !== (VD.filter === 'eye')) {
+      const next = D.videos.findIndex(v => (v.check === 'eye') === (VD.filter === 'eye'));
+      if (next >= 0) { VD.sel = next; vdTab.show(); renderSide(); }
+    }
+    renderLib(); } });
 $('libhead').addEventListener('input', (e) => { if (e.target.id === 'vdQ' && TAB === vdTab) { VD.q = e.target.value; clearTimeout(VD.qh); VD.qh = setTimeout(() => { const L = $('list'); L.innerHTML = vdTab.list(); }, 120); } });
 // The moves database as CSV again, with verified and the edited times, so it can replace reference/kabaddi_moves.csv.
 async function videoCSV() {
-  const cols = ['clip_id', 'instance_id', 'move_id', 'title', 'video_id', 'start_s', 'end_s', 'camera_angle', 'is_replay', 'outcome', 'verified', 'commentary_quote', 'channel'];
+  const cols = ['clip_id', 'instance_id', 'move_id', 'title', 'video_id', 'start_s', 'end_s', 'camera_angle', 'is_replay', 'outcome', 'verified', 'commentary_quote', 'channel', 'slot', 'kind', 'event', 'cue_s', 'animation', 'clip_time_s'];
   const q = (x) => { x = x == null ? '' : String(x); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
-  const lines = [cols.join(',')].concat(D.videos.map((v) => [v.id || '', v.inst || '', v.move || v.slot, v.title, v.vid, v.start || 0, v.end || 0, v.angle || 'unknown', v.replay ? 'y' : 'n', v.outcome || '', v.check === 'eye' ? 'y' : 'n', v.note || '', v.ch || ''].map(q).join(',')));
+  const lines = [cols.join(',')].concat(D.videos.map((v) => [v.id || '', v.inst || '', v.move || v.slot, v.title, v.vid, v.start || 0, v.end || 0, v.angle || 'unknown', v.replay ? 'y' : 'n', v.outcome || '', v.check === 'eye' ? 'y' : 'n', v.note || '', v.ch || '', v.slot, v.kind, v.event, v.cue, v.clip, v.clipTime].map(q).join(',')));
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
   if (CAP.downloads) { try { await CAP.downloads.save({ filename: 'kabaddi_moves_reviewed.csv', data: blob }); toast('Saved kabaddi_moves_reviewed.csv'); return; } catch (e) {} }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kabaddi_moves_reviewed.csv'; a.click();
 }
 $('list').addEventListener('click', (e) => {
   if (TAB !== vdTab) return;
-  if (e.target.id === 'vdNew') { const cur = D.videos[VD.sel]; D.videos.push({ slot: cur?.slot || 'raider_toe_touch', title: 'New clip', vid: '', start: 0, end: 0, check: 'title', note: '', ch: '' }); VD.sel = D.videos.length - 1; changed(); renderLib(); renderSide(); this?.show?.(); vdTab.show(); return; }
+  if (e.target.id === 'vdNew') { const cur = D.videos[VD.sel]; D.videos.push({ slot: cur?.slot || 'raider_toe_touch', title: 'New clip', vid: '', start: 0, end: 0, check: 'title', note: '', ch: '' }); VD.sel = D.videos.length - 1; VD.filter = 'all'; changed(); vdTab.show(); renderLib(); renderSide(); return; }
   if (e.target.id === 'vdCsv') { videoCSV(); return; }
   const mo = e.target.closest('[data-vmore]'); if (mo) { VD.open = { ...(VD.open || {}), [mo.dataset.vmore]: 1 }; renderLib(); return; }
-  const b = e.target.closest('[data-vd]'); if (!b) return; VD.sel = +b.dataset.vd; store.set('vd.sel', VD.sel); P.t = 0; renderLib(); renderSide(); vdTab.show(); if (isPhone()) scrollTo({ top: 0, behavior: 'smooth' });
+  const b = e.target.closest('[data-vd]'); if (!b) return; VD.sel = +b.dataset.vd; store.set('vd.id', D.videos[VD.sel].id); P.t = 0; vdTab.show(); renderLib(); renderSide(); if (isPhone()) scrollTo({ top: 0, behavior: 'smooth' });
 });
 
 // ================================================================= DESIGN ==
@@ -1318,7 +1503,7 @@ applyGameData(data, { C, SQUADS, STYLES, COURT, sfx });
     const dl = S.querySelector('#daDl'); if (dl) dl.onclick = async () => { try { await CAP.downloads.save({ filename: 'gamedata.json', data: new Blob([exportJSON()], { type: 'application/json' }) }); toast('Saved gamedata.json'); } catch (e) { toast('Download was declined'); } };
     S.querySelector('#daCopy').onclick = async () => { try { await navigator.clipboard.writeText(exportJSON()); toast('Copied the game data'); } catch (e) { modal(`<h3>Copy this</h3><textarea style="min-height:50vh">${esc(exportJSON())}</textarea><div class="row"><button data-close>Close</button></div>`); } };
     S.querySelector('#daLoader').onclick = async () => { try { await navigator.clipboard.writeText(window.__LOADER__ || ''); toast('Copied gamedata.js'); } catch (e) { modal(`<h3>gamedata.js</h3><textarea style="min-height:50vh">${esc(window.__LOADER__ || '')}</textarea><div class="row"><button data-close>Close</button></div>`); } };
-    const load = (txt, from) => { try { const j = JSON.parse(txt); if (j.format && j.format !== 'kabaddi-gamedata') throw new Error('not a kabaddi gamedata file'); D = DATA.merge(DATA.defaults(), j); DATA.migrate(D, j.version || 1); for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name = p.n; changed(); toast('Loaded ' + from); rebuildAll(); } catch (e) { toast('Could not load: ' + e.message); } };
+    const load = (txt, from) => { try { const j = JSON.parse(txt); if (j.format && j.format !== 'kabaddi-gamedata') throw new Error('not a kabaddi gamedata file'); D = DATA.merge(DATA.defaults(), j); DATA.migrate(D, j.version || 1); DATA.mergeVideoDb(D.videos); for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name = p.n; changed(); toast('Loaded ' + from); rebuildAll(); } catch (e) { toast('Could not load: ' + e.message); } };
     S.querySelector('#daFile').onclick = async () => { const f = await pickFile('.json,application/json'); if (f) load(await f.text(), f.name); };
     S.querySelector('#daPaste').onclick = () => { modal(`<h3>Paste game data</h3><textarea id="daTxt" style="min-height:40vh"></textarea><div class="row"><button class="pri" id="daGo">Load</button><button data-close>Cancel</button></div>`); $('daGo').onclick = () => { load($('daTxt').value, 'pasted data'); closeModal(); }; };
     const pj = S.querySelector('#daProj'); if (pj) pj.onclick = () => projectPicker(/gamedata.*\.json$/i, async (p) => { const r = await CAP.files.read(p); load(new TextDecoder().decode(r.bytes), p); });
@@ -1345,7 +1530,7 @@ const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, clock.getDelta());
-  if (TAB.transport && P.playing) { P.t += dt * P.speed; if (P.t >= P.dur) { P.t = P.loop ? 0 : P.dur; } syncTr(); }
+  if (TAB.transport && P.playing && !(TAB === vdTab && VD.sync && vdTab.pl)) { P.t += dt * P.speed; if (P.t >= P.dur) { P.t = P.loop ? 0 : P.dur; } syncTr(); }
   if (camGoal) { controls.target.lerp(camGoal.t, 0.12); camera.position.lerp(camGoal.p, 0.12); if (camera.position.distanceTo(camGoal.p) < 0.01) camGoal = null; }
   if (TAB.update && asset) TAB.update(dt);
   if (arena && TAB !== arTab && TAB !== daTab) arena.update(dt, performance.now() / 1000, 0.3);
@@ -1359,12 +1544,16 @@ function loop() {
   asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__);
   for (const k in asset.clips) { CLIPS[k] = asset.clips[k]; CLIPSRC[k] = k.startsWith('KB_') ? 'kabaddi' : 'base'; }
   BODIES.v1 = asset;
+  BODIES.v4 = await loadBody(window.__FIT__);
+  window.__FIT__ = null;
+  BODIES.v3 = await loadBody(window.__LEAGUE__);
+  window.__LEAGUE__ = null;
   try { BODIES.v2 = await loadBody(window.__BODY_MH__); } catch (e) { console.warn('body v2', e); }
   try { const mc = await loadBody(window.__MOCAP__); for (const k in mc.clips) { if (!(window.__MOCAP_INFO__ || {})[k]) continue; CLIPS[k] = mc.clips[k]; CLIPSRC[k] = 'mocap'; } } catch (e) { console.warn('mocap', e); }
   for (const it of Object.values(D.items)) if (it.glb) await loadItemGLB(it).catch(() => {});
   setBackdrop(D.arena);
   $('status').querySelector('span').textContent = store.get('data', null) ? 'Saved in this browser' : 'Defaults';
-  const h = location.hash.slice(1); go(TABS.some((t) => t.id === h) ? h : 'animations');
+  resize(); const h = location.hash.slice(1); go(TABS.some((t) => t.id === h) ? h : 'models');
   resize(); loop();
   window.WB = { D: () => D, go, P, AN, CLIPS, actors: () => actors, tab: () => TAB, ENG, IT, AR, VS };
   try {

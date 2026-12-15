@@ -55,6 +55,10 @@ What the validator can't judge: team kit colours are tinted onto the body's base
 |---|---|---|
 | `raid/assets/athlete.glb` (character mesh and skeleton) | [Quaternius, Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | CC0 1.0 (public domain) |
 | Base animation clips used by the athletes, and the skeleton that `studio/clips/kabaddi_moves.glb` is keyed to | [Quaternius, Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | CC0 1.0 (public domain) |
+| `raid/assets/league.glb` | MakeHuman via ara3d-data and Quaternius, Blender adaptation | CC0 1.0 sources |
+| `studio/athlete/fit.glb` | League mesh refitted to Quaternius skeleton | CC0 1.0 sources |
+| `raid/assets/pavilion.glb` | Original arena geometry | Project licence |
+| `raid/assets/village.glb` | Original village geometry | Project licence |
 | `studio/athlete/athlete_mh.glb` (stocky body) | [MakeHuman](http://www.makehumancommunity.org/), via ara3d-data | CC0 1.0 |
 | `studio/mocap/kabaddi_mocap.glb` (`MC_*` clips) | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) | Free to use, including commercially; CMU asks for a credit line |
 | `workbench/src/videos_db.json` | Links and timestamps to YouTube videos (no video is stored here) | The videos belong to their channels |

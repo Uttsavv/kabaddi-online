@@ -1,0 +1,14 @@
+# Match and tutorial references
+
+Open **Videos → Reviewed** in the workbench. Use **Jump to** to pause on the same motion phase, then **Switch angle** to see another view where available. The shared transport scrubs the two timelines together. Playback starts muted. Serve the page with `npm run serve` for YouTube embeds. If the source blocks embedding, the source link and the local file player remain available. Load the same full recording for matching timecodes. Trimmed files need new boundaries.
+
+The initial set contains nine visual studies from four sources. The [Haryana–Patna final](https://www.youtube.com/watch?v=uDA3kOwmD-g&t=64s) adds a wide thigh hold (64.5–68 s), its replay (74–76.5 s), and a linked shuffle (78.5–81.5 s). The contact cue is an estimate mapped to the authored hand targets at 1 s. The shuffle uses the full segment. In Models the original chain shuffle is a separate solo study of the lead and trailing feet. Two angles cover one dubki, a third segment covers the linked stance before it, and one covers lion jump clearance. The two single toe touch tutorial excerpts isolate the knee bend and defender footwork. Neither verifies toe contact. The original 358 entries in `src/videos_db.json` remain research leads under **To check** alongside earlier library entries. A super raid, for example, describes an outcome and has no single matching animation.
+
+## Add a reviewed angle
+
+1. Watch the source and trim to one action from setup to recovery. Keep broadcast cuts, repeated replays and unrelated celebration footage outside the range. Give each camera view its own entry in [reviewed.json](src/reviewed.json). Use a new unique `id` and reuse `inst` for the same play. Use the same `slot` to enable angle switching.
+2. Record the channel, source video ID, angle, kind, move, start and end in source seconds, and any occlusion or uncertainty. Link the reference to an existing workbench slot. Keep analysis focused on the movement visible from that angle.
+3. For a clear contact or peak, add the event name, absolute video `cue`, exact animation `clip`, and `clipTime` in original animation seconds. The **Align a key moment** editor can save this in browser data and export with JSON or CSV. The repository dataset remains separate from browser edits. Use a new ID for a revision to avoid overwriting earlier edits.
+4. Run `node --test test/references.test.mjs`, rebuild the workbench, and check the comparison. Unreviewed ranges and alternate animation versions use proportional timing. The cue applies only to its named clip.
+
+The video clock drives the animation. Each side of a cue scales independently to fit the segment. This preserves the selected phase across scrubbing and replay speed changes. Cue times are visual estimates. Browser video seeking, especially through a YouTube embed, can be approximate. The comparison helps tune poses and does not measure real movement speed or reconstruct motion capture.

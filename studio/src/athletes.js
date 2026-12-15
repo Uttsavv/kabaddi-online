@@ -1,3 +1,4 @@
+import { twoBone, elbowPole } from './poseMath.js';
 // Skinned athletes driven by motion-capture style clips (Quaternius Universal
 // Animation Library + Universal Base Characters, CC0). Clips are crossfaded per
 // player; on top of them an IK layer puts hands and feet exactly where contact
@@ -85,7 +86,7 @@ function outlineMaterial(color, w) {
   return m;
 }
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
+const _d = new THREE.Vector3(), _e = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 function rotateBoneWorld(bone, qWorld) {
   // bone.world = qWorld * bone.world  → local = parent.world^-1 * that
@@ -93,28 +94,6 @@ function rotateBoneWorld(bone, qWorld) {
   bone.parent.getWorldQuaternion(_q3); _q3.invert(); bone.quaternion.copy(_q3.multiply(_q2));
   bone.updateMatrixWorld(true);
 }
-function aimBone(bone, child, target, w) {
-  bone.getWorldPosition(_a); child.getWorldPosition(_b);
-  _c.subVectors(_b, _a).normalize(); _d.subVectors(target, _a).normalize();
-  _q.setFromUnitVectors(_c, _d); if (w < 1) _q.slerp(_q3.identity(), 1 - w);
-  rotateBoneWorld(bone, _q);
-}
-const _mid = new THREE.Vector3(), _end = new THREE.Vector3(), _pole = new THREE.Vector3(), _tgt = new THREE.Vector3();
-function twoBone(upper, lower, end, target, pole, w) {
-  if (w <= 0.001) return;
-  _pole.copy(pole); _tgt.copy(target); pole = _pole; target = _tgt;
-  upper.getWorldPosition(_a); lower.getWorldPosition(_b); end.getWorldPosition(_c);
-  const l1 = _a.distanceTo(_b), l2 = _b.distanceTo(_c);
-  _d.subVectors(target, _a); let dist = _d.length(); _d.divideScalar(dist || 1);
-  dist = Math.min(l1 + l2 - 1e-3, Math.max(Math.abs(l1 - l2) + 1e-3, dist));
-  const x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
-  _e.copy(pole).addScaledVector(_d, -pole.dot(_d)).normalize();
-  _mid.copy(_a).addScaledVector(_d, x).addScaledVector(_e, h);
-  _end.copy(_a).addScaledVector(_d, dist);
-  aimBone(upper, lower, _mid, w);
-  aimBone(lower, end, _end.clone(), w);
-}
-
 export class Athletes {
   constructor(scene, style, players, asset, opt = {}) {
     this.scene = scene; this.style = style; this.players = players; this.list = [];
@@ -181,8 +160,8 @@ export class Athletes {
     if (o.hl) r.tl = (r.tl || new THREE.Vector3()).copy(o.hl);
     if (o.hr) r.tr = (r.tr || new THREE.Vector3()).copy(o.hr);
     if (o.fr) r.tf = (r.tf || new THREE.Vector3()).copy(o.fr);
-    if (wl > 0.01 && r.tl) twoBone(B.upperarm_l, B.lowerarm_l, B.hand_l, r.tl, _d.copy(fwd).multiplyScalar(-1).add(_c.set(0, -1, 0)).normalize(), wl);
-    if (wr > 0.01 && r.tr) twoBone(B.upperarm_r, B.lowerarm_r, B.hand_r, r.tr, _d.copy(fwd).multiplyScalar(-1).add(_c.set(0, -1, 0)).normalize(), wr);
+    if (wl > 0.01 && r.tl) twoBone(B.upperarm_l, B.lowerarm_l, B.hand_l, r.tl, elbowPole(fwd, -1, _d), wl);
+    if (wr > 0.01 && r.tr) twoBone(B.upperarm_r, B.lowerarm_r, B.hand_r, r.tr, elbowPole(fwd, 1, _d), wr);
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
     clampPose(r.root, r.bones, r.rest);
     // hit flash

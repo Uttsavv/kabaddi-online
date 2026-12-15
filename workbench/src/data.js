@@ -1,3 +1,4 @@
+import REVIEWED from './reviewed.json';
 // The game's data, in one object. The workbench edits it; the game loads it
 // (see gamedata.js). Everything has a default here, so a saved file only has
 // to carry what changed, and older files keep loading as fields are added.
@@ -45,18 +46,18 @@ function defaultSquads() {
     build: p.role === 'Raider' ? (i ? 'dodger' : 'tall') : /corner/i.test(p.role) ? 'corner' : /cover/i.test(p.role) ? 'cover' : 'power' })) }));
 }
 
-export const VENUES = { gym: 'School gym (walls, windows, banners)', tv: 'TV arena (stands, LED boards, light cones)', neon: 'Neon void (grid, light crowd)', open: 'Open ground (village mat, no stands)' };
+export const VENUES = { gym: 'School gym (walls, windows, banners)', tv: 'TV arena (stands, LED boards, lighting rig)', neon: 'Neon void (grid, light crowd)', open: 'Village akhada (earth court)' };
 export const SURFACES = { toon: 'Toon (anime ink)', standard: 'Realistic', lambert: 'Flat' };
 const COURT = { halfL: 6.5, halfW: 5, lobby: 1, baulk: 3.75, bonus: 4.75 };
 function defaultArenas() {
   return {
     spike: { name: 'Spike gym', venue: 'gym', surface: 'toon', outline: 1, bg: '#f3e2c4', fogNear: 26, fogFar: 70, mat: '#e8673a', mat2: '#d9542c', lobby: '#f2c48d', line: '#fff7e8', midline: '#fff7e8', bonusLine: '#fff7e8', floor: '#c89a62',
       sky: '#fff3e0', ground: '#8a6a50', hemi: 1.35, sun: 1.4, crowd: 0.55, tiers: 4, banner1: '限界突破  ·  BREAK YOUR LIMIT', banner2: '一球入魂  ·  ONE RAID, ONE SOUL', led: '', logo: 'KABADDI', glow: 0, court: { ...COURT }, props: [] },
-    prime: { name: 'Prime Time arena', venue: 'tv', surface: 'standard', outline: 0, bg: '#05070f', fogNear: 30, fogFar: 90, mat: '#1f4fd6', mat2: '#1a45bf', lobby: '#f08a24', line: '#ffffff', midline: '#ffffff', bonusLine: '#ffffff', floor: '#0b0f1c',
-      sky: '#bfd4ff', ground: '#20242e', hemi: 1.0, sun: 2.2, crowd: 0.92, tiers: 9, banner1: '', banner2: '', led: '★ RAID  ★ TACKLE  ★ DO OR DIE', logo: 'KABADDI', glow: 0, court: { ...COURT }, props: [] },
+    prime: { name: 'Prime Time arena', venue: 'tv', surface: 'standard', outline: 0, bg: '#05070f', fogNear: 30, fogFar: 90, mat: '#6945bd', mat2: '#6842b6', lobby: '#ff7324', line: '#ffffff', midline: '#ffffff', bonusLine: '#ffffff', floor: '#0b0f1c',
+      sky: '#bfd4ff', ground: '#20242e', hemi: 1.0, sun: 2.2, crowd: 0.92, tiers: 9, banner1: '', banner2: '', led: 'RAID LEAGUE', logo: 'KABADDI', glow: 0, court: { ...COURT }, props: [] },
     neon: { name: 'Neon', venue: 'neon', surface: 'lambert', outline: 0, bg: '#07040f', fogNear: 20, fogFar: 55, mat: '#0d0b1d', mat2: '#120f27', lobby: '#1b0f2c', line: '#3ff5ff', midline: '#ff3fd2', bonusLine: '#ffe14d', floor: '#07040f',
       sky: '#9a8cff', ground: '#120a20', hemi: 1.4, sun: 1.0, crowd: 0.6, tiers: 0, banner1: '', banner2: '', led: '', logo: 'KABADDI', glow: 1, court: { ...COURT }, props: [] },
-    village: { name: 'Village ground', venue: 'open', surface: 'standard', outline: 0, bg: '#cfe3f2', fogNear: 30, fogFar: 110, mat: '#b9875a', mat2: '#b07e52', lobby: '#c99a6b', line: '#fbf6ea', midline: '#fbf6ea', bonusLine: '#fbf6ea', floor: '#7d8f4a',
+    village: { name: 'Village akhada', venue: 'open', surface: 'standard', outline: 0, bg: '#cfe3f2', fogNear: 30, fogFar: 110, mat: '#cf8250', mat2: '#cf8250', lobby: '#ba6840', line: '#fbf6ea', midline: '#fbf6ea', bonusLine: '#fbf6ea', floor: '#ae6940',
       sky: '#e8f3ff', ground: '#6b5a3a', hemi: 1.3, sun: 2.0, crowd: 0.35, tiers: 0, banner1: '', banner2: '', led: '', logo: '', glow: 0, court: { ...COURT }, props: [] },
   };
 }
@@ -174,6 +175,8 @@ export const VERSIONS = {
   body: [
     { id: 'v1', label: 'Mannequin (Quaternius base)', date: '2026-12-13', file: 'raid/assets/athlete.glb', note: 'Quaternius Universal Base Character, CC0. Smooth low-detail body, kit painted from bone weights.' },
     { id: 'v2', label: 'Stocky athlete (MakeHuman)', date: '2026-12-14', file: 'studio/athlete/athlete_mh.glb', note: 'MakeHuman CC0 male, stocky and muscular, with hair and eyes. Same rig and bone names. Provisional: Utsav is still choosing between this, a stylized body and a paid one.' },
+    {"id": "v3", "label": "League athlete", "date": "2026-12-15", "file": "raid/assets/league.glb", "note": "Blender refit with short sleeves, printed bib, compression shorts, court shoes and tape."},
+    {"id": "v4", "label": "Athletic fit", "date": "2026-12-15", "file": "studio/athlete/fit.glb", "note": "Slender torso and longer legs fitted to the original animation rig. Experimental proportions."},
   ],
   // Game action -> clip versions (hand-made first, then real mocap retargeted to the rig).
   clips: {
@@ -197,9 +200,12 @@ const V = (slot, title, vid, start, end, check, note, ch = 'Pro Kabaddi (officia
 // Moves database (reference/kabaddi_moves.csv) rows not already in the list are
 // added; rows that match a hand-picked entry (same video, start within 4 s) tag it.
 export const VIDEO_GROUPS = { raid_super_raid: 'Super raid', def_tackle: 'Tackle', def_super_tackle: 'Super tackle', raid_unspecified: 'Raid (other)', raid_shoulder_vault: 'Shoulder vault', raid_hand_fend: 'Hand fend', def_pile_support: 'Pile-on support', def_taunt_clap: 'Defender clap taunt', def_out_of_bounds: 'Pushed out of bounds', def_roar_stare: 'Roar and stare', foul_neck_hold: 'Foul: neck hold', foul_line_out: 'Foul: line out', react_disbelief: 'Disbelief', cel_smile: 'Smile', cel_team_highfive: 'Team high-five', cel_tears_of_joy: 'Tears of joy', cel_sportsmanship_handshake: 'Handshake', cel_lie_on_mat: 'Lie on the mat', cel_bow_arrow: 'Bow and arrow', cel_trophy_lift: 'Trophy lift' };
-export const VIDEO_ANIM = { raid_super_raid: 'raider_running_touch', def_tackle: 'def_chain_close', def_super_tackle: 'def_chain_close', raid_unspecified: 'raider_hand_touch', raid_hand_fend: 'raider_escape', raid_shoulder_vault: 'raider_lion_jump', def_pile_support: 'def_chain_close', def_out_of_bounds: 'def_dash', def_taunt_clap: 'def_ready', def_roar_stare: 'def_ready', foul_neck_hold: 'def_waist_hold', foul_line_out: 'react_knockback', react_disbelief: 'react_dejected', cel_smile: 'cel_raid_point', cel_team_highfive: 'cel_raid_point', cel_tears_of_joy: 'cel_win', cel_sportsmanship_handshake: 'cel_respect', cel_lie_on_mat: 'cel_win', cel_bow_arrow: 'cel_super_raid', cel_trophy_lift: 'cel_win' };
 export function mergeVideoDb(list) {
   const have = new Set(list.map((v) => v.id).filter(Boolean)); let added = 0;
+  // Stable IDs preserve browser edits. Never merge two reviewed angles by proximity.
+  const fresh = REVIEWED.filter(r => !have.has(r.id)).map(r => ({ ...r, check: 'eye', reviewed: true }));
+  list.unshift(...fresh);
+  added += fresh.length;
   for (const r of VIDEOS_DB) {
     if (have.has(r.id)) continue;
     const twin = list.find((v) => !v.id && v.vid === r.vid && Math.abs((v.start || 0) - r.start) <= 4);
@@ -251,7 +257,7 @@ export function defaults() {
     format: 'kabaddi-gamedata', version: VERSION,
     tuning: tuningDefaults(),
     squads: defaultSquads(),
-    arenas: defaultArenas(), arena: 'spike',
+    arenas: defaultArenas(), arena: 'prime',
     slots: Object.fromEntries(SLOTS.map((s) => [s.id, { clip: s.clip, speed: s.speed, fade: s.fade, loop: s.loop }])),
     items: defaultItems(),
     sounds: defaultSounds(), crowd: { ...CROWD_DEFAULT },

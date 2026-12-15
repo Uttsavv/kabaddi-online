@@ -1,0 +1,62 @@
+[
+  {
+    "id":"final_hold_wide","inst":"final_vinay_3","slot":"def_thigh_hold","move":"def_thigh_hold",
+    "title":"Patna close on the right corner","ch":"Dk Sports Club","vid":"uDA3kOwmD-g",
+    "angle":"Wide end court","kind":"Match","start":64.5,"end":68,
+    "cue":66.8,"clip":"KB_def_thigh_hold__cover","clipTime":1,"event":"Thigh contact",
+    "note":"Follow the corner defender as the raider moves right. The rest of the defence steps in after first contact."
+  },
+  {
+    "id":"final_hold_replay","inst":"final_vinay_3","slot":"def_thigh_hold","move":"def_thigh_hold",
+    "title":"Thigh wrap and hand plant","ch":"Dk Sports Club","vid":"uDA3kOwmD-g",
+    "angle":"Tight replay","kind":"Match","replay":true,"start":74,"end":76.5,
+    "cue":74.5,"clip":"KB_def_thigh_hold__cover","clipTime":1,"event":"Thigh contact",
+    "note":"The defender drops from a crouch and wraps high on the trailing leg. Watch the raider take weight through his palms."
+  },
+  {
+    "id":"final_shuffle","inst":"final_chain_blue","slot":"def_chain_shuffle","move":"def_chain_shuffle",
+    "title":"Haryana track the raider across court","ch":"Dk Sports Club","vid":"uDA3kOwmD-g",
+    "angle":"Wide end court","kind":"Match","start":78.5,"end":81.5,
+    "note":"Watch the linked blue pair nearest the camera. Short lateral steps, a low free hand and uneven knee bend precede the chase."
+  },
+  {
+    "id": "review_dubki_front", "inst": "narwal_gujarat_7", "slot": "raider_dubki", "move": "raid_dubki",
+    "title": "Narwal ducks under the linked pair", "ch": "Pro Kabaddi", "vid": "Fkj9fqS6NsA",
+    "angle": "Elevated front", "kind": "Match", "start": 22.7, "end": 26.3,
+    "cue": 24.3, "clip": "KB_raid_dubki__raider", "clipTime": 1.15, "event": "Lowest point",
+    "note": "Watch the head pass below the joined hands, then the drive back out."
+  },
+  {
+    "id": "review_dubki_side", "inst": "narwal_gujarat_7", "slot": "raider_dubki", "move": "raid_dubki",
+    "title": "Narwal plants a hand during the escape", "ch": "Pro Kabaddi", "vid": "Fkj9fqS6NsA",
+    "angle": "High sideline", "kind": "Match", "replay": true, "start": 27.55, "end": 29.35,
+    "cue": 28.35, "clip": "KB_raid_dubki__raider", "clipTime": 1.15, "event": "Hand plant",
+    "note": "Second view of the same raid. Check floor support and hip rotation. A player obscures the recovery."
+  },
+  {
+    "id": "review_jump_haryana", "inst": "sehrawat_haryana_7", "slot": "raider_lion_jump", "move": "raid_lion_jump",
+    "title": "Sehrawat jumps the diving defender", "ch": "Pro Kabaddi", "vid": "ij4TsUFgMbA",
+    "angle": "High sideline", "kind": "Match", "start": 103.2, "end": 105.9,
+    "cue": 104.9, "clip": "KB_raid_lion_jump__raider", "clipTime": 0.91, "event": "Knee clearance",
+    "note": "Compare the load before takeoff and the tucked knees over the defender. The shot cuts shortly after clearance."
+  },
+  {
+    "id": "review_ready_gujarat", "inst": "narwal_gujarat_7", "slot": "def_ready", "move": "idle_def_ready",
+    "title": "Gujarat sets the defensive chain", "ch": "Pro Kabaddi", "vid": "Fkj9fqS6NsA",
+    "angle": "Elevated front", "kind": "Match", "start": 21.6, "end": 23.7,
+    "note": "Study the two defenders before the duck. Compare knee bend and the height of their grip with the single defender in the stance clip."
+  },
+  {
+    "id": "review_narwal_load", "inst": "adda_single_toe_load", "slot": "raider_idle", "move": "idle_raider_prowl",
+    "title": "Mohit Narwal demonstrates the knee bend", "ch": "Kabaddi Adda", "vid": "GEKMpK-KfoM",
+    "angle": "Low front oblique", "kind": "Tutorial", "start": 82.6, "end": 85.5,
+    "cue": 83.65, "clip": "KB_idle_raider_prowl", "clipTime": 1.25, "event": "Weight transfer",
+    "note": "Stance study from a single toe touch lesson. Watch the hips lower opposite a linked pair. This range covers preparation only."
+  },
+  {
+    "id": "review_adda_step", "inst": "adda_single_toe_step", "slot": "def_chain_shuffle", "move": "def_chain_shuffle",
+    "title": "Defender steps across the mat seam", "ch": "Kabaddi Adda", "vid": "GEKMpK-KfoM",
+    "angle": "Low foot detail", "kind": "Tutorial", "start": 198.5, "end": 200.4,
+    "note": "Track the defender’s lead shoe against the seam and compare the width of the step. Footwork only. Toe contact is unclear."
+  }
+]

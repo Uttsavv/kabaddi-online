@@ -1,3 +1,4 @@
+import { elbowPole } from './poseMath.js';
 // Deterministic move player. A "move" is a little scene: one or more actors,
 // each with a clip track (states that crossfade), a root path, a pose overlay
 // (bone turns in the actor's own frame), IK targets for hands and feet, and an
@@ -288,7 +289,7 @@ export class Stage {
       A.ikPts[limb] = { p, w };
       const side = limb[1] === 'l' ? -1 : 1;
       if (limb[0] === 'h') {
-        const pole = fw.clone().multiplyScalar(-0.6).add(new THREE.Vector3(0, -1, 0)).addScaledVector(rt, side * 0.7).normalize();
+        const pole = elbowPole(fw, side);
         const s = limb[1];
         twoBone(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], p, pole, w);
       } else {

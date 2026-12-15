@@ -1,7 +1,8 @@
 // Data-driven court + venue. Same look as the game's arena.js, but every
 // colour, size, banner and prop comes from an arena entry in the game data.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { seatFans, pavilion, grain, courtside } from '../../raid/src/pavilion.js';
+import { addVillage } from '../../raid/src/village.js';
 import { buildItem } from './items.js';
 
 let _grad;
@@ -27,6 +28,7 @@ function courtTexture(A) {
   for (let i = -C.halfL; i < C.halfL - 0.01; i += 1) for (let j = -C.halfW; j < C.halfW - 0.01; j += 1) {
     g.fillStyle = (Math.round(i + j + 40)) % 2 ? A.mat : A.mat2; g.fillRect(X(i), Z(j), Math.min(1, C.halfL - i) * PX + 1, Math.min(1, C.halfW - j) * PX + 1);
   }
+  if(A.venue==='open'||A.venue==='tv')grain(g,A.venue==='open');
   const line = (x0, z0, x1, z1, w, col) => { g.strokeStyle = col; g.lineWidth = w; if (A.glow) { g.shadowColor = col; g.shadowBlur = 18; } g.beginPath(); g.moveTo(X(x0), Z(z0)); g.lineTo(X(x1), Z(z1)); g.stroke(); g.shadowBlur = 0; };
   const L = C.halfL;
   line(-L, -HW, L, -HW, 5, A.line); line(-L, HW, L, HW, 5, A.line); line(-L, -HW, -L, HW, 5, A.line); line(L, -HW, L, HW, 5, A.line);
@@ -79,10 +81,10 @@ export class Arena {
       const gr = new THREE.GridHelper(80, 80, 0x3a1f6b, 0x1c1038); gr.position.y = 0.001; this.group.add(gr);
       const spots = []; for (let i = 0; i < 400 * A.crowd; i++) { const a = R() * Math.PI * 2, r = 14 + R() * 6; spots.push([Math.cos(a) * r * 1.2, R() * 3, Math.sin(a) * r, -a]); }
       this.crowd(spots, R);
-    } else if (A.venue !== 'open' || A.crowd > 0) this.stands(A, R, L, HW);
+    } else if (A.venue !== 'tv' && A.venue !== 'open') this.stands(A, R, L, HW);
     if (A.venue === 'gym') this.gym(A);
-    if (A.venue === 'tv') this.tv(A, L, HW);
-    if (A.venue === 'open') this.open(A, R);
+    if (A.venue === 'tv') pavilion(this,A.crowd,A.tiers,A.led || 'RAID LEAGUE');
+    if (A.venue === 'open') { addVillage(this.group); courtside(this, A.crowd); }
     // props
     this.props = [];
     for (const p of A.props || []) {
@@ -91,20 +93,7 @@ export class Arena {
       o.userData.prop = p; this.group.add(o); this.props.push(o);
     }
   }
-  crowd(spots, R) {
-    if (!spots.length) return;
-    const body = new THREE.BoxGeometry(0.42, 0.55, 0.3); body.translate(0, 0.28, 0);
-    const head = new THREE.SphereGeometry(0.13, 8, 6); head.translate(0, 0.7, 0);
-    const g = mergeGeometries([body.toNonIndexed(), head.toNonIndexed()]);
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const uni = { uT: { value: 0 }, uAmp: { value: 0.05 } }; this.crowdUni = uni;
-    mat.onBeforeCompile = (s) => { Object.assign(s.uniforms, uni); s.vertexShader = 'uniform float uT; uniform float uAmp;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n float ph = float(gl_InstanceID) * 1.731; transformed.y += max(0.0, sin(uT * (6.0 + mod(ph, 3.0)) + ph)) * uAmp * (0.6 + 0.4 * sin(ph));`); };
-    const m = new THREE.InstancedMesh(g, mat, spots.length); m.frustumCulled = false;
-    const o = new THREE.Object3D(); const col = new THREE.Color();
-    const pal = this.A.surface === 'toon' ? [0x2d3a8c, 0xe8e2d0, 0x1d1d1d, 0xd94f2b, 0x3f6e4a, 0xf0b23c] : [0xff7a1a, 0x2f7bff, 0xffffff, 0xffd23f, 0x1a1a1a, 0xff3fa4, 0x22c7a9];
-    spots.forEach((s, i) => { o.position.set(s[0], s[1], s[2]); o.rotation.y = s[3]; o.scale.setScalar(0.92 + R() * 0.2); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.setHex(pal[(R() * pal.length) | 0]).multiplyScalar(0.75 + R() * 0.3)); });
-    this.group.add(m);
-  }
+  crowd(spots) { seatFans(this,spots); }
   stands(A, R, L, HW) {
     const spots = []; const tierMat = A.venue === 'gym' ? new THREE.MeshLambertMaterial({ color: 0xc89a62 }) : new THREE.MeshStandardMaterial({ color: 0x151a2a, roughness: 0.8 });
     const tiers = A.tiers | 0, len = 2 * L + 13;
@@ -135,37 +124,12 @@ export class Arena {
     const shaftMat = new THREE.MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     for (let i = -3; i <= 3; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 16), shaftMat); s.position.set(i * 4.2 + 2, 5, 6); s.rotation.set(0.55, 0, 0.18); this.group.add(s); }
   }
-  tv(A, L, HW) {
-    if (A.led) {
-      const c = document.createElement('canvas'); c.width = 2048; c.height = 64; const g = c.getContext('2d');
-      const grd = g.createLinearGradient(0, 0, 2048, 0); grd.addColorStop(0, '#ff2d7a'); grd.addColorStop(0.5, '#ff9a1f'); grd.addColorStop(1, '#ff2d7a');
-      g.fillStyle = grd; g.fillRect(0, 0, 2048, 64); g.fillStyle = '#fff'; g.font = '900 44px Arial Black, Arial'; g.textBaseline = 'middle';
-      for (let x = 0; x < 2048; x += 512) g.fillText(A.led, x + 10, 34);
-      const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; this.ledTex = tex;
-      const lm = new THREE.MeshBasicMaterial({ map: tex });
-      for (const side of [-1, 1]) {
-        const b = new THREE.Mesh(new THREE.PlaneGeometry(2 * L + 13, 0.7), lm); b.position.set(0, 0.36, side * (HW + 2.4)); b.rotation.y = side > 0 ? Math.PI : 0; this.group.add(b);
-        const b2 = new THREE.Mesh(new THREE.PlaneGeometry(2 * HW + 4, 0.7), lm); b2.position.set(side * (L + 5.1), 0.36, 0); b2.rotation.y = -side * Math.PI / 2; this.group.add(b2);
-      }
-    }
-    const cone = new THREE.MeshBasicMaterial({ color: 0x9fc0ff, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    for (const x of [-6, -2, 2, 6]) for (const z of [-4, 4]) { const m = new THREE.Mesh(new THREE.ConeGeometry(2.4, 14, 16, 1, true), cone); m.position.set(x, 7, z); this.group.add(m); }
-  }
-  open(A, R) {
-    const trunk = new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), leaf = new THREE.MeshLambertMaterial({ color: 0x3f7a3a });
-    for (let i = 0; i < 26; i++) {
-      const a = R() * Math.PI * 2, r = 22 + R() * 20, h = 3 + R() * 3, t = new THREE.Group();
-      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, h, 6), trunk); tr.position.y = h / 2; t.add(tr);
-      const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4 + R(), 0), leaf); lf.position.y = h + 0.6; t.add(lf);
-      t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); this.group.add(t);
-    }
-  }
   update(dt, t, tension = 0.3) {
     if (this.crowdUni) { this.crowdUni.uT.value = t; this.crowdUni.uAmp.value = 0.03 + 0.22 * tension; }
     if (this.ledTex) this.ledTex.offset.x = (t * 0.05) % 1;
   }
   dispose() {
     this.scene.remove(this.group);
-    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); } } });
+    this.group.traverse((o) => { if(o.isInstancedMesh) o.dispose(); if(o.shadow) o.shadow.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); } } });
   }
 }

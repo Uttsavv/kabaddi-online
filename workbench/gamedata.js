@@ -27,7 +27,7 @@ export function applyGameData(data, t = {}) {
   if (A) {
     if (t.COURT) Object.assign(t.COURT, A.court);
     if (t.STYLES) {
-      const key = A.surface === 'toon' ? 'spike' : A.venue === 'neon' ? 'neon' : 'prime';
+      const key = A.venue === 'open' ? 'village' : A.surface === 'toon' ? 'spike' : A.venue === 'neon' ? 'neon' : 'prime';
       const hex = (c) => parseInt(String(c).replace('#', ''), 16);
       Object.assign(t.STYLES[key] || (t.STYLES[key] = {}), {
         name: A.name, bg: hex(A.bg), fog: [hex(A.bg), A.fogNear, A.fogFar], mat: A.mat, mat2: A.mat2, lobby: A.lobby, line: A.line,
@@ -57,7 +57,7 @@ export function applyPoseEdits(data, clip, bones, t, w = 1, THREE = globalThis.T
   }
 }
 // Which body file the game should load (versions are kept, the data picks one).
-export const BODY_FILES = { v1: 'raid/assets/athlete.glb', v2: 'studio/athlete/athlete_mh.glb' };
+export const BODY_FILES = { v4: 'studio/athlete/fit.glb', v3: 'raid/assets/league.glb', v1: 'raid/assets/athlete.glb', v2: 'studio/athlete/athlete_mh.glb' };
 export function bodyFile(data) { return BODY_FILES[(data.models && data.models.athlete && data.models.athlete.body) || 'v1']; }
 
 // Music for a moment: 'theme' | 'menu' | 'raid' | 'stinger' | 'victory'.
