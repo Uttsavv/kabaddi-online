@@ -42,6 +42,13 @@
    "date": "2026-12-15",
    "file": "studio/athlete/cover.glb",
    "note": "A stronger build with more volume through the hips, legs, arms and trunk."
+  },
+  {
+   "id": "v7",
+   "label": "Modular kit (MakeHuman)",
+   "date": "2026-12-15",
+   "file": "studio/athlete/kit.glb",
+   "note": "Realistic MakeHuman body with the jersey, shorts, shoes and hair as separate meshes fitted to it (CC0). Jersey and shorts take the team colours. Rebuild with npm run build:athlete."
   }
  ],
  "clips": {

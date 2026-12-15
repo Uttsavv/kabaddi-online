@@ -1,0 +1,13 @@
+{
+ "glb": "kit.glb",
+ "bodyName": "Body",
+ "skin": "young_asian_male",
+ "hair": "short02",
+ "height": 0.45,
+ "texSize": { "skin": 1024, "outfits": 512, "shoes": 512, "hair": 512, "eyes": 128, "eyebrows": 128, "eyelashes": 128 },
+ "wear": [
+  { "kind": "outfits", "id": "male_casualsuit06", "name": "Jersey", "min": ["upperleg01.L", 0.4], "snug": 0.55, "tint": "jersey" },
+  { "kind": "outfits", "id": "female_sportsuit01", "name": "Shorts", "min": ["upperleg02.L", -1.2], "max": ["spine04", 0.8], "tint": "shorts" },
+  { "kind": "shoes", "id": "shoes05", "name": "Shoes" }
+ ]
+}

@@ -17,7 +17,7 @@ for (const {file,id} of versions.body) {
     let body;
     scene.traverse(o => {
       if (o.isBone) bones[o.name] = o;
-      if (o.isSkinnedMesh && /SuperHero/.test(o.name)) body = o;
+      if (o.isSkinnedMesh && /SuperHero|^Shoes$/.test(o.name)) body = o; // a modular body stands on its shoes
     });
     const pose = shuffle(bones);
     const snapshot = t => {
