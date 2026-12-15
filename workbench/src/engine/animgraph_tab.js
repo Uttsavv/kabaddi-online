@@ -18,13 +18,16 @@ export function condText(tr) {
 export function install(E) {
   const C = E.ctx;
   const { $, esc } = C;
-  const AG = { sel: C.store.get('ag.sel', 'raider'), node: null, rt: null, live: {}, panel: null, svg: null, actor: null, vb: null, drag: null, def: null, lastKey: '', geom: {}, dbgT: 0, phone: false, rate: 1 };
+  const AG = { sel: C.store.get('ag.sel', 'raider'), node: null, rt: null, live: {}, panel: null, svg: null, split: C.store.get('ag.split', 0.55), actor: null, vb: null, drag: null, def: null, lastKey: '', geom: {}, dbgT: 0, phone: false, rate: 1 };
 
   E.css(`
-#agPanel{position:absolute;left:0;right:0;top:0;height:55%;z-index:3;background:var(--surface-1);display:flex;flex-direction:column;border-bottom:1px solid var(--line)}
+#agPanel{position:absolute;left:0;right:0;top:0;height:calc(var(--agh,.55) * 100%);z-index:3;background:var(--surface-1);display:flex;flex-direction:column;border-bottom:1px solid var(--line)}
 #agPanel .aghead{display:flex;align-items:center;gap:8px;padding:5px 10px;font-size:12px;color:var(--ink-muted);background:var(--surface-2);flex:none}
 #agPanel .aghead b{color:var(--ink);font-weight:600}
 #agPanel .aghead .sp{margin-left:auto}
+#agPanel .aggrip{position:absolute;left:0;right:0;bottom:-5px;height:9px;cursor:row-resize;z-index:2;touch-action:none}
+#agPanel .aggrip::after{content:'';position:absolute;left:50%;top:3px;width:36px;height:3px;margin-left:-18px;border-radius:2px;background:var(--line-strong)}
+#agPanel .aggrip:hover::after,#agPanel .aggrip.drag::after{background:var(--ink-muted);width:56px;margin-left:-28px}
 #agPanel svg{flex:1;min-height:0;width:100%;display:block;touch-action:none;user-select:none;cursor:default}
 #agPanel .agn{cursor:grab}
 #agPanel .agn rect{fill:var(--surface-2);stroke:transparent;stroke-width:2}
@@ -75,14 +78,24 @@ export function install(E) {
     if (AG.phone) { AG.panel?.remove(); AG.panel = AG.svg = null; C.camera.clearViewOffset(); C.frame([0, 0.95, 0], [2.0, 1.45, 4.2], true); return; }
     if (!AG.panel) {
       const p = document.createElement('div'); p.id = 'agPanel';
-      p.innerHTML = '<div class="aghead"></div><svg xmlns="http://www.w3.org/2000/svg"></svg>';
+      p.innerHTML = '<div class="aghead"></div><svg xmlns="http://www.w3.org/2000/svg"></svg><div class="aggrip" role="separator" aria-orientation="horizontal" title="Drag to resize the graph"></div>';
       C.view.appendChild(p); AG.panel = p; AG.svg = p.querySelector('svg'); bindSvg(AG.svg);
+      const grip = p.querySelector('.aggrip');
+      grip.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId); grip.classList.add('drag');
+        const top = C.view.getBoundingClientRect().top, h = C.view.clientHeight;
+        grip.onpointermove = (m) => { AG.split = Math.max(0.2, Math.min(0.8, (m.clientY - top) / h)); splitView(); };
+        grip.onpointerup = () => { grip.onpointermove = grip.onpointerup = null; grip.classList.remove('drag'); C.store.set('ag.split', AG.split); draw(); };
+      });
+      grip.addEventListener('dblclick', () => { AG.split = 0.55; C.store.set('ag.split', AG.split); splitView(); draw(); });
     }
-    // Push the athlete into the lower 45% of the view, under the graph panel.
-    C.camera.setViewOffset(1, 1, 0, -0.275, 1, 1);
+    splitView();
     C.frame([0, 0.95, 0], [3.4, 1.6, 6.6], true);
     draw();
   }
+
+  // The graph takes the top AG.split of the view; the athlete is pushed into the rest.
+  function splitView() { C.view.style.setProperty('--agh', AG.split); C.camera.setViewOffset(1, 1, 0, -AG.split / 2, 1, 1); }
 
   function fitBox(g) {
     const ps = Object.values(g.states).map((s) => s.pos || [0, 0]);
@@ -147,7 +160,7 @@ export function install(E) {
   function head() {
     if (!AG.panel) return;
     const g = G(), pr = problems(), err = pr.filter((p) => p.level === 'error').length;
-    AG.panel.querySelector('.aghead').innerHTML = `<b>${esc(g?.name || '')}</b><span>state machine · drag nodes, click to edit</span><span class="sp pill" style="${err ? 'color:var(--haldi)' : ''}">${pr.length ? `${pr.length} problem${pr.length === 1 ? '' : 's'}` : 'valid'}</span>`;
+    AG.panel.querySelector('.aghead').innerHTML = `<b>${esc(g?.name || '')}</b><span>state machine · drag nodes, click to edit · drag the bar below to resize</span><span class="sp pill" style="${err ? 'color:var(--haldi)' : ''}">${pr.length ? `${pr.length} problem${pr.length === 1 ? '' : 's'}` : 'valid'}</span>`;
   }
 
   function svgPoint(svg, e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const m = svg.getScreenCTM(); return m ? p.matrixTransform(m.inverse()) : { x: 0, y: 0 }; }
@@ -230,7 +243,7 @@ export function install(E) {
       AG.actor?.pose(out.filter((e) => C.CLIPS[e.clip]));
       liveUpdate();
     },
-    exit() { AG.panel?.remove(); AG.panel = AG.svg = null; AG.actor = null; AG.drag = null; C.camera.clearViewOffset(); },
+    exit() { C.view.style.removeProperty('--agh'); AG.panel?.remove(); AG.panel = AG.svg = null; AG.actor = null; AG.drag = null; C.camera.clearViewOffset(); },
     list() {
       const gs = graphs();
       return '<div class="grp">Anim graphs</div>' + Object.entries(gs).map(([k, g]) => {

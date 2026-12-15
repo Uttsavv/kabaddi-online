@@ -61,6 +61,13 @@ function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10139
 export class Arena {
   constructor(scene, A, items, opt = {}) {
     this.scene = scene; this.A = A; this.group = new THREE.Group(); scene.add(this.group);
+    // Where the editor camera may go: inside the walls, above the stands (they rise by
+    // slope from radius r0, x stretched by sx), and the roof height it cuts away above.
+    this.bounds = {
+      tv: { rx: 19, rz: 17, ymax: 28, roof: 7.6, stands: { r0: 10.6, slope: 0.62, sx: 1.18 } },
+      gym: { rx: 15, rz: 12.5, ymax: 13, stands: { r0: 9, slope: 0.61, sx: 100 } },
+      neon: { rx: 15.5, rz: 13, ymax: 28, stands: { r0: 13, slope: 0.8, sx: 1.2 } },
+    }[A.venue] || { rx: 30, rz: 26, ymax: 30 };
     const R = rng(7);
     scene.background = new THREE.Color(A.bg);
     scene.fog = opt.noFog ? null : new THREE.Fog(A.bg, A.fogNear, A.fogFar);

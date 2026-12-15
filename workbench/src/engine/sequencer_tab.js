@@ -17,6 +17,9 @@ function rootMotion(clip, t) {
 
 const CSS = `
 #sqtl{position:absolute;left:0;right:0;bottom:var(--trh,44px);background:var(--surface-1);display:flex;flex-direction:column;z-index:2;user-select:none;-webkit-user-select:none}
+#sqtl .sqgrip{position:absolute;left:0;right:0;top:-5px;height:9px;cursor:row-resize;z-index:3;touch-action:none}
+#sqtl .sqgrip::after{content:'';position:absolute;left:50%;top:3px;width:36px;height:3px;margin-left:-18px;border-radius:2px;background:var(--line-strong)}
+#sqtl .sqgrip:hover::after,#sqtl .sqgrip.drag::after{background:var(--ink-muted);width:56px;margin-left:-28px}
 #sqtl canvas{display:block;width:100%;touch-action:none}
 #sqtl .sqrows{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 #view.sqon #ehud{bottom:calc(var(--trh,44px) + var(--sqh,0px) + 6px)}
@@ -32,7 +35,7 @@ export function install(E) {
   const ctx = E.ctx;
   const { THREE, $, esc, store, toast } = ctx;
   E.css(CSS);
-  const SQ = { sel: store.get('sq.sel', 'toe_touch_replay'), pilot: store.get('sq.pilot', true), item: null, cam: 0, addActor: 0 };
+  const SQ = { sel: store.get('sq.sel', 'toe_touch_replay'), pilot: store.get('sq.pilot', true), item: null, cam: 0, addActor: 0, max: store.get('sq.max', 0.34) };
   let DEF = null, strip = null, stripRO = null, actors = [], helpers = null, lastDraw = '', lastHud = '', freeFov = null;
 
   // D.sequences stays untouched until the user edits; until then the defaults show.
@@ -123,10 +126,16 @@ export function install(E) {
   // ---------------------------------------------------------------- timeline strip
   function mountStrip() {
     strip = document.createElement('div'); strip.id = 'sqtl';
-    strip.innerHTML = '<canvas class="sqruler" aria-label="Sequence ruler: click to scrub"></canvas><div class="sqrows"><canvas class="sqtracks" aria-label="Sequence tracks"></canvas></div>';
+    strip.innerHTML = '<div class="sqgrip" role="separator" aria-orientation="horizontal" title="Drag to resize the timeline"></div><canvas class="sqruler" aria-label="Sequence ruler: click to scrub"></canvas><div class="sqrows"><canvas class="sqtracks" aria-label="Sequence tracks"></canvas></div>';
     ctx.view.appendChild(strip); ctx.view.classList.add('sqon');
     const ruler = strip.querySelector('.sqruler'), tracks = strip.querySelector('.sqtracks');
-    const el = strip;
+    const el = strip, grip = strip.querySelector('.sqgrip');
+    grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); grip.setPointerCapture(e.pointerId); grip.classList.add('drag');
+      const vr = ctx.view.getBoundingClientRect(), trh = parseFloat(getComputedStyle(ctx.view).getPropertyValue('--trh')) || 44, avail = vr.height - trh;
+      grip.onpointermove = (m) => { SQ.max = Math.max(0.1, Math.min(0.75, (vr.bottom - trh - m.clientY) / avail)); lastDraw = ''; draw(); };
+      grip.onpointerup = () => { grip.onpointermove = grip.onpointerup = null; grip.classList.remove('drag'); store.set('sq.max', SQ.max); };
+    });
     stripRO = new ResizeObserver(() => { if (el.isConnected) { ctx.view.style.setProperty('--sqh', el.offsetHeight + 'px'); lastDraw = ''; } });
     stripRO.observe(el);
     const scrub = (cv, e) => { const s = cur(), L = layoutRows(s, cv.clientWidth, ctx.isPhone()); const x = e.clientX - cv.getBoundingClientRect().left; ctx.P.t = Math.max(0, Math.min(s.duration, xToTime(L, x))); ctx.P.playing = false; ctx.syncTr(); };
@@ -160,7 +169,7 @@ export function install(E) {
     const L = drawTimeline(ruler, tracks, s, ctx.P.t, { ...warpOpts, phone: ctx.isPhone(), sel: SQ.item, liveCam: activeCut(s, ctx.P.t).cam, keyCam: SQ.cam, squads: ctx.D.squads, label: ctx.clipLabel });
     // the strip hugs its rows, up to a quarter of the viewport above the transport bar
     const avail = ctx.view.clientHeight - (parseFloat(getComputedStyle(ctx.view).getPropertyValue('--trh')) || 44);
-    const want = L.ruler + L.height + 2, max = Math.max(50, avail * (ctx.isPhone() ? 0.32 : 0.25));
+    const want = L.ruler + L.height + 2, max = Math.max(50, avail * (ctx.isPhone() ? 0.32 : SQ.max));
     const h = Math.round(Math.min(want, max)) + 'px';
     if (strip.style.height !== h) strip.style.height = h;
   }

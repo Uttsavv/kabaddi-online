@@ -20,6 +20,7 @@ import META from './clipmeta.json';
 import ROOTMO from '../../studio/clips/kabaddi_moves_rootmotion.json';
 import { mountFeedback } from './feedback.js';
 import { mountEngine } from './engine/index.js';
+import { mountShell } from './shell.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -107,7 +108,22 @@ new ResizeObserver(resize).observe(view); new ResizeObserver(resize).observe(ren
 new ResizeObserver(() => view.style.setProperty('--trh', ($('tr').offsetHeight || 44) + 'px')).observe($('tr'));
 new ResizeObserver(() => document.documentElement.style.setProperty('--hh', $('top').offsetHeight + 'px')).observe($('top'));
 let camGoal = null;
-function frame(target, pos, instant) { camGoal = { t: new THREE.Vector3(...target), p: new THREE.Vector3(...pos) }; if (instant) { controls.target.copy(camGoal.t); camera.position.copy(camGoal.p); camGoal = null; } }
+// The orbit camera stays inside the venue: outside it the stands hide the court. Above the
+// roof line the roof is cut away so a high or top-down view still sees the court.
+const STUDIO_BOUNDS = { rx: 26, rz: 26, ymax: 20 };
+const roofCut = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)];
+function inBounds(p) {
+  const B = arena ? arena.bounds : STUDIO_BOUNDS, e = Math.hypot(p.x / B.rx, p.z / B.rz);
+  if (e > 1) { p.x /= e; p.z /= e; }
+  const S = B.stands, above = S ? (Math.hypot(p.x / S.sx, p.z) - S.r0) * S.slope + 1.4 : 0;
+  p.y = clamp(p.y, Math.max(0.15, above), B.ymax); return p;
+}
+function keepCamIn() {
+  inBounds(camera.position);
+  const roof = arena?.bounds.roof, cut = roof != null && camera.position.y > roof;
+  roofCut[0].constant = roof ?? 0; renderer.clippingPlanes = cut ? roofCut : [];
+}
+function frame(target, pos, instant) { camGoal = { t: new THREE.Vector3(...target), p: inBounds(new THREE.Vector3(...pos)) }; if (instant) { controls.target.copy(camGoal.t); camera.position.copy(camGoal.p); camGoal = null; } }
 renderer.domElement.addEventListener('pointerdown', () => { camGoal = null; });
 
 // Backdrop: an arena from the data, or a plain studio floor.
@@ -264,8 +280,8 @@ function pickFile(accept) { return new Promise((res) => { const i = document.cre
 const TABS = [];
 let TAB = { id: '' };
 const tab = (o) => { TABS.push(o); return o; };
-function renderTabs() { const V = TABS.filter((t) => !t.hidden || t === TAB); $('tabs').innerHTML = V.map((t, i, TABS) => (t.group !== TABS[i - 1]?.group && i ? '<span class="tabsep"></span>' : '') + `<button data-tab="${t.id}" class="${t.id === TAB.id ? 'on' : ''}">${t.name}</button>`).join(''); }
-$('tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
+const SHELL = mountShell({ $, esc, store, toast, isPhone, getTab: () => TAB, getTabs: () => TABS, go: (id) => go(id) });
+function renderTabs() { SHELL.renderTabs(); }
 function go(id, keep) {
   const t = TABS.find((x) => x.id === id) || TABS[0];
   if (TAB.exit) TAB.exit();
@@ -1564,7 +1580,7 @@ applyGameData(data, { C, SQUADS, STYLES, COURT, sfx });
 const ctx = {
   THREE, $, esc, clamp, store, toast, isPhone, renderer, scene, camera, controls, world, extras, view,
   get D() { return D; }, changed, getP, setP, F, hud, frame, setBackdrop, backdropSelect, ring, modal, closeModal, pickFile, DATA,
-  get backdropKey() { return backdropKey; }, get arena() { return arena; }, get TAB() { return TAB; }, get actors() { return actors; },
+  get backdropKey() { return backdropKey; }, get arena() { return arena; }, get TAB() { return TAB; }, get TABS() { return TABS; }, get actors() { return actors; },
   tab, go, renderLib, renderSide, renderTabs, P, syncTr, CLIPS, DUR, clipLabel, META, SPOT, spots,
   // An athlete in the editor world; it is disposed with the rest when the tab changes.
   addActor(kit, build, opt = {}) { const a = new Actor(kit, build, opt.style, opt.outline, opt.body); actors.push(a); return a; },
@@ -1581,7 +1597,7 @@ function loop() {
   if (camGoal) { controls.target.lerp(camGoal.t, 0.12); camera.position.lerp(camGoal.p, 0.12); if (camera.position.distanceTo(camGoal.p) < 0.01) camGoal = null; }
   if (TAB.update && asset) TAB.update(dt);
   if (arena && TAB !== arTab && TAB !== daTab) arena.update(dt, performance.now() / 1000, 0.3);
-  controls.update();
+  controls.update(); keepCamIn();
   ENG.frame(dt);
   if (TAB.id !== 'sounds') ENG.render(dt);
 }
