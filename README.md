@@ -63,6 +63,7 @@ What the validator can't judge: team kit colours are tinted onto the body's base
 | `raid/assets/village.glb` | Original village geometry | Project licence |
 | `studio/athlete/athlete_mh.glb` (stocky body) | [MakeHuman](http://www.makehumancommunity.org/), via ara3d-data | CC0 1.0 |
 | `studio/athlete/kit.glb` (modular kit body) | [MakeHuman](http://www.makehumancommunity.org/) body, clothes, shoes and hair via [ara3d-data](https://www.npmjs.com/package/ara3d-data) 1.3.0, on the Quaternius rig | CC0 1.0 |
+| `studio/athlete/mhr.glb` (MHR athlete) | [Meta Momentum Human Rig](https://github.com/facebookresearch/MHR) v1.2.2 body and pose correctives (licence in `studio/athlete/LICENSE-MHR.txt`), skin texture, kit and hair from the MakeHuman data above, on the Quaternius rig | Apache-2.0 (MHR), CC0 1.0 (MakeHuman parts) |
 | `studio/mocap/kabaddi_mocap.glb` (`MC_*` clips) | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) | Free to use, including commercially; CMU asks for a credit line |
 | `workbench/src/videos_db.json` | Links and timestamps to YouTube videos (no video is stored here) | The videos belong to their channels |
 | `studio/clips/kabaddi_moves.glb` and `kabaddi_moves_rootmotion.json` | Made in this repo's studio (`studio/src/moves.js`) | Same as this repo |

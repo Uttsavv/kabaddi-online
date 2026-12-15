@@ -12,6 +12,7 @@
     "build:workbench": "cd workbench && node build.mjs",
     "build:3d": "cd 3d && node build.mjs",
     "build:athlete": "node studio/athlete/kit.mjs",
+    "build:mhr": "node studio/athlete/mhr.mjs",
     "serve": "npx --yes serve .",
     "lint": "eslint .",
     "test": "node --test \"test/*.test.mjs\"",

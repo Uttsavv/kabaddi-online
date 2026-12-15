@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 
 cfg = json.loads(sys.argv[1])
 A = json.load(open(cfg['mhr'])); B = json.load(open(cfg['mh']))
-a = A['parts'][0]; b = B['parts'][0]
+a = A['parts'][0]; b = next((p for p in B['parts'] if p['name'] == 'BodyRest'), B['parts'][0])  # the whole skin, if the build has a kit on it
 R = cfg.get('size', 1024)
 # uv as the game reads it: assemble.js flips v, so the image row from the top is 1 - v
 flip = lambda u: np.stack([u[:, 0], 1 - u[:, 1]], 1)

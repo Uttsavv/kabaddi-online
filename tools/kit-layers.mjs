@@ -1,12 +1,13 @@
 // Skin must never show through cloth. In the bind pose, find every skin vertex that lies under
 // a garment (the garment's surface is right above it along the cloth's normal). Then pose the
-// body through every clip, as the game does (clip, then clampPose), and report each such skin
+// body through every clip, as the game does (clip, clampPose, then pose correctives), and report each such skin
 // vertex that has come out through the cloth.
 //   node tools/kit-layers.mjs studio/athlete/kit.glb   -> worst clips, worst frames
 import * as THREE from 'three';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { restFrames, clampPose } from '../raid/src/anatomy.js';
 import { mixClean } from '../raid/src/clippose.js';
+import { correctiveRig, driveCorrectives } from '../raid/src/correctives.js';
 
 export const CLOTH = ['Jersey', 'Shorts', 'Shoes'];
 // each layer and what is worn over it: the skin under all the kit, the shirt tucked into the shorts
@@ -131,12 +132,12 @@ export function pokes(r, covered) {
 
 /** For each clip, the frame where most skin shows through cloth. */
 export function auditClips(gltf, clips, samples = 12) {
-  const r = rig(gltf), layers = LAYERS.filter(([i]) => r.meshes[i]).map(([i, o]) => coveredSkin(r, i, o)), mixer = new THREE.AnimationMixer(r.root), report = [];
+  const r = rig(gltf), layers = LAYERS.filter(([i]) => r.meshes[i]).map(([i, o]) => coveredSkin(r, i, o)), mixer = new THREE.AnimationMixer(r.root), report = [], crig = correctiveRig(r.root, r.bones);
   for (const clip of clips) {
     mixer.stopAllAction(); const a = mixer.clipAction(clip); a.reset().play();
     let worst = { n: 0 };
     for (let i = 0; i <= samples; i++) {
-      a.time = (clip.duration * i) / samples; mixClean(mixer, 0); clampPose(r.root, r.bones, r.rest);
+      a.time = (clip.duration * i) / samples; mixClean(mixer, 0); clampPose(r.root, r.bones, r.rest); driveCorrectives(crig);
       const bad = layers.flatMap((c) => pokes(r, c));
       if (bad.length > worst.n) worst = { n: bad.length, t: a.time, mm: Math.max(...bad.map((b) => b.mm)), parts: [...new Set(bad.map((b) => b.part))] };
     }
