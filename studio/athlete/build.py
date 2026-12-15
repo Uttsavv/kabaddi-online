@@ -175,15 +175,59 @@ for f in range(len(A['faceVerts']) // 4):
     if all(A['regions'][q] != 255): PN[q] += np.cross(P[q[2]] - P[q[0]], P[q[3]] - P[q[1]])
 PN /= np.maximum(np.linalg.norm(PN, axis=1, keepdims=True), 1e-12); MIN_GAP = 0.04
 SKIN = np.unique(np.array([A['faceVerts'][4*f:4*f+4] for f in range(len(A['faceVerts']) // 4) if all(A['regions'][A['faceVerts'][4*f+j]] != 255 for j in range(4))]).ravel()).astype(np.int64)  # not MakeHuman's helper meshes
+def closest_on(X, V, T, k=8):
+    """Closest point of each X on the triangles T (rows of 3 indices into V): triangle and barycentrics.
+    Candidates are the triangles round the k nearest vertices."""
+    adj = [[] for _ in V]
+    for t, tri in enumerate(T):
+        for v in tri: adj[v].append(t)
+    out_t = np.zeros(len(X), np.int64); out_b = np.zeros((len(X), 3)); used = np.unique(T)
+    for s0 in range(0, len(X), 256):
+        xs = X[s0:s0 + 256]; nn = used[np.argpartition(((V[used][None] - xs[:, None]) ** 2).sum(2), k, 1)[:, :k]]
+        for r, x in enumerate(xs):
+            cand = np.array(sorted({t for v in nn[r] for t in adj[v]}), np.int64); A, B, C = V[T[cand, 0]], V[T[cand, 1]], V[T[cand, 2]]
+            e0, e1, d = B - A, C - A, A - x
+            a, b, c, dd, e = (e0 * e0).sum(1), (e0 * e1).sum(1), (e1 * e1).sum(1), (e0 * d).sum(1), (e1 * d).sum(1)
+            det = np.maximum(a * c - b * b, 1e-18); u = np.clip((b * e - c * dd) / det, 0, 1); v = np.clip((b * dd - a * e) / det, 0, 1)
+            over = u + v > 1; u[over], v[over] = u[over] / (u + v)[over], v[over] / (u + v)[over]
+            for _ in range(2):  # settle on the clamped edge
+                u = np.clip(-(dd + b * v) / np.maximum(a, 1e-18), 0, 1 - v); v = np.clip(-(e + b * u) / np.maximum(c, 1e-18), 0, 1 - u)
+            q = A + e0 * u[:, None] + e1 * v[:, None]; i = ((q - x) ** 2).sum(1).argmin()
+            out_t[s0 + r] = cand[i]; out_b[s0 + r] = (1 - u[i] - v[i], u[i], v[i])
+    return out_t, out_b
+_q = np.array(A['faceVerts'], np.int64).reshape(-1, 4); _q = _q[(np.array(A['regions'])[_q] != 255).all(1)]
+SKIN_T = np.concatenate([_q[:, [0, 1, 2]], _q[:, [0, 2, 3]]])
+def skin_bind(X):
+    """Skinning refs of points on or over the skin: the skin triangle under each point, by barycentrics."""
+    t, b = closest_on(X, P, SKIN_T); return SKIN_T[t], b
 def onskin(X, lo, hi):  # signed distance along the nearest skin normal, clamped to [lo, hi]
     near = SKIN[np.concatenate([np.argmin(((P[SKIN][None, :, :] - X[i:i + 256, None, :]) ** 2).sum(2), 1) for i in range(0, len(X), 256)])]
     d = ((X - P[near]) * PN[near]).sum(1)
     return X + PN[near] * (np.clip(d, lo, hi) - d)[:, None]
-def fitted(file, snug=1.0, maxgap=None, bridge=0):
+def subdivide(PA, *arrs):
+    """Split every face into quads at its edge midpoints and centre (a finer cage hugs a curved limb)."""
+    fvv, fuv, sizes = PA['faceVerts'].astype(np.int64), PA['faceUVs'].astype(np.int64), PA['faceSizes'].astype(np.int64)
+    arrs = [list(a) for a in arrs]; uvs = list(PA['uvs']); mv, mu = {}, {}; nf, nu, ns = [], [], []
+    def mid(ids, uids):
+        kv, ku = tuple(sorted(ids)), tuple(sorted(uids))
+        if kv not in mv: mv[kv] = len(arrs[0]); [a.append(np.mean([a[i] for i in ids], 0)) for a in arrs]
+        if ku not in mu: mu[ku] = len(uvs) // 2; uvs.extend([np.mean([uvs[2 * i] for i in uids]), np.mean([uvs[2 * i + 1] for i in uids])])
+        return mv[kv], mu[ku]
+    st = 0
+    for c in sizes:
+        f, u = list(fvv[st:st + c]), list(fuv[st:st + c]); st += c
+        cv, cu = mid(f, u); e = [mid([f[i], f[(i + 1) % c]], [u[i], u[(i + 1) % c]]) for i in range(c)]
+        for i in range(c):
+            nf += [f[i], e[i][0], cv, e[i - 1][0]]; nu += [u[i], e[i][1], cu, e[i - 1][1]]; ns.append(4)
+    out = dict(PA); out.update(faceVerts=np.array(nf), faceUVs=np.array(nu), faceSizes=np.array(ns), uvs=np.array(uvs))
+    return (out, *[np.array(a) for a in arrs])
+def fitted(file, w=None):
+    w = w or {}; maxgap, mingap, bridge = w.get('maxGap'), w.get('minGap', MIN_GAP * 100), w.get('bridge', 0)
     pm, PA = pack.load(D + file); refs = PA['refs'].reshape(-1, 3); ws = PA['weights'].reshape(-1, 3); of = PA['offsets'].reshape(-1, 3)
     scl = np.array([abs(P[a][ax] - P[b][ax]) / s for ax, (a, b, s) in enumerate(pm['scale'])])
-    base = (P[refs] * ws[..., None]).sum(1); X = base + of * scl * snug
-    if maxgap: X = onskin(X, MIN_GAP, maxgap / 100)  # sportswear hugs the body
+    base = (P[refs] * ws[..., None]).sum(1); X = base + of * scl * w.get('snug', 1.0)
+    for _ in range(w.get('subdiv', 0)): PA, X, base = subdivide(PA, X, base); refs = ws = None  # weights then come from the skin
+    if maxgap: X = onskin(X, mingap / 100, maxgap / 100)  # sportswear hugs the body
     if bridge:  # fabric spans hollows (the cleft between the glutes) instead of sinking into them
         fvv, sizes = PA['faceVerts'].astype(np.int64), PA['faceSizes'].astype(np.int64); st = 0; nb = [set() for _ in X]
         for c in sizes:
@@ -194,11 +238,22 @@ def fitted(file, snug=1.0, maxgap=None, bridge=0):
             avg = np.array([X[n].mean(0) if len(n) else X[i] for i, n in enumerate(nb)])
             out = np.linalg.norm(avg - base, axis=1) > np.linalg.norm(X - base, axis=1)
             X[out] = avg[out]
-        X = onskin(X, MIN_GAP, np.inf)
+        X = onskin(X, mingap / 100, np.inf)
+    if maxgap and w.get('rimFit'):  # cuffs, collar and hems close on the skin: no gap to see into
+        e = {}; fvv, sizes = PA['faceVerts'].astype(np.int64), PA['faceSizes'].astype(np.int64); st = 0
+        for c in sizes:
+            f = fvv[st:st + c]; st += c
+            for i in range(c): k = (min(f[i], f[(i + 1) % c]), max(f[i], f[(i + 1) % c])); e[k] = e.get(k, 0) + 1
+        rv = [v for v in sorted({v for k, n in e.items() if n == 1 for v in k}) if band(w, X[v, 1])]  # not an edge the cut removes
+        dr = np.array([np.sqrt(((X[rv] - x) ** 2).sum(1)).min() for x in X]); t = np.clip(dr / w['rimFit'], 0, 1)[:, None]
+        X = X * t + onskin(X, MIN_GAP / 2, MIN_GAP) * (1 - t)
+    if maxgap and w.get('tuckIn'):  # tucked into the garment below: hug the skin under its waistband
+        t = np.clip((X[:, 1] - edge(w, 'min', 0)) / w['tuckIn'], 0, 1)[:, None]
+        X = X * t + onskin(X, MIN_GAP / 2, MIN_GAP * 0.75) * (1 - t)
     return pm, PA, X, refs, ws
 def edge(w, k, inf): return head[BI[w[k][0]]][1] + w[k][1] if k in w else inf
-def band(w, y, margin=0.0):
-    lo = edge(w, 'min', -1e9); hi = edge(w, 'max', 1e9)
+def band(w, y, margin=0.0, extend=0.0):
+    lo = edge(w, 'min', -1e9) - extend; hi = edge(w, 'max', 1e9)
     return (y >= lo + (margin if 'min' in w else 0)) & (y < hi - (margin if 'max' in w else 0))
 def keep_faces(w, PA, X, clip=False):
     """Faces of a worn item to keep: one island of a multi-piece outfit ('upper' or 'lower'),
@@ -221,7 +276,7 @@ def keep_faces(w, PA, X, clip=False):
         big = [c for c in ids if (comp == c).sum() > 0.1 * len(sizes)]
         keepf = comp == (max if w['island'] == 'upper' else min)(big, key=lambda c: mean[c])
     if clip:  # faces crossing a cut are kept and clipped to it later (a clean hem, not a staircase)
-        keepf &= np.array([band(w, X[fvv[st:st + int(c)], 1]).any() for st, c in zip(starts, sizes)])
+        keepf &= np.array([band(w, X[fvv[st:st + int(c)], 1], extend=w.get('overlap', 0)).any() for st, c in zip(starts, sizes)])
     else: keepf &= band(w, cy)
     comp = islands(keepf); cnt = {}
     for cpt, k in zip(comp, keepf):
@@ -232,27 +287,40 @@ body_nb = [set() for _ in range(len(P))]
 for f in range(len(fv) // 4):
     q = fv[4*f:4*f+4]
     for j in range(4): body_nb[q[j]].add(int(q[(j + 1) % 4])); body_nb[q[(j + 1) % 4]].add(int(q[j]))
-# hide skin under the kit: what a garment's delete list marks
+# hide skin under the kit:
 # wherever a kept piece of kit lies over it
-cand, covers = set(), []
+covers = []
 for w in wear:
-    pm, PA, X, refs, _ = fitted(item(w['kind'], w['id'])['file'], w.get('snug', 1.0), w.get('maxGap'), w.get('bridge', 0))
-    cand.update(int(v) for v in PA['deleteVerts'])
-    kept = np.zeros(len(X), bool); kf = keep_faces(w, PA, X)
-    if kf is None: kept[:] = True
-    else:
-        fvv, sizes = PA['faceVerts'], PA['faceSizes']; starts = np.concatenate([[0], np.cumsum(sizes)[:-1]]).astype(np.int64)
-        for st, c, k in zip(starts, sizes, kf):
-            if k: kept[fvv[st:st + int(c)]] = True
-    covers.append((w, X[kept & band(w, X[:, 1])]))
-cand = np.array(sorted(cand), np.int64); hidden = set()
-for w, cover in covers:  # skin is hidden only inside the band the garment is cut to
-    c = cand[band(w, P[cand, 1]) & ((P[cand] >= cover.min(0) - 0.5) & (P[cand] <= cover.max(0) + 0.5)).all(1)]
-    gap = np.array([np.sqrt(((cover - P[v]) ** 2).sum(1).min()) for v in c])
-    hidden.update(int(v) for v in c[gap < cfg.get('coverDist', 0.3)])
-# a face across a hem stays, so no gap opens
-keep = np.array([all(reg[fv[4*f+j]] != 255 for j in range(4)) and not all(fv[4*f+j] in hidden for j in range(4)) for f in range(len(fv) // 4)])
-Xb = lbs(P, base_w)
+    pm, PA, X, refs, _ = fitted(item(w['kind'], w['id'])['file'], w)
+    kept = np.zeros(len(X), bool); kf = keep_faces(w, PA, X); edges = {}
+    fvv, sizes = PA['faceVerts'], PA['faceSizes']; starts = np.concatenate([[0], np.cumsum(sizes)[:-1]]).astype(np.int64)
+    for f, (st, c) in enumerate(zip(starts, sizes)):
+        if kf is not None and not kf[f]: continue
+        q = [int(v) for v in fvv[st:st + int(c)]]; kept[q] = True
+        for i in range(len(q)): e = tuple(sorted((q[i], q[(i + 1) % len(q)]))); edges[e] = edges.get(e, 0) + 1
+    rim = X[sorted({v for e, n in edges.items() if n == 1 for v in e})]  # the openings: hems, collar, cuffs
+    rim = rim[[(np.linalg.norm(rim - r, axis=1) < 1e-4).sum() == 1 for r in rim]]  # not a seam (two pieces meet)
+    covers.append((w, X[kept & band(w, X[:, 1], extend=w.get('overlap', 0))], rim))
+# an opening under another garment (the shorts' waistband under the shirt) needs no skin inside it
+covers = [(w, cover, rim[[all(np.sqrt(((o - r) ** 2).sum(1).min()) > 0.2 for ow, o, _ in covers if ow is not w) for r in rim]] if len(rim) else rim)
+          for w, cover, rim in covers]
+hidden, tucked = set(), set()
+for w, cover, rim in covers:  # skin is hidden only inside the band the garment is cut to
+    ext = w.get('overlap', 0)
+    under = set()
+    c = SKIN[band(w, P[SKIN, 1], extend=ext) & ((P[SKIN] >= cover.min(0) - 0.2) & (P[SKIN] <= cover.max(0) + 0.2)).all(1)]
+    reach = w.get('underDist', cfg.get('underDist', 0.2))
+    for v in c:
+        off = cover - P[v]; d = np.linalg.norm(off, axis=1); m = d < reach
+        if m.any() and (off[d.argmin()] @ PN[v] > 0 or ((off[m] @ PN[v]) / d[m]).max() > 0.5): under.add(int(v))  # cloth over it
+    # skin stays just inside an opening, so a look into a sleeve or collar finds an arm or neck
+    hidden.update(v for v in under if band(w, P[v, 1]) and np.sqrt(((rim - P[v]) ** 2).sum(1).min()) > w.get('rimKeep', cfg.get('rimKeep', 0.3)))
+    tucked |= under
+# a face with any corner under cloth goes (the cloth runs past it: overlap, rimKeep)
+keep = np.array([all(reg[fv[4*f+j]] != 255 for j in range(4)) and not any(fv[4*f+j] in hidden for j in range(4)) for f in range(len(fv) // 4)])
+# skin left under cloth (inside an opening) sits a little deeper, so a bend can't push it out
+sink = np.zeros(len(P)); sink[sorted(tucked - hidden)] = cfg.get('tuck', 0.06)
+Xb = lbs(P - PN * sink[:, None], base_w)
 btris = faces_tris(fv, fu, None, keep)
 skin = cfg.get('skin', 'young_asian_male'); sk = [s for s in cat['skins'] if s['id'] == skin][0]
 bodyp = emit(cfg.get('bodyName', 'SuperHero_Body'), Xb, base_w, A['uvs'], btris, {'map': tex(sk['material']['diffuse'], 'skin'), 'color': sk['material']['color']})
@@ -313,17 +381,14 @@ if not wear:
     bodyp['mat']['kitmask'] = OUT + '_kitmask.png'
 parts.append(bodyp)
 def proxy(file, name, mat, w=None):
-    pm, PA, X, refs, ws = fitted(file, (w or {}).get('snug', 1.0), (w or {}).get('maxGap'), (w or {}).get('bridge', 0))
+    pm, PA, X, refs, ws = fitted(file, w)
     if (w or {}).get('maxGap') or (w or {}).get('kind') == 'shoes':  # skin-tight: move exactly with the skin beneath, not with MakeHuman's helper mesh
-        refs = np.concatenate([np.argsort(((P[SKIN][None] - X[i:i + 256, None]) ** 2).sum(2), 1)[:, :3] for i in range(0, len(X), 256)])
-        refs = SKIN[refs]; ws = 1 / (np.linalg.norm(P[refs] - X[:, None], axis=2) + 1e-3); ws /= ws.sum(1, keepdims=True)
+        refs, ws = skin_bind(X)
     vw = []
     for r, ww3 in zip(refs, ws):
         acc = {}
         for rr, ww in zip(r, ww3):
             for bi, bw in base_w[int(rr)]: acc[bi] = acc.get(bi, 0) + bw * ww
-        if w and 'looseOn' in w:  # a shirt hangs from the trunk: it follows the thighs only partly
-            acc = {k: v * (w['looseOn'][1] if UEB[k].split('_')[0] in w['looseOn'][0] else 1) for k, v in acc.items()}
         vw.append([(k, v) for k, v in acc.items() if v > 1e-4])
     fvv, fuv, sizes = PA['faceVerts'], PA['faceUVs'], PA['faceSizes']; keepf = keep_faces(w, PA, X, clip=True)
     if keepf is None:
@@ -349,6 +414,7 @@ def proxy(file, name, mat, w=None):
             if ina != inb: out.append(cut(a, b, y0))
         return out
     lo, hi = edge(w, 'min', None), edge(w, 'max', None); tris = []; k = 0
+    if lo is not None: lo -= w.get('overlap', 0)  # the hem runs past the last hidden row of skin
     for f, c in enumerate(sizes):
         c = int(c); poly = [(int(fvv[k + j]), int(fuv[k + j])) for j in range(c)]; k += c
         if not keepf[f]: continue
@@ -356,7 +422,7 @@ def proxy(file, name, mat, w=None):
         if hi is not None and len(poly) >= 3: poly = clip_poly(poly, hi, False)
         for j in range(1, len(poly) - 1): tris.append([poly[0], poly[j], poly[j + 1]])
     X = np.array(X)
-    if w.get('maxGap') and len(X) > n0: X[n0:] = onskin(X[n0:], MIN_GAP, np.inf)  # a cut edge spans the curve of the limb: lift it off the skin
+    if w.get('maxGap') and len(X) > n0: X[n0:] = onskin(X[n0:], w.get('minGap', MIN_GAP * 100) / 100, np.inf)  # a cut edge spans the curve of the limb: lift it off the skin
     return emit(name, lbs(X, vw), vw, np.array(uvs), tris, mat)
 def pmat(item, kind=None): mm = item['material']; return {'map': tex(mm['diffuse'], kind), 'color': mm['color'], 'alpha': mm['alpha'], 'double': mm['doubleSided']}
 eyes = [e for e in cat['eyes'] if e['id'] == cfg.get('eyes', 'brown')][0]
