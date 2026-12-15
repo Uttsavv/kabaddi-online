@@ -4,10 +4,13 @@
  "skin": "young_asian_male",
  "hair": "short02",
  "height": 0.45,
+ "neckSplit": { "neck02": 0.35, "neck03": 0.7 },
+ "neckDrop": 0.25,
+ "coverDist": 0.5,
  "texSize": { "skin": 1024, "outfits": 512, "shoes": 512, "hair": 512, "eyes": 128, "eyebrows": 128, "eyelashes": 128 },
  "wear": [
-  { "kind": "outfits", "id": "male_casualsuit06", "name": "Jersey", "min": ["upperleg01.L", 0.4], "snug": 0.55, "tint": "jersey" },
-  { "kind": "outfits", "id": "female_sportsuit01", "name": "Shorts", "min": ["upperleg02.L", -1.2], "max": ["spine04", 0.8], "tint": "shorts" },
+  { "kind": "outfits", "id": "male_casualsuit06", "name": "Jersey", "island": "upper", "maxGap": 10, "bridge": 4, "tint": "jersey", "looseOn": [["thigh", "calf"], 0.3] },
+  { "kind": "outfits", "id": "female_sportsuit01", "name": "Shorts", "island": "lower", "min": ["upperleg02.L", -1.2], "maxGap": 6, "bridge": 8, "tint": "shorts" },
   { "kind": "shoes", "id": "shoes05", "name": "Shoes" }
  ]
 }

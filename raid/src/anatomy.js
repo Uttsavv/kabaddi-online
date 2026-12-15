@@ -194,6 +194,88 @@ function spreadSpine(root, bones, rest) {
   for (const n of names) setJoint(bones, rest, n, third);
 }
 
+// Limbs can't pass through the trunk. A clip authored on one body, or IK, can fold a knee into
+// the chest of a deeper-chested body. The trunk is an elliptic capsule from the lower ribs
+// (spine_02) to the neck, sized from the hip spacing, and the thigh and upper shin are
+// spheres along the leg. A leg inside the trunk first swings its knee out about the hip-ankle
+// line (the foot stays planted, as a real deep crouch opens the knees). Whatever is left lifts
+// the chest. TRUNK is in hip spacings: half width, half depth, limb radius.
+export const TRUNK = { halfWidth: 0.72, halfDepth: 0.5, limb: 0.3 };
+const LEG_SAMPLES = [['thigh', 0.45], ['thigh', 0.65], ['thigh', 0.85], ['calf', 0], ['calf', 0.2], ['calf', 0.4]];
+const _A = new THREE.Vector3(), _B = new THREE.Vector3(), _up = new THREE.Vector3(), _lf = new THREE.Vector3(), _fw = new THREE.Vector3();
+const _p = new THREE.Vector3(), _k0 = new THREE.Vector3(), _k1 = new THREE.Vector3(), _ax = new THREE.Vector3(), _hip = new THREE.Vector3(), _ank = new THREE.Vector3();
+function trunkFrame(bones) {
+  bones.spine_03.getWorldPosition(_A); bones.neck_01.getWorldPosition(_B);
+  _up.subVectors(_B, _A).normalize();
+  bones.thigh_l.getWorldPosition(_lf); _lf.sub(bones.thigh_r.getWorldPosition(_p));
+  const h = _lf.length();
+  _lf.addScaledVector(_up, -_lf.dot(_up)).normalize(); _fw.crossVectors(_lf, _up);
+  return h;
+}
+// <1 inside the trunk (scaled ellipse distance squared); the smallest over the leg's samples
+export function legDepth(bones, s, h) {
+  const T = bones[`thigh_${s}`], C = bones[`calf_${s}`], F = bones[`foot_${s}`];
+  const X2 = (TRUNK.halfWidth + TRUNK.limb) * h, Z2 = (TRUNK.halfDepth + TRUNK.limb) * h, len = _A.distanceTo(_B);
+  let worst = Infinity;
+  for (const [seg, u] of LEG_SAMPLES) {
+    (seg === 'thigh' ? T : C).getWorldPosition(_k0); (seg === 'thigh' ? C : F).getWorldPosition(_k1);
+    _p.copy(_k0).lerp(_k1, u).sub(_A);
+    const t = _p.dot(_up); if (t < 0) continue; // below the ribs a thigh meets the belly, as in any deep squat
+    const dy = t > len ? t - len : 0;
+    const e = (_p.dot(_lf) / X2) ** 2 + (_p.dot(_fw) / Z2) ** 2 + (dy / Z2) ** 2;
+    if (e < worst) worst = e;
+  }
+  return worst;
+}
+/** Smallest legDepth of either leg: under 1 means a leg is inside the trunk. */
+export function limbClearance(root, bones) {
+  root.updateMatrixWorld(true); const h = trunkFrame(bones);
+  return Math.min(legDepth(bones, 'l', h), legDepth(bones, 'r', h));
+}
+function inRange(root, bones, rest, n) {
+  const L = LIMITS[n], a = decompose(jointRotation(root, bones, rest, n, _j), L[0], L[2], L[4]);
+  return a.every((v, i) => v >= L[1 + 2 * i][0] && v <= L[1 + 2 * i][1]);
+}
+function turnWorld(bone, q) {
+  bone.getWorldQuaternion(_qb).premultiply(q);
+  bone.quaternion.copy(bone.parent.getWorldQuaternion(_qc).invert().multiply(_qb)); bone.updateMatrixWorld(true);
+}
+/** Push legs out of the trunk. Returns how many legs or trunks it moved. */
+export function separateLimbs(root, bones, rest) {
+  if (!['spine_03', 'neck_01', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r'].every((n) => bones[n])) return 0;
+  root.updateMatrixWorld(true);
+  let moved = 0;
+  for (const s of ['l', 'r']) {
+    let h = trunkFrame(bones);
+    if (legDepth(bones, s, h) >= 1) continue;
+    const T = bones[`thigh_${s}`], F = bones[`foot_${s}`], out = s === 'l' ? 1 : -1;
+    const q0 = T.quaternion.clone(), fq = F.getWorldQuaternion(new THREE.Quaternion());
+    T.getWorldPosition(_hip); F.getWorldPosition(_ank); _ax.subVectors(_ank, _hip).normalize();
+    bones[`calf_${s}`].getWorldPosition(_k0);
+    const knee0 = _k0.clone(), side = _lf.clone().multiplyScalar(out);
+    let best = { e: legDepth(bones, s, h), q: q0.clone(), outward: false };
+    for (let deg = 4; deg <= 48 && !(best && best.e >= 1); deg += 4) {
+      for (const sg of [1, -1]) {
+        T.quaternion.copy(q0); T.updateMatrixWorld(true);
+        turnWorld(T, _qa.setFromAxisAngle(_ax, sg * deg * D2R));
+        bones[`calf_${s}`].getWorldPosition(_k1);
+        const e = inRange(root, bones, rest, T.name) ? legDepth(bones, s, h) : -1, outward = _k1.sub(knee0).dot(side) > 0;
+        if ((e >= 1 && (best.e < 1 || (outward && !best.outward))) || (best.e < 1 && e > best.e)) best = { e, q: T.quaternion.clone(), outward };
+      }
+    }
+    T.quaternion.copy(best.e >= 0 ? best.q : q0); T.updateMatrixWorld(true);
+    F.quaternion.copy(F.parent.getWorldQuaternion(_qc).invert().multiply(fq)); F.updateMatrixWorld(true);
+    moved++;
+    // still inside: bring the chest up over the thigh, a little at a time
+    for (let k = 0; k < 10 && legDepth(bones, s, h = trunkFrame(bones)) < 1; k++) {
+      _qa.setFromAxisAngle(_lf, -3 * D2R);
+      for (const n of ['spine_01', 'spine_02', 'spine_03']) if (bones[n]) { turnWorld(bones[n], _qa.clone().slerp(_qe.identity(), 2 / 3)); }
+      root.updateMatrixWorld(true);
+    }
+  }
+  return moved;
+}
+
 const ORDER = ['~spine', 'neck_01', 'Head',
   ...['l', 'r'].flatMap((s) => [`!calf_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`, `clavicle_${s}`, `!lowerarm_${s}`, `lowerarm_${s}`, `hand_${s}`])];
 
@@ -206,6 +288,7 @@ export function clampPose(root, bones, rest) {
     else if (n[0] === '!') fixHinge(root, bones, rest, n.slice(1));
     else moved += clampJoint(root, bones, rest, n);
   }
+  if (separateLimbs(root, bones, rest)) { moved++; for (const n of ['foot_l', 'ball_l', 'foot_r', 'ball_r']) if (bones[n]) clampJoint(root, bones, rest, n); }
   return moved;
 }
 

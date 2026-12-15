@@ -1,6 +1,6 @@
 // Every clip on every body stays inside human ranges of motion (raid/src/anatomy.js):
 // knees and elbows bend on their hinge only, the back's bend is spread and limited, ankles
-// don't roll, and nothing scales a bone. Fix a failing clip with `node tools/bake-anatomy.mjs`.
+// don't roll, legs never pass through the trunk, and nothing scales a bone. Fix a failing clip with `node tools/bake-anatomy.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { CONTRACT, readGlb } from '../tools/check-assets.mjs';
 import { parse } from './lib/glb.mjs';
-import { restFrames, measure, violations, legLength, CLIP_LEG } from '../raid/src/anatomy.js';
+import { restFrames, measure, violations, legLength, CLIP_LEG, clampPose, limbClearance } from '../raid/src/anatomy.js';
 import { mixClean } from '../raid/src/clippose.js';
 
 const SLACK_DEG = 3.5, SAMPLES = 24; // slack: blending between two in-range keys can bulge a few degrees
@@ -46,6 +46,24 @@ for (const [body] of files.filter(([, k]) => k === 'body')) {
         }
       }
       for (const [k, over] of worst) bad.push(`${clip.name}: ${k} ${over.toFixed(0)}° past range`);
+      mixer.uncacheClip(clip);
+    }
+    assert.deepEqual(bad, []);
+  });
+}
+
+for (const [body] of files.filter(([, k]) => k === 'body')) {
+  test(`no clip on ${body} puts a leg through the trunk once the game clamps it`, async () => {
+    const g = await parse(body), { root, bones, rest } = rig(g.scene), mixer = new THREE.AnimationMixer(root);
+    const bad = [];
+    for (const clip of [...g.animations, ...extra]) {
+      mixer.stopAllAction(); const a = mixer.clipAction(clip); a.reset().play();
+      let worst = Infinity;
+      for (let i = 0; i <= SAMPLES; i++) {
+        a.time = (clip.duration * i) / SAMPLES; mixClean(mixer, 0); clampPose(root, bones, rest);
+        worst = Math.min(worst, limbClearance(root, bones));
+      }
+      if (worst < 1) bad.push(`${clip.name}: leg at ${worst.toFixed(2)} of the trunk's edge`);
       mixer.uncacheClip(clip);
     }
     assert.deepEqual(bad, []);
