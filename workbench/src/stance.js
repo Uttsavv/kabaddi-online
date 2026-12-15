@@ -3,6 +3,7 @@ import { twoBone } from '../../studio/src/poseMath.js';
 
 const X = new Vector3(1,0,0), Y = new Vector3(0,1,0), Z = new Vector3(0,0,1);
 const point = b => b.getWorldPosition(new Vector3());
+const ARM = .495; // shoulder to wrist on the clip-authoring rig
 const rotation = b => b.getWorldQuaternion(new Quaternion());
 function orient(b, q) {
   b.quaternion.copy(rotation(b.parent).invert().multiply(q));
@@ -69,6 +70,7 @@ export function stance(bones, kind) {
     if (upright) offset = new Vector3(side*.063,-.482,.047);
     else if (raid) offset = side>0 ? new Vector3(.215,-.36,-.08) : new Vector3(-.035,-.235,.375);
     else offset = side>0 ? new Vector3(.29,-.32,.125) : new Vector3(-.093,-.37,.205);
+    offset.multiplyScalar((point(elbow).distanceTo(point(shoulder))+point(hand).distanceTo(point(elbow)))/ARM); // a longer arm reaches further
     const pole = upright ? new Vector3(side*.16,0,-1) : new Vector3(side*.36,-.65,-1);
     limb(shoulder,elbow,hand,point(shoulder).add(offset),pole);
     // Flex each digit toward its palm. The little finger curls more at rest.

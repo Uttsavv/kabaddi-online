@@ -312,7 +312,18 @@ part = {'name': cfg.get('bodyName', 'Body'), 'pos': pos.round(5).tolist(), 'uv':
         'morphs': [{'name': n, 'pos': small(D, 2e-4)[src].round(5).tolist(), 'nrm': small(normals(pos0 + D) - N_T, 0.01)[src].round(4).tolist()} for n, _, _, D in morphs],
         'drivers': {}}
 for n, drv, a, _ in morphs: part['drivers'].setdefault(drv, []).append([n, round(a, 2)])
-J = {b: np.asarray(v).tolist() for b, v in with_pelvis({b: JPOS[JI[j]] for b, j in AT.items()}).items()}
+J = with_pelvis({b: JPOS[JI[j]].copy() for b, j in AT.items()})
+# the T fit leaves arms and legs a degree or two off the rig's bones; put each joint exactly along them
+# (MHR's own lengths), so a clip's elbow or knee bend stays in the plane it was authored in
+def below(b): return [c for c in J if PARENT.get(c) == b] + [d for c in J if PARENT.get(c) == b for d in below(c)]
+snap = 0.0
+for s in 'lr':
+    for a, b in ((f'upperarm_{s}', f'lowerarm_{s}'), (f'lowerarm_{s}', f'hand_{s}'), (f'thigh_{s}', f'calf_{s}'), (f'calf_{s}', f'foot_{s}')):
+        d = REST[b] - REST[a]; new = J[a] + np.linalg.norm(J[b] - J[a]) * d / np.linalg.norm(d); mv = new - J[b]
+        for c in [b] + below(b): J[c] = J[c] + mv
+        snap = max(snap, float(np.linalg.norm(mv)))
+print('limb joints snapped onto the rig (max mm)', round(snap * 1000, 1))
+J = {b: np.asarray(v).tolist() for b, v in J.items()}
 EYES = {s: JPOS[JI[f'{s}_eye']].tolist() for s in 'lr'}
 json.dump({'parts': [part], 'joints': J, 'eyes': EYES}, open(cfg['out'] + '.json', 'w'))
 print('verts', len(pos), 'tris', len(idx) // 3, 'morphs', len(morphs))

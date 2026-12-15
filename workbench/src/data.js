@@ -184,7 +184,7 @@ export const VERSIONS = {
   },
 };
 export function defaultModels() {
-  return { athlete: { name: 'Athlete', src: 'builtin', body: 'v7', scale: 1, yOffset: 0, outline: 0.012, toon: 1 } };
+  return { athlete: { name: 'Athlete', src: 'builtin', body: 'v8', scale: 1, yOffset: 0, outline: 0.012, toon: 1 } };
 }
 
 // Clips of real kabaddi on official PKL / broadcaster YouTube channels, cut to

@@ -49,6 +49,13 @@
    "date": "2026-12-15",
    "file": "studio/athlete/kit.glb",
    "note": "Realistic MakeHuman body with the jersey, shorts, shoes and hair as separate meshes fitted to it (CC0). Jersey and shorts take the team colours. Rebuild with npm run build:athlete."
+  },
+  {
+   "id": "v8",
+   "label": "MHR athlete",
+   "date": "2026-12-15",
+   "file": "studio/athlete/mhr.glb",
+   "note": "Meta Momentum Human Rig body (Apache-2.0), lean and muscular, 178 cm with measured proportions, pose correctives at knees, hips, elbows and shoulders, and the v7 kit carried onto it. Rebuild with npm run build:mhr."
   }
  ],
  "clips": {

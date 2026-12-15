@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { mixClean } from '../../raid/src/clippose.js';
 import { clampPose, restFrames, clipFit, fitClip } from '../../raid/src/anatomy.js';
+import { correctiveRig, driveCorrectives } from '../../raid/src/correctives.js';
 import { loadAthlete, loadBody, bodyMaterial, outlineMaterial, toonGradient } from './athletes_lab.js';
 import * as DATA from './data.js';
 import { Arena } from './arena.js';
@@ -155,7 +156,7 @@ class Actor {
       }
     });
     const shoes = root.getObjectByName('Shoes'); if (shoes) this.body = shoes; // a modular body stands on its shoes (groundOffset)
-    this.rest = restFrames(root, this.bones); this.fit = clipFit(this.bones);
+    this.rest = restFrames(root, this.bones); this.fit = clipFit(this.bones); this.crig = correctiveRig(root, this.bones);
     this.mixer = new THREE.AnimationMixer(root); this.acts = {}; this.used = new Set();
     this.setBuild(build); world.add(root);
     this.gy = 0; this.baseY = 0;
@@ -176,6 +177,7 @@ class Actor {
     mixClean(this.mixer, 0);
     if (D.poseEdits) for (const e of entries) { const ed = D.poseEdits[e.clip]; if (ed && e.w > 0.001) applyEdits(this.bones, ed, e.time, e.w); }
     clampPose(this.root, this.bones, this.rest);
+    driveCorrectives(this.crig);
     this.gy = this.noGround ? 0 : groundOffset(this);
     this.root.position.y = this.baseY + this.gy * this.root.scale.y;
   }
@@ -1589,6 +1591,8 @@ function loop() {
   asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__);
   for (const k in asset.clips) { CLIPS[k] = asset.clips[k]; CLIPSRC[k] = k.startsWith('KB_') ? 'kabaddi' : 'base'; }
   BODIES.v1 = asset;
+  BODIES.v8 = await loadBody(window.__MHR__);
+  window.__MHR__ = null;
   BODIES.v7 = await loadBody(window.__KIT__);
   window.__KIT__ = null;
   BODIES.v5 = await loadBody(window.__RAIDER__);

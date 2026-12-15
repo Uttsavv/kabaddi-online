@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { clampPose, restFrames } from '../../raid/src/anatomy.js';
 import { mixClean } from '../../raid/src/clippose.js';
+import { correctiveRig, driveCorrectives } from '../../raid/src/correctives.js';
 
 // Another body on the same rig (bone names match), e.g. a newer model version.
 // A modular body (studio/athlete/kit.glb) has the kit as separate meshes: each one is a single region.
@@ -132,7 +133,7 @@ export class Athletes {
           } else if (style === 'spike') { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: _grad || (_grad = toonGradient()), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
         }
       });
-      rec.rest = restFrames(root, rec.bones);
+      rec.rest = restFrames(root, rec.bones); rec.crig = correctiveRig(root, rec.bones);
       for (const k in asset.clips) { const a = rec.mixer.clipAction(asset.clips[k]); rec.actions[k] = a; }
       if (opt.slim) { const h = 0.97 + 0.06 * ((p.skinTone ?? 0.5) - 0.5) * 2; root.userData.scl = [h, h, h]; } // uniform: a width-only scale shears the body as it bends
       scene.add(root); this.list.push(rec);
@@ -194,6 +195,7 @@ export class Athletes {
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
     if (o.step && !globalThis.NOFEET) this.stepFeet(r, dt, o, fwd); else if (r.feet) r.feet = null;
     clampPose(r.root, r.bones, r.rest);
+    driveCorrectives(r.crig);
     // hit flash
     r.flash = Math.max(0, r.flash - dt * 3);
     if (r.mats[0]) r.mats[0].userData.U.uFlash.value = Math.max(r.flash * 0.8, r.tint || 0);

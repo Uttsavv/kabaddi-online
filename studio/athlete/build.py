@@ -380,6 +380,8 @@ if not wear:
     Image.fromarray(mask).save(OUT + '_kitmask.png')
     bodyp['mat']['kitmask'] = OUT + '_kitmask.png'
 parts.append(bodyp)
+if cfg.get('restBody'):  # the whole skin as fitted, for carrying the kit onto another body
+    parts.append(emit('BodyRest', lbs(P, base_w), base_w, A['uvs'], faces_tris(fv, fu, None, [all(reg[fv[4*f+j]] != 255 for j in range(4)) for f in range(len(fv) // 4)]), {k: v for k, v in bodyp['mat'].items() if k != 'kitmask'}))
 def proxy(file, name, mat, w=None):
     pm, PA, X, refs, ws = fitted(file, w)
     if (w or {}).get('maxGap') or (w or {}).get('kind') == 'shoes':  # skin-tight: move exactly with the skin beneath, not with MakeHuman's helper mesh
