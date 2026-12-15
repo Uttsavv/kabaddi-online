@@ -1,4 +1,4 @@
-import { elbowPole } from './poseMath.js';
+import { elbowPole, hingeAxis } from './poseMath.js';
 // Deterministic move player. A "move" is a little scene: one or more actors,
 // each with a clip track (states that crossfade), a root path, a pose overlay
 // (bone turns in the actor's own frame), IK targets for hands and feet, and an
@@ -152,7 +152,7 @@ function planFeet(a, dur) {
 export class Stage {
   constructor(scene, asset) {
     this.scene = scene; this.asset = asset; this.lanes = [];
-    this.v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    this.v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     this.q = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.q3 = new THREE.Quaternion();
     this.ANK = 0.08;
   }
@@ -277,11 +277,16 @@ export class Stage {
         let u = k1[0] > k0[0] ? sm(clamp((t - k0[0]) / (k1[0] - k0[0]), 0, 1)) : 0;
         if (t < k0[0]) u = 0;
         const w0 = k0[1] ? 1 : 0, w1 = k1[1] ? 1 : 0;
-        const wk = lerp(w0, w1, u);
+        // taking hold or letting go: the target travels between the clip's own hand and the key, and
+        // the weight is full halfway, so the limb moves through space instead of slerping half a turn
+        const into = !w0 && w1, out = w0 && !w1, wk = into ? sm(clamp(2 * u, 0, 1)) : out ? sm(clamp(2 - 2 * u, 0, 1)) : lerp(w0, w1, u);
         if (wk > 0.001) {
           const s0 = k0[1] || k1[1], s1 = k1[1] || k0[1];
           this.resolve(s0, A, actors, ox, tgt); this.resolve(s1, A, actors, ox, tB);
-          tgt.lerp(tB, u);
+          if (into || out) {
+            const own = B[(limb[0] === 'h' ? 'hand_' : 'foot_') + limb[1]].getWorldPosition(this.v[4]);
+            if (into) tgt.copy(own).lerp(tB, u); else tgt.lerp(own, u);
+          } else tgt.lerp(tB, u);
           if (p && w > 0) { p.lerp(tgt, wk); w = Math.max(w, wk); } else { p = tgt.clone(); w = wk; }
         }
       }
@@ -291,14 +296,14 @@ export class Stage {
       if (limb[0] === 'h') {
         const pole = elbowPole(fw, side);
         const s = limb[1];
-        twoBone(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], p, pole, w);
+        twoBone(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], p, pole, w, hingeAxis(A.rest, 'upperarm_' + s));
       } else {
         const s = limb[1];
         const foot = B['foot_' + s];
         foot.getWorldQuaternion(this.q3);
         const pole = fw.clone().addScaledVector(rt, side * 0.15).normalize();
         if (d.kneePole && d.kneePole[limb]) { const kp = d.kneePole[limb]; pole.set(0, kp[1], 0).addScaledVector(fw, kp[2]).addScaledVector(rt, kp[0]).normalize(); }
-        twoBone(B['thigh_' + s], B['calf_' + s], foot, p, pole, w);
+        twoBone(B['thigh_' + s], B['calf_' + s], foot, p, pole, w, hingeAxis(A.rest, 'thigh_' + s));
         // keep the sole as the clip had it so planted feet stay flat
         foot.parent.getWorldQuaternion(this.q2).invert();
         this.q.copy(this.q2).multiply(this.q3);

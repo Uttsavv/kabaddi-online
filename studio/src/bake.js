@@ -24,11 +24,16 @@ export function bakeMove(stage, m, fps = 20) {
   const out = L.actors.map((A) => ({ A, q: {}, rootT: [], motion: [] }));
   const names = Object.keys(L.actors[0].bones);
   const inv = new THREE.Matrix4(), v = new THREE.Vector3();
+  for (const o of out) { o.skin = []; o.A.root.traverse((x) => { if (x.isSkinnedMesh) o.skin.push(x); }); }
+  const lowest = (meshes) => { let low = Infinity; for (const sm of meshes) for (let i = 0; i < sm.geometry.attributes.position.count; i += 3) low = Math.min(low, sm.getVertexPosition(i, v).applyMatrix4(sm.matrixWorld).y); return low; };
   for (let k = 0; k < n; k++) {
     const t = Math.min(m.dur, k / fps); times[k] = t;
     stage.evalLane(L, t);
     for (const o of out) {
       const A = o.A;
+      // gravity: nothing goes through the mat (a dive or a fall lands on it)
+      A.root.updateMatrixWorld(true); const low = lowest(o.skin);
+      if (low < 0) { A.root.position.y -= low; A.root.updateMatrixWorld(true); }
       for (const b of names) (o.q[b] || (o.q[b] = [])).push(...A.bones[b].quaternion.toArray());
       // root bone translation: its rest offset plus the vertical offset in armature space
       const rb = A.bones.root; const arm = rb.parent;
