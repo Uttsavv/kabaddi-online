@@ -8,7 +8,7 @@ const b = await launch();
 const p = await b.newPage(); p.on('pageerror', (e) => console.log('E', e.message)); p.on('console', (m) => console.log('C', m.text()));
 await p.setContent('<html><body></body></html>'); await p.addScriptTag({ content: js });
 const out = await p.evaluate(([g, d, t, o]) => window.assemble(g, d, t, o), [fs.readFileSync(process.argv[4] || new URL('../../raid/assets/athlete.glb', import.meta.url).pathname).toString('base64'), data, tex, { maxTex: +process.env.MH_MAX_TEX || 2048 }]);
-fs.writeFileSync(process.argv[3], canonical(Buffer.from(out, 'base64'))); console.log('wrote', process.argv[3], fs.statSync(process.argv[3]).size);
+fs.writeFileSync(process.argv[3], canonical(sparseMorphs(Buffer.from(out, 'base64')))); console.log('wrote', process.argv[3], fs.statSync(process.argv[3]).size);
 await b.close();
 
 // GLTFExporter writes images in the order their encodes finish: lay every buffer view out again in
@@ -23,7 +23,36 @@ function canonical(buf) {
   }
   json.bufferViews = order.map((i) => views[i]);
   for (const a of json.accessors || []) if (a.bufferView !== undefined) a.bufferView = remap.get(a.bufferView);
+  for (const a of json.accessors || []) if (a.sparse) { a.sparse.indices.bufferView = remap.get(a.sparse.indices.bufferView); a.sparse.values.bufferView = remap.get(a.sparse.values.bufferView); }
   for (const im of json.images || []) im.bufferView = remap.get(im.bufferView);
   json.buffers[0].byteLength = off;
   return writeGlb({ json, bin: Buffer.concat(parts) });
+}
+
+// Morph targets touch a few joints' skin each: store only the vertices they move (glTF sparse accessors)
+function sparseMorphs(buf) {
+  const { json, bin } = readGlb(buf); const parts = [bin]; let off = bin.length;
+  const add = (b) => { const pad = (4 - (off % 4)) % 4; if (pad) { parts.push(Buffer.alloc(pad)); off += pad; } json.bufferViews.push({ buffer: 0, byteOffset: off, byteLength: b.length }); parts.push(b); off += b.length; return json.bufferViews.length - 1; };
+  for (const m of json.meshes) for (const pr of m.primitives) for (const t of pr.targets || []) for (const k in t) {
+    const a = json.accessors[t[k]], v = json.bufferViews[a.bufferView], src = new Float32Array(bin.buffer.slice(bin.byteOffset + (v.byteOffset || 0) + (a.byteOffset || 0), bin.byteOffset + (v.byteOffset || 0) + (a.byteOffset || 0) + a.count * 12));
+    const idx = []; for (let i = 0; i < a.count; i++) if (src[i * 3] || src[i * 3 + 1] || src[i * 3 + 2]) idx.push(i);
+    if (idx.length > a.count * 0.6) continue;
+    const vals = new Float32Array(idx.length * 3); idx.forEach((i, j) => vals.set(src.subarray(i * 3, i * 3 + 3), j * 3));
+    const ib = add(Buffer.from(new Uint32Array(idx).buffer)), vb = add(Buffer.from(vals.buffer));
+    delete a.bufferView; delete a.byteOffset; a.sparse = { count: idx.length, indices: { bufferView: ib, componentType: 5125 }, values: { bufferView: vb } };
+    if (!idx.length) { a.sparse.count = 1; a.sparse.indices.bufferView = add(Buffer.from(new Uint32Array([0]).buffer)); a.sparse.values.bufferView = add(Buffer.from(new Float32Array(3).buffer)); }
+  }
+  const all = Buffer.concat(parts); json.buffers[0].byteLength = all.length;
+  return dropUnused(json, all);
+}
+// the dense views the sparse ones replaced: drop them
+function dropUnused(json, bin) {
+  const used = new Set(); for (const a of json.accessors) { if (a.bufferView !== undefined) used.add(a.bufferView); if (a.sparse) { used.add(a.sparse.indices.bufferView); used.add(a.sparse.values.bufferView); } }
+  for (const im of json.images || []) used.add(im.bufferView);
+  const keep = json.bufferViews.map((_, i) => i).filter((i) => used.has(i)), remap = new Map(keep.map((i, j) => [i, j])), parts = []; let off = 0;
+  const views = keep.map((i) => { const v = json.bufferViews[i], d = bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength), pad = (4 - (d.length % 4)) % 4; parts.push(d, Buffer.alloc(pad)); const nv = { ...v, byteOffset: off }; off += d.length + pad; return nv; });
+  json.bufferViews = views;
+  for (const a of json.accessors) { if (a.bufferView !== undefined) a.bufferView = remap.get(a.bufferView); if (a.sparse) { a.sparse.indices.bufferView = remap.get(a.sparse.indices.bufferView); a.sparse.values.bufferView = remap.get(a.sparse.values.bufferView); } }
+  for (const im of json.images || []) im.bufferView = remap.get(im.bufferView);
+  json.buffers[0].byteLength = off; return writeGlb({ json, bin: Buffer.concat(parts) });
 }

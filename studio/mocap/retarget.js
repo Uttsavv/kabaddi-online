@@ -46,7 +46,7 @@ export function makeRetargeter(target /* gltf scene */) {
   const restQ = (k) => rest[k].q.clone();
 
   // src: object of world positions per joint key
-  return function apply(S, srcScale, offset) {
+  return function apply(S, srcScale, offset, flatFeet = false) {
     const sp = (k) => S[k];
     // pelvis
     const dT = delta(tr.torso0.d, tr.torso0.s, V().subVectors(sp('chest'), sp('hips')), V().subVectors(sp('lup'), sp('rup')));
@@ -85,7 +85,8 @@ export function makeRetargeter(target /* gltf scene */) {
         const f0 = V().subVectors(P(s + 'ba'), P(s + 'ft'));
         const f1 = V().subVectors(sp(s + 'toe'), sp(s + 'foot'));
         const hh = H0[s].clone().applyQuaternion(dL);
-        const dF = delta(f0, H0[s], f1, hh); setWorld(T[s + 'ft'], dF.clone().multiply(restQ(s + 'ft')));
+        const up = new THREE.Vector3(0, 1, 0); // flatFeet: the sole stays level however the shin leans
+        const dF = flatFeet ? delta(f0, V().crossVectors(up, f0), f1, V().crossVectors(up, f1)) : delta(f0, H0[s], f1, hh); setWorld(T[s + 'ft'], dF.clone().multiply(restQ(s + 'ft')));
         setWorld(T[s + 'ba'], dF.clone().multiply(restQ(s + 'ba')));
       } else setWorld(T[s + 'ft'], dL.clone().multiply(restQ(s + 'ft')));
       // arms

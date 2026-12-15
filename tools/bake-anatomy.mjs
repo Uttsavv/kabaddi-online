@@ -4,6 +4,7 @@
 // bend spread out, joints clamped). Runtime clamping already guards anything layered on top;
 // this keeps the clip data itself honest, which test/anatomy.test.mjs checks.
 //   node tools/bake-anatomy.mjs            rewrite in place
+//   node tools/bake-anatomy.mjs a.glb ...  only these files
 import fs from 'node:fs';
 import * as THREE from 'three';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
@@ -107,4 +108,5 @@ async function bake(file, skeleton) {
 }
 
 const ref = rig((await parse(REFERENCE)).scene);
-for (const [file, kind] of Object.entries(CONTRACT.files)) await bake(file, kind === 'body' ? null : ref);
+const only = process.argv.slice(2);
+for (const [file, kind] of Object.entries(CONTRACT.files)) if (!only.length || only.includes(file)) await bake(file, kind === 'body' ? null : ref);

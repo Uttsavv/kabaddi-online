@@ -18,8 +18,8 @@
     "check:assets": "node tools/check-assets.mjs",
     "smoke": "npm run build && node tools/smoke.mjs",
     "check": "npm run lint && npm test && npm run check:assets",
-    "bake:moves": "npm run build:studio && node studio/bakerun.mjs",
-    "bake:mocap": "cd studio/mocap && node run.mjs jobs.json kabaddi_mocap.glb",
+    "bake:moves": "npm run build:studio && node studio/bakerun.mjs && node tools/bake-anatomy.mjs studio/clips/kabaddi_moves.glb",
+    "bake:mocap": "cd studio/mocap && node run.mjs jobs.json kabaddi_mocap.glb && cd ../.. && node tools/bake-anatomy.mjs studio/mocap/kabaddi_mocap.glb",
     "perf": "node tools/perf.mjs --budget"
   },
   "dependencies": {

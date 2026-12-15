@@ -39,27 +39,21 @@
 }
 },
 {
-"kind": "pos",
-"file": "cmu/136_09.txt",
+"kind": "stance",
+"file": "raider",
 "name": "MC_stance",
 "opts": {
 "fps": 10,
-"at": 0.4,
-"hold": 1,
-"drop": 3.2,
-"lean": -14
+"hold": 1
 }
 },
 {
-"kind": "pos",
-"file": "cmu/136_09.txt",
+"kind": "stance",
+"file": "defender",
 "name": "MC_stance_def",
 "opts": {
 "fps": 10,
-"at": 0.4,
-"hold": 1,
-"drop": 4.2,
-"lean": -6
+"hold": 1
 }
 }
 ]
