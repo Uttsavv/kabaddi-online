@@ -108,8 +108,10 @@ No fade-in on every element, no parallax on text, no looping idle wobble on UI. 
 
 The tools borrow from Blender and Linear, not from the game. They should feel like an instrument panel: compact, flat, calm.
 
-- **App bar.** 38px tall on `surface-1` with a hairline under it. The mark at 18px, then "Kabaddi" in Archivo 700 13px with "Workbench" in `ink-faint`, then a hairline divider, then the tabs, then status on the right. The italic wordmark and the slant belong to the game, not the tool header.
-- **Tabs.** Archivo 500 12px (upright, normal width), `ink-muted`, 26px tall. Hover `surface-2`; selected `surface-3` with `ink`, weight 600. No underline.
+- **App bar.** 38px on `ground`. The mark at 18px, "Kabaddi" in Archivo 700 13px with "Workbench" in `ink-faint`, the File, Window and Help menus, then the workspaces (Characters, World, Game, Project), then the quality tier, Stats and Play on the right. The italic wordmark and the slant belong to the game, not the tool header.
+- **Editor tabs.** The editors of the current workspace, under the app bar, as document tabs with a Lucide icon: Archivo 500 12px, `ink-muted`; selected `surface-2` with `ink`, weight 600. No underline. The editor's one-line description sits after the tabs in `ink-faint`. workbench/src/shell.js lists the workspaces and descriptions, and a test keeps every editor in one.
+- **Docks.** The library (left) and Details (right) are titled panels that resize by dragging their edge, collapse to a 28px strip and remember their size. Details has a search box that filters rows by label.
+- **Status bar.** 24px on `ground`: Find editor (Ctrl K), how to drive the current editor, and the save state.
 - **Library.** Group labels are 10.5px uppercase, 0.08em tracking, `ink-faint`. Rows are single-line on desktop; selected row is `surface-3`. The status dot is the only colour in a row.
 - **Inspector.** Collapsible sections with a 26px `surface-2` header in Archivo 600 12px and a `ink-faint` chevron. Labels right-aligned at 11px in `ink-muted`; values in JetBrains Mono.
 - **Display type in tools.** Archivo 800 at `--display-width` only for the current clip's title in the viewport and for headings on the Design page.

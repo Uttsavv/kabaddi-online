@@ -37,7 +37,7 @@ export function install(E) {
 `);
 
   const tier = () => E.quality?.tier ?? 'high';
-  const tabExists = (id) => !!document.querySelector(`#tabs [data-tab="${id}"]`) || ctx.TAB.id === id;
+  const tabExists = (id) => ctx.TABS.some((t) => t.id === id && !t.hidden);
   const clipBytes = (n) => { const c = ctx.CLIPS[n]; return c ? c.tracks.reduce((s, t) => s + (t.times.length + t.values.length) * 4, 0) : undefined; };
 
   function refresh() {
