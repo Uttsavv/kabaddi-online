@@ -1,3 +1,4 @@
+import REGISTRY from '../versions.json';
 import REVIEWED from './reviewed.json';
 // The game's data, in one object. The workbench edits it; the game loads it
 // (see gamedata.js). Everything has a default here, so a saved file only has
@@ -172,12 +173,7 @@ export const CROWD_DEFAULT = { level: 0.6, lowHz: 500, highHz: 1400, q: 0.6, hus
 // as a version, and the data says which one the game uses. "file" is where it
 // lives in the project (kabaddi/...), so a version maps to a file in the repo.
 export const VERSIONS = {
-  body: [
-    { id: 'v1', label: 'Mannequin (Quaternius base)', date: '2026-12-13', file: 'raid/assets/athlete.glb', note: 'Quaternius Universal Base Character, CC0. Smooth low-detail body, kit painted from bone weights.' },
-    { id: 'v2', label: 'Stocky athlete (MakeHuman)', date: '2026-12-14', file: 'studio/athlete/athlete_mh.glb', note: 'MakeHuman CC0 male, stocky and muscular, with hair and eyes. Same rig and bone names. Provisional: Utsav is still choosing between this, a stylized body and a paid one.' },
-    {"id": "v3", "label": "League athlete", "date": "2026-12-15", "file": "raid/assets/league.glb", "note": "Blender refit with short sleeves, printed bib, compression shorts, court shoes and tape."},
-    {"id": "v4", "label": "Athletic fit", "date": "2026-12-15", "file": "studio/athlete/fit.glb", "note": "Slender torso and longer legs fitted to the original animation rig. Experimental proportions."},
-  ],
+  body: REGISTRY.body,
   // Game action -> clip versions (hand-made first, then real mocap retargeted to the rig).
   clips: {
     raider_walkin: ['KB_idle_raider_walkin', 'MC_walk'],
@@ -188,7 +184,7 @@ export const VERSIONS = {
   },
 };
 export function defaultModels() {
-  return { athlete: { name: 'Athlete', src: 'builtin', body: 'v2', scale: 1, yOffset: 0, outline: 0.012, toon: 1 } };
+  return { athlete: { name: 'Athlete', src: 'builtin', body: 'v5', scale: 1, yOffset: 0, outline: 0.012, toon: 1 } };
 }
 
 // Clips of real kabaddi on official PKL / broadcaster YouTube channels, cut to

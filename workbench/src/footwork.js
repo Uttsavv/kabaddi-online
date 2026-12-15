@@ -37,8 +37,13 @@ export function shuffle(bones) {
       const sign = side === 'l' ? 1 : -1;
       const step = direction === sign ? shift(.19,.49) : shift(.56,.86);
       const goal = start.clone().add(new Vector3(sign*.13 + direction*stride*(step-.5), .046*Math.sin(Math.PI*step), -sign*.065));
-      twoBone(bones['thigh_'+side], bones['calf_'+side], foot, goal, new Vector3(sign*.36,0,1), 1);
-      orient(foot, flat);
+      twoBone(bones['thigh_'+side], bones['calf_'+side], foot, goal, new Vector3(sign*.55,0,1), 1);
+      // Hold the planted shoe in a slight turnout. Let the heel release
+      // during swing, returning to the same sole plane before contact.
+      const release = Math.sin(Math.PI*step) * (1-step);
+      const toe = new Quaternion().setFromAxisAngle(new Vector3(0,1,0),sign*.23);
+      const pitch = new Quaternion().setFromAxisAngle(new Vector3(1,0,0),.19*release);
+      orient(foot, toe.multiply(pitch).multiply(flat));
       const arm = bones['upperarm_'+side];
       const hand = point(arm).add(sign === 1 ? new Vector3(.37,-.29,.13) : new Vector3(-.085,-.415,.235+.05*load));
       twoBone(arm, bones['lowerarm_'+side], bones['hand_'+side], hand, new Vector3(sign*.36,-.72,-.72), 1);

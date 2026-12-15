@@ -1,0 +1,53 @@
+# Kabaddi athlete review · orange v4
+
+**First pass — give the legs more load-bearing mass and soften the outer chest.** In the front view of Chain shuffle at 2.17 s, the jersey flares into the sleeves while the thighs narrow abruptly below the shorts. The calves end in thin, straight stalks above broad shoes. Keep the reach. Change the contours before changing bone lengths.
+
+## Shape in Blender
+
+Measured on the main body mesh in the exported T-pose, excluding separate hair. H is sole-to-crown height. Widths are horizontal triangle sections, left leg only below the hips. These are comparisons between assets, not human norms.
+
+| Bind measurement | v3 League | v4 Fit |
+| --- | ---: | ---: |
+| Fingertip span / H | 116% | 102% |
+| Torso width × depth at 70% H | 27.2 × 17.5% H | 18.8 × 11.5% H |
+| Shoulder pivot spacing / H | 27.6% | 24.3% |
+| Thigh width at 42% H | 11.8% H | 8.9% H |
+| Calf width at 20% H | 8.3% H | 6.1% H |
+| Lower shin width at 9% H | 3.8% H | 3.0% H |
+
+Fit already lost considerable torso depth. Its shoulder spacing spans **2.72 thigh widths** versus 2.34 on League. For the next sculpt, try 2.4–2.5 with Fit’s pivots fixed. At H = 1.745 m that means a 170–177 mm thigh versus 156 mm now. Treat this as a silhouette trial for both builds.
+
+- **Pelvis to knee.** Carry glute volume behind the hip sockets. Fill the inner thigh under the shorts and continue the outer quad past the hem. Keep a low inner quad bulge above the kneecap. Fit drops from 156 mm at 42% H to 105 mm at 35% H. Add fullness through that lower stretch so the hem stops reading as a hard step. Preserve the hollow behind the knee.
+- **Calf to shoe.** Keep the calf belly high, fuller and slightly lower on the inside. Broaden the soleus below it. Try 118–123 mm at 20% H and 60–64 mm at 9% H, up from 106 and 52 mm. Keep the shin ridge in front. Narrow the Achilles locally at the back, then fan it into the heel. Show the ankle bones above the collar, outer one lower. In profile, check the bend from shin into instep and a distinct heel behind the joint. Avoid scaling the shoe with the shin.
+- **Ribs, back and neck.** Round the side ribs under the armpit. Pull in the outer pec and sleeve corner, leaving a distinct deltoid cap. Keep shallow shoulder-blade planes and sweep the lats toward the waist. Preserve depth behind the sternum. Slope the traps down from the neck and leave daylight between jaw and shoulder in a reach.
+- **Arm and elbow.** Taper the deltoid into the upper arm. Keep a bony point behind the elbow, a crease in front and the forearm swell just below it toward the thumb. Check the wrist taper with the tape hidden.
+
+## Pose and skinning checks
+
+Replayed the original workbench study in `workbench/src/footwork.js` on `studio/athlete/fit.glb` at unit scale. Sides below are the defender’s.
+
+1. **Track the knees.** At 2.17 s both feet point straight ahead. The right knee is 37 mm outside its ankle and the left is 40 mm inside its ankle in front view. Check from overhead too. Aim each knee pole along that leg’s intended toe direction under load. Set the foot angle before planting and keep it stable through transfer.
+2. **Check contact at the sole.** At 2.17 s the right sole is on the mat and the left is about 6 mm up, landing by 2.30 s. At 2.05 s the left heel and forefoot are both 46 mm up. The study holds both shoes flat through swing. Try a small heel release and forefoot push-off, then settle the receiving sole. Check for sliding or gaps against a lit floor through reversal. Keep the planted foot fixed.
+3. **Keep the defender ready to move.** At 2.17 s knee flexion is about 58° right and 53° left, measured from straight. Use this as a comparison frame. For an excessively folded stance, check pelvis drop and cumulative spine bend in profile. Share the lowering across hip, knee and ankle. Keep the eyes on the raider and reserve the deep fold for a dubki.
+4. **Isolate twists.** Bend each elbow alone to 90° with palms forward at rest. The forearm should come forward and the elbow point stay behind. Then test the chain reach and wrist turn. Check mirrored bone axes and elbow poles if the skeleton bends backward. If the bones track but the surface spirals, inspect twist weights and joint loops. Repeat at the knee with the kneecap facing along the thigh’s bend plane.
+
+For each new body, compare front, side and rear at matched height in bind, loaded stance, swing and landing. Check the untextured silhouette first, then the kit at phone size.
+
+Anatomy reference — [Human Anatomy (OERI)](https://med.libretexts.org/Bookshelves/Anatomy_and_Physiology/Human_Anatomy_(OERI)), §6.5 on the thoracic cage, [§§8.6–8.7 on movement and joints](https://med.libretexts.org/Bookshelves/Anatomy_and_Physiology/Human_Anatomy_(OERI)/08:_Joints) and [§§10.4–10.7 on trunk and limb muscles](https://med.libretexts.org/Bookshelves/Anatomy_and_Physiology/Human_Anatomy_(OERI)/10:_Muscular_System). All trial dimensions are art direction.
+
+## Blender builds from this pass
+
+Run `blender -b --factory-startup --python-exit-code 1 -P art/squad.py` from the repository root. The script takes the Fit GLB as input and writes the Raider and Cover GLBs and editable Blender files. Rebuild the workbench to inline them. The Blender files open in the armature rest position, with material regions for inspection. The workbench adds the printed kit.
+
+The new builds bring the shoulder pivots inward with the deltoids and retain the original upper arm and forearm lengths. These are measured cross-section widths in millimetres at fixed heights above the sole, rounded to the nearest millimetre. Measurements come from triangle intersections in the bind mesh. The shin measurement is above the ankle joint.
+
+| Section | Fit v4 | Raider v5 | Cover v6 |
+| --- | ---: | ---: | ---: |
+| Lower shin at 157 mm | 52 | 77 | 77 |
+| Calf at 349 mm | 106 | 130 | 138 |
+| Knee at 540 mm | 87 | 110 | 117 |
+| Lower thigh at 611 mm | 105 | 137 | 144 |
+| Thigh at 733 mm | 156 | 186 | 192 |
+| Torso at 1220 mm | 327 | 312 | 326 |
+
+The builds share the head, footwear and clip library. Use Models → Standing with Clay enabled for shape checks. Raider stance and Defender stance isolate the new poses from the existing clips. The original archive still includes exaggerated crouches.

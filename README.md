@@ -56,6 +56,8 @@ What the validator can't judge: team kit colours are tinted onto the body's base
 | `raid/assets/athlete.glb` (character mesh and skeleton) | [Quaternius, Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | CC0 1.0 (public domain) |
 | Base animation clips used by the athletes, and the skeleton that `studio/clips/kabaddi_moves.glb` is keyed to | [Quaternius, Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | CC0 1.0 (public domain) |
 | `raid/assets/league.glb` | MakeHuman via ara3d-data and Quaternius, Blender adaptation | CC0 1.0 sources |
+| `studio/athlete/raider.glb` | Raider sculpt based on Fit (MakeHuman and Quaternius) | CC0 1.0 sources |
+| `studio/athlete/cover.glb` | Cover sculpt based on Fit (MakeHuman and Quaternius) | CC0 1.0 sources |
 | `studio/athlete/fit.glb` | League mesh refitted to Quaternius skeleton | CC0 1.0 sources |
 | `raid/assets/pavilion.glb` | Original arena geometry | Project licence |
 | `raid/assets/village.glb` | Original village geometry | Project licence |

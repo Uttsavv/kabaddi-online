@@ -28,6 +28,20 @@
    "date": "2026-12-15",
    "file": "studio/athlete/fit.glb",
    "note": "Slender torso and longer legs fitted to the original animation rig. Experimental proportions."
+  },
+  {
+   "id": "v5",
+   "label": "Raider",
+   "date": "2026-12-15",
+   "file": "studio/athlete/raider.glb",
+   "note": "Narrower shoulder line, fuller quads and a continuous calf to ankle taper."
+  },
+  {
+   "id": "v6",
+   "label": "Cover",
+   "date": "2026-12-15",
+   "file": "studio/athlete/cover.glb",
+   "note": "A stronger build with more volume through the hips, legs, arms and trunk."
   }
  ],
  "clips": {

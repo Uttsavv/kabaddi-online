@@ -1,3 +1,4 @@
+import { stance } from './stance.js';
 import { shuffle, cycle } from './footwork.js';
 import { groundOffset } from './groundOffset.js';
 import { fmtT, parseT, referenceTime } from './referenceTime.js';
@@ -115,7 +116,7 @@ function studioStage() {
   g.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a2a20, 1.1));
   const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-4, 9, 6); g.add(sun);
   const rim = new THREE.DirectionalLight(0x9fb8ff, 0.9); rim.position.set(5, 5, -7); g.add(rim);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshStandardMaterial({ color: 0x2a4c9e, roughness: 0.85 })); floor.rotation.x = -Math.PI / 2; g.add(floor);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshStandardMaterial({ color: 0x353e50, roughness: 0.85 })); floor.rotation.x = -Math.PI / 2; g.add(floor);
   const grid = new THREE.GridHelper(60, 60, 0xffffff, 0xffffff); grid.material.transparent = true; grid.material.opacity = 0.06; grid.position.y = 0.002; g.add(grid);
   return g;
 }
@@ -286,7 +287,7 @@ const extras = new THREE.Group(); scene.add(extras);
 function clearWorld() { actors.forEach((a) => a.dispose()); actors = []; while (extras.children.length) { const o = extras.children.pop(); o.traverse?.((x) => { x.geometry?.dispose?.(); }); } world.clear(); }
 function rebuildAll() { const keep = TAB.id; setBackdrop(backdropKey, true); go(keep); }
 function hud(title, sub) { $('hudl').innerHTML = `<div class="badge"><b>${esc(title)}</b>${sub ? `<span class="mute">${esc(sub)}</span>` : ''}</div>`; }
-function backdropSelect(cur) { return `<select id="bd" aria-label="Backdrop"><option value="studio">Plain void</option>${Object.entries(D.arenas).map(([k, a]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`; }
+function backdropSelect(cur) { return `<select id="bd" aria-label="Backdrop"><option value="studio">Studio</option>${Object.entries(D.arenas).map(([k, a]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`; }
 $('vtools').addEventListener('change', (e) => { if (e.target.id === 'bd') { store.set('bd.' + TAB.id, e.target.value); setBackdrop(e.target.value); TAB.rebuild ? TAB.rebuild() : null; } });
 function ring(r, color, y = 0.02, w = 0.04, op = 0.85) { const m = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.01, r - w), r, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide })); m.position.y = y; return m; }
 
@@ -583,7 +584,8 @@ $('list').addEventListener('click', (e) => {
 for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name = p.n;
 
 // ================================================================= MODELS ==
-const MD = { sel:'body:v4', angle:0, clip:'study', process:false };
+const poses = { relaxed:'Standing', raider:'Raider stance', defender:'Defender stance' };
+const MD = { sel:'body:v5', angle:0, clip:'relaxed', process:false };
 const bodyV = () => (MD.sel.startsWith('body:') ? MD.sel.slice(5) : null);
 const verOf = (id) => DATA.VERSIONS.body.find((v) => v.id === id);
 const loadedModels = {}; // id -> { scene, clips, name, bytes }
@@ -594,24 +596,26 @@ const mdTab = tab({
     actors.forEach((a) => a.dispose()); actors = []; extras.children.forEach(o=>o.dispose?.()); extras.clear();
     this.obj?.removeFromParent(); this.obj = null;
     this.wires?.forEach(m=>m.dispose()); this.wires=[];
-    $('vtools').innerHTML = backdropSelect(backdropKey) + ['wire:Wireframe', 'skel:Skeleton', 'box:Size box'].map((s) => { const [k, l] = s.split(':'); return `<button data-mt="${k}" class="${MD[k] ? 'on' : ''}">${l}</button>`; }).join('');
+    $('vtools').innerHTML = backdropSelect(backdropKey) + ['clay:Clay','wire:Wireframe', 'skel:Skeleton', 'box:Size box'].map((s) => { const [k, l] = s.split(':'); return `<button data-mt="${k}" class="${MD[k] ? 'on' : ''}">${l}</button>`; }).join('');
     $('vtools').onclick = (e) => { const b = e.target.closest('[data-mt]'); if (b) { MD[b.dataset.mt] = !MD[b.dataset.mt]; this.rebuild(); } };
     const id = bodyV(), src = id ? bodyOf(id) : loadedModels[MD.sel];
     const embedded = id ? Object.fromEntries(Object.entries(src.clips).filter(([n]) => id !== 'v1' || CLIPSRC[n] === 'base')) :
       Object.fromEntries(src.clips.map((clip,i) => ['file'+i,clip]));
     this.embedded = embedded;
     const shared = id ? CLIPS : {};
-    if (!(MD.clip in embedded || MD.clip in shared || MD.clip === 'bind' || (id && MD.clip === 'study'))) MD.clip = Object.keys(embedded)[0] || 'bind';
+    if (!(MD.clip in embedded || MD.clip in shared || MD.clip === 'bind' || (id && (MD.clip === 'study' || poses[MD.clip])))) MD.clip = Object.keys(embedded)[0] || 'bind';
     const clip = embedded[MD.clip] || shared[MD.clip];
     this.process = !!(id && clip && shared[MD.clip]);
     const edited = this.process && MD.process;
     P.dur = clip?.duration || (MD.clip === 'study' ? cycle : 1);
     P.t = Math.min(P.t, P.dur);
-    $('tr').style.display = MD.clip === 'bind' ? 'none' : '';
+    $('tr').style.display = MD.clip === 'bind' || poses[MD.clip] ? 'none' : '';
     syncTr();
     const compare = id && MD.cmp && MD.cmp !== id && BODIES[MD.cmp];
-    const gap = MD.clip === 'bind' ? 1.08 : .76;
+    const gap = MD.clip === 'bind' ? 1.08 : MD.clip === 'relaxed' ? .48 : .68;
     this.samples = [];
+    this.contacts?.forEach(m=>m.removeFromParent());
+    this.contacts = [];
     for (const [i,version] of (compare ? [id,MD.cmp] : [id]).entries()) {
       const x = compare ? (i ? gap : -gap) : 0;
       const a = id ? new Actor({jersey:D.squads[i].color, shorts:D.squads[i].alt, skin:.5},[1,1],'standard',false,version) : null;
@@ -624,7 +628,14 @@ const mdTab = tab({
         if (!edited) { obj.scale.setScalar(1); obj.position.y = 0; }
       } else { this.obj = obj; world.add(obj); }
       obj.traverse(o => {
-        if (!o.isMesh || !MD.wire) return;
+        if (!o.isMesh) return;
+        if (MD.clay) {
+          const clay = new THREE.MeshStandardMaterial({color:0xb9bfcb,roughness:.85,wireframe:!!MD.wire});
+          this.wires.push(clay);
+          o.material = clay;
+          return;
+        }
+        if (!MD.wire) return;
         const wire = m => {
           const own = a?.mats.includes(m) ? m : m.clone();
           own.wireframe = true;
@@ -638,7 +649,10 @@ const mdTab = tab({
       const st = modelStats(obj, i ? bodyOf(version) : src);
       if (!i) { this.stats = st; st.clips = Object.keys(embedded).length; }
       if (MD.box) extras.add(new THREE.Box3Helper(st.box,0x2f7bff));
-      if (MD.clip === 'study') {
+      if (poses[MD.clip]) {
+        this.samples.push(stance(a.bones,MD.clip));
+        obj.position.y += groundOffset(a);
+      } else if (MD.clip === 'study') {
         const sample = shuffle(a.bones);
         this.samples.push(t => {
           sample(t);
@@ -654,9 +668,28 @@ const mdTab = tab({
         action.clampWhenFinished = true;
         this.samples.push(t => { action.time = t; mixClean(mixer,0); });
       }
+      if (a) {
+        for (const side of ['l','r']) {
+          const heel = a.bones['foot_'+side], ball = a.bones['ball_'+side];
+          const mark = new THREE.Mesh(SHADOW_GEO,SHADOW_MAT);
+          world.add(mark);
+          this.contacts.push(mark);
+          const rear = new THREE.Vector3(), fore = rear.clone();
+          this.samples.push(() => {
+            heel.getWorldPosition(rear);
+            ball.getWorldPosition(fore);
+            mark.position.lerpVectors(rear,fore,.52);
+            mark.position.y=.005;
+            mark.rotation.y=Math.atan2(fore.x-rear.x,fore.z-rear.z);
+            const contact=1-THREE.MathUtils.smoothstep(Math.min(rear.y-.08,fore.y-.015),.005,.13);
+            mark.scale.set(.21*contact,1,.39*contact);
+            mark.visible=contact>0;
+          });
+        }
+      }
     }
     this.gap = compare ? gap : 0;
-    const mode = MD.clip === 'study' ? 'Original study' : MD.clip === 'bind' ? 'Bind pose' : edited ? 'Workbench' : 'Raw motion';
+    const mode = poses[MD.clip] || (MD.clip === 'study' ? 'Original study' : MD.clip === 'bind' ? 'Bind pose' : edited ? 'Workbench' : 'Raw motion');
     hud(id ? id+' · '+verOf(id).label+(compare ? '   /   '+MD.cmp+' · '+verOf(MD.cmp).label : '') : esc(src.name), mode+(clip ? '  ·  '+esc(clip.name) : MD.clip === 'study' ? '  ·  Chain shuffle' : ''));
     if (reframe) this.view();
     this.update();
@@ -664,7 +697,7 @@ const mdTab = tab({
   view() {
     const h = Math.max(.25,this.stats.h);
     const yaw = MD.angle * D2R;
-    const d = Math.max(h*1.85,(this.gap + h*.56)*3.05/Math.max(.25,camera.aspect));
+    const d = Math.max(h*1.96,(this.gap + h*.56)*3.05/Math.max(.25,camera.aspect));
     frame([0,h*.5,0],[d*Math.sin(yaw),h*.59,d*Math.cos(yaw)],true);
   },
   update() { for (const sample of this.samples) sample(P.t); },
@@ -679,11 +712,11 @@ const mdTab = tab({
     const option = (key,label) => `<option value="${esc(key)}" ${MD.clip===key?'selected':''}>${esc(label)}</option>`;
     const library = Object.keys(CLIPS).filter(n=>!this.embedded[n]);
     let h = `<div class="sec"><h3>Motion inspector</h3>
-      <select aria-label="Motion" style="width:100%" id="mdClip">${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
+      <select aria-label="Motion" style="width:100%" id="mdClip">${bodyV()?Object.entries(poses).map(([k,v])=>option(k,v)).join(''):''}${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
       <optgroup label="In this file">${Object.entries(this.embedded).map(([n,c])=>option(n,c.name||n)).join('')}</optgroup>
       ${bodyV()?'<optgroup label="Shared library">'+library.map(n=>option(n,clipLabel(n))).join('')+'</optgroup>':''}</select>
       ${this.process ? `<div class="row"><button id="mdRaw" class="sm ${MD.process?'':'pri'}">Raw motion</button><button id="mdProcessed" class="sm ${MD.process?'pri':''}">Workbench</button></div>`:''}
-      <p class="small mute">${MD.clip==='study'?'Load the outside foot, step, then gather. Authored drill with a low free hand. <a href="https://www.youtube.com/watch?v=uDA3kOwmD-g&amp;t=78s" target="_blank" rel="noopener">Match reference ↗</a>': MD.clip==='bind'?'Rest skeleton with no animation.':this.process && MD.process?'Applies hip fit, edits, joint limits and floor correction.':'Original clip transforms. No edits, scaling or floor correction.'}</p>
+      <p class="small mute">${poses[MD.clip]?'Static pose with feet planted. Compare builds and inspect the silhouette from each angle.':MD.clip==='study'?'Load the outside foot, step, then gather. Authored drill with a low free hand. <a href="https://www.youtube.com/watch?v=uDA3kOwmD-g&amp;t=78s" target="_blank" rel="noopener">Match reference ↗</a>': MD.clip==='bind'?'Rest skeleton with no animation.':this.process && MD.process?'Applies hip fit, edits, joint limits and floor correction.':'Original clip transforms. No edits, scaling or floor correction.'}</p>
       <div class="row">${['Front','¾','Side','Back'].map((s,i)=>`<button class="sm" data-view="${[0,40,90,180][i]}">${s}</button>`).join('')}</div></div>`;
     if (bodyV()) { const v = verOf(bodyV()), cur = D.models.athlete.body === v.id;
       h += `<div class="sec"><h3>Version ${esc(v.id)} ${cur ? '<span class="tag">selected</span>' : '<button class="sm pri" id="mdUse">Use for previews</button>'}</h3><p><b>${esc(v.label)}</b></p><p class="small mute">${esc(v.date)} · <code>kabaddi/${esc(v.file)}</code></p><p class="small mute">${esc(v.note)}</p>
@@ -1555,6 +1588,10 @@ function loop() {
   asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__);
   for (const k in asset.clips) { CLIPS[k] = asset.clips[k]; CLIPSRC[k] = k.startsWith('KB_') ? 'kabaddi' : 'base'; }
   BODIES.v1 = asset;
+  BODIES.v5 = await loadBody(window.__RAIDER__);
+  window.__RAIDER__ = null;
+  BODIES.v6 = await loadBody(window.__COVER__);
+  window.__COVER__ = null;
   BODIES.v4 = await loadBody(window.__FIT__);
   window.__FIT__ = null;
   BODIES.v3 = await loadBody(window.__LEAGUE__);

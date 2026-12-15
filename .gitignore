@@ -4,3 +4,5 @@ dist/
 shots/hand/
 shots/lab/
 out/
+
+__pycache__/
