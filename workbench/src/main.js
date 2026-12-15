@@ -1073,7 +1073,7 @@ function ytAdapter(el, v, onReady) {
     if (!el.isConnected) return;
     const p = new YT.Player(el, { videoId: v.vid, host: 'https://www.youtube-nocookie.com', playerVars: { start: Math.floor(v.start || 0), rel: 0, playsinline: 1, modestbranding: 1, mute: 1, controls: 1, iv_load_policy: 3, origin: location.origin && location.origin !== 'null' ? location.origin : undefined },
       events: { onReady: () => { p.mute(); a.ready = true; onReady && onReady(); }, onError: (e) => { a.err = e.data; onReady && onReady(e.data); } } });
-    Object.assign(a, { p, play: () => { p.mute(); p.playVideo(); }, pause: () => p.pauseVideo(), seek: (t) => p.seekTo(t, true), rate: (r) => { const n = nearRate(r); if (p.getPlaybackRate() !== n) p.setPlaybackRate(n); }, time: () => p.getCurrentTime() || 0, destroy: () => { try { p.destroy(); } catch (e) {} } });
+    Object.assign(a, { p, play: () => { p.mute(); p.playVideo(); }, pause: () => p.pauseVideo(), seek: (t) => p.seekTo(t, true), rate: (r) => { const n = nearRate(r); if (p.getPlaybackRate() !== n) p.setPlaybackRate(n); }, buffering: () => [-1,3,5].includes(p.getPlayerState()), time: () => p.getCurrentTime() || 0, destroy: () => { try { p.destroy(); } catch (e) {} } });
   }).catch(() => { a.err = 'api'; onReady && onReady('api'); });
   return a;
 }
@@ -1169,7 +1169,16 @@ const vdTab = tab({
         if (err) {
           this.pl = null; pl.destroy?.();
           box.querySelector('.vstage').innerHTML = fall;
-        } else this.resync(true);
+        } else {
+          this.resync(true);
+          // Some embeds signal ready even when the stream never starts.
+          setTimeout(() => {
+            if (this.pl !== pl || !VD.sync || !P.playing || pl.time() > 0) return;
+            this.pl = null;
+            pl.destroy();
+            box.querySelector('.vstage').innerHTML = fall;
+          }, 15000);
+        }
       });
       this.pl = pl;
     }
@@ -1200,6 +1209,8 @@ const vdTab = tab({
       pl.rate(P.speed);
       if (!P.playing) return;
     }
+    // Repeated seeks while YouTube is buffering can restart the request.
+    if (pl.buffering?.()) return;
     const t = pl.time(), timing = this.timing();
     if (performance.now() < this.seekingUntil && (t < timing.start || t >= timing.end)) return;
     if (!VD.sync) {
