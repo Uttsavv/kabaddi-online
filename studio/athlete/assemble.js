@@ -47,13 +47,20 @@ window.assemble = async (glb64, data, texUrls, opts = {}) => {
     p.si.forEach((arr, i) => arr.forEach((n, k) => { const bi = bones.indexOf(B[n]); si[i*4+k] = bi < 0 ? bones.indexOf(B.pelvis) : bi; sw[i*4+k] = bi < 0 ? 0 : p.sw[i][k]; }));
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
     if (p.reg) geo.setAttribute('_region', new THREE.BufferAttribute(new Float32Array(p.reg), 1));
-    geo.setIndex(p.idx); geo.computeVertexNormals();
+    geo.setIndex(p.idx);
+    if (p.nrm) geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.nrm.flat()), 3)); else geo.computeVertexNormals();
+    if (p.morphs) {
+      geo.morphAttributes.position = p.morphs.map((k) => new THREE.BufferAttribute(new Float32Array(k.pos.flat()), 3));
+      geo.morphAttributes.normal = p.morphs.map((k) => new THREE.BufferAttribute(new Float32Array(k.nrm.flat()), 3));
+      geo.morphTargetsRelative = true;
+    }
     const map = texUrls[p.mat.map] ? await loadTex(texUrls[p.mat.map]) : null;
     const km = p.mat.kitmask && texUrls[p.mat.kitmask] ? await loadTex(texUrls[p.mat.kitmask]) : null; if (km) km.colorSpace = THREE.NoColorSpace;
     if (map && /\.jpg$/.test(p.mat.map)) map.userData.mimeType = 'image/jpeg';
     const mat = new THREE.MeshStandardMaterial({ map, aoMap: km, aoMapIntensity: km ? 0 : 1, color: p.mat.color || '#ffffff', roughness: p.name === 'Eyes' ? 0.1 : 0.6, metalness: 0, side: p.mat.double ? THREE.DoubleSide : THREE.FrontSide, alphaTest: p.mat.alpha === 'mask' ? 0.35 : 0, transparent: false });
     mat.name = p.name;
     const mesh = new THREE.SkinnedMesh(geo, mat); mesh.name = p.name; if (p.mat.tint) mesh.userData.tint = p.mat.tint;
+    if (p.morphs) { mesh.updateMorphTargets(); mesh.morphTargetDictionary = Object.fromEntries(p.morphs.map((k, i) => [k.name, i])); mesh.userData.correctives = p.drivers; }
     host.add(mesh); mesh.bind(skeleton, mesh.matrixWorld);
   }
   window.__mh = { scene, animations: g.animations };

@@ -4,6 +4,7 @@ import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { findSource, makeRetargeter } from './retarget.js';
+import { solveStance, STANCES, STANCE_BONES } from './stance.js';
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 const KEYS = ['hips','spine','chest','neck','head','lsh','larm','lfore','lhand','rsh','rarm','rfore','rhand','lup','lleg','lfoot','ltoe','rup','rleg','rfoot','rtoe'];
 let tgt;
@@ -11,6 +12,7 @@ window.loadTarget = async (glb64) => { tgt = await new GLTFLoader().parseAsync(b
 window.retarget = async (kind, data64, name, opts = {}) => {
   let root, clip;
   if (kind === 'pos') return retargetPos(data64, name, opts);
+  if (kind === 'stance') return retargetStance(data64, name, opts);
   if (kind === 'fbx') { root = new FBXLoader().parse(b64(data64), ''); clip = root.animations[0]; }
   else { const r = new BVHLoader().parse(atob(data64)); root = new THREE.Group(); root.add(r.skeleton.bones[0]); clip = r.clip; }
   const { J, miss } = findSource(root);
@@ -53,7 +55,7 @@ function bakeFrom(sample0, dur, name, opts) {
     const t = Math.min(durUse, i / fps); const S = sample(t);
     for (const k in S) S[k].applyQuaternion(R);
     if (opts.inplace) { const f = t / durUse; const dx = travel.x * f / sc, dz = travel.z * f / sc; for (const k in S) { S[k].x -= dx; S[k].z -= dz; } }
-    apply(S, sc, off); times.push(i / fps);
+    apply(S, sc, off, opts.flatFeet); times.push(i / fps);
     for (const nm of names) (Qs[nm] || (Qs[nm] = [])).push(...B[nm].quaternion.toArray());
     pp.push(...B.pelvis.position.toArray());
   }
@@ -92,4 +94,15 @@ function retargetPos(txt64, name, opts) {
     return S;
   };
   return bakeFrom(lerpD, dur, name, opts);
+}
+
+// a ready stance solved from targets (stance.js), held still
+function retargetStance(which, name, opts) {
+  tgt.scene.traverse((o) => { if (o.isBone && o.userData.rq) { o.quaternion.copy(o.userData.rq); o.position.copy(o.userData.rp); } });
+  tgt.scene.updateMatrixWorld(true); const rest = {};
+  tgt.scene.traverse((o) => { if (o.isBone && STANCE_BONES.includes(o.name)) rest[o.name] = o.getWorldPosition(new THREE.Vector3()); });
+  const { S, metrics, feet, hands } = solveStance(rest, STANCES[which]);
+  const clone = () => Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v.clone()]));
+  const r = bakeFrom(clone, opts.hold || 1, name, { ...opts, lift: Math.min(S.ltoe.y, S.rtoe.y), flatFeet: true });
+  return { ...r, metrics, stance: { feet, hands } };
 }

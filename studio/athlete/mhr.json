@@ -1,0 +1,15 @@
+{
+ "glb": "mhr.glb",
+ "lod": 2,
+ "bodyName": "Body",
+ "identity": [-0.92, -1.192, -2.536, -2.701, -2.081, 1.474, 0.186, 0.183, -0.307, 0.545, 0.393, 0.244, -0.555, 0.123, 0.491, 0.513, -0.151, -0.492, -0.517, 0.439],
+ "drivers": [
+  ["knee", "knee_bend", 1, [0.8, 1.6, 2.3]],
+  ["elbow", "elbow_bend", 1, [1.0, 2.0]],
+  ["hipflex", "upleg_rz", -1, [0.8, 1.6, 2.1, -0.4]],
+  ["hipabd", "upleg_ry", -1, [0.6]],
+  ["armdown", "aim", 1, [35, 70, 88, -45]],
+  ["armfwd", "aim", 1, [45, 90]]
+ ],
+ "scale": {"scale_uplegs": 0.25, "scale_lowlegs": 0.25, "scale_spine_length": -0.1, "scale_foot_length": -0.15, "scale_uparms": 0.6, "scale_lowarms": -0.05}
+}

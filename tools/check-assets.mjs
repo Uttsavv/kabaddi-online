@@ -142,10 +142,9 @@ export function checkAsset(buf, kind, contract = CONTRACT) {
       if (spec.fps) {
         const longest = a.samplers.reduce((m, sm) => (json.accessors[sm.input].count > json.accessors[m.input].count ? sm : m), a.samplers[0]);
         const t = floats(glb, longest.input);
-        if (t && t.length > 2) {
-          const step = t[1] - t[0];
-          if (Math.abs(step - 1 / spec.fps) > 1e-3) errors.push(`clip ${a.name} is keyed at ${f2(1 / step)} fps, expected ${spec.fps}`);
-        }
+        // keys sit on the fps grid (repeated keys may be dropped; the last key may end off-grid)
+        const off = t ? Array.from(t.slice(0, -1)).find((x) => Math.abs(x * spec.fps - Math.round(x * spec.fps)) > 0.02) : undefined;
+        if (t && t.length > 2 && off !== undefined) errors.push(`clip ${a.name} has a key at ${off.toFixed(3)} s, off the ${spec.fps} fps grid`);
       }
     }
     checkTrackTargets();

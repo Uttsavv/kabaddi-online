@@ -7,16 +7,18 @@
 //   {mid:[i,j], y}               halfway between two players (linked hands)
 // A key whose target is 0 means "let go".
 export * from './moves_base.js';
+import STANCE from '../mocap/stances.json';
 
-// Stances now come from real motion capture (CMU 136_09, a held low-crouch frame).
-const ST = [['MC_stance', 1]]; // raider half-crouch
-const LOW = [['MC_stance_def', 1]]; // defender low stance
-const LEAN = { spine_01: [3, 0, 0], spine_02: [4, 0, 0], neck_01: [-6, 0, 0], Head: [-16, 0, 0] }; // chest forward, head up
-const DLEAN = { spine_01: [6, 0, 0], spine_02: [5, 0, 0], neck_01: [-12, 0, 0], Head: [-24, 0, 0] };
-const FEET = { stance: [[-0.2, 0.1], [0.2, -0.1]] };
-const DFEET = { stance: [[-0.27, 0.12], [0.27, -0.08]] };
-const RL = (t) => [t, { l: [-0.3, 0.92, 0.48] }], RR = (t) => [t, { l: [0.3, 0.92, 0.48] }];
-const DR = (t) => [t, { l: [-0.34, 0.82, 0.5] }], DRR = (t) => [t, { l: [0.34, 0.82, 0.5] }];
+// The ready stances are solved from sports-science targets (studio/mocap/stance.js); the moves keep
+// the feet and hands where the solver put them, and only add steps, dips and reaches on top.
+const ST = [[STANCE.raider.clip, 1]];
+const LOW = [[STANCE.defender.clip, 1]];
+const LEAN = {}; // the stance already hinges at the hip with the eyes level
+const DLEAN = {};
+const FEET = { stance: STANCE.raider.feet };
+const DFEET = { stance: STANCE.defender.feet };
+const RL = (t) => [t, { l: STANCE.raider.hands.l }], RR = (t) => [t, { l: STANCE.raider.hands.r }];
+const DR = (t) => [t, { l: STANCE.defender.hands.l }], DRR = (t) => [t, { l: STANCE.defender.hands.r }];
 const R = (o) => ({ name: 'Raider', team: 0, ...o });
 const D = (o) => ({ name: 'Defender', team: 1, ...o });
 const clapKeys = (side, n, dt, t0 = 0, h = 1.2, f = 0.36) => { const k = []; for (let i = 0; i <= n; i++) k.push([t0 + i * dt, { l: [side * (i % 2 ? 0.02 : 0.22), h + (i % 2 ? 0.04 : 0), f + (i % 2 ? 0.03 : 0)] }]); return k; };
@@ -59,10 +61,10 @@ add({ id: 'idle-raider-prowl', name: 'Raider prowl (ready stance)', group: 'base
   real: 'Knees bent, hips low, chest forward, both hands out at waist height with open palms. Small shuffling steps all the time, weight shifting side to side every 0.3 to 0.5 s. Eyes up on the defence.',
   actors: [R({
     seq: [[0, ST]],
-    root: [[0, 0, 0, 90], [0.4, 0.05, 0.28, 90, -0.03, 's'], [0.75, 0.05, 0.28, 90, -0.03], [1.25, -0.05, -0.22, 90, -0.04, 's'], [1.55, -0.05, -0.22, 90, -0.04], [2.1, 0.1, 0.05, 90, -0.02, 's'], [3, 0, 0, 90, 0, 's']],
-    feet: { ...FEET, stride: 0.17 }, osc: { bob: [0.025, 2.6] },
-    pose: [[0, { ...LEAN, Head: [-14, 10, 0] }], [0.8, { ...LEAN, Head: [-14, -12, 0] }], [1.6, { ...LEAN, Head: [-14, 14, 0] }], [2.4, { ...LEAN, Head: [-14, -6, 0] }], [3, { ...LEAN, Head: [-14, 10, 0] }]],
-    ik: { hl: [RL(0), [0.5, { l: [-0.4, 1.0, 0.36] }], [1.1, { l: [-0.34, 0.9, 0.46] }], RL(3)], hr: [RR(0), [0.5, { l: [0.33, 0.9, 0.46] }], [1.1, { l: [0.4, 1.0, 0.36] }], RR(3)] },
+    root: [[0, 0, 0, 90], [0.4, 0.03, 0.16, 90, -0.01, 's'], [0.75, 0.03, 0.16, 90, -0.01], [1.25, -0.03, -0.14, 90, -0.01, 's'], [1.55, -0.03, -0.14, 90, -0.01], [2.1, 0.05, 0.04, 90, 0, 's'], [2.5, 0, 0, 90, 0, 's'], [3, 0, 0, 90, 0]],
+    feet: { ...FEET, stride: 0.17 }, osc: { bob: [0.012, 2.6] },
+    pose: [[0, { ...LEAN, Head: [0, 10, 0] }], [0.8, { ...LEAN, Head: [0, -12, 0] }], [1.6, { ...LEAN, Head: [0, 14, 0] }], [2.4, { ...LEAN, Head: [0, -6, 0] }], [3, { ...LEAN, Head: [0, 10, 0] }]],
+    ik: { hl: [RL(0), [0.5, { l: [-0.36, 1.02, 0.44] }], [1.1, { l: [-0.26, 0.95, 0.5] }], RL(3)], hr: [RR(0), [0.5, { l: [0.26, 0.95, 0.5] }], [1.1, { l: [0.36, 1.02, 0.44] }], RR(3)] },
   })] });
 
 add({ id: 'raider-feint', name: 'Raider feint (left, then right)', group: 'base', dur: 2.4, cam: 'tq',
@@ -79,10 +81,10 @@ add({ id: 'idle-def-ready', name: 'Defender ready', group: 'base', dur: 2.6, cam
   real: 'Wide stance, knees bent, weight on the front foot, upper body leaning in, neck up and eyes on the raider, arms forward.',
   actors: [D({
     seq: [[0, LOW]],
-    root: [[0, 0, 0, -90, -0.02], [0.7, 0.04, 0.18, -90, -0.04, 's'], [1.4, 0.04, -0.15, -90, -0.04, 's'], [2.6, 0, 0, -90, -0.02, 's']],
-    feet: { ...DFEET, stride: 0.2 }, osc: { bob: [0.02, 1.6] },
+    root: [[0, 0, 0, -90, 0], [0.7, 0.04, 0.14, -90, -0.01, 's'], [1.4, 0.04, -0.12, -90, -0.01, 's'], [2.6, 0, 0, -90, 0, 's']],
+    feet: { ...DFEET, stride: 0.2 }, osc: { bob: [0.012, 1.6] },
     pose: [[0, DLEAN], [2.6, DLEAN]],
-    ik: { hl: [DR(0), [1.0, { l: [-0.36, 0.86, 0.46] }], DR(2.6)], hr: [DRR(0), [1.0, { l: [0.3, 0.8, 0.54] }], DRR(2.6)] },
+    ik: { hl: [DR(0), [1.0, { l: [-0.36, 1.02, 0.58] }], DR(2.6)], hr: [DRR(0), [1.0, { l: [0.26, 0.98, 0.64] }], DRR(2.6)] },
   })] });
 
 add({ id: 'def-chain-shuffle', name: 'Linked chain shuffle', group: 'base', dur: 3.2, cam: 'tq', vs: 'game-chain', lines: [BAULK(-0.9)],
@@ -245,10 +247,10 @@ add({ id: 'raid-lion-jump', name: 'Lion jump', group: 'raid', dur: 2.6, cam: 'si
       osc: { jump: [[0.52, 1.3, 0.95]] },
       pose: [[0.5, {}], [0.8, { spine_01: [10, 0, 0], Head: [-10, 0, 0] }], [1.3, { spine_01: [20, 0, 0], spine_02: [10, 0, 0] }], [1.75, {}]],
       ik: { hl: [[0.5, 0], [0.85, { l: [-0.5, 1.6, 0.2] }], [1.15, { l: [-0.5, 1.4, 0.3] }], [1.4, 0]], hr: [[0.5, 0], [0.85, { l: [0.5, 1.6, 0.2] }], [1.15, { l: [0.5, 1.4, 0.3] }], [1.4, 0]] } }),
-    D({ name: 'Left corner', seq: [[0, LOW]], root: [[0, 0.3, -0.45, 90, -0.08], [0.6, 0.45, -0.25, 90, -0.12], [1.2, 0.35, -0.3, 120, -0.05, 's']], feet: DFEET, pose: [[0, DLEAN], [0.6, DLEAN], [0.9, { Head: [-40, 0, 0] }], [1.5, {}]],
-      ik: { hr: [[0, { mid: [1, 2], y: 0.75 }], [0.7, { mid: [1, 2], y: 0.9 }], [1.0, { l: [0.2, 1.6, 0.3] }], [1.4, 0]], hl: [DR(0), [1.4, 0]] } }),
-    D({ name: 'Cover', seq: [[0, LOW]], root: [[0, 0.3, 0.45, 90, -0.08], [0.6, 0.45, 0.25, 90, -0.12], [1.2, 0.35, 0.3, 60, -0.05, 's']], feet: DFEET, pose: [[0, DLEAN], [0.6, DLEAN], [0.9, { Head: [-40, 0, 0] }], [1.5, {}]],
-      ik: { hl: [[0, { mid: [1, 2], y: 0.75 }], [0.7, { mid: [1, 2], y: 0.9 }], [1.0, { l: [-0.2, 1.6, 0.3] }], [1.4, 0]], hr: [DRR(0), [1.4, 0]] } }),
+    D({ name: 'Left corner', seq: [[0, LOW]], root: [[0, 0.3, -0.45, 90, -0.04], [0.6, 0.45, -0.25, 90, -0.07], [1.2, 0.35, -0.3, 120, -0.05, 's']], feet: DFEET, pose: [[0, DLEAN], [0.6, DLEAN], [0.9, { Head: [-40, 0, 0] }], [1.5, {}]],
+      ik: { hr: [[0, { mid: [1, 2], y: 0.75 }], [0.7, { mid: [1, 2], y: 0.9 }], [0.85, { l: [0.3, 1.2, 0.45] }], [1.0, { l: [0.2, 1.6, 0.3] }], [1.4, 0]], hl: [DR(0), [1.4, 0]] } }),
+    D({ name: 'Cover', seq: [[0, LOW]], root: [[0, 0.3, 0.45, 90, -0.04], [0.6, 0.45, 0.25, 90, -0.07], [1.2, 0.35, 0.3, 60, -0.05, 's']], feet: DFEET, pose: [[0, DLEAN], [0.6, DLEAN], [0.9, { Head: [-40, 0, 0] }], [1.5, {}]],
+      ik: { hl: [[0, { mid: [1, 2], y: 0.75 }], [0.7, { mid: [1, 2], y: 0.9 }], [0.85, { l: [-0.3, 1.2, 0.45] }], [1.0, { l: [-0.2, 1.6, 0.3] }], [1.4, 0]], hr: [DRR(0), [1.4, 0]] } }),
   ] });
 
 add({ id: 'raid-escape-reach', name: 'Escape reach (drag to the midline)', group: 'raid', dur: 3.4, cam: 'side', vs: 'game-struggle', lines: [MID(-1.4)],

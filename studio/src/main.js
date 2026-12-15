@@ -444,9 +444,8 @@ async function boot() {
   $('bA').innerHTML = $('bB').innerHTML = clipNames.map((c) => `<option>${c}</option>`).join('');
   $('bA').value = 'Jog_Fwd_Loop'; $('bB').value = 'Sprint_Loop';
   stage = new Stage(scene, asset);
-  // measure ankle height in the idle pose so planted feet sit on the mat
+  // ankle height at rest, where the rig stands flat on the mat: planted feet go there
   stage.build([{ move: rawMove('Idle_Loop', 2.5), ox: 0 }], LOOKS[S.look], kitFor, buildFor);
-  stage.evalLane(stage.lanes[0], 0);
   stage.ANK = stage.lanes[0].actors[0].bones.foot_l.getWorldPosition(new THREE.Vector3()).y;
   applyLook(); markLook();
   const id = location.hash.slice(1);

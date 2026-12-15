@@ -302,15 +302,29 @@ export function legLength(bones) {
   bones.thigh_l.parent.updateWorldMatrix(true, true);
   return p('thigh_l').distanceTo(p('calf_l')) + p('calf_l').distanceTo(p('foot_l'));
 }
+// On the clip rig the pelvis bone sits this far above the hip joints; a body whose pelvis bone sits
+// elsewhere would carry its legs that much higher or lower (feet in the air or in the mat).
+export const CLIP_PELVIS_ABOVE_HIP = -0.022, CLIP_ANKLE = 0.086; // and its ankle stands this high at rest
+/** How to play the clips on this body: their translation scaled by the leg, the pelvis moved to the body's own hip offset. */
+export function clipFit(bones) {
+  const p = (n) => bones[n].getWorldPosition(new THREE.Vector3());
+  const ratio = legLength(bones) / CLIP_LEG;
+  const lift = p('pelvis').y - (p('thigh_l').y + p('thigh_r').y) / 2 - ratio * CLIP_PELVIS_ABOVE_HIP + p('foot_l').y - ratio * CLIP_ANKLE;
+  const up = new THREE.Vector3(0, lift, 0).applyQuaternion(bones.pelvis.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+  return { ratio, offset: up.toArray() };
+}
 const FITTED = new WeakMap();
-/** The clip with its root and pelvis translation scaled by `ratio` (cached per clip and ratio). */
-export function fitClip(clip, ratio) {
-  if (Math.abs(ratio - 1) < 0.005) return clip;
-  const key = ratio.toFixed(3), cache = FITTED.get(clip) || {};
+/** The clip with its root and pelvis translation scaled by `ratio` and the pelvis moved by `offset` (cached). */
+export function fitClip(clip, ratio, offset = [0, 0, 0]) {
+  if (Math.abs(ratio - 1) < 0.005 && offset.every((v) => Math.abs(v) < 0.002)) return clip;
+  const key = ratio.toFixed(3) + offset.map((v) => v.toFixed(3)).join(), cache = FITTED.get(clip) || {};
   FITTED.set(clip, cache);
   if (!cache[key]) {
     const c = clip.clone();
-    for (const t of c.tracks) if (/^(root|pelvis)\.position$/.test(t.name)) t.values = t.values.map((v) => v * ratio);
+    for (const t of c.tracks) {
+      if (/^(root|pelvis)\.position$/.test(t.name)) t.values = t.values.map((v) => v * ratio);
+      if (t.name === 'pelvis.position') t.values = t.values.map((v, i) => v + offset[i % 3]);
+    }
     cache[key] = c;
   }
   return cache[key];
