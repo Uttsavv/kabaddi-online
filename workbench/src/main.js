@@ -146,14 +146,15 @@ class Actor {
       if (o.isBone) this.bones[o.name] = o;
       if (o.isSkinnedMesh) {
         o.frustumCulled = false;
-        if (/SuperHero/i.test(o.name)) {
+        if (o.geometry.attributes.region) {
           o.material = /League/.test(o.name) ? leagueKit(o, style, { jersey: kit.jersey || "#ff7a1a", shorts: kit.shorts || "#1b1b2a", skin: skinCol(kit.skin) }, kit.num) : bodyMaterial(style, o.material.map, { jersey: kit.jersey || '#ff7a1a', shorts: kit.shorts || '#1b1b2a', skin: skinCol(kit.skin) }, o.material.aoMap);
-          this.mats.push(o.material); this.body = o;
+          this.mats.push(o.material); if (!this.body || o.name === 'Body') this.body = o;
           const ow = D.models.athlete.outline;
           if (outline && ow > 0) { const ol = new THREE.SkinnedMesh(o.geometry, outlineMaterial(0x0b0810, ow)); ol.frustumCulled = false; o.parent.add(ol); ol.bind(o.skeleton, o.bindMatrix); this.outline = ol; }
         } else if (style === 'spike') { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: toonGradient(), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
       }
     });
+    const shoes = root.getObjectByName('Shoes'); if (shoes) this.body = shoes; // a modular body stands on its shoes (groundOffset)
     this.rest = restFrames(root, this.bones); this.fit = legLength(this.bones) / CLIP_LEG;
     this.mixer = new THREE.AnimationMixer(root); this.acts = {}; this.used = new Set();
     this.setBuild(build); world.add(root);
@@ -1588,6 +1589,8 @@ function loop() {
   asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__);
   for (const k in asset.clips) { CLIPS[k] = asset.clips[k]; CLIPSRC[k] = k.startsWith('KB_') ? 'kabaddi' : 'base'; }
   BODIES.v1 = asset;
+  BODIES.v7 = await loadBody(window.__KIT__);
+  window.__KIT__ = null;
   BODIES.v5 = await loadBody(window.__RAIDER__);
   window.__RAIDER__ = null;
   BODIES.v6 = await loadBody(window.__COVER__);

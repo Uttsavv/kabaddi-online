@@ -14,7 +14,7 @@ window.assemble = async (glb64, data, texUrls, opts = {}) => {
   const restQ = new Map(), restP = new Map();
   for (const b of bones) { restQ.set(b, b.getWorldQuaternion(new THREE.Quaternion())); restP.set(b, b.getWorldPosition(new THREE.Vector3())); }
   // ground shift so the lowest body vertex sits on y=0
-  const body = data.parts[0]; let minY = 1e9; for (const p of body.pos) minY = Math.min(minY, p[1]);
+  let minY = 1e9; for (const part of data.parts) for (const p of part.pos) minY = Math.min(minY, p[1]);
   const shift = new THREE.Vector3(0, -minY, 0);
   const J = {}; for (const k in data.joints) J[k] = new THREE.Vector3(...data.joints[k]).add(shift);
   const s = (J.Head.y - J.pelvis.y) / (restP.get(B.Head).y - restP.get(B.pelvis).y);
@@ -53,11 +53,11 @@ window.assemble = async (glb64, data, texUrls, opts = {}) => {
     if (map && /\.jpg$/.test(p.mat.map)) map.userData.mimeType = 'image/jpeg';
     const mat = new THREE.MeshStandardMaterial({ map, aoMap: km, aoMapIntensity: km ? 0 : 1, color: p.mat.color || '#ffffff', roughness: p.name === 'Eyes' ? 0.1 : 0.6, metalness: 0, side: p.mat.double ? THREE.DoubleSide : THREE.FrontSide, alphaTest: p.mat.alpha === 'mask' ? 0.35 : 0, transparent: false });
     mat.name = p.name;
-    const mesh = new THREE.SkinnedMesh(geo, mat); mesh.name = p.name;
+    const mesh = new THREE.SkinnedMesh(geo, mat); mesh.name = p.name; if (p.mat.tint) mesh.userData.tint = p.mat.tint;
     host.add(mesh); mesh.bind(skeleton, mesh.matrixWorld);
   }
   window.__mh = { scene, animations: g.animations };
   if (opts.noExport) return 'ok';
-  const ab = await new Promise((res, rej) => new GLTFExporter().parse(scene, res, rej, { binary: true, animations: g.animations, maxTextureSize: 2048 }));
+  const ab = await new Promise((res, rej) => new GLTFExporter().parse(scene, res, rej, { binary: true, animations: g.animations, maxTextureSize: opts.maxTex || 2048 }));
   let str = ''; const u = new Uint8Array(ab); for (let i = 0; i < u.length; i += 0x8000) str += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(str);
 };

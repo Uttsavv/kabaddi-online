@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { CONTRACT, checkAsset, readGlb } from '../tools/check-assets.mjs';
-import { writeGlb } from './lib/glb.mjs';
+import { parse, writeGlb } from './lib/glb.mjs';
 
 const ATHLETE = 'raid/assets/athlete.glb';
 
@@ -12,6 +12,20 @@ const errorsOf = (buf, kind) => checkAsset(buf, kind).errors.join('\n');
 for (const [file, kind] of Object.entries(CONTRACT.files)) {
   test(`${file} meets the ${kind} contract`, () => assert.deepEqual(checkAsset(fs.readFileSync(file), kind).errors, []));
 }
+
+test('the modular body keeps each part a separate skinned mesh on one skeleton', async () => {
+  const { scene } = await parse('studio/athlete/kit.glb');
+  const parts = {}; scene.traverse((o) => { if (o.isSkinnedMesh) parts[o.name] = o; });
+  for (const n of ['Body', 'Jersey', 'Shorts', 'Shoes', 'Hair']) assert.ok(parts[n], 'missing ' + n);
+  const bones = parts.Body.skeleton.bones;
+  for (const o of Object.values(parts)) assert.deepEqual(o.skeleton.bones, bones, o.name + ' has its own skeleton');
+  assert.equal(parts.Jersey.userData.tint, 'jersey'); assert.equal(parts.Shorts.userData.tint, 'shorts');
+});
+
+test('a modular body missing a kit part is rejected', () => {
+  const buf = mutate('studio/athlete/kit.glb', (j) => { j.nodes.find((n) => n.name === 'Shorts').name = 'Trunks'; });
+  assert.match(errorsOf(buf, 'body'), /modular body has no Shorts mesh/);
+});
 
 test('a renamed bone is rejected', () => {
   const buf = mutate(ATHLETE, (j) => { j.nodes.find((n) => n.name === 'Head').name = 'head'; });
@@ -34,7 +48,7 @@ test('a missing base clip is rejected', () => {
 });
 
 test('a body mesh without SuperHero in its name is rejected', () => {
-  const buf = mutate(ATHLETE, (j) => { for (const n of j.nodes) if (/SuperHero/.test(n.name || '')) n.name = 'Body'; });
+  const buf = mutate(ATHLETE, (j) => { for (const n of j.nodes) if (/SuperHero/.test(n.name || '')) n.name = 'Mesh'; });
   assert.match(errorsOf(buf, 'body'), /SuperHero/);
 });
 

@@ -105,6 +105,7 @@ export function checkAsset(buf, kind, contract = CONTRACT) {
     const meshNodes = json.nodes.filter((n) => n.mesh !== undefined && n.skin !== undefined);
     const bodyRe = new RegExp(contract.body.meshNamePattern, 'i');
     if (!meshNodes.some((n) => bodyRe.test(n.name || ''))) errors.push(`no skinned mesh named like /${contract.body.meshNamePattern}/i (found: ${meshNodes.map((n) => n.name).join(', ') || 'none'}); kit colours are painted on that mesh`);
+    if (meshNodes.some((n) => n.name === 'Body')) for (const part of contract.body.modularParts) if (!meshNodes.some((n) => n.name === part)) errors.push(`modular body has no ${part} mesh (a Body mesh means the kit is separate meshes: ${contract.body.modularParts.join(', ')})`);
 
     const r = contract.body.restPose;
     if (pos.Head && !inRange(pos.Head.y, r.headY)) errors.push(`Head bone at y=${f2(pos.Head.y)} m, expected ${r.headY[0]} to ${r.headY[1]} (wrong units or scale?)`);

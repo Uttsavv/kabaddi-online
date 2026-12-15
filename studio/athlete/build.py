@@ -1,7 +1,7 @@
 # Build a MakeHuman (CC0, via ara3d-data) athlete, T-posed to the Quaternius rig, weights mapped to UE bone names.
 import sys, json, numpy as np, os
 sys.path.insert(0, os.path.dirname(__file__)); import pack
-D = '/root/dl/ara/data/assets/'
+D = os.environ.get('MH_DATA', os.path.expanduser('~/.cache/kabaddi/ara3d-data/assets')).rstrip('/') + '/'
 cfg = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
 OUT = cfg.get('out', '/root/wb/mh/out/athlete')
 m, A = pack.load(D + 'base.pack'); P0 = A['positions'].reshape(-1, 3).astype(np.float64)
@@ -149,87 +149,134 @@ def emit(name, X, vw, uvs, tris, mat):
     return {'name': name, 'pos': pos, 'uv': uv, 'si': si, 'sw': sw, 'idx': idx, 'mat': mat}
 parts = []
 reg = A['regions']; fv = A['faceVerts']; fu = A['faceUVs']
-keep = np.array([all(reg[fv[4*f+j]] != 255 for j in range(4)) for f in range(len(fv) // 4)])
+cat = json.load(open(D + 'catalog.json'))
+TEX = cfg.get('texSize', {})
+def tex(name, kind):
+    # shrink small parts' textures (eyes, brows, hair) so a phone build stays light
+    size = TEX.get(kind)
+    if not size: return 'textures/' + name
+    from PIL import Image
+    os.makedirs(OUT + '_tex', exist_ok=True); dst = f'{OUT}_tex/{name}'
+    im = Image.open(D + 'textures/' + name); im.resize((min(size, im.width), min(size, im.height)), Image.LANCZOS).save(dst, quality=88) if name.endswith('.jpg') else im.resize((min(size, im.width), min(size, im.height)), Image.LANCZOS).save(dst, optimize=True)
+    return os.path.abspath(dst)
+# ---- worn items: separate meshes fitted to this body (MakeHuman proxy binding: each
+# garment vertex is a weighted sum of three body vertices plus a scaled offset).
+wear = cfg.get('wear', [])
+def item(kind, idd): return [x for x in cat[kind] if x['id'] == idd][0]
+def fitted(file, snug=1.0):
+    pm, PA = pack.load(D + file); refs = PA['refs'].reshape(-1, 3); ws = PA['weights'].reshape(-1, 3); of = PA['offsets'].reshape(-1, 3)
+    scl = np.array([abs(P[a][ax] - P[b][ax]) / s for ax, (a, b, s) in enumerate(pm['scale'])])
+    return pm, PA, (P[refs] * ws[..., None]).sum(1) + of * scl * snug, refs, ws
+def edge(w, k, inf): return head[BI[w[k][0]]][1] + w[k][1] if k in w else inf
+def band(w, y, margin=0.0):
+    lo = edge(w, 'min', -1e9); hi = edge(w, 'max', 1e9)
+    return (y >= lo + (margin if 'min' in w else 0)) & (y < hi - (margin if 'max' in w else 0))
+hidden = set()
+for w in wear:
+    pm, PA, X, _, _ = fitted(item(w['kind'], w['id'])['file'], w.get('snug', 1.0))
+    dv = PA['deleteVerts'].astype(np.int64)
+    # a body vertex stays hidden only where the kept part of the garment covers it
+    if len(dv): dv = dv[band(w, P[dv][:, 1], w.get('margin', 0.25))]
+    hidden.update(int(v) for v in dv)
+keep = np.array([all(reg[fv[4*f+j]] != 255 for j in range(4)) and not any(fv[4*f+j] in hidden for j in range(4)) for f in range(len(fv) // 4)])
 # delete verts hidden under clothes (none used now)
 Xb = lbs(P, base_w)
 btris = faces_tris(fv, fu, None, keep)
-cat = json.load(open(D + 'catalog.json'))
 skin = cfg.get('skin', 'young_asian_male'); sk = [s for s in cat['skins'] if s['id'] == skin][0]
-bodyp = emit('SuperHero_Body', Xb, base_w, A['uvs'], btris, {'map': 'textures/' + sk['material']['diffuse'], 'color': sk['material']['color']})
-# kit regions: 0 skin, 1 jersey (sleeveless vest), 2 shorts
-wy = Hn['spine04'][1] - 0.15; nb = Hn['neck01'][1]; kneeY = Hn['lowerleg01.L'][1]; hipY = Hn['upperleg01.L'][1]
-shortY = kneeY + 0.55 * (hipY - kneeY); shX = abs(Hn['upperarm01.L'][0]) - 0.18
-armset = {BI[n] for n in BI if n.split('.')[0] in ('shoulder01','upperarm01','upperarm02','lowerarm01','lowerarm02','wrist') or n.startswith(('finger','metacarpal'))}
-headset = {BI[n] for n in BI if n.split('.')[0] in ('neck02','neck03','head') or BI[n] > 0 and n.split('.')[0] not in [b['name'].split('.')[0] for b in bones if b['name'].startswith(('spine','root','pelvis','upperleg','lowerleg','foot','toe','clavicle','breast','neck01'))] and n not in [x for x in BI if x.split('.')[0] in ('shoulder01','upperarm01','upperarm02','lowerarm01','lowerarm02','wrist')] and not n.startswith(('finger','metacarpal'))}
-vreg = np.zeros(len(P), np.uint8)
-for v in range(len(P)):
-    x, y, z = Xb[v]
-    wa = sum(w for bi, w in base_w[v] if bi in armset); wh = sum(w for bi, w in base_w[v] if bi in headset)
-    if wa > 0.3 or wh > 0.3: continue
-    if wy <= y <= nb - 0.05:
-        if abs(x) > shX and y > nb - 1.2: continue  # armhole
-        if z > 0 and abs(x) < 0.55 and y > nb - 0.55: continue  # scoop neck front
-        if z <= 0 and abs(x) < 0.6 and y > nb - 0.3: continue  # back neck
-        vreg[v] = 1
-    elif shortY <= y < wy: vreg[v] = 2
-# carry through emitted vertex map
-key = {}; reg = []
-for t in btris:
-    for v, u in t:
-        kk = (int(v), int(u))
-        if kk not in key: key[kk] = 1; reg.append(int(vreg[v]))
-bodyp['reg'] = reg
-# ---- kit mask in UV space (R = jersey, G = shorts), classified per texel from interpolated rest position
-from PIL import Image
-MS = cfg.get('maskSize', 1024)
-vpos = Xb; varm = np.array([sum(w for bi, w in base_w[v] if bi in armset) for v in range(len(P))]); vhead = np.array([sum(w for bi, w in base_w[v] if bi in headset) for v in range(len(P))])
-def classify(x, y, z, wa, wh):
-    j = (wa < 0.3) & (wh < 0.3) & (y >= wy) & (y <= nb - 0.05)
-    j &= ~((np.abs(x) > shX) & (y > nb - 1.2))
-    j &= ~((z > 0) & (np.abs(x) < 0.55) & (y > nb - 0.55))
-    j &= ~((z <= 0) & (np.abs(x) < 0.6) & (y > nb - 0.3))
-    sh = (wa < 0.3) & (wh < 0.3) & (y >= shortY) & (y < wy)
-    return j, sh
-mask = np.zeros((MS, MS, 3), np.uint8)
-uvs = A['uvs']
-for t in btris:
-    vs = [v for v, u in t]; us = np.array([[uvs[2*u] * MS, (1 - uvs[2*u+1]) * MS] for v, u in t])
-    x0, y0 = np.floor(us.min(0)).astype(int); x1, y1 = np.ceil(us.max(0)).astype(int)
-    x0 = max(x0 - 1, 0); y0 = max(y0 - 1, 0); x1 = min(x1 + 1, MS - 1); y1 = min(y1 + 1, MS - 1)
-    gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
-    (ax, ay), (bx, by), (cx, cy) = us
-    den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
-    if abs(den) < 1e-12: continue
-    l1 = ((by - cy) * (gx - cx) + (cx - bx) * (gy - cy)) / den; l2 = ((cy - ay) * (gx - cx) + (ax - cx) * (gy - cy)) / den; l3 = 1 - l1 - l2
-    ins = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
-    if not ins.any(): continue
-    L = np.stack([l1[ins], l2[ins], l3[ins]], 1)
-    X = L @ vpos[vs]; wa = L @ varm[vs]; wh = L @ vhead[vs]
-    j, sh = classify(X[:, 0], X[:, 1], X[:, 2], wa, wh)
-    yy = (gy[ins] - 0.5).astype(int); xx = (gx[ins] - 0.5).astype(int)
-    mask[yy, xx, 0] = np.maximum(mask[yy, xx, 0], j * 255); mask[yy, xx, 1] = np.maximum(mask[yy, xx, 1], sh * 255)
-Image.fromarray(mask).save(OUT + '_kitmask.png')
-bodyp['mat']['kitmask'] = OUT + '_kitmask.png'
+bodyp = emit(cfg.get('bodyName', 'SuperHero_Body'), Xb, base_w, A['uvs'], btris, {'map': tex(sk['material']['diffuse'], 'skin'), 'color': sk['material']['color']})
+if not wear:
+    # kit regions: 0 skin, 1 jersey (sleeveless vest), 2 shorts
+    wy = Hn['spine04'][1] - 0.15; nb = Hn['neck01'][1]; kneeY = Hn['lowerleg01.L'][1]; hipY = Hn['upperleg01.L'][1]
+    shortY = kneeY + 0.55 * (hipY - kneeY); shX = abs(Hn['upperarm01.L'][0]) - 0.18
+    armset = {BI[n] for n in BI if n.split('.')[0] in ('shoulder01','upperarm01','upperarm02','lowerarm01','lowerarm02','wrist') or n.startswith(('finger','metacarpal'))}
+    headset = {BI[n] for n in BI if n.split('.')[0] in ('neck02','neck03','head') or BI[n] > 0 and n.split('.')[0] not in [b['name'].split('.')[0] for b in bones if b['name'].startswith(('spine','root','pelvis','upperleg','lowerleg','foot','toe','clavicle','breast','neck01'))] and n not in [x for x in BI if x.split('.')[0] in ('shoulder01','upperarm01','upperarm02','lowerarm01','lowerarm02','wrist')] and not n.startswith(('finger','metacarpal'))}
+    vreg = np.zeros(len(P), np.uint8)
+    for v in range(len(P)):
+        x, y, z = Xb[v]
+        wa = sum(w for bi, w in base_w[v] if bi in armset); wh = sum(w for bi, w in base_w[v] if bi in headset)
+        if wa > 0.3 or wh > 0.3: continue
+        if wy <= y <= nb - 0.05:
+            if abs(x) > shX and y > nb - 1.2: continue  # armhole
+            if z > 0 and abs(x) < 0.55 and y > nb - 0.55: continue  # scoop neck front
+            if z <= 0 and abs(x) < 0.6 and y > nb - 0.3: continue  # back neck
+            vreg[v] = 1
+        elif shortY <= y < wy: vreg[v] = 2
+    # carry through emitted vertex map
+    key = {}; reg = []
+    for t in btris:
+        for v, u in t:
+            kk = (int(v), int(u))
+            if kk not in key: key[kk] = 1; reg.append(int(vreg[v]))
+    bodyp['reg'] = reg
+    # ---- kit mask in UV space (R = jersey, G = shorts), classified per texel from interpolated rest position
+    from PIL import Image
+    MS = cfg.get('maskSize', 1024)
+    vpos = Xb; varm = np.array([sum(w for bi, w in base_w[v] if bi in armset) for v in range(len(P))]); vhead = np.array([sum(w for bi, w in base_w[v] if bi in headset) for v in range(len(P))])
+    def classify(x, y, z, wa, wh):
+        j = (wa < 0.3) & (wh < 0.3) & (y >= wy) & (y <= nb - 0.05)
+        j &= ~((np.abs(x) > shX) & (y > nb - 1.2))
+        j &= ~((z > 0) & (np.abs(x) < 0.55) & (y > nb - 0.55))
+        j &= ~((z <= 0) & (np.abs(x) < 0.6) & (y > nb - 0.3))
+        sh = (wa < 0.3) & (wh < 0.3) & (y >= shortY) & (y < wy)
+        return j, sh
+    mask = np.zeros((MS, MS, 3), np.uint8)
+    uvs = A['uvs']
+    for t in btris:
+        vs = [v for v, u in t]; us = np.array([[uvs[2*u] * MS, (1 - uvs[2*u+1]) * MS] for v, u in t])
+        x0, y0 = np.floor(us.min(0)).astype(int); x1, y1 = np.ceil(us.max(0)).astype(int)
+        x0 = max(x0 - 1, 0); y0 = max(y0 - 1, 0); x1 = min(x1 + 1, MS - 1); y1 = min(y1 + 1, MS - 1)
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        (ax, ay), (bx, by), (cx, cy) = us
+        den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(den) < 1e-12: continue
+        l1 = ((by - cy) * (gx - cx) + (cx - bx) * (gy - cy)) / den; l2 = ((cy - ay) * (gx - cx) + (ax - cx) * (gy - cy)) / den; l3 = 1 - l1 - l2
+        ins = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+        if not ins.any(): continue
+        L = np.stack([l1[ins], l2[ins], l3[ins]], 1)
+        X = L @ vpos[vs]; wa = L @ varm[vs]; wh = L @ vhead[vs]
+        j, sh = classify(X[:, 0], X[:, 1], X[:, 2], wa, wh)
+        yy = (gy[ins] - 0.5).astype(int); xx = (gx[ins] - 0.5).astype(int)
+        mask[yy, xx, 0] = np.maximum(mask[yy, xx, 0], j * 255); mask[yy, xx, 1] = np.maximum(mask[yy, xx, 1], sh * 255)
+    Image.fromarray(mask).save(OUT + '_kitmask.png')
+    bodyp['mat']['kitmask'] = OUT + '_kitmask.png'
 parts.append(bodyp)
-def proxy(file, name, mat):
-    pm, PA = pack.load(D + file); refs = PA['refs'].reshape(-1, 3); ws = PA['weights'].reshape(-1, 3); of = PA['offsets'].reshape(-1, 3)
-    scl = np.array([abs(P[a][ax] - P[b][ax]) / s for ax, (a, b, s) in enumerate(pm['scale'])])
-    X = (P[refs] * ws[..., None]).sum(1) + of * scl
+def proxy(file, name, mat, w=None):
+    pm, PA, X, refs, ws = fitted(file, (w or {}).get('snug', 1.0))
     vw = []
-    for r, w in zip(refs, ws):
+    for r, ww3 in zip(refs, ws):
         acc = {}
-        for rr, ww in zip(r, w):
+        for rr, ww in zip(r, ww3):
             for bi, bw in base_w[int(rr)]: acc[bi] = acc.get(bi, 0) + bw * ww
         vw.append([(k, v) for k, v in acc.items() if v > 1e-4])
     Xp = lbs(X, vw)
-    tris = faces_tris(PA['faceVerts'], PA['faceUVs'], PA['faceSizes'])
+    fvv, sizes = PA['faceVerts'], PA['faceSizes']; starts = np.concatenate([[0], np.cumsum(sizes)[:-1]]).astype(np.int64)
+    keepf = None
+    if w and ('min' in w or 'max' in w):
+        cy = np.array([X[fvv[st:st + int(c)], 1].mean() for st, c in zip(starts, sizes)]); keepf = band(w, cy)
+        # drop slivers the cut leaves behind (small islands of faces)
+        par = list(range(len(X)))
+        def root(a):
+            while par[a] != a: par[a] = par[par[a]]; a = par[a]
+            return a
+        for st, c, k in zip(starts, sizes, keepf):
+            if k:
+                for v in fvv[st + 1:st + int(c)]: par[root(int(v))] = root(int(fvv[st]))
+        comp = np.array([root(int(fvv[st])) for st in starts]); cnt = {}
+        for cpt, k in zip(comp, keepf):
+            if k: cnt[cpt] = cnt.get(cpt, 0) + 1
+        big = max(cnt.values()); keepf &= np.array([cnt.get(cpt, 0) >= 0.05 * big for cpt in comp])
+    tris = faces_tris(fvv, PA['faceUVs'], sizes, keepf)
     return emit(name, Xp, vw, PA['uvs'], tris, mat)
-def pmat(item): mm = item['material']; return {'map': 'textures/' + mm['diffuse'], 'color': mm['color'], 'alpha': mm['alpha'], 'double': mm['doubleSided']}
+def pmat(item, kind=None): mm = item['material']; return {'map': tex(mm['diffuse'], kind), 'color': mm['color'], 'alpha': mm['alpha'], 'double': mm['doubleSided']}
 eyes = [e for e in cat['eyes'] if e['id'] == cfg.get('eyes', 'brown')][0]
-parts.append(proxy(cat['eyeMesh'].replace('high-poly', 'low-poly'), 'Eyes', pmat(eyes)))
+parts.append(proxy(cat['eyeMesh'].replace('high-poly', 'low-poly'), 'Eyes', pmat(eyes, 'eyes')))
 for kind, idd, nm in (('eyebrows', cfg.get('brows', 'eyebrow001'), 'Brows'), ('eyelashes', 'eyelashes01', 'Lashes'), ('hair', cfg.get('hair', 'short02'), 'Hair')):
     if not idd: continue
-    it = [x for x in cat[kind] if x['id'] == idd][0]; parts.append(proxy(it['file'], nm, pmat(it)))
+    it = [x for x in cat[kind] if x['id'] == idd][0]; parts.append(proxy(it['file'], nm, pmat(it, kind)))
+for w in wear:
+    it = item(w['kind'], w['id']); mt = pmat(it, w['kind'])
+    if 'tint' in w: mt['tint'] = w['tint']; mt['map'] = tex(it['material']['dye'], w['kind'])  # shading only: the game colours it
+    parts.append(proxy(it['file'], w['name'], mt, w))
 # UE joint world positions (posed, meters)
 def H2(n): return (Hn[n] * SC).tolist()
 def T2(n): i = BI[n]; return ((R[n] @ (tail[i] - head[i]) + Hn[n]) * SC).tolist()

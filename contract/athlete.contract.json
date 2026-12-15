@@ -74,7 +74,8 @@
     "ball_leaf_r": "ball_r"
   },
   "body": {
-    "meshNamePattern": "SuperHero",
+    "meshNamePattern": "SuperHero|^Body$",
+    "modularParts": ["Jersey", "Shorts", "Shoes"],
     "restPose": {
       "headY": [
         1.4,
@@ -131,6 +132,7 @@
   "files": {
     "raid/assets/athlete.glb": "body",
     "studio/athlete/athlete_mh.glb": "body",
+    "studio/athlete/kit.glb": "body",
     "studio/clips/kabaddi_moves.glb": "moves",
     "studio/mocap/kabaddi_mocap.glb": "mocap"
   }

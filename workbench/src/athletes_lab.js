@@ -11,9 +11,15 @@ import { clampPose, restFrames } from '../../raid/src/anatomy.js';
 import { mixClean } from '../../raid/src/clippose.js';
 
 // Another body on the same rig (bone names match), e.g. a newer model version.
+// A modular body (studio/athlete/kit.glb) has the kit as separate meshes: each one is a single region.
+const PART_REGION = { Body: 0, Jersey: 1, Shorts: 2 };
 export async function loadBody(b64) {
   const g = await new GLTFLoader().parseAsync(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer, '');
-  g.scene.traverse((o) => { if (o.isSkinnedMesh && /SuperHero/i.test(o.name)) paintRegions(o); });
+  g.scene.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    if (/SuperHero/i.test(o.name)) paintRegions(o);
+    else if (o.name in PART_REGION) o.geometry.setAttribute('region', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count).fill(PART_REGION[o.name]), 1));
+  });
   return { scene: g.scene, clips: Object.fromEntries(g.animations.map((a) => [a.name, a])) };
 }
 export async function loadAthlete(b64, movesB64) {
