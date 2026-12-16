@@ -589,8 +589,9 @@ function drawMini() {
 // the IK layer put hands and feet on the exact contact point.
 const V3 = () => new THREE.Vector3();
 const _h1 = V3(), _h2 = V3(), _f1 = V3();
-function locoClip(p, sp, ready) {
-  if (sp < 0.3) return { clip: ready ? (p === game.raider ? 'MC_stance' : 'MC_stance_def') : 'Idle_Loop', speed: 1 };
+function locoClip(p, sp, ready, forward) {
+  if (sp < 0.3) return { clip: ready ? (p === game.raider ? 'raidReady' : 'coverReady') : 'idle', t0: p.id*.13 % 1 };
+  if (forward && sp < 4.6) return { clip: sp < 2 ? 'walk' : 'run', metresPerSecond: sp };
   if (ready && sp < 2.6) return { clip: 'Crouch_Fwd_Loop', speed: clamp(sp / 1.05, 0.7, 2.4) };
   if (sp < 4.6) return { clip: 'Jog_Fwd_Loop', speed: clamp(sp / 3.4, 0.6, 1.5) };
   return { clip: 'Sprint_Loop', speed: clamp(sp / 6.3, 0.75, 1.35) };
@@ -644,14 +645,14 @@ function driveAthletes(dt) {
     else if (ph === 'post' && game.result && p.team === (game.result.kind === 'success' ? game.raiding : game.defTeam) && (game.result.pts[p.team] || 0) > 0 && !p.out) d = { clip: 'Yes', key: 'post' };
     else {
       // locomotion: body follows the run, the chest keeps facing the raider / your look
-      d = locoClip(p, sp, ready);
+      d = locoClip(p, sp, ready, Math.abs(angDiff(p.yaw, Math.atan2(p.vz, p.vx))) < .9);
       if (sp > 0.3) {
         const mv = Math.atan2(p.vz, p.vx), off = angDiff(p.yaw, mv);
         if (Math.abs(off) > 2.0) { bodyYaw = p.yaw; d.speed = -Math.abs(d.speed) * 0.9; } // backpedal
         else if (Math.abs(off) > 0.9 && ready) { bodyYaw = p.yaw + clamp(off, -0.9, 0.9); faceYaw = p.yaw; } // shuffle sideways
         else { bodyYaw = mv; faceYaw = p.yaw; }
       }
-      if (!ready && p.team !== game.defTeam && game.raider !== p && live) d = { clip: 'Idle_FoldArms_Loop', speed: 1 };
+      if (!ready && p.team !== game.defTeam && game.raider !== p && live) d = { clip: 'idle', t0: (i*.13)%1 };
       // linked hands in a chain
       if (a.hl) hl = _h1.set(a.hlx, a.hly + 0.08, a.hlz);
       if (a.hr) hr = _h2.set(a.hrx, a.hry + 0.08, a.hrz);

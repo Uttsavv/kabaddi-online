@@ -1,3 +1,4 @@
+import { movementClips, movements, strideAction } from '../../raid/src/movement.js';
 import { soleHeight } from '../../raid/src/posture.js';
 import { courtKit, dressPlayer } from '../../raid/src/courtKit.js';
 import { correctiveRig, driveCorrectives } from '../../raid/src/correctives.js';
@@ -21,7 +22,7 @@ export async function loadAthlete(b64, movesB64) {
     for (const a of m.animations) clips[a.name] = a;
   }
   g.scene.traverse((o) => { if (o.isSkinnedMesh && /SuperHero/i.test(o.name)) paintRegions(o); });
-  return { scene: g.scene, clips };
+  return { scene: g.scene, clips, basics: movementClips(g.scene) };
 }
 
 // 0 = skin (texture), 1 = jersey, 2 = shorts. Worked out from bone weights.
@@ -157,6 +158,7 @@ export class Athletes {
       const fit = clipFit(rec.bones);
       for (const k in asset.clips) { const a = rec.mixer.clipAction(fitClip(asset.clips[k], fit.ratio, fit.offset)); rec.actions[k] = a; }
       if (opt.slim && !player) { const h = 0.97 + 0.06 * ((p.skinTone ?? 0.5) - 0.5) * 2; root.userData.scl = [h, h, h]; } // uniform: a width-only scale shears the body as it bends
+      for (const k in asset.basics) rec.actions[k] = rec.mixer.clipAction(asset.basics[k]);
       if (player) root.scale.setScalar(player.height);
       scene.add(root); this.list.push(rec);
     });
@@ -168,16 +170,18 @@ export class Athletes {
     const r = this.list[i];
     const key = d.clip + '|' + (d.key ?? '');
     const a = r.actions[d.clip]; if (!a) return;
+    const previous = r.cur;
     if (key !== r.curKey) {
       const fade = d.fade ?? 0.18;
       a.reset(); a.enabled = true; a.setEffectiveWeight(1);
       a.setLoop(d.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = !!d.once;
       if (d.t0) a.time = d.t0 * a.getClip().duration;
       a.play();
-      if (r.cur && r.cur !== a) a.crossFadeFrom(r.cur, fade, false); else a.fadeIn(fade);
+      if (r.cur && r.cur !== a) a.crossFadeFrom(r.cur, fade, false); else if (r.cur) a.fadeIn(fade);
       r.cur = a; r.curKey = key;
     }
-    a.setEffectiveTimeScale(d.speed ?? 1);
+    a.setEffectiveTimeScale(d.metresPerSecond == null ? d.speed ?? 1
+      : strideAction(a, previous, d.metresPerSecond, r.root.scale.y));
   }
 
   // Place the root, run the mixer, then layer twist + IK on top.
@@ -223,7 +227,9 @@ export class Athletes {
     if (wr > 0.01 && r.tr) twoBone(B.upperarm_r, B.lowerarm_r, B.hand_r, r.tr, _d.copy(fwd).multiplyScalar(-1).add(_c.set(0, -1, 0)).normalize(), wr);
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
     if (o.step && !globalThis.NOFEET) this.stepFeet(r, dt, o, fwd); else if (r.feet) r.feet = null;
-    clampPose(r.root, r.bones, r.rest, true);
+    // Preserve authored bend planes unless a procedural target changed them.
+    const solved = movements[r.cur?.getClip().name] && Math.max(wl,wr,wf)<=.01 && !o.step && !o.stance;
+    clampPose(r.root, r.bones, r.rest, true, solved);
     driveCorrectives(r.correctives);
     // Measure the actual sole after IK. Leave upward travel intact on jumps.
     if (r.shoes) {

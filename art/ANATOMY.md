@@ -1,3 +1,115 @@
+# Basic movement for the full squads
+
+Open [Workbench](../workbench/index.html) → **Characters → Models**. Choose v12 for detail
+or v11 for match geometry. **Motion inspector → Basic movement** opens on a standing
+weight shift. Switch the lead, choose a player from either squad and orbit the body.
+Select **Right arm** or **Left arm** to follow the elbow, wrist and fingers through
+a cycle. Side and three-quarter views look from the selected arm's side. Use comma
+and period to step 1/30 s. For a height-matched comparison of the two meshes, choose
+the other resolution under **Compare with**. The earlier static poses and raw clips
+are still available below this group. Select the static **Standing** for **Inspect face**.
+
+[Workbench playback](Movement-Workbench.mp4) shows v12 in orange from the front and
+v11 in blue from the side with opposite leads. Arm close-ups start at 33.64 s and
+half speed starts at 43.12 s. [Blender playback](Movement-Blender.mp4) shows the
+same studies in clay from the front, profile and rear three-quarter views. Half
+speed starts at 33.64 s. The cuts between marked studies are deliberate. In
+[Movement.blend](Movement.blend), scrub these ranges at 25 fps or set a preview
+range for a single loop. The clay view keeps the athletes at rig scale. Workbench
+applies each player's height, kit, hair and eye tracking.
+
+| Study | Frames | What to watch |
+| --- | --- | --- |
+| Standing | 1–140 | The hips shift under the shoulders. Both shoes stay flat. |
+| Step into position, raider | 141–230 | Load the support foot before moving the lead foot. Set the trail foot and return. |
+| Step into position, defender | 231–320 | Widen one foot at a time. Keep the hands clear of the rising thighs. |
+| Raider ready | 321–400 | Staggered feet, reach on the lead side, head level. |
+| Defender ready | 401–480 | Weight inside the wider base, both hands available. |
+| Walk | 481–507 | Opposite arm and leg, heel contact, forefoot roll and double support. |
+| Run | 508–524 | Elbows drive past the ribs. Both feet clear the mat between contacts. |
+| Walk from rest and stop | 525–659 | Short first step, build speed, shorten the last step and settle. |
+| Run from rest and stop | 660–761 | Check the first push, recovery, braking and final plant in profile. |
+| Friendly wave | 762–841 | The shoulder opens the bend plane, the palm turns out and the hand softens on return. |
+
+## What changed and why
+
+- Both roster rigs put the left arm along +X, with the palm down and thumb toward
+  +Z in bind. Bone-local axes differ on the two sides. The shin already points
+  about 6° back. Measure the links in the parent rest frames before solving.
+  MHR wrist twist weights feed the lower arm on this skeleton. A separate twist
+  bone is unavailable. Rotate the forearm before adding small wrist deviations.
+- The reference clips use a different hip and ankle offset. At 0.10 s in the
+  embedded v11 Walk_Loop, spine redistribution alone moved the left wrist
+  about 66 mm forward. Isolating elbow hinge repair moved it about 5 mm sideways.
+  A valid elbow angle alone says little about that path. The new curves use
+  the roster's own bind pose and share the bend across pelvis and spine.
+  Applying the reference clip translation fit again would change ankle height.
+- In the first dressed pass the fingers could cross the shorts as the hip
+  shifted away from the support side. The shoulder now opens slightly through
+  transfer. The new elbow arcs come from shoulder rotation and mirrored flexion.
+  The game keeps the authored bend planes unless procedural targets intervene.
+  Contact IK still goes through hinge repair. Joint limits, skin weights,
+  player keys and corrective shapes are unchanged.
+- `raid/src/movement.js` samples absolute time. The game builds five shared
+  mixer clips once on roster load. Walk and run use 60 or more samples/s,
+  standing and ready use 15. Forward velocity and player height set cadence.
+  Workbench uses the same curves directly and follows root travel. The two
+  step studies, starts and stops, and wave are inspection sequences. Live
+  play uses crossfades in response to input. The specialist sprint, shuffle,
+  backpedal, chain contacts, raids and tackles still have their own paths.
+
+## Acceptance checks for the next move
+
+These are project targets at unit scale. Sample both leads on both meshes at
+60 Hz or higher. Run `node --test test/movement.test.mjs` and compare skinned
+frames at normal and half speed. Check the seam and scrub backwards too.
+
+| Measure | Target |
+| --- | --- |
+| Elbow plane | The signed upper-arm × forearm normal has dot product above 0.96 with the shoulder's carried hinge axis. Successive normals have dot product above 0.97. |
+| Wrist and fingers | Forearm to wrist–middle knuckle angle stays below 0.39 rad (22.4°). In standing, palms face inward with dot product above 0.90 and the middle fingertip curls over 20 mm toward the palm. |
+| Wave | From 1.05 to 2.20 s the palm normal has forward component above 0.80 and the wrist clears its elbow by 200 mm. |
+| Weight transfer | Standing pelvis travel spans 75–110 mm laterally. Apply the full role-specific ranges in `raid/src/posture.js` at every ready sample, including gaze and support margin. |
+| Contact | Lowest shoe vertex within 2 mm of the floor in non-running studies. No penetration over 2 mm. Run flight clears 10 mm. From 11% of stride through toe-off the ball joint drifts less than 1 mm in court space. |
+| Timing | Walk covers 1.26 m in 1.08 s with 62% support per foot. Run covers 2.21 m in 0.68 s with 36% support. Both start and finish the timed bouts at rest. |
+| Replay | Local transforms match within 0.00001 across the seam and repeat exactly on seek. Preserve stride phase through walk/run changes. After the first 0.2 s of a mixer transition each wrist and ankle stays within 9 mm of the study in straight travel. |
+
+The surface test samples the broad-legged build with correctives active. It flags
+clusters of four or more hand vertices sharing 8.3 mm cells with thigh or torso
+vertices. This is a proximity check. It can miss triangle crossings and still
+needs an oblique view. Verify each new interaction with its actual IK targets.
+The straight-stride contact tolerance does not cover an abrupt turn or an
+interrupted blend. In the review pass the ready knee averages ranged from
+62° to 64° and the run reached about 32 mm of flight clearance.
+
+### Rebuild the review
+
+Use Blender 4.5, Node, Chrome and FFmpeg with drawtext from the repository root. The Blender script
+creates a separate study from the editable rig in Roster.blend. It writes only
+the new file to the temporary directory. It transfers rest-relative rotations
+and corrective and eyelid weights. The original roster GLBs supply the rig
+and skins and need no rebake for a curve edit.
+
+```sh
+work=$(mktemp -d)
+node art/movement.mjs "$work/movement.json"
+"$BLENDER" -b art/Roster.blend --python-exit-code 1 -P art/movement.py -- "$work"
+"$BLENDER" -b "$work/Movement.blend" -o "$work/blender/####" -a
+for dir in raid raidlab workbench; do
+  (cd "$dir" && node build.mjs && cp dist/index.html index.html)
+done
+node art/review_movement.mjs "$work"
+python3 art/movement_reels.py "$work"
+npm run check
+npm run perf
+```
+
+The viewport capture writes matching 25 fps sequences for front and side,
+then two shorter close-up sequences. Pair front with side and hands with
+reverse. Review at 25 fps and again at 12.5 fps before replacing evidence.
+
+---
+
 # Kabaddi athlete review · orange v4
 
 **First pass — give the legs more load-bearing mass and soften the outer chest.** In the front view of Chain shuffle at 2.17 s, the jersey flares into the sleeves while the thighs narrow abruptly below the shorts. The calves end in thin, straight stalks above broad shoes. Keep the reach. Change the contours before changing bone lengths.

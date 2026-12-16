@@ -321,12 +321,12 @@ const ORDER = ['~spine', 'neck_01', 'Head',
   ...['l', 'r'].flatMap((s) => [`!calf_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`, `clavicle_${s}`, `!lowerarm_${s}`, `lowerarm_${s}`, `hand_${s}`])];
 
 /** Put knees and elbows on their hinge, then pull every joint inside LIMITS, parent first. */
-export function clampPose(root, bones, rest, torsoReady = false) {
+export function clampPose(root, bones, rest, torsoReady = false, hingesSolved = false) {
   root.updateMatrixWorld(true);
   let moved = 0;
   for (const n of ORDER) {
     if (n === '~spine') { if (!torsoReady) spreadSpine(root, bones, rest); }
-    else if (n[0] === '!') fixHinge(root, bones, rest, n.slice(1));
+    else if (n[0] === '!') { if (!hingesSolved) fixHinge(root, bones, rest, n.slice(1)); }
     else moved += clampJoint(root, bones, rest, n);
   }
   if (separateLimbs(root, bones, rest)) { moved++; for (const n of ['foot_l', 'ball_l', 'foot_r', 'ball_r']) if (bones[n]) clampJoint(root, bones, rest, n); }

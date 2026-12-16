@@ -1,5 +1,6 @@
 import { studyFace, updateFace } from '../../raid/src/face.js';
 import { courtKit, dressPlayer } from '../../raid/src/courtKit.js';
+import { movementRig, movements } from '../../raid/src/movement.js';
 import { stance } from './stance.js';
 import { shuffle, cycle } from './footwork.js';
 import { groundOffset } from './groundOffset.js';
@@ -618,7 +619,7 @@ for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name 
 
 // ================================================================= MODELS ==
 const poses = { relaxed:'Standing', raider:'Raider stance', defender:'Defender stance' };
-const MD = { sel:'body:v12', player:0, portrait:false, angle:0, clip:'relaxed', process:true };
+const MD = { sel:'body:v12', player:0, portrait:false, angle:0, clip:'idle', lead:'r', detail:'', process:true };
 const bodyV = () => (MD.sel.startsWith('body:') ? MD.sel.slice(5) : null);
 const verOf = (id) => DATA.VERSIONS.body.find((v) => v.id === id);
 const loadedModels = {}; // id -> { scene, clips, name, bytes }
@@ -638,17 +639,21 @@ const mdTab = tab({
       Object.fromEntries(src.clips.map((clip,i) => ['file'+i,clip]));
     this.embedded = embedded;
     const shared = id ? CLIPS : {};
-    if (!(MD.clip in embedded || MD.clip in shared || MD.clip === 'bind' || (id && (MD.clip === 'study' || poses[MD.clip])))) MD.clip = Object.keys(embedded)[0] || 'bind';
+    const motion = this.motion = hasRoster(id) && movements[MD.clip];
+    if (movements[MD.clip] && !motion) MD.clip = id ? 'relaxed' : 'bind';
+    if (!(motion || MD.clip in embedded || MD.clip in shared || MD.clip === 'bind' || (id && (MD.clip === 'study' || poses[MD.clip])))) MD.clip = Object.keys(embedded)[0] || 'bind';
     const clip = embedded[MD.clip] || shared[MD.clip];
     this.process = !!(id && clip && shared[MD.clip]);
     const edited = this.process && MD.process;
-    P.dur = clip?.duration || (MD.clip === 'study' ? cycle : 1);
+    P.dur = motion?.duration || clip?.duration || (MD.clip === 'study' ? cycle : 1);
     P.t = Math.min(P.t, P.dur);
     $('tr').style.display = MD.clip === 'bind' || poses[MD.clip] ? 'none' : '';
     syncTr();
+    if (motion && !hasRoster(MD.cmp)) MD.cmp = '';
     const compare = id && MD.cmp && MD.cmp !== id && BODIES[MD.cmp];
     const gap = MD.clip === 'bind' ? 1.08 : MD.clip === 'relaxed' ? .48 : .68;
     this.samples = [];
+    this.travel = 0;
     this.contacts?.forEach(m=>m.removeFromParent());
     this.contacts = [];
     for (const [i,version] of (compare ? [id,MD.cmp] : [id]).entries()) {
@@ -685,11 +690,19 @@ const mdTab = tab({
       if (MD.skel) extras.add(new THREE.SkeletonHelper(obj));
       obj.updateMatrixWorld(true);
       const st = modelStats(obj, i ? bodyOf(version) : src);
-      const scale = !edited && a?.player && poses[MD.clip] ? a.player.height : 1;
+      const scale = !edited && a?.player && (motion || poses[MD.clip]) ? a.player.height : 1;
       st.h *= scale;
       if (!i) { this.stats = st; st.clips = Object.keys(embedded).length; }
       if (MD.box) extras.add(new THREE.Box3Helper(st.box,0x2f7bff));
-      if (poses[MD.clip]) {
+      if (motion) {
+        const rig = movementRig(obj,a.bones);
+        obj.scale.setScalar(scale);
+        const z = obj.position.z;
+        this.samples.push(t => {
+          const travel = rig.sample(MD.clip,t,MD.lead)*scale;
+          obj.position.z = a.shadow.position.z = z+travel+this.travel;
+        });
+      } else if (poses[MD.clip]) {
         this.samples.push(stance(a.bones,MD.clip));
         obj.scale.setScalar(scale);
         obj.position.y += groundOffset(a) * scale;
@@ -731,15 +744,17 @@ const mdTab = tab({
       }
     }
     this.gap = compare ? gap : 0;
+    this.focusArm = motion && !compare && MD.detail;
+    this.tracking = null;
     this.canInspectFace = !compare && hasRoster(id) && MD.clip === 'relaxed';
-    const mode = poses[MD.clip] || (MD.clip === 'study' ? 'Original study' : MD.clip === 'bind' ? 'Bind pose' : edited ? 'Workbench' : 'Raw motion');
+    const mode = motion?.label || poses[MD.clip] || (MD.clip === 'study' ? 'Original study' : MD.clip === 'bind' ? 'Bind pose' : edited ? 'Workbench' : 'Raw motion');
     hud(id ? id+' · '+verOf(id).label+(compare ? '   /   '+MD.cmp+' · '+verOf(MD.cmp).label : '') : esc(src.name), mode+(clip ? '  ·  '+esc(clip.name) : MD.clip === 'study' ? '  ·  Chain shuffle' : ''));
     this.update();
     if (reframe) this.view();
   },
   view() {
     const h = Math.max(.25,this.stats.h);
-    const yaw = MD.angle * D2R;
+    const yaw = MD.angle * D2R * (this.focusArm === 'r' ? -1 : 1);
     if (MD.portrait && this.canInspectFace) {
       const actor = actors[0];
       const head = actor.bones.Head.getWorldPosition(new THREE.Vector3());
@@ -748,16 +763,46 @@ const mdTab = tab({
       frame([head.x,y,head.z],[head.x+d*Math.sin(yaw),y+.02,head.z+d*Math.cos(yaw)],true);
       return;
     }
+    if (this.focusArm) {
+      const d = Math.max(.98,.93/camera.aspect);
+      const [x,y,z] = this.tracking.toArray();
+      frame([x,y,z],[x+d*Math.sin(yaw),y+.045,z+d*Math.cos(yaw)],true);
+      return;
+    }
+    const z = this.tracking?.z || 0;
     const d = Math.max(h*1.96,(this.gap + h*.56)*3.05/Math.max(.25,camera.aspect));
-    frame([0,h*.5,0],[d*Math.sin(yaw),h*.59,d*Math.cos(yaw)],true);
+    frame([0,h*(this.motion ? .52 : .5),z],[d*Math.sin(yaw),h*.59,z+d*Math.cos(yaw)],true);
+  },
+  wrap() {
+    // Carry the fractional metre across the seam on the repeating studio grid.
+    if (this.motion?.gait && backdropKey==='studio') {
+      const {gait,bout,duration} = this.motion;
+      const strides = bout ? duration/gait.period-2 : 1;
+      this.travel = (this.travel+strides*gait.stride*actors[0].player.height)%1;
+    }
   },
   update(dt=0) {
     for (const sample of this.samples) sample(P.t);
+    // Follow translation without overwriting the inspector's orbit or zoom.
+    if (this.motion) {
+      const a = actors[0], side = this.focusArm;
+      const next = new THREE.Vector3(0,0,a.root.position.z+(this.gap*Math.sin(MD.angle*D2R)));
+      if (side) {
+        a.bones['lowerarm_'+side].getWorldPosition(next);
+        next.lerp(a.bones['hand_'+side].getWorldPosition(new THREE.Vector3()),.81);
+      }
+      if (this.tracking) {
+        const delta = next.clone().sub(this.tracking);
+        controls.target.add(delta);
+        camera.position.add(delta);
+      }
+      this.tracking = next;
+    }
     for (const actor of actors) {
       const face = actor.player?.face;
       if (!face || !dt) continue;
       if (this.canInspectFace && MD.portrait) studyFace(face,dt);
-      else updateFace(face,dt,{ active:['raider','defender'].includes(MD.clip) });
+      else updateFace(face,dt,{ active:!!this.motion?.role || ['raider','defender'].includes(MD.clip) });
     }
   },
   exit() { this.wires?.forEach(m=>m.dispose()); this.samples=[]; clearTimeout(this.h); },
@@ -773,15 +818,17 @@ const mdTab = tab({
     let h = hasRoster(bodyV()) ? `<div class="sec"><h3>Player</h3><select id="mdPlayer" aria-label="Player" style="width:100%">${rosterEntries().map(({team,p},i) => `<option value="${i}" ${i===MD.player?'selected':''}>${esc(team.short)} · #${esc(p.num)} ${esc(p.name)}</option>`).join('')}</select>
       ${this.canInspectFace ? `<div class="row"><button class="sm" id="mdFace">${MD.portrait?'Show full player':'Inspect face'}</button></div>${MD.portrait?'<p class="small mute">6 s loop · Raid, tackle and release</p>':''}` : ''}</div>` : '';
     h += `<div class="sec"><h3>Motion inspector</h3>
-      <select aria-label="Motion" style="width:100%" id="mdClip">${bodyV()?Object.entries(poses).map(([k,v])=>option(k,v)).join(''):''}${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
+      <select aria-label="Motion" style="width:100%" id="mdClip">${hasRoster(bodyV())?'<optgroup label="Basic movement">'+Object.entries(movements).map(([k,m])=>option(k,m.label)).join('')+'</optgroup>':''}${bodyV()?Object.entries(poses).map(([k,v])=>option(k,v)).join(''):''}${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
       <optgroup label="In this file">${Object.entries(this.embedded).map(([n,c])=>option(n,c.name||n)).join('')}</optgroup>
       ${bodyV()?'<optgroup label="Shared library">'+library.map(n=>option(n,clipLabel(n))).join('')+'</optgroup>':''}</select>
+      ${this.motion ? `<div class="row"><button class="sm" id="mdLead">${MD.lead==='r'?'Right':'Left'} lead · switch</button></div>
+        ${this.gap?'':`<div class="row">${[['','Full player'],['r','Right arm'],['l','Left arm']].map(([side,label])=>`<button class="sm ${side===MD.detail?'on':''}" data-arm="${side}">${label}</button>`).join('')}</div>`}` : ''}
       ${this.process ? `<div class="row"><button id="mdRaw" class="sm ${MD.process?'':'pri'}">Raw motion</button><button id="mdProcessed" class="sm ${MD.process?'pri':''}">Workbench</button></div>`:''}
-      <p class="small mute">${poses[MD.clip]?'Static pose with feet planted. Compare builds and inspect the silhouette from each angle.':MD.clip==='study'?'Load the outside foot, step, then gather. Authored drill with a low free hand. <a href="https://www.youtube.com/watch?v=uDA3kOwmD-g&amp;t=78s" target="_blank" rel="noopener">Match reference ↗</a>': MD.clip==='bind'?'Rest skeleton with no animation.':this.process && MD.process?'Applies hip fit, edits, joint limits and floor correction.':'Original clip transforms. No edits, scaling or floor correction.'}</p>
+      <p class="small mute">${this.motion?'Use comma and period to step through frames. Slow playback with the speed menu.':poses[MD.clip]?'Static pose with feet planted. Compare builds and inspect the silhouette from each angle.':MD.clip==='study'?'Load the outside foot, step, then gather. Authored drill with a low free hand. <a href="https://www.youtube.com/watch?v=uDA3kOwmD-g&amp;t=78s" target="_blank" rel="noopener">Match reference ↗</a>': MD.clip==='bind'?'Rest skeleton with no animation.':this.process && MD.process?'Applies hip fit, edits, joint limits and floor correction.':'Original clip transforms. No edits, scaling or floor correction.'}</p>
       <div class="row">${['Front','¾','Side','Back'].map((s,i)=>`<button class="sm" data-view="${[0,40,90,180][i]}">${s}</button>`).join('')}</div></div>`;
     if (bodyV()) { const v = verOf(bodyV()), cur = D.models.athlete.body === v.id;
       h += `<div class="sec"><h3>Version ${esc(v.id)} ${cur ? '<span class="tag">selected</span>' : '<button class="sm pri" id="mdUse">Use for previews</button>'}</h3><p><b>${esc(v.label)}</b></p><p class="small mute">${esc(v.date)} · <code>kabaddi/${esc(v.file)}</code></p><p class="small mute">${esc(v.note)}</p>
-        <label class="fld"><span>Compare with</span><select id="mdCmp"><option value="">(nothing)</option>${DATA.VERSIONS.body.filter((x) => x.id !== v.id).map((x) => `<option value="${x.id}" ${MD.cmp === x.id ? 'selected' : ''}>${esc(x.id + ' · ' + x.label)}</option>`).join('')}</select></label></div>`; }
+        <label class="fld"><span>Compare with</span><select id="mdCmp"><option value="">(nothing)</option>${DATA.VERSIONS.body.filter((x) => x.id !== v.id && (!this.motion || hasRoster(x.id))).map((x) => `<option value="${x.id}" ${MD.cmp === x.id ? 'selected' : ''}>${esc(x.id + ' · ' + x.label)}</option>`).join('')}</select></label></div>`; }
     h += `<div class="sec"><h3>${bodyV() ? 'Stats' : esc(loadedModels[MD.sel].name)}</h3>
       <div class="stat"><div><b>${st.h.toFixed(2)} m</b><span>height</span></div><div><b>${(st.tris / 1000).toFixed(1)}k</b><span>triangles</span></div><div><b>${st.bones}</b><span>bones</span></div><div><b>${st.meshes}</b><span>meshes</span></div><div><b>${st.mats}</b><span>materials</span></div><div><b>${st.clips}</b><span>clips</span></div></div>
       <p class="small mute">Textures: ${st.tex.map((t) => `${t.w}×${t.h}`).join(', ') || 'none'}</p></div>`;
@@ -800,6 +847,8 @@ const mdTab = tab({
     const S = $('side');
     if ($('mdFace')) $('mdFace').onclick = () => { MD.portrait=!MD.portrait; this.view(); renderSide(); };
     if ($('mdPlayer')) $('mdPlayer').onchange = e => { MD.player=Number(e.target.value); this.rebuild(true); renderSide(); };
+    if ($('mdLead')) $('mdLead').onclick = () => { MD.lead=MD.lead==='r'?'l':'r'; if (MD.detail) MD.detail=MD.lead; this.rebuild(true); renderSide(); };
+    for (const b of S.querySelectorAll('[data-arm]')) b.onclick = () => { MD.detail=b.dataset.arm; this.rebuild(true); renderSide(); };
     $('mdClip').onchange = e => { MD.clip=e.target.value; P.t=0; this.rebuild(true); renderSide(); };
     for (const b of S.querySelectorAll('[data-view]')) b.onclick = () => { MD.angle=Number(b.dataset.view); this.rebuild(true); };
     for (const id of ['mdRaw','mdProcessed']) if ($(id)) $(id).onclick=()=>{ MD.process=id==='mdProcessed'; this.rebuild(true); renderSide(); };
@@ -1637,7 +1686,14 @@ const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, clock.getDelta());
-  if (TAB.transport && P.playing && !(TAB === vdTab && VD.sync && vdTab.pl)) { P.t += dt * P.speed; if (P.t >= P.dur) { P.t = P.loop ? 0 : P.dur; } syncTr(); }
+  if (TAB.transport && P.playing && !(TAB === vdTab && VD.sync && vdTab.pl)) {
+    P.t += dt * P.speed;
+    if (P.t >= P.dur) {
+      if (P.loop && TAB === mdTab && mdTab.motion) { mdTab.wrap(); P.t %= P.dur; }
+      else P.t = P.loop ? 0 : P.dur;
+    }
+    syncTr();
+  }
   if (camGoal) { controls.target.lerp(camGoal.t, 0.12); camera.position.lerp(camGoal.p, 0.12); if (camera.position.distanceTo(camGoal.p) < 0.01) camGoal = null; }
   if (TAB.update && asset) TAB.update(dt);
   if (arena && TAB !== arTab && TAB !== daTab) arena.update(dt, performance.now() / 1000, 0.3);
