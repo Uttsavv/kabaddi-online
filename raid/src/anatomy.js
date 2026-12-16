@@ -14,7 +14,7 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 // Signs: a positive swing about +X tips a bone that points up forward (spine flexion) and
 // a bone that points down backward (knee flexion); a positive twist about +Z rolls the
 // sole; ranges that are not symmetric give the left and right side their own numbers.
-// Spine limits are per vertebra bone; the whole back gets SPINE_TOTAL, spread evenly (a
+// Spine limits are per vertebra bone; the whole back gets SPINE_TOTAL, shared across the chain (a
 // back bends along its length, a hunch is all of it at one vertebra).
 const SPINE_TOTAL = ['Y', [-40, 40], 'X', [-25, 40], 'Z', [-30, 30]];
 const SPINE = ['Y', [-16, 16], 'X', [-11, 18], 'Z', [-14, 14]]; // a third of SPINE_TOTAL, plus what twist and bend add to each other
@@ -163,35 +163,76 @@ export function fixHinge(root, bones, rest, lowerName) {
   E.quaternion.copy(Lo.getWorldQuaternion(_qa).invert().multiply(_qe)); E.updateMatrixWorld(true);
 }
 
-// Spread the back's bend evenly over its three bones and keep the total in the back's range
-// (a hunch is all of the bend at one vertebra, with the neck cranked back to look forward).
-function spreadSpine(root, bones, rest) {
-  const names = ['spine_01', 'spine_02', 'spine_03'], P = bones.pelvis;
-  if (names.some((n) => !bones[n] || !rest[n] || !rest[bones[n].parent.name])) return;
-  const tot = new THREE.Quaternion();
-  for (const n of names) tot.multiply(jointRotation(root, bones, rest, n, _j));
-  const L = SPINE_TOTAL, sa = decompose(tot, L[0], L[2], L[4])[1];
-  // past the back's range, hinge at the hips as far as the hips can still flex (a flat-backed
-  // dive keeps its reach); whatever is left brings the chest up
-  const thighs = ['thigh_l', 'thigh_r'].map((n) => bones[n]).filter((t) => t && rest[t.name]);
-  const room = Math.min(...thighs.map((t) => decompose(jointRotation(root, bones, rest, t.name, _j), 'Y', 'X', 'Z')[1] - LIMITS[t.name][3][0]));
-  const tipDeg = Math.max(0, Math.min(sa - L[3][1], room - 5));
-  if (P && rest[P.name] && tipDeg > 0.01) {
-    const keep = thighs.map((t) => t.getWorldQuaternion(new THREE.Quaternion()));
-    root.getWorldQuaternion(_qr).invert();
-    const tip = new THREE.Quaternion().setFromAxisAngle(X, tipDeg * D2R);
-    const dP = _qr.clone().multiply(P.getWorldQuaternion(_qp)).multiply(rest[P.name].clone().invert()).multiply(tip);
-    const world = root.getWorldQuaternion(_qc).multiply(dP).multiply(rest[P.name]);
-    P.quaternion.copy(P.parent.getWorldQuaternion(_qp).invert().multiply(world)); P.updateMatrixWorld(true);
-    thighs.forEach((t, i) => { t.quaternion.copy(P.getWorldQuaternion(_qp).invert().multiply(keep[i])); t.updateMatrixWorld(true); });
-    tot.premultiply(tip.invert());
+// Hinge around the line through both femoral heads, not the pelvis bone's
+// origin. Hold each thigh's orientation and the hip midpoint in world space.
+// Neither ankle should move when the trunk takes weight over planted legs.
+const hipMid = (thighs) => thighs[0].getWorldPosition(new THREE.Vector3())
+  .lerp(thighs[1].getWorldPosition(_p), .5);
+
+function hingePelvis(bones, rest, thighs, angle) {
+  const pelvis = bones.pelvis;
+  const before = hipMid(thighs);
+  const keep = thighs.map(t => t.getWorldQuaternion(new THREE.Quaternion()));
+  const tip = new THREE.Quaternion().setFromAxisAngle(X, angle);
+  const next = pelvis.quaternion.clone().multiply(rest.pelvis.clone().invert()).multiply(tip).multiply(rest.pelvis);
+  pelvis.quaternion.copy(next);
+  pelvis.updateMatrixWorld(true);
+  const after = hipMid(thighs);
+  pelvis.position.add(pelvis.parent.worldToLocal(before).sub(pelvis.parent.worldToLocal(after)));
+  const inverse = pelvis.getWorldQuaternion(_qp).invert();
+  thighs.forEach((t,i) => t.quaternion.copy(inverse).multiply(keep[i]));
+  pelvis.updateMatrixWorld(true);
+  return tip;
+}
+
+const SPINE_CHAIN = ['spine_01', 'spine_02', 'spine_03'];
+// Distribute flexion toward the lower back and rotation toward the ribs.
+// These are cumulative pose weights for the three links in this rig.
+const BEND = [.38, .72, 1], TURN = [.25, .61, 1];
+export function spreadSpine(root, bones, rest) {
+  if (SPINE_CHAIN.some(n => !bones[n] || !rest[n] || !rest[bones[n].parent.name])) return;
+  const tot = new THREE.Quaternion(), L = SPINE_TOTAL;
+  for (const n of SPINE_CHAIN) tot.multiply(jointRotation(root, bones, rest, n, _j));
+  const pitch = decompose(tot, L[0], L[2], L[4])[1];
+  const thighs = [bones.thigh_l,bones.thigh_r];
+  if (pitch > 10 && bones.pelvis && rest.pelvis && thighs.every(t => t && rest[t.name])) {
+    const hips = thighs.map(t => jointRotation(root,bones,rest,t.name,new THREE.Quaternion()));
+    const angles = hips.map(q => decompose(q,'Y','X','Z'));
+    const flex = angles.map(v => -v[1]);
+    const room = Math.min(...flex.map((f,i) => -LIMITS[thighs[i].name][3][0]-f));
+    // As the leading hip closes, ease off the transfer. Keep a margin
+    // for combined abduction and rotation during a dubki or toe touch.
+    const share = (pitch - 10 - .19*Math.max(0,...flex))/1.19;
+    let tip = Math.min(Math.max(share, pitch-L[3][1]), room-5);
+    // A widely abducted leg can run out of twist before flexion. Test the
+    // counter-rotation first so the later hip clamp won't drag a planted foot.
+    for (let i=0;i<2 && tip>.01;i++) {
+      const predicted = _qa.setFromAxisAngle(X,-tip*D2R).multiply(hips[i]);
+      const to = decompose(predicted,'Y','X','Z'), from = angles[i];
+      const limits = LIMITS[thighs[i].name];
+      let ratio = 1;
+      for (const j of [0,2]) {
+        const d = to[j]-from[j];
+        if (Math.abs(d)<.001) continue;
+        const end = limits[1+2*j][d>0 ? 1 : 0];
+        ratio = Math.min(ratio,Math.max(0,(end-from[j])/d));
+      }
+      tip *= ratio;
+    }
+    if (tip > .01) tot.premultiply(hingePelvis(bones,rest,thighs,tip*D2R).invert());
   }
-  const [tw, sa2, sb] = decompose(tot, L[0], L[2], L[4]);
-  _rv.copy(AX[L[2]]).multiplyScalar(clampN(sa2, L[3])).addScaledVector(AX[L[4]], clampN(sb, L[5]));
-  const ang = _rv.length() * D2R;
-  const total = new THREE.Quaternion().setFromAxisAngle(ang > 1e-9 ? _rv.normalize() : X, ang).multiply(_qb.setFromAxisAngle(AX[L[0]], clampN(tw, L[1]) * D2R));
-  const third = new THREE.Quaternion().slerp(total, 1 / 3);
-  for (const n of names) setJoint(bones, rest, n, third);
+  const [tw, pitchLeft, roll] = decompose(tot, L[0], L[2], L[4]);
+  _rv.set(clampN(pitchLeft,L[3]),0,clampN(roll,L[5]));
+  const angle = _rv.length()*D2R, axis = angle>1e-9 ? _rv.normalize() : X;
+  const twist = clampN(tw,L[1])*D2R;
+  const previous = new THREE.Quaternion();
+  for (let i=0;i<SPINE_CHAIN.length;i++) {
+    const next = _qa.setFromAxisAngle(axis,angle*BEND[i]).multiply(_qb.setFromAxisAngle(Y,twist*TURN[i]));
+    setJoint(bones,rest,SPINE_CHAIN[i],previous.invert().multiply(next));
+    previous.copy(next);
+  }
+  // Coupled swing and twist can exceed a single link's envelope.
+  for (const name of SPINE_CHAIN) clampJoint(root,bones,rest,name);
 }
 
 // Limbs can't pass through the trunk. A clip authored on one body, or IK, can fold a knee into
@@ -280,11 +321,11 @@ const ORDER = ['~spine', 'neck_01', 'Head',
   ...['l', 'r'].flatMap((s) => [`!calf_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`, `clavicle_${s}`, `!lowerarm_${s}`, `lowerarm_${s}`, `hand_${s}`])];
 
 /** Put knees and elbows on their hinge, then pull every joint inside LIMITS, parent first. */
-export function clampPose(root, bones, rest) {
+export function clampPose(root, bones, rest, torsoReady = false) {
   root.updateMatrixWorld(true);
   let moved = 0;
   for (const n of ORDER) {
-    if (n === '~spine') spreadSpine(root, bones, rest);
+    if (n === '~spine') { if (!torsoReady) spreadSpine(root, bones, rest); }
     else if (n[0] === '!') fixHinge(root, bones, rest, n.slice(1));
     else moved += clampJoint(root, bones, rest, n);
   }

@@ -65,10 +65,22 @@ bsdf = tree.nodes.get('Principled BSDF')
 tree.links.new(attr.outputs['Color'],bsdf.inputs['Base Color'])
 bsdf.inputs['Roughness'].default_value = .85
 bsdf.inputs['Specular IOR Level'].default_value = .16
+height = bpy.data.images.load(str(work/'height.png'))
+height.colorspace_settings.name='Non-Color'
 players = []
 for p in data['players']:
     i = p['id']
     kit = material(p['name'],'kit%d.jpg'%i)
+    nodes = kit.node_tree.nodes
+    tex = nodes.new('ShaderNodeTexImage')
+    tex.image = height
+    tex.location = (-520,-100)
+    bump = nodes.new('ShaderNodeBump')
+    bump.location = (-210,-120)
+    bump.inputs['Distance'].default_value = .012
+    kit.node_tree.links.new(tex.outputs['Color'],bump.inputs['Height'])
+    kit.node_tree.links.new(bump.outputs[0],nodes['Principled BSDF'].inputs['Normal'])
+    nodes.active = next(n for n in nodes if n.type=='TEX_IMAGE' and n.image!=height)
     root = bpy.data.objects.new('#%s · %s'%(p['num'],p['name']),None)
     teams[i//7].objects.link(root)
     players.append(root)
@@ -181,6 +193,23 @@ def render(name, width, height, spacing, step, focus, zoom, yaw=0):
         obj.data=original
         bpy.data.meshes.remove(temp)
 
+
+# Check the collar, elastic and shorts together, including a side and rear view.
+for i,root in enumerate(players):
+    for obj in root.children:
+        obj.hide_render = i not in (0,8,3)
+for slot,(i,angle) in enumerate([(0,0),(8,-.57),(3,math.pi-.24)]):
+    players[i].location=((slot-1)*.795,0,0)
+    players[i].rotation_euler.z=angle
+cam.location.z=1.104
+cam.data.ortho_scale=2.37
+scene.render.resolution_x=1920
+scene.render.resolution_y=842
+scene.render.filepath=str(work/'kit.png')
+bpy.ops.render.render(write_still=True)
+for root in players:
+    for obj in root.children:
+        obj.hide_render=False
 
 render('faces',2240,806,.342,.425,1.645,2.414)
 render('shoes',2100,306,.6,.275,.115,4.22,.72)

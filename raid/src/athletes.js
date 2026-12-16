@@ -9,7 +9,7 @@ import { correctiveRig, driveCorrectives } from './correctives.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
-import { clampPose, restFrames, clipFit, fitClip } from './anatomy.js';
+import { clampPose, spreadSpine, restFrames, clipFit, fitClip } from './anatomy.js';
 import { mixClean } from './clippose.js';
 
 export async function loadAthlete(b64, mocap) {
@@ -179,6 +179,8 @@ export class Athletes {
     tw = Math.max(-1.4, Math.min(1.4, tw));
     r.twist += (tw - r.twist) * Math.min(1, dt * 12);
     if (Math.abs(r.twist) > 0.01) for (const b of ['spine_01', 'spine_02', 'spine_03']) { _q.setFromAxisAngle(_up, r.twist / 3); rotateBoneWorld(r.bones[b], _q); }
+    // Resolve the hip hinge before reaching so it cannot pull a hand off its target.
+    spreadSpine(r.root, r.bones, r.rest);
     // IK: hands/foot ease in and out so contact never snaps
     const B = r.bones;
     const blend = (k, on) => { r.ik[k] += ((on ? 1 : 0) - r.ik[k]) * Math.min(1, dt * (on ? 16 : 8)); return r.ik[k]; };
@@ -190,7 +192,7 @@ export class Athletes {
     if (wl > 0.01 && r.tl) twoBone(B.upperarm_l, B.lowerarm_l, B.hand_l, r.tl, _d.copy(fwd).multiplyScalar(-1).add(_c.set(0, -1, 0)).normalize(), wl);
     if (wr > 0.01 && r.tr) twoBone(B.upperarm_r, B.lowerarm_r, B.hand_r, r.tr, _d.copy(fwd).multiplyScalar(-1).add(_c.set(0, -1, 0)).normalize(), wr);
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
-    clampPose(r.root, r.bones, r.rest);
+    clampPose(r.root, r.bones, r.rest, true);
     driveCorrectives(r.correctives);
     // Measure the actual sole after IK. Leave upward travel intact on jumps.
     if (r.shoes) {

@@ -1,3 +1,4 @@
+import { tailoredKit } from './kitFabric.js';
 import { createFace } from './face.js';
 import { addGroom } from './groom.js';
 import * as THREE from 'three';
@@ -63,6 +64,7 @@ export function courtKit(mesh, style, colors, number = 7, name = 'Kabaddi', play
   }
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
+    if (player && mesh.geometry.attributes._pattern) return tailoredKit(s);
     s.vertexShader = 'varying vec3 vRest; uniform float uCut;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vRest = position;
       #ifndef ROSTER

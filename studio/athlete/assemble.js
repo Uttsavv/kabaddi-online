@@ -46,6 +46,7 @@ window.assemble = async (glb64, data, texUrls, opts = {}) => {
     const si = new Uint16Array(p.si.length * 4), sw = new Float32Array(p.sw.length * 4);
     p.si.forEach((arr, i) => arr.forEach((n, k) => { const bi = bones.indexOf(B[n]); si[i*4+k] = bi < 0 ? bones.indexOf(B.pelvis) : bi; sw[i*4+k] = bi < 0 ? 0 : p.sw[i][k]; }));
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+    if (p.pattern) geo.setAttribute('_pattern', new THREE.BufferAttribute(new Float32Array(p.pattern.flat()), 4));
     if (p.reg) geo.setAttribute('_region', new THREE.BufferAttribute(new Float32Array(p.reg), 1));
     geo.setIndex(p.idx);
     if (p.nrm) geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.nrm.flat()), 3)); else geo.computeVertexNormals();

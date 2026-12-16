@@ -618,7 +618,7 @@ for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name 
 
 // ================================================================= MODELS ==
 const poses = { relaxed:'Standing', raider:'Raider stance', defender:'Defender stance' };
-const MD = { sel:'body:v12', player:0, portrait:false, angle:0, clip:'relaxed', process:false };
+const MD = { sel:'body:v12', player:0, portrait:false, angle:0, clip:'relaxed', process:true };
 const bodyV = () => (MD.sel.startsWith('body:') ? MD.sel.slice(5) : null);
 const verOf = (id) => DATA.VERSIONS.body.find((v) => v.id === id);
 const loadedModels = {}; // id -> { scene, clips, name, bytes }

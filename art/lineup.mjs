@@ -1,3 +1,4 @@
+import { bakeKit } from './kit_bake.mjs';
 import { studyFace } from '../raid/src/face.js';
 // Freeze the same skinned positions used in the game for a Blender contact sheet.
 import fs from 'node:fs';
@@ -80,3 +81,4 @@ for (const team of squads) for (const p of team.players) {
   players.push({ pos, fibres, motion, frames, skin:skin.toArray(), team:team.color, shorts:team.alt, name:p.name, num:p.num, id:player.index, height:player.height });
 }
 fs.writeFileSync(path.join(work,'lineup.json'), JSON.stringify({players,meshes}));
+await bakeKit(file,work,players);

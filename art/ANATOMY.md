@@ -96,6 +96,40 @@ chin projection, forehead slope, lid opening, outer eye corner and brow depth. B
 controls adjust chest, waist, arms and legs. Keep the roster order stable across both
 resolutions.
 
+### Kit and movement review
+
+Compare **Standing** and **Defender stance** from the front and side. Check
+the raised collar against the neck and follow the waistband around the body.
+The shorts should have a continuous front panel in both poses. The small
+gathers belong near the outside hip. [View the kit from three angles](Roster-kit.png).
+
+`art/tailor.py` smooths the shirt over the abdomen and cuts the collar,
+cuffs, waistband and turned hems into the skinned mesh. The new vertices
+inherit joint weights, UVs and morphs. The front of the shorts has its own
+shading so the underlying skin creases stay hidden in a crouch. The cloth
+moves with the rig. There is no separate cloth simulation.
+
+`_pattern` stores the original position above the sole and distance to the
+closest garment edge. The match shader in `raid/src/kitFabric.js` uses these
+coordinates for borders and printing. The red and green channels of the
+roster dye texture store contact shading and fold height. `art/kit_bake.mjs`
+runs the same shader in UV space using the project's browser launcher.
+Blender uses one colour map per player and a shared relief map. Standalone
+GLB viewers show a plain fallback kit.
+
+For a moving clip, compare **Raw motion** with **Workbench**. In the processed
+pose, `spreadSpine` shares forward reach with the pelvis while preserving
+the world position of the hip midpoint and the orientation of both thighs.
+It limits the transfer by the available hip rotation on both sides. The three
+spine bones share the remaining bend and twist, with more turn at the ribs.
+In matches this runs before the hands reach for their targets. The final
+joint limits and pose corrections still apply. `test/mobility.test.mjs`
+checks ankle displacement from the transfer alone across the embedded,
+mocap and kabaddi clips. It also checks that the dubki, hand touch, waist
+hold and thigh dive use the hinge. Source animation sliding is a separate issue.
+
+### Portraits and animation
+
 The upper left quadrant of the body UV layout is the head. The shoe texture stores 14 head
 tiles in reading order and 14 rows of shoe colours in the two remaining tiles. The game
 selects them together. Hair volume follows the skull normals above the temples. Jersey

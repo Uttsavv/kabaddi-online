@@ -59,7 +59,7 @@ def cook(work, assets, roster=False):
                 '-P','art/turntable.py','--',work)
         execute(blender,'-b','art/Roster.blend','-t','4','--python-exit-code','1',
                 '-P','art/review_face.py','--',work)
-        for view in ('faces','lineup','shoes','profile','expressions'):
+        for view in ('faces','lineup','shoes','profile','expressions','kit'):
             copyfile(work/(view+'.png'), ROOT/'art'/('Roster-'+view+'.png'))
 
 

@@ -34,14 +34,14 @@ d += arm*(.014*bell(a,.22,.07)+.013*bell(a,.347,.08)+.006*bell(a,.565,.06))
 d += low*(.007*bell(h,.36,.08)+.008*bell(h,.656,.09)+.012*bell(h,.89,.12))
 d += low*fade(h,.70,.738)*(.009+.004*bell(h,.75,.024))
 d += .003*bell(h,.234,.011) + .003*bell(a,.717,.027)*arm
-d += torso*.003*np.sin(h*114+18*x)*bell(h,1.106,.07)
 if roster:
-    # Gather at waist and sleeve hems, easing out into the rib cage and biceps.
-    d += torso*(.0045*np.sin(116*h+33*a+9*z)*bell(h,1.09,.079)
-                +.004*bell(h,1.034,.016)+.002*bell(h,1.021,.006))
-    d += arm*(.005*bell(a,.317,.013)+.002*np.sin(155*a+31*z)*bell(a,.283,.045))
-    d += low*(.004*bell(h,.744,.014)+.003*np.sin(122*a+25*h)*bell(h,.839,.10))
-    d += .004*bell(h,.998,.013)*fade(a,.21,.16)
+    # A loose jersey bridges the navel and falls over the waistband.
+    d += torso*(.006*bell(h,1.145,.155)+.009*bell(h,1.052,.041))
+    d += arm*.004*bell(a,.305,.032)
+    d += low*.005*bell(h,.766,.051)
+    d += .004*bell(h,.999,.029)*fade(a,.21,.16)
+else:
+    d += torso*.003*np.sin(h*114+18*x)*bell(h,1.106,.07)
 # Taper the inner thighs without crossing the midline.
 offset = n*d[:,None]
 offset[:,0] *= np.where(h<1,fade(a,.015,.057),1)
@@ -57,6 +57,10 @@ faces = np.array(body['idx']).reshape(-1,3)
 faces = faces[h[faces].max(1)>.074]
 xyz[h<.078,2] = np.minimum(xyz[h<.078,2],.005)
 xyz[h<.078,1] = np.maximum(xyz[h<.078,1],floor+.045)
+if roster:
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from tailor import relax, tailor
+    relax(xyz,rest,floor,faces)
 body.update(name='SuperHero_Court',pos=xyz.round(6).tolist(),idx=faces.ravel().tolist(),
             mat={'map':src+'-home.png','kitmask':src+'-dye.png','color':'#ffffff'})
 # Weld UV seams for normals only. Keep indices identical for every corrective.
@@ -73,7 +77,6 @@ norm[missing] = n[missing]
 body['nrm'] = norm.round(5).tolist()
 
 if roster:
-    sys.path.insert(0,str(Path(__file__).resolve().parent))
     from roster import portrait
     players = json.loads(Path('studio/athlete/roster.json').read_text())
     body['roster'] = [{k:p[k] for k in ('name','height','cut','beard')} for p in players]
@@ -184,5 +187,6 @@ if roster:
     from expressions import expressions
     eyes = corneas(body,rest,floor,faces,src)
     expressions(body,eyes,floor)
+    tailor(body,rest,floor)
     data['parts'].append(eyes)
 Path(src+'-kit.json').write_text(json.dumps(data))

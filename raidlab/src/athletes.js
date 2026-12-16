@@ -9,7 +9,7 @@ import { correctiveRig, driveCorrectives } from '../../raid/src/correctives.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
-import { clampPose, restFrames, clipFit, fitClip } from '../../raid/src/anatomy.js';
+import { clampPose, spreadSpine, restFrames, clipFit, fitClip } from '../../raid/src/anatomy.js';
 import { mixClean } from '../../raid/src/clippose.js';
 
 export async function loadAthlete(b64, movesB64) {
@@ -186,12 +186,17 @@ export class Athletes {
     mixClean(r.mixer, dt);
     r.root.position.set(o.x, o.y || 0, o.z);
     r.root.rotation.set(0, Math.PI / 2 - o.bodyYaw, 0);
-    // whole-body lean (dives, lunges, grabs) pivoting at the feet
+    // Grounded reaches hinge at the hips. Keep whole-body rotation for flight.
     r.pitch = (r.pitch || 0) + ((o.pitch || 0) - (r.pitch || 0)) * Math.min(1, dt * (o.pitchRate || 10));
-    if (Math.abs(r.pitch) > 0.001) r.root.rotateX(r.pitch);
+    const hinge = r.pitch * .70 * (1-THREE.MathUtils.smoothstep(r.pitch,.32,1.12));
+    if (Math.abs(r.pitch) > 0.001) r.root.rotateX(r.pitch-hinge);
     r.root.position.y = (o.y || 0) - (o.stance ? o.stance.drop : 0);
     if (r.root.userData.scl) r.root.scale.set(...r.root.userData.scl);
     r.root.updateMatrixWorld(true);
+    if (Math.abs(hinge)>.001) {
+      const lateral = _e.set(Math.sin(o.bodyYaw),0,-Math.cos(o.bodyYaw));
+      rotateBoneWorld(r.bones.spine_01,_q.setFromAxisAngle(lateral,hinge));
+    }
     if (o.stance && !globalThis.NOSTANCE) {
       this.stance(r, o, _e.set(Math.cos(o.bodyYaw), 0, Math.sin(o.bodyYaw)));
       // hands out in front unless something else is holding them
@@ -204,6 +209,8 @@ export class Athletes {
     tw = Math.max(-1.4, Math.min(1.4, tw));
     r.twist += (tw - r.twist) * Math.min(1, dt * 12);
     if (Math.abs(r.twist) > 0.01) for (const b of ['spine_01', 'spine_02', 'spine_03']) { _q.setFromAxisAngle(_up, r.twist / 3); rotateBoneWorld(r.bones[b], _q); }
+    // Resolve the hip hinge before reaching so it cannot pull a hand off its target.
+    spreadSpine(r.root, r.bones, r.rest);
     // IK: hands/foot ease in and out so contact never snaps
     const B = r.bones;
     const blend = (k, on) => { r.ik[k] += ((on ? 1 : 0) - r.ik[k]) * Math.min(1, dt * (on ? 16 : 8)); return r.ik[k]; };
@@ -216,7 +223,7 @@ export class Athletes {
     if (wr > 0.01 && r.tr) twoBone(B.upperarm_r, B.lowerarm_r, B.hand_r, r.tr, _d.copy(fwd).multiplyScalar(-1).add(_c.set(0, -1, 0)).normalize(), wr);
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
     if (o.step && !globalThis.NOFEET) this.stepFeet(r, dt, o, fwd); else if (r.feet) r.feet = null;
-    clampPose(r.root, r.bones, r.rest);
+    clampPose(r.root, r.bones, r.rest, true);
     driveCorrectives(r.correctives);
     // Measure the actual sole after IK. Leave upward travel intact on jumps.
     if (r.shoes) {
