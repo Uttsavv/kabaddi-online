@@ -589,7 +589,7 @@ function drawMini() {
 const V3 = () => new THREE.Vector3();
 const _h1 = V3(), _h2 = V3(), _f1 = V3();
 function locoClip(p, sp, ready) {
-  if (sp < 0.3) return { clip: ready ? 'Crouch_Idle_Loop' : 'Idle_Loop', speed: 1 };
+  if (sp < 0.3) return { clip: ready ? (p === game.raider ? 'MC_stance' : 'MC_stance_def') : 'Idle_Loop', speed: 1 };
   if (ready && sp < 2.6) return { clip: 'Crouch_Fwd_Loop', speed: clamp(sp / 1.05, 0.7, 2.4) };
   if (sp < 4.6) return { clip: 'Jog_Fwd_Loop', speed: clamp(sp / 3.4, 0.6, 1.5) };
   return { clip: 'Sprint_Loop', speed: clamp(sp / 6.3, 0.75, 1.35) };
@@ -896,7 +896,7 @@ resize();
 toMenu();
 requestAnimationFrame(frame);
 (async () => {
-  try { ASSET = await loadAthlete(window.__ATHLETE__); window.__ATHLETE__ = null; makeAthletes(); }
+  try { ASSET = await loadAthlete(window.__ATHLETE__, window.__MOCAP__); window.__MOCAP__ = null; window.__ATHLETE__ = null; makeAthletes(); }
   catch (e) { console.error(e); $('load').textContent = 'Could not load the players: ' + e.message; return; }
   $('load').classList.add('hide');
 })();

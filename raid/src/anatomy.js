@@ -132,7 +132,7 @@ function setJoint(bones, rest, n, j) {
 // axis until the hinge faces the bend, then bend the lower bone about the hinge alone, so
 // the hand or foot stays exactly where the clip put it.
 const HINGES = { calf: ['thigh', 'X', { l: 1, r: 1 }], lowerarm: ['upperarm', 'Y', { l: -1, r: 1 }] };
-function fixHinge(root, bones, rest, lowerName) {
+export function fixHinge(root, bones, rest, lowerName) {
   const [kind, s] = lowerName.split('_'), [upName, axis, sg] = HINGES[kind], sigma = sg[s];
   const U = bones[`${upName}_${s}`], Lo = bones[lowerName], E = Lo?.children.find((c) => c.isBone);
   if (!U || !Lo || !E || !rest[U.name] || !rest[Lo.name]) return;

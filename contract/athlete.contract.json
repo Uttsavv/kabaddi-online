@@ -134,6 +134,8 @@
     "studio/athlete/athlete_mh.glb": "body",
     "studio/athlete/kit.glb": "body",
     "studio/athlete/mhr.glb": "body",
+    "studio/athlete/court.glb": "body",
+    "studio/athlete/roster.glb": "body",
     "studio/clips/kabaddi_moves.glb": "moves",
     "studio/mocap/kabaddi_mocap.glb": "mocap"
   }

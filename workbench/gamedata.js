@@ -57,7 +57,7 @@ export function applyPoseEdits(data, clip, bones, t, w = 1, THREE = globalThis.T
   }
 }
 // Which body file the game should load (versions are kept, the data picks one).
-export const BODY_FILES = { v8: 'studio/athlete/mhr.glb', v7: 'studio/athlete/kit.glb', v6: 'studio/athlete/cover.glb', v5: 'studio/athlete/raider.glb', v4: 'studio/athlete/fit.glb', v3: 'raid/assets/league.glb', v1: 'raid/assets/athlete.glb', v2: 'studio/athlete/athlete_mh.glb' };
+export const BODY_FILES = { v12: 'studio/athlete/roster-detail.glb', v11: 'studio/athlete/roster.glb', v10: 'studio/athlete/court-detail.glb', v9: 'studio/athlete/court.glb', v8: 'studio/athlete/mhr.glb', v7: 'studio/athlete/kit.glb', v6: 'studio/athlete/cover.glb', v5: 'studio/athlete/raider.glb', v4: 'studio/athlete/fit.glb', v3: 'raid/assets/league.glb', v1: 'raid/assets/athlete.glb', v2: 'studio/athlete/athlete_mh.glb' };
 export function bodyFile(data) { return BODY_FILES[(data.models && data.models.athlete && data.models.athlete.body) || 'v1']; }
 
 // Music for a moment: 'theme' | 'menu' | 'raid' | 'stinger' | 'victory'.

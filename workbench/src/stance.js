@@ -1,3 +1,4 @@
+import { fixHinge, restFrames } from '../../raid/src/anatomy.js';
 import { Quaternion, Vector3 } from 'three';
 import { twoBone } from '../../studio/src/poseMath.js';
 
@@ -32,6 +33,8 @@ function limb(a,b,c,target,pole) {
 // All offsets are in metres on the clip-authoring rig. +X is the player's left.
 export function stance(bones, kind) {
   const upright = kind === 'relaxed', raid = kind === 'raider';
+  const root = bones.root.parent;
+  const rest = restFrames(root,bones);
   const hips = bones.pelvis;
   const origin = point(hips);
   const limbs = ['l','r'].map(s => {
@@ -40,12 +43,12 @@ export function stance(bones, kind) {
   });
   const drop = upright ? .005 : raid ? .135 : .128;
   hips.position.copy(hips.parent.worldToLocal(origin.add(new Vector3(
-    upright ? 0 : raid ? -.045 : .04, -drop, upright ? -.005 : -.092
+    upright ? 0 : raid ? -.045 : .04, -drop, upright ? -.005 : -.142
   ))));
-  const lean = upright ? 0 : raid ? .5 : .405;
+  const lean = upright ? 0 : raid ? .49 : .43;
   const yaw = upright ? 0 : raid ? .26 : -.12;
   for (const [b, pitch, twist] of [
-    [hips,.48,.4],[bones.spine_01,.23,.24],[bones.spine_02,.18,.21],[bones.spine_03,.11,.15],
+    [hips,.77,.4],[bones.spine_01,.13,.24],[bones.spine_02,.07,.21],[bones.spine_03,.03,.15],
     [bones.neck_01,-.51,-.6],[bones.Head,-.33,-.4]
   ]) {
     turn(b,X,lean*pitch);
@@ -54,7 +57,7 @@ export function stance(bones, kind) {
 
   for (const {s,foot,flat,ankle} of limbs) {
     const side = s === 'l' ? 1 : -1;
-    const spread = upright ? .043 : raid ? .10 : .14;
+    const spread = upright ? .027 : raid ? .10 : .14;
     const stagger = upright ? .012 : raid ? -.15 : .065;
     const toe = side * (upright ? .135 : raid ? (side>0 ? .38 : .08) : .28);
     const goal = ankle.add(new Vector3(side*spread,0,side*stagger));
@@ -67,12 +70,14 @@ export function stance(bones, kind) {
     const shoulder = bones['upperarm_'+s], elbow = bones['lowerarm_'+s], hand = bones['hand_'+s];
     turn(bones['clavicle_'+s], Z,-side*(upright ? .08 : .055));
     let offset;
-    if (upright) offset = new Vector3(side*.063,-.482,.047);
+    if (upright) offset = new Vector3(side*.095,-.477,.04);
     else if (raid) offset = side>0 ? new Vector3(.215,-.36,-.08) : new Vector3(-.035,-.235,.375);
-    else offset = side>0 ? new Vector3(.29,-.32,.125) : new Vector3(-.093,-.37,.205);
+    else offset = side>0 ? new Vector3(.24,-.29,.245) : new Vector3(-.155,-.305,.282);
     offset.multiplyScalar((point(elbow).distanceTo(point(shoulder))+point(hand).distanceTo(point(elbow)))/ARM); // a longer arm reaches further
     const pole = upright ? new Vector3(side*.16,0,-1) : new Vector3(side*.36,-.65,-1);
     limb(shoulder,elbow,hand,point(shoulder).add(offset),pole);
+    // Account for the bind angle between the humerus and forearm on each rig.
+    fixHinge(root,bones,rest,elbow.name);
     // Flex each digit toward its palm. The little finger curls more at rest.
     const curlAxis = Z.clone().applyQuaternion(rotation(hand));
     for (const [i,name] of ['index','middle','ring','pinky'].entries()) {

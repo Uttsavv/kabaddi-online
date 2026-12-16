@@ -60,6 +60,7 @@ window.assemble = async (glb64, data, texUrls, opts = {}) => {
     const mat = new THREE.MeshStandardMaterial({ map, aoMap: km, aoMapIntensity: km ? 0 : 1, color: p.mat.color || '#ffffff', roughness: p.name === 'Eyes' ? 0.1 : 0.6, metalness: 0, side: p.mat.double ? THREE.DoubleSide : THREE.FrontSide, alphaTest: p.mat.alpha === 'mask' ? 0.35 : 0, transparent: false });
     mat.name = p.name;
     const mesh = new THREE.SkinnedMesh(geo, mat); mesh.name = p.name; if (p.mat.tint) mesh.userData.tint = p.mat.tint;
+    if (p.roster) mesh.userData.roster = p.roster;
     if (p.morphs) { mesh.updateMorphTargets(); mesh.morphTargetDictionary = Object.fromEntries(p.morphs.map((k, i) => [k.name, i])); mesh.userData.correctives = p.drivers; }
     host.add(mesh); mesh.bind(skeleton, mesh.matrixWorld);
   }

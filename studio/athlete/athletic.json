@@ -1,0 +1,18 @@
+{
+ "glb": "athletic.glb",
+ "bodyName": "Body",
+ "skin": "young_asian_male",
+ "hair": "short02",
+ "height": 0.45,
+ "muscle": 0.96, "weight": 0.48, "proportions": 0.68,
+ "neckSplit": { "neck02": 0.35, "neck03": 0.7 },
+ "neckDrop": 0.25,
+ "tuck": 0.06,
+ "underDist": 0.3,
+ "texSize": { "skin": 1024, "outfits": 512, "shoes": 512, "hair": 512, "eyes": 128, "eyebrows": 128, "eyelashes": 128 },
+ "wear": [
+  { "kind": "outfits", "id": "male_casualsuit06", "name": "Jersey", "island": "upper", "rimFit": 0.3, "rimKeep": 0.3, "tuckIn": 0.3, "min": ["spine05", 0.1], "minGap": 8, "maxGap": 14, "bridge": 4, "tint": "jersey" },
+  { "kind": "outfits", "id": "female_sportsuit01", "name": "Shorts", "island": "lower", "min": ["upperleg02.L", -1.8], "max": ["spine05", 0.4], "overlap": 0.3, "rimKeep": 0.6, "subdiv": 1, "maxGap": 6, "bridge": 8, "tint": "shorts" },
+  { "kind": "shoes", "id": "shoes05", "name": "Shoes", "underDist": 0.6 }
+ ]
+}

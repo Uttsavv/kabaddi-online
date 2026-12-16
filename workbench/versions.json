@@ -56,6 +56,34 @@
    "date": "2026-12-15",
    "file": "studio/athlete/mhr.glb",
    "note": "Meta Momentum Human Rig body (Apache-2.0), lean and muscular, 178 cm with measured proportions, pose correctives at knees, hips, elbows and shoulders, and the v7 kit carried onto it. Rebuild with npm run build:mhr."
+  },
+  {
+   "id": "v9",
+   "label": "Court athlete (game)",
+   "date": "2026-12-15",
+   "file": "studio/athlete/court.glb",
+   "note": "MHR LOD 3 with 32 joint corrections, team strip, wrist wraps, compression shorts and flexible court shoes."
+  },
+  {
+   "id": "v10",
+   "label": "Court athlete (detail)",
+   "date": "2026-12-15",
+   "file": "studio/athlete/court-detail.glb",
+   "note": "MHR LOD 2 for close inspection. Editable in art/Court.blend."
+  },
+  {
+   "id": "v11",
+   "label": "Full squads (game)",
+   "date": "2026-12-16",
+   "file": "studio/athlete/roster.glb",
+   "note": "Fourteen distinct players on the shared match rig. Choose a player to inspect the kit and face."
+  },
+  {
+   "id": "v12",
+   "label": "Full squads (detail)",
+   "date": "2026-12-16",
+   "file": "studio/athlete/roster-detail.glb",
+   "note": "Detailed player sculpts, head textures and footwear for close inspection."
   }
  ],
  "clips": {

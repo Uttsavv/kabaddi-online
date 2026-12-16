@@ -1,3 +1,4 @@
+import { courtKit, dressPlayer } from '../../raid/src/courtKit.js';
 import { stance } from './stance.js';
 import { shuffle, cycle } from './footwork.js';
 import { groundOffset } from './groundOffset.js';
@@ -159,20 +160,25 @@ class Actor {
   constructor(kit = {}, build = [1, 1], style = surfaceStyle(), outline = outlineOn(), body) {
     this.bodyV = BODIES[body] ? body : BODIES[D.models.athlete.body] ? D.models.athlete.body : 'v1';
     const root = SU.clone(bodyOf(body).scene); this.root = root; this.bones = {}; this.mats = [];
+    this.player = dressPlayer(root, kit.name, kit.slot);
+    if (this.player) this.mats.push(this.player.shoes.material);
     root.traverse((o) => {
       if (o.isBone) this.bones[o.name] = o;
       if (o.isSkinnedMesh) {
         o.frustumCulled = false;
         if (o.geometry.attributes.region) {
-          o.material = /League/.test(o.name) ? leagueKit(o, style, { jersey: kit.jersey || "#ff7a1a", shorts: kit.shorts || "#1b1b2a", skin: skinCol(kit.skin) }, kit.num) : bodyMaterial(style, o.material.map, { jersey: kit.jersey || '#ff7a1a', shorts: kit.shorts || '#1b1b2a', skin: skinCol(kit.skin) }, o.material.aoMap);
+          const colors = { jersey: kit.jersey || '#ff7a1a', shorts: kit.shorts || '#1b1b2a', skin: skinCol(kit.skin) };
+          o.material = o.name === 'SuperHero_Court' ? courtKit(o, style, colors, kit.num, kit.name, this.player) :
+            /League/.test(o.name) ? leagueKit(o, style, colors, kit.num) : bodyMaterial(style, o.material.map, colors, o.material.aoMap);
           this.mats.push(o.material); if (!this.body || o.name === 'Body') this.body = o;
           const ow = D.models.athlete.outline;
-          if (outline && ow > 0) { const ol = new THREE.SkinnedMesh(o.geometry, outlineMaterial(0x0b0810, ow)); ol.frustumCulled = false; o.parent.add(ol); ol.bind(o.skeleton, o.bindMatrix); this.outline = ol; }
-        } else if (style === 'spike') { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: toonGradient(), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
+          if (outline && ow > 0) { const ol = new THREE.SkinnedMesh(o.geometry, outlineMaterial(0x0b0810, ow)); ol.frustumCulled = false; o.parent.add(ol); ol.bind(o.skeleton, o.bindMatrix); ol.morphTargetInfluences = o.morphTargetInfluences; this.outline = ol; }
+        } else if (style === 'spike' && !this.player) { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: toonGradient(), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
       }
     });
     const shoes = root.getObjectByName('Shoes'); if (shoes) this.body = shoes; // a modular body stands on its shoes (groundOffset)
-    this.rest = restFrames(root, this.bones); this.fit = clipFit(this.bones); this.crig = correctiveRig(root, this.bones);
+    this.correctives = correctiveRig(root, this.bones);
+    this.rest = restFrames(root, this.bones); this.fit = clipFit(this.bones);
     this.mixer = new THREE.AnimationMixer(root); this.acts = {}; this.used = new Set();
     this.setBuild(build); world.add(root);
     this.gy = 0; this.baseY = 0;
@@ -193,7 +199,7 @@ class Actor {
     mixClean(this.mixer, 0);
     if (D.poseEdits) for (const e of entries) { const ed = D.poseEdits[e.clip]; if (ed && e.w > 0.001) applyEdits(this.bones, ed, e.time, e.w); }
     clampPose(this.root, this.bones, this.rest);
-    driveCorrectives(this.crig);
+    driveCorrectives(this.correctives);
     this.gy = this.noGround ? 0 : groundOffset(this);
     this.root.position.y = this.baseY + this.gy * this.root.scale.y;
   }
@@ -336,7 +342,13 @@ const anTab = tab({
     const seq = animSeq();
     const lanes = [];
     const T0 = D.squads[0], T1 = D.squads[1];
-    const kitFor = (team) => { const t = team ? T1 : T0; return { jersey: t.color, shorts: t.alt, skin: team ? 0.45 : 0.55 }; };
+    const counts = [0,0];
+    const kitFor = team => {
+      const side = team ? 1 : 0, t = side ? T1 : T0;
+      const slot = counts[side]++ + (side ? 2 : 0);
+      const p = t.players[slot % t.players.length];
+      return { jersey:t.color, shorts:t.alt, skin:p?.skin, name:p?.name, num:p?.num, slot:side*7+slot };
+    };
     const main = { seq, team: META[clip]?.team || 0, start: [0, 0, META[clip]?.start?.[2] ?? 90], travel: true };
     const parts = AN.partners ? partnersOf(clip) : [clip];
     const mainSt = META[clip]?.start || [0, 0, 90], gap = (D.partnerGap || {})[META[clip]?.move];
@@ -554,7 +566,7 @@ const plTab = tab({
       const T = D.squads[ti], sp = spots(T), side = ti === PL.team ? 1 : -1;
       T.players.forEach((p, i) => {
         const raider = p.role === 'Raider';
-        const a = new Actor({ jersey: T.color, shorts: T.alt, num: p.num, skin: p.skin }, DATA.BUILDS[p.build]?.s || [1, 1]); actors.push(a);
+        const a = new Actor({ jersey: T.color, shorts: T.alt, num: p.num, skin: p.skin, name: p.name, slot: ti*7+i }, DATA.BUILDS[p.build]?.s || [1, 1]); actors.push(a);
         const [x, z] = sp[i]; a.place(side * x, side * z, (raider ? 90 : -90) * side);
         const slot = D.slots[raider ? 'raider_idle' : 'def_ready'];
         this.cast.push({ a, clip: slot.clip, off: i * 0.37 + ti, ti, i });
@@ -604,10 +616,12 @@ for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name 
 
 // ================================================================= MODELS ==
 const poses = { relaxed:'Standing', raider:'Raider stance', defender:'Defender stance' };
-const MD = { sel:'body:v5', angle:0, clip:'relaxed', process:false };
+const MD = { sel:'body:v12', player:0, portrait:false, angle:0, clip:'relaxed', process:false };
 const bodyV = () => (MD.sel.startsWith('body:') ? MD.sel.slice(5) : null);
 const verOf = (id) => DATA.VERSIONS.body.find((v) => v.id === id);
 const loadedModels = {}; // id -> { scene, clips, name, bytes }
+const rosterEntries = () => D.squads.flatMap(team => team.players.map(p => ({team,p})));
+const hasRoster = id => !!BODIES[id]?.scene.getObjectByName('SuperHero_Court')?.userData.roster;
 const mdTab = tab({
   id: 'models', name: 'Models', transport: true,
   enter() { setBackdrop(store.get('bd.models', 'studio')); this.rebuild(true); },
@@ -637,7 +651,10 @@ const mdTab = tab({
     this.contacts = [];
     for (const [i,version] of (compare ? [id,MD.cmp] : [id]).entries()) {
       const x = compare ? (i ? gap : -gap) : 0;
-      const a = id ? new Actor({jersey:D.squads[i].color, shorts:D.squads[i].alt, skin:.5},[1,1],'standard',false,version) : null;
+      const selected = rosterEntries()[MD.player];
+      const team = hasRoster(id) && selected ? selected.team : D.squads[i];
+      const player = hasRoster(id) && selected ? selected.p : null;
+      const a = id ? new Actor({jersey:team.color, shorts:team.alt, skin:player?.skin ?? .5, num:player?.num, name:player?.name, slot:MD.player},[1,1],'standard',false,version) : null;
       const obj = a ? a.root : SU.clone(src.scene);
       if (a) {
         actors.push(a);
@@ -666,11 +683,14 @@ const mdTab = tab({
       if (MD.skel) extras.add(new THREE.SkeletonHelper(obj));
       obj.updateMatrixWorld(true);
       const st = modelStats(obj, i ? bodyOf(version) : src);
+      const scale = !edited && a?.player && poses[MD.clip] ? a.player.height : 1;
+      st.h *= scale;
       if (!i) { this.stats = st; st.clips = Object.keys(embedded).length; }
       if (MD.box) extras.add(new THREE.Box3Helper(st.box,0x2f7bff));
       if (poses[MD.clip]) {
         this.samples.push(stance(a.bones,MD.clip));
-        obj.position.y += groundOffset(a);
+        obj.scale.setScalar(scale);
+        obj.position.y += groundOffset(a) * scale;
       } else if (MD.clip === 'study') {
         const sample = shuffle(a.bones);
         this.samples.push(t => {
@@ -688,6 +708,7 @@ const mdTab = tab({
         this.samples.push(t => { action.time = t; mixClean(mixer,0); });
       }
       if (a) {
+        if (!edited && a.correctives) this.samples.push(() => driveCorrectives(a.correctives));
         for (const side of ['l','r']) {
           const heel = a.bones['foot_'+side], ball = a.bones['ball_'+side];
           const mark = new THREE.Mesh(SHADOW_GEO,SHADOW_MAT);
@@ -708,14 +729,23 @@ const mdTab = tab({
       }
     }
     this.gap = compare ? gap : 0;
+    this.canInspectFace = !compare && hasRoster(id) && MD.clip === 'relaxed';
     const mode = poses[MD.clip] || (MD.clip === 'study' ? 'Original study' : MD.clip === 'bind' ? 'Bind pose' : edited ? 'Workbench' : 'Raw motion');
     hud(id ? id+' · '+verOf(id).label+(compare ? '   /   '+MD.cmp+' · '+verOf(MD.cmp).label : '') : esc(src.name), mode+(clip ? '  ·  '+esc(clip.name) : MD.clip === 'study' ? '  ·  Chain shuffle' : ''));
-    if (reframe) this.view();
     this.update();
+    if (reframe) this.view();
   },
   view() {
     const h = Math.max(.25,this.stats.h);
     const yaw = MD.angle * D2R;
+    if (MD.portrait && this.canInspectFace) {
+      const actor = actors[0];
+      const head = actor.bones.Head.getWorldPosition(new THREE.Vector3());
+      const y = head.y + .046*actor.player.height;
+      const d = Math.max(.69,.47/Math.max(.25,camera.aspect))*actor.player.height;
+      frame([head.x,y,head.z],[head.x+d*Math.sin(yaw),y+.02,head.z+d*Math.cos(yaw)],true);
+      return;
+    }
     const d = Math.max(h*1.96,(this.gap + h*.56)*3.05/Math.max(.25,camera.aspect));
     frame([0,h*.5,0],[d*Math.sin(yaw),h*.59,d*Math.cos(yaw)],true);
   },
@@ -730,7 +760,9 @@ const mdTab = tab({
     const st = this.stats; if (!st) return '';
     const option = (key,label) => `<option value="${esc(key)}" ${MD.clip===key?'selected':''}>${esc(label)}</option>`;
     const library = Object.keys(CLIPS).filter(n=>!this.embedded[n]);
-    let h = `<div class="sec"><h3>Motion inspector</h3>
+    let h = hasRoster(bodyV()) ? `<div class="sec"><h3>Player</h3><select id="mdPlayer" aria-label="Player" style="width:100%">${rosterEntries().map(({team,p},i) => `<option value="${i}" ${i===MD.player?'selected':''}>${esc(team.short)} · #${esc(p.num)} ${esc(p.name)}</option>`).join('')}</select>
+      ${this.canInspectFace ? `<div class="row"><button class="sm" id="mdFace">${MD.portrait?'Show full player':'Inspect face'}</button></div>` : ''}</div>` : '';
+    h += `<div class="sec"><h3>Motion inspector</h3>
       <select aria-label="Motion" style="width:100%" id="mdClip">${bodyV()?Object.entries(poses).map(([k,v])=>option(k,v)).join(''):''}${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
       <optgroup label="In this file">${Object.entries(this.embedded).map(([n,c])=>option(n,c.name||n)).join('')}</optgroup>
       ${bodyV()?'<optgroup label="Shared library">'+library.map(n=>option(n,clipLabel(n))).join('')+'</optgroup>':''}</select>
@@ -756,6 +788,8 @@ const mdTab = tab({
   },
   afterSide() {
     const S = $('side');
+    if ($('mdFace')) $('mdFace').onclick = () => { MD.portrait=!MD.portrait; this.view(); renderSide(); };
+    if ($('mdPlayer')) $('mdPlayer').onchange = e => { MD.player=Number(e.target.value); this.rebuild(true); renderSide(); };
     $('mdClip').onchange = e => { MD.clip=e.target.value; P.t=0; this.rebuild(true); renderSide(); };
     for (const b of S.querySelectorAll('[data-view]')) b.onclick = () => { MD.angle=Number(b.dataset.view); this.rebuild(true); };
     for (const id of ['mdRaw','mdProcessed']) if ($(id)) $(id).onclick=()=>{ MD.process=id==='mdProcessed'; this.rebuild(true); renderSide(); };
@@ -844,7 +878,7 @@ const arTab = tab({
     $('vtools').innerHTML = ['broadcast:TV view', 'raid:Raider view', 'top:Top (place props)'].map((s) => { const [k, l] = s.split(':'); return `<button data-cam="${k}" class="${AR.cam === k ? 'on' : ''}">${l}</button>`; }).join('') + `<button id="arPl" class="${AR.players ? 'on' : ''}">Players</button>`;
     if (AR.players) {
       const r = new Actor({ jersey: D.squads[0].color, shorts: D.squads[0].alt, skin: 0.55 }, DATA.BUILDS.tall.s); r.place(-1, 0, 90); actors.push(r);
-      [[3.9, -1.7], [3.6, 0], [3.9, 1.7], [4.7, -3.7], [4.7, 3.7]].forEach(([x, z], i) => { const d = new Actor({ jersey: D.squads[1].color, shorts: D.squads[1].alt, skin: 0.4 + i * 0.05 }, DATA.BUILDS.cover.s); d.place(x * A.court.halfL / 6.5, z * A.court.halfW / 5, -90); actors.push(d); });
+      [[3.9, -1.7], [3.6, 0], [3.9, 1.7], [4.7, -3.7], [4.7, 3.7]].forEach(([x, z], i) => { const d = new Actor({ jersey: D.squads[1].color, shorts: D.squads[1].alt, skin: 0.4 + i * 0.05, slot:9+i, name:D.squads[1].players[2+i]?.name, num:D.squads[1].players[2+i]?.num }, DATA.BUILDS.cover.s); d.place(x * A.court.halfL / 6.5, z * A.court.halfW / 5, -90); actors.push(d); });
     }
     // markers for props when placing
     if (AR.cam === 'top') (A.props || []).forEach((p, i) => { const r = ring(0.45, i === AR.placing ? 0xffd23f : 0x2f7bff, 0.03, 0.06, 1); r.position.set(p.x, 0.03, p.z); extras.add(r); });
@@ -1045,7 +1079,7 @@ const tnTab = tab({
     actors.forEach((a) => a.dispose()); actors = []; extras.clear();
     $('vtools').innerHTML = backdropSelect(backdropKey);
     const r = new Actor({ jersey: D.squads[0].color, shorts: D.squads[0].alt, skin: 0.55 }); r.place(0, 0, 90); actors.push(r);
-    const d = new Actor({ jersey: D.squads[1].color, shorts: D.squads[1].alt, skin: 0.45 }); d.place(2.4, 0.4, -90); actors.push(d);
+    const d = new Actor({ jersey: D.squads[1].color, shorts: D.squads[1].alt, skin: 0.45, slot:9 }); d.place(2.4, 0.4, -90); actors.push(d);
     this.rings();
     if (reframe) frame([1.2, 0, 0.2], [1.2, 7.5, 5.5]);
   },
@@ -1607,6 +1641,13 @@ function loop() {
   asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__);
   for (const k in asset.clips) { CLIPS[k] = asset.clips[k]; CLIPSRC[k] = k.startsWith('KB_') ? 'kabaddi' : 'base'; }
   BODIES.v1 = asset;
+  BODIES.v12 = await loadBody(window.__ROSTER_DETAIL__);
+  BODIES.v11 = await loadBody(window.__ROSTER__);
+  window.__ROSTER__ = window.__ROSTER_DETAIL__ = null;
+  BODIES.v10 = await loadBody(window.__DETAIL__);
+  window.__DETAIL__ = null;
+  BODIES.v9 = await loadBody(window.__COURT__);
+  window.__COURT__ = null;
   BODIES.v8 = await loadBody(window.__MHR__);
   window.__MHR__ = null;
   BODIES.v7 = await loadBody(window.__KIT__);

@@ -1207,7 +1207,7 @@
   "athlete": {
    "name": "Athlete",
    "src": "builtin",
-   "body": "v8",
+   "body": "v11",
    "scale": 1,
    "yOffset": 0,
    "outline": 0.012,

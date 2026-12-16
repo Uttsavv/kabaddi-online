@@ -105,6 +105,9 @@ for c in A['eyes'].values():
     col[eye] = np.where(ir[eye, None] < 0.0022, [14, 11, 10], np.where(ir[eye, None] < 0.0056, [82, 55, 36], [226, 218, 208]))
     lash = front & (alm >= 1) & (alm < 1.35) & (d[:, 1] > -0.002)
     col[lash] = col[lash] * 0.45
+if cfg.get('surface'):
+    np.savez(cfg['surface'], points=P3, color=col, row=iy, column=ix, size=R)
+    sys.exit()
 out = np.zeros((R, R, 3), np.float32); out[iy, ix] = col
 print('skin bake: texels', len(iy), 'mean carry distance (mm)', round(float(dist.mean() * 1000), 1), 'p95', round(float(np.percentile(dist, 95) * 1000), 1))
 # fill the gutters between UV islands so mipmaps don't bleed black into the seams

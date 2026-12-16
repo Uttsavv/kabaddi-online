@@ -1,3 +1,6 @@
+import { soleHeight } from '../../raid/src/posture.js';
+import { courtKit, dressPlayer } from '../../raid/src/courtKit.js';
+import { correctiveRig, driveCorrectives } from '../../raid/src/correctives.js';
 // Skinned athletes driven by motion-capture style clips (Quaternius Universal
 // Animation Library + Universal Base Characters, CC0). Clips are crossfaded per
 // player; on top of them an IK layer puts hands and feet exactly where contact
@@ -6,7 +9,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
-import { clampPose, restFrames } from '../../raid/src/anatomy.js';
+import { clampPose, restFrames, clipFit, fitClip } from '../../raid/src/anatomy.js';
 import { mixClean } from '../../raid/src/clippose.js';
 
 export async function loadAthlete(b64, movesB64) {
@@ -127,25 +130,32 @@ export class Athletes {
     const outlineW = style === 'spike' && opt.outline !== false ? 0.012 : 0;
     players.forEach((p, i) => {
       const root = SU.clone(asset.scene);
+      const player = dressPlayer(root, p.name, p.rosterSlot ?? i);
       const rec = { root, mixer: new THREE.AnimationMixer(root), actions: {}, cur: null, curKey: '', bones: {}, mats: [], ik: { hl: 0, hr: 0, fr: 0 }, twist: 0, flash: 0 };
+      if (player?.atlas) rec.mats.push(player.shoes.material);
       const skinTone = new THREE.Color().setHSL(0.07, 0.35, 0.36 + 0.3 * (p.skinTone ?? 0.5)).multiplyScalar(1.9);
       root.traverse((o) => {
         if (o.isBone) rec.bones[o.name] = o;
         if (o.isSkinnedMesh) {
           o.frustumCulled = false; o.castShadow = false;
           if (/SuperHero/i.test(o.name)) {
-            o.material = bodyMaterial(style, o.material.map, { jersey: p.teamColor, shorts: p.teamAlt, skin: skinTone }, o.material.aoMap);
-            rec.body = o; rec.mats.push(o.material);
+            const colors = { jersey: p.teamColor, shorts: p.teamAlt, skin: skinTone };
+            o.material = o.name === 'SuperHero_Court' && o.material.aoMap ? courtKit(o, style, colors, p.num ?? i+1, p.printName ?? p.name, player) : bodyMaterial(style, o.material.map, colors, o.material.aoMap);
+            rec.body = o; rec.mats.unshift(o.material);
             if (outlineW > 0) {
               const ol = new THREE.SkinnedMesh(o.geometry, outlineMaterial(0x0b0810, outlineW));
-              ol.frustumCulled = false; o.parent.add(ol); ol.bind(o.skeleton, o.bindMatrix); rec.outline = ol;
+              ol.frustumCulled = false; o.parent.add(ol); ol.bind(o.skeleton, o.bindMatrix); ol.morphTargetInfluences = o.morphTargetInfluences; rec.outline = ol;
             }
-          } else if (style === 'spike') { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: _grad || (_grad = toonGradient()), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
+          } else if (style === 'spike' && !player) { const old = o.material; o.material = new THREE.MeshToonMaterial({ map: old.map, gradientMap: _grad || (_grad = toonGradient()), transparent: old.transparent, alphaTest: 0.3, side: THREE.DoubleSide }); }
         }
       });
       rec.rest = restFrames(root, rec.bones);
-      for (const k in asset.clips) { const a = rec.mixer.clipAction(asset.clips[k]); rec.actions[k] = a; }
-      if (opt.slim) { const h = 0.97 + 0.06 * ((p.skinTone ?? 0.5) - 0.5) * 2; root.userData.scl = [h, h, h]; } // uniform: a width-only scale shears the body as it bends
+      rec.shoes = root.getObjectByName('Shoes');
+      rec.correctives = correctiveRig(root, rec.bones);
+      const fit = clipFit(rec.bones);
+      for (const k in asset.clips) { const a = rec.mixer.clipAction(fitClip(asset.clips[k], fit.ratio, fit.offset)); rec.actions[k] = a; }
+      if (opt.slim && !player) { const h = 0.97 + 0.06 * ((p.skinTone ?? 0.5) - 0.5) * 2; root.userData.scl = [h, h, h]; } // uniform: a width-only scale shears the body as it bends
+      if (player) root.scale.setScalar(player.height);
       scene.add(root); this.list.push(rec);
     });
   }
@@ -205,6 +215,12 @@ export class Athletes {
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
     if (o.step && !globalThis.NOFEET) this.stepFeet(r, dt, o, fwd); else if (r.feet) r.feet = null;
     clampPose(r.root, r.bones, r.rest);
+    driveCorrectives(r.correctives);
+    // Measure the actual sole after IK. Leave upward travel intact on jumps.
+    if (r.shoes) {
+      r.root.updateMatrixWorld(true);
+      r.root.position.y += Math.max(0, -soleHeight(r.shoes));
+    }
     // hit flash
     r.flash = Math.max(0, r.flash - dt * 3);
     if (r.mats[0]) r.mats[0].userData.U.uFlash.value = Math.max(r.flash * 0.8, r.tint || 0);

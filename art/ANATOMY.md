@@ -51,3 +51,83 @@ The new builds bring the shoulder pivots inward with the deltoids and retain the
 | Torso at 1220 mm | 327 | 312 | 326 |
 
 The builds share the head, footwear and clip library. Use Models → Standing with Clay enabled for shape checks. Raider stance and Defender stance isolate the new poses from the existing clips. The original archive still includes exaggerated crouches.
+
+## Court athlete · v9 and v10
+
+The first Court release used v9 (MHR LOD 3) for matches and v10 (LOD 2) for close inspection.
+Both use the same joint positions. The fitted strip and compression layer share the body
+surface, so joint corrections move the kit with the athlete. The court shoes have their own
+foot and ball weights. The zero-strength occlusion slot stores dye masks for the home and
+away strips and facial hair. External viewers display the home strip without a number.
+
+Open `art/Court.blend` to inspect the detail mesh, rig, packed textures and corrective shape
+keys. The game drives the keys using joint angles after IK. In Blender the sliders can be
+inspected individually. The GLBs come from the scripts, so a rebuild replaces manual edits.
+
+To rebuild, use Blender 4.5, Node, Chrome and Python 3.12 with `mhr==1.2.2`, SciPy and Pillow.
+Use `npm run build:athlete` once if the MakeHuman data is missing from the cache.
+Set BLENDER to the executable path when Blender is outside PATH. Run the following from
+the repository root with MHR assets stored outside the checkout.
+
+```sh
+mkdir -p "$HOME/.cache/kabaddi/mhr"
+(cd "$HOME/.cache/kabaddi/mhr" && mhr-download-assets --lod 2 && mhr-download-assets --lod 3)
+python3 studio/athlete/court.py "$HOME/.cache/kabaddi/mhr/assets"
+for dir in raid raidlab workbench; do
+  (cd "$dir" && node build.mjs && cp dist/index.html index.html)
+done
+npm run check
+npm run perf
+```
+
+## Full squads · v11 and v12
+
+Raid and Raid Lab use v11. Workbench opens the detailed v12 on the Models tab.
+Choose a player in the right panel, then switch angles, poses or clips. In Players,
+select Both teams to check kit contrast. Previously saved selections remain available.
+
+Each entry in `studio/athlete/roster.json` corresponds to one player key, one portrait and
+one shoe palette. The game matches names first and falls back to the squad slot for a renamed
+player. The 14 existing identities share a rig and 32 joint corrections. Height scales the
+entire athlete uniformly. Each build changes mass around the existing joints in the bind pose.
+The face controls adjust width, jaw, chin length, nose, bridge and eye spacing. The nine
+`contour` values in millimetres control temples, cheekbones, jaw corners, chin width,
+chin projection, forehead slope, lid opening, outer eye corner and brow depth. Build
+controls adjust chest, waist, arms and legs. Keep the roster order stable across both
+resolutions.
+
+The upper left quadrant of the body UV layout is the head. The shoe texture stores 14 head
+tiles in reading order and 14 rows of shoe colours in the two remaining tiles. The game
+selects them together. Hair volume follows the skull normals above the temples. Jersey
+names and numbers are printed at runtime, including after a roster edit.
+
+The first 14 tiles in `art/Portraits.png` are original AI-generated references.
+`art/Portraits.json` stores their normalized MediaPipe face landmarks in the same order.
+`studio/athlete/portraits.py` fits those points to MHR's eye, nose, lip and jaw loops
+in millimetres, then blends the temples, ears and hairline in bind space. The landmarks
+are baked inputs. Rebuilding does not require MediaPipe. To inspect the result, open
+Workbench → Models → v12, select a player in the Standing pose and choose **Inspect face**.
+
+The Eyes mesh replaces the MHR eye fills. Its outer vertices follow the exact eyelid
+edges at both resolutions. The corneal bulge, pupil, iris and lid shadows move with
+the head. The current mesh has a fixed gaze. The eyes and body must use the same
+Player key. The scalp and beard colours live in the atlas. `raid/src/groom.js`
+generates one additional mesh of tapered fibres per player from the morphed surface.
+These fibres attach to the Head bone and use fewer triangles in the match build.
+
+In `art/Roster.blend`, choose the **Head turntables** scene, switch to camera view
+and scrub frames 1–360 for a complete rotation. The first frame faces forward.
+`Roster-Cobras.png` and `Roster-Hawks.png` show eight angles at 45° intervals,
+then views from above and below. Each column follows a single player.
+
+In the full lineup scene, each player groups the body, eyes, hair and footwear.
+Hide both team collections and enable **Editable rig and player keys** to edit
+the shared rig. Set the same Player key to 1 on SuperHero_Court and Eyes, with
+other Player keys set to 0. The game selects the texture tile and generates the
+fibres at runtime. The posed studies include both. Exporting the rig directly
+from Blender omits the game's identity and corrective metadata.
+
+With the prerequisites above, run `python3 studio/athlete/court.py "$HOME/.cache/kabaddi/mhr/assets" --roster`
+to rebuild both roster GLBs and the Blender file. The review renders front, side, back,
+portrait and shoe views. Front, portrait, profile and shoe sheets are saved under `art/Roster-*.png`.
+Rebuild the three HTML files and run the checks above after changing the assets.

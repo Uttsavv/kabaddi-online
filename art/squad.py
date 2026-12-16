@@ -6,6 +6,7 @@ import sys, json, struct
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from weights import refine
+from sculpt import sculpt
 from shoes import shoes
 
 def ramp(x,a,b):
@@ -71,6 +72,8 @@ def bake(label,power):
         np.add.at(avg,i,verts[k])
         verts+=(avg/count-verts)*(.32*shoulder+.23*hip)[:,None]
     pos[:]=verts[rev]
+    # Fit garments to the finished Blender body, including the posterior chain.
+    layers=sculpt(pos,power)
     # Shoulder pivot must move with the new deltoid. Move descendants' inverse
     # binds too. All clip rotations stay local and hand lengths stay constant.
     bind=acc(skin['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1)
@@ -104,14 +107,16 @@ def bake(label,power):
     out=Path('studio/athlete/'+label.lower()+'.glb').resolve()
     out.write_bytes(struct.pack('<4s4I',b'glTF',2,len(j)+len(data)+28,len(j),0x4e4f534a)+j+struct.pack('<II',len(data),0x004e4942)+data)
     if 'bpy' in sys.modules:
-        editable(out,label,bodyname)
+        editable(out,label,bodyname,pos,layers)
 
-def editable(out,label,bodyname):
+def editable(out,label,bodyname,pos,layers):
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
-    bpy.ops.import_scene.gltf(filepath=str(out),merge_vertices=True,bone_heuristic='BLENDER')
+    bpy.ops.import_scene.gltf(filepath=str(out),merge_vertices=True,guess_original_bind_pose=False,bone_heuristic='BLENDER')
     body=bpy.context.scene.objects[bodyname]
+    from sculpt import shape_keys
+    shape_keys(body,pos,layers)
     for name,rgb in [('Home jersey',(.96,.18,.018)),('Shorts',(.015,.025,.065)),('Compression',(.007,.008,.014)),('Wrist and ankle tape',(.86,.86,.81)),('Court shoes',(.95,.51,.02))]:
         m=bpy.data.materials.new(name);m.diffuse_color=(*rgb,1);body.data.materials.append(m)
     for f in body.data.polygons:

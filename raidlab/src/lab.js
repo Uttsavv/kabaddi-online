@@ -1,3 +1,4 @@
+import { DEFAULT_SQUADS } from '../../raid/src/cfg.js';
 // RAID LAB: one raid, done properly. You vs 4 defenders on one half of the court.
 // Camera never turns: up on the stick is always "toward the defenders", down is "home".
 import * as THREE from 'three';
@@ -65,6 +66,11 @@ const D = [
 D.forEach((d, i) => { d.pair = Math.floor(i / 2); d.idx = i; d.st = { tkl: [0.75, 0.55, 0.6, 0.6, 0.55, 0.75][i], spd: 0.6 }; });
 const pairs = [0, 1, 2].map((k) => ({ m: [D[2 * k], D[2 * k + 1]], st: 'hold', t: 0 }));
 const all = [R, ...D];
+// Map the six defensive positions to the Hawks' corners, ins and covers.
+[0, 9, 8, 11, 12, 13, 10].forEach((slot, i) => {
+  const p = DEFAULT_SQUADS[Math.floor(slot/7)].players[slot%7];
+  Object.assign(all[i], { rosterSlot:slot, printName:p.n, num:p.num });
+});
 function mk(name, sq, skin, slotZ = 0) {
   const e = { name, x: 0, z: 0, vx: 0, vz: 0, yaw: 0, ryaw: 0, slotZ, teamColor: sq.color, teamAlt: sq.alt, skinTone: skin, st: {}, state: 'idle', t: 0, tagged: false, hitT: 0 };
   e.shadow = new THREE.Mesh(shadowGeo, shadowMat); e.shadow.renderOrder = 1; scene.add(e.shadow);
@@ -643,7 +649,7 @@ window.__THREE_GAME_DIAGNOSTICS__ = { get renderer() { return renderer.info; }, 
 const LAB = window.LAB = { FEEL, pipe, T, G, R, D, pairs, cam, inp, force: null, STANCE, newRaid, start };
 requestAnimationFrame(frame);
 (async () => {
-  try { const asset = await loadAthlete(window.__ATHLETE__, window.__MOVES__); window.__ATHLETE__ = null; window.__MOVES__ = null; ath = new Athletes(scene, LOOK, all, asset, { outline: !isTouch && LOOK === 'spike', slim: 0.88 }); pipe.castShadows(scene); LAB.ath = ath; }
+  try { const asset = await loadAthlete(window.__ATHLETE__, [window.__MOVES__, window.__MOCAP__]); window.__MOCAP__ = null; window.__ATHLETE__ = null; window.__MOVES__ = null; ath = new Athletes(scene, LOOK, all, asset, { outline: !isTouch && LOOK === 'spike', slim: 0.88 }); pipe.castShadows(scene); LAB.ath = ath; }
   catch (e) { $('load').textContent = 'Could not load players: ' + e.message; console.error(e); return; }
   $('load').classList.add('hide'); $('goBtn').classList.remove('hide');
   newRaid(); G.phase = 'intro';
