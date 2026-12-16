@@ -87,6 +87,22 @@ def paint_faces(src, data, rgb, small):
     noise = np.random.default_rng(17).normal(size=x.size)
     from scipy.ndimage import map_coordinates
     samples,source = projection(x,h)
+    # The projected portrait includes an open eye. Keep its pupil and
+    # sclera off the moving lids, including the texture filtering margin.
+    rest = np.asarray(json.loads(Path(src+'.json').read_text())['parts'][0]['pos'])
+    start,count = (32,26) if len(rest)>8000 else (24,16)
+    rim = rest[start:start+count].copy()
+    rim[:,1] -= rest[:,1].min()
+    def margin(points):
+        points = points[np.argsort(abs(points[:,0]))]
+        return np.interp(a,abs(points[:,0]),points[:,1])
+    upper = margin(rim[rim[:,1]>1.661])
+    lower = margin(rim[rim[:,1]<=1.661])
+    above = h>(upper+lower)*.5
+    dist = np.maximum(h-upper,lower-h)
+    socket = fade(z,.094,.107)*fade(a,.015,.020)*fade(a,.050,.045)
+    lid = socket*fade(dist,.0039,.00065)
+    lash = fade(dist,.00115,.0001)*np.where(above,.68,.25)
     # Rounded auricle boundary, with room for the helix above the canal.
     radius = np.hypot((z-.025)/.024,(h-1.633)/.039)
     temple = fade(radius,.87,1.13)
@@ -107,6 +123,10 @@ def paint_faces(src, data, rgb, small):
         cheeks = (a>.024)&(a<.049)&(h>1.625)&(h<1.646)&(z>.097)
         tone = np.median(face[cheeks],axis=0)
         face *= np.clip(np.array([200,147,117])/tone,.80,1.29)
+        warmth = .64+.17*fade(dist,0,.003)+.025*noise
+        skin = np.array([191,132,102])*warmth[:,None]
+        skin += lash[:,None]*(np.array([28,18,16])-skin)
+        face += lid[:,None]*(skin-face)
         # Extend the sideburn and fade around the ear without projecting a
         # second ear or carrying the portrait background onto the temples.
         cut = p['cut']

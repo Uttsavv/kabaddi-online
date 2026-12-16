@@ -1,3 +1,4 @@
+import { studyFace, updateFace } from '../../raid/src/face.js';
 import { courtKit, dressPlayer } from '../../raid/src/courtKit.js';
 import { stance } from './stance.js';
 import { shuffle, cycle } from './footwork.js';
@@ -162,6 +163,7 @@ class Actor {
     const root = SU.clone(bodyOf(body).scene); this.root = root; this.bones = {}; this.mats = [];
     this.player = dressPlayer(root, kit.name, kit.slot);
     if (this.player) this.mats.push(this.player.shoes.material);
+    if (this.player?.face?.iris) this.mats.push(this.player.face.eyes.material);
     root.traverse((o) => {
       if (o.isBone) this.bones[o.name] = o;
       if (o.isSkinnedMesh) {
@@ -749,7 +751,15 @@ const mdTab = tab({
     const d = Math.max(h*1.96,(this.gap + h*.56)*3.05/Math.max(.25,camera.aspect));
     frame([0,h*.5,0],[d*Math.sin(yaw),h*.59,d*Math.cos(yaw)],true);
   },
-  update() { for (const sample of this.samples) sample(P.t); },
+  update(dt=0) {
+    for (const sample of this.samples) sample(P.t);
+    for (const actor of actors) {
+      const face = actor.player?.face;
+      if (!face || !dt) continue;
+      if (this.canInspectFace && MD.portrait) studyFace(face,dt);
+      else updateFace(face,dt,{ active:['raider','defender'].includes(MD.clip) });
+    }
+  },
   exit() { this.wires?.forEach(m=>m.dispose()); this.samples=[]; clearTimeout(this.h); },
   list() {
     return `<div class="grp">Athlete body · versions</div>` + DATA.VERSIONS.body.slice().reverse().map((v) => `<button class="it ${MD.sel === 'body:' + v.id ? 'on' : ''}" data-md="body:${v.id}"><span class="dot" style="background:${D.models.athlete.body === v.id ? 'var(--acc)' : 'var(--dim)'}"></span><span>${esc(v.id)} · ${esc(v.label)}<small>${esc(v.date)} · ${esc(v.file.split('/').pop())}</small></span>${D.models.athlete.body === v.id ? '<span class="tag">selected</span>' : ''}</button>`).join('') +
@@ -761,7 +771,7 @@ const mdTab = tab({
     const option = (key,label) => `<option value="${esc(key)}" ${MD.clip===key?'selected':''}>${esc(label)}</option>`;
     const library = Object.keys(CLIPS).filter(n=>!this.embedded[n]);
     let h = hasRoster(bodyV()) ? `<div class="sec"><h3>Player</h3><select id="mdPlayer" aria-label="Player" style="width:100%">${rosterEntries().map(({team,p},i) => `<option value="${i}" ${i===MD.player?'selected':''}>${esc(team.short)} · #${esc(p.num)} ${esc(p.name)}</option>`).join('')}</select>
-      ${this.canInspectFace ? `<div class="row"><button class="sm" id="mdFace">${MD.portrait?'Show full player':'Inspect face'}</button></div>` : ''}</div>` : '';
+      ${this.canInspectFace ? `<div class="row"><button class="sm" id="mdFace">${MD.portrait?'Show full player':'Inspect face'}</button></div>${MD.portrait?'<p class="small mute">6 s loop · Raid, tackle and release</p>':''}` : ''}</div>` : '';
     h += `<div class="sec"><h3>Motion inspector</h3>
       <select aria-label="Motion" style="width:100%" id="mdClip">${bodyV()?Object.entries(poses).map(([k,v])=>option(k,v)).join(''):''}${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
       <optgroup label="In this file">${Object.entries(this.embedded).map(([n,c])=>option(n,c.name||n)).join('')}</optgroup>

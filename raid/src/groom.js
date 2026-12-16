@@ -1,4 +1,4 @@
-import { Mesh, MeshStandardMaterial, Vector3, BufferGeometry, Float32BufferAttribute } from 'three';
+import { Matrix3, Mesh, MeshStandardMaterial, Vector3, BufferGeometry, Float32BufferAttribute } from 'three';
 
 // The body carries the dense base of each cut. Layer tapered locks along
 // the surface of that identity, using one head-local draw for all fibres.
@@ -37,6 +37,13 @@ function groom(body, profile) {
   const pos = geometry.attributes.position, idx = geometry.index.array;
   const detail = pos.count>8000;
   const parts = [], indices = [], colors = [], normals = [];
+  // Bind the beard and moustache to the same expression deltas as their
+  // roots. The hairstyle stays rigidly attached to the skull.
+  const keys = ['Focus','Strain','Relief'].filter(name=>body.morphTargetDictionary[name]!==undefined)
+    .map(name=>({name,source:geometry.morphAttributes.position[body.morphTargetDictionary[name]],values:[]}));
+  const offset=V(), sample=V();
+  const headBind = body.skeleton.boneInverses[body.skeleton.bones.findIndex(b=>b.name==='Head')];
+  const toHead = new Matrix3().setFromMatrix4(headBind);
   let state = 4357 + profile.index;
   const rand = () => ((state = Math.imul(state,1664525)+1013904223 >>> 0) / 4294967296);
   const nodes = [];
@@ -111,6 +118,15 @@ function groom(body, profile) {
       root.copy(a.root).multiplyScalar(w).addScaledVector(b.root,u).addScaledVector(c.root,v);
       normal.copy(a.n).multiplyScalar(w).addScaledVector(b.n,u).addScaledVector(c.n,v).normalize();
       if (indices.length >= 3*maxLocks*(steps*2-1)) break triangles;
+      for (const key of keys) {
+        offset.set(0,0,0);
+        if (area!=='hair') {
+          offset.addScaledVector(sample.fromBufferAttribute(key.source,idx[i]),w)
+            .addScaledVector(sample.fromBufferAttribute(key.source,idx[i+1]),u)
+            .addScaledVector(sample.fromBufferAttribute(key.source,idx[i+2]),v).applyMatrix3(toHead);
+        }
+        for (let j=0;j<2*steps+1;j++) key.values.push(offset.x,offset.y,offset.z);
+      }
       lock(area);
     }
   }
@@ -119,7 +135,14 @@ function groom(body, profile) {
   geo.setAttribute('normal',new Float32BufferAttribute(normals,3));
   geo.setAttribute('color',new Float32BufferAttribute(colors,3));
   geo.setIndex(indices);
-  return geo.applyMatrix4(body.skeleton.boneInverses[body.skeleton.bones.findIndex(b=>b.name==='Head')]);
+  geo.applyMatrix4(headBind);
+  geo.morphTargetsRelative = true;
+  if (keys.length) geo.morphAttributes.position = keys.map(key=>{
+    const attr = new Float32BufferAttribute(key.values,3);
+    attr.name = key.name;
+    return attr;
+  });
+  return geo;
 }
 
 export function addGroom(body, profile) {

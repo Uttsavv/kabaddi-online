@@ -181,5 +181,8 @@ for side,suffix in [(1,'l'),(-1,'r')]:
 data['parts'].append(shoe)
 if roster:
     from eyes import corneas
-    data['parts'].append(corneas(body,rest,floor,faces,src))
+    from expressions import expressions
+    eyes = corneas(body,rest,floor,faces,src)
+    expressions(body,eyes,floor)
+    data['parts'].append(eyes)
 Path(src+'-kit.json').write_text(json.dumps(data))

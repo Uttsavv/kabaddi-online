@@ -57,7 +57,9 @@ def cook(work, assets, roster=False):
         blend('art/lineup.py',work)
         execute(blender,'-b','art/Roster.blend','-t','4','--python-exit-code','1',
                 '-P','art/turntable.py','--',work)
-        for view in ('faces','lineup','shoes','profile'):
+        execute(blender,'-b','art/Roster.blend','-t','4','--python-exit-code','1',
+                '-P','art/review_face.py','--',work)
+        for view in ('faces','lineup','shoes','profile','expressions'):
             copyfile(work/(view+'.png'), ROOT/'art'/('Roster-'+view+'.png'))
 
 

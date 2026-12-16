@@ -8,8 +8,8 @@ bpy.context.window.scene = turn
 pivots = [o for o in turn.objects if o.type=='EMPTY']
 assert len(pivots)==14 and all(len(o.children)==3 for o in pivots)
 assert all(i.packed_file for i in bpy.data.images if i.source=='FILE')
-assert len(bpy.data.objects['SuperHero_Court'].data.shape_keys.key_blocks)==47
-assert len(bpy.data.objects['Eyes'].data.shape_keys.key_blocks)==15
+assert len(bpy.data.objects['SuperHero_Court'].data.shape_keys.key_blocks)==64
+assert len(bpy.data.objects['Eyes'].data.shape_keys.key_blocks)==29
 for angle in range(360):
     turn.frame_set(angle+1)
     deps = bpy.context.evaluated_depsgraph_get()

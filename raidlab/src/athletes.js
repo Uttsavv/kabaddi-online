@@ -132,6 +132,8 @@ export class Athletes {
       const root = SU.clone(asset.scene);
       const player = dressPlayer(root, p.name, p.rosterSlot ?? i);
       const rec = { root, mixer: new THREE.AnimationMixer(root), actions: {}, cur: null, curKey: '', bones: {}, mats: [], ik: { hl: 0, hr: 0, fr: 0 }, twist: 0, flash: 0 };
+      rec.face = player?.face;
+      if (rec.face?.iris) rec.mats.push(rec.face.eyes.material);
       if (player?.atlas) rec.mats.push(player.shoes.material);
       const skinTone = new THREE.Color().setHSL(0.07, 0.35, 0.36 + 0.3 * (p.skinTone ?? 0.5)).multiplyScalar(1.9);
       root.traverse((o) => {

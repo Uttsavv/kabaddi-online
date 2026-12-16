@@ -1,3 +1,4 @@
+import { animateFaces } from '../../raid/src/face.js';
 import { DEFAULT_SQUADS } from '../../raid/src/cfg.js';
 // RAID LAB: one raid, done properly. You vs 4 defenders on one half of the court.
 // Camera never turns: up on the stick is always "toward the defenders", down is "home".
@@ -411,7 +412,8 @@ function kick(trauma, fov = 0, buzz = 0) {
 function noise1(t, seed) { const x = Math.sin(t * 12.9898 + seed * 78.233) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; }
 function frame(now) {
   requestAnimationFrame(frame);
-  const frameMs = now - last; const rawDt = Math.min(0.05, frameMs / 1000); last = now;
+  // The first animation timestamp can predate setup of the embedded assets.
+  const frameMs = Math.max(0, now - last); const rawDt = Math.min(0.05, frameMs / 1000); last = now;
   const real = rawDt * (LAB.slow || 1); clockT += real;
   let dt = real;
   if (G.stop > 0) { G.stop -= real; dt *= 0.06; } // hit-stop: only the game slows
@@ -542,6 +544,8 @@ function animate(dt) {
     ath.play(i, d);
     ath.update(i, dt, { x: e.x, y, z: e.z, bodyYaw: e.ryaw, faceYaw, hl, hr, pitch: LAB.noPitch ? 0 : pitch, pitchRate, step: step && !LAB.noStep, stance: step && !LAB.noStep ? STANCE : null, vx: e.vx, vz: e.vz });
   });
+  animateFaces(ath,dt,R,G.phase==='live' || G.phase==='struggle',G.phase==='struggle' ? G.strug : null,
+    p=>G.phase==='result' && !!G.result && (p===R)===G.result.good);
 }
 
 // ----------------------------------------------------------------- visuals --

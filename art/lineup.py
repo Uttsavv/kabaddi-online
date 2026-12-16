@@ -249,6 +249,9 @@ for i,root in enumerate(players):
     drive.expression = '(frame-1)*0.017453292519943295'
     pivots.append(pivot)
 turn.frame_set(1)
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from face_study import build_study
+build_study(turn,pivots,data['players'])
 bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=str(Path('art/Roster.blend').resolve()),compress=True)
 

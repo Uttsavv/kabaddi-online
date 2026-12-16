@@ -1,3 +1,4 @@
+import { createFace } from './face.js';
 import { addGroom } from './groom.js';
 import * as THREE from 'three';
 
@@ -29,6 +30,7 @@ export function dressPlayer(root, name, slot = 0) {
   }
   const profile = { ...list[index], index, atlas, shoes };
   addGroom(body,profile);
+  profile.face = createFace(body,eyes,index);
   return profile;
 }
 

@@ -54,7 +54,10 @@ export function correctiveRig(root, bones) {
   root.traverse((o) => { if (o.isMesh && o.morphTargetDictionary && o.morphTargetInfluences) { meshes.push(o); if (o.userData.correctives) drivers = o.userData.correctives; } });
   if (!drivers || !NAMES.every((n) => bones[n])) return null;
   root.updateMatrixWorld(true);
-  return { root, meshes, drivers, bones, rest: { ...features(bones) }, f: {}, w: {} };
+  // Eyelids and facial hair have their own morphs but no joint drivers.
+  const keys = Object.values(drivers).flat().map(([name]) => name);
+  const driven = meshes.filter(m => keys.some(name => name in m.morphTargetDictionary));
+  return { root, meshes: driven, drivers, bones, rest: { ...features(bones) }, f: {}, w: {} };
 }
 
 export function driveCorrectives(rig) {

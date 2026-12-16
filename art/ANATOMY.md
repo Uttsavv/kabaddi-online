@@ -108,12 +108,26 @@ in millimetres, then blends the temples, ears and hairline in bind space. The la
 are baked inputs. Rebuilding does not require MediaPipe. To inspect the result, open
 Workbench → Models → v12, select a player in the Standing pose and choose **Inspect face**.
 
-The Eyes mesh replaces the MHR eye fills. Its outer vertices follow the exact eyelid
-edges at both resolutions. The corneal bulge, pupil, iris and lid shadows move with
-the head. The current mesh has a fixed gaze. The eyes and body must use the same
-Player key. The scalp and beard colours live in the atlas. `raid/src/groom.js`
-generates one additional mesh of tapered fibres per player from the morphed surface.
-These fibres attach to the Head bone and use fewer triangles in the match build.
+The Eyes mesh replaces the MHR eye fills. The body and Eyes use the same
+`Player_i` and `Blink_i` weights at both resolutions. The upper lid unfolds
+over the cornea and the lower lid rises slightly. The texture bake removes
+the portrait's open eye from the moving lid margins. `raid/src/groom.js`
+binds beard and moustache fibres to the face so they move with the lips and jaw.
+
+`raid/src/face.js` runs each player's blink clock independently. After the
+pose settles, defenders track the raider. The raider favours a holder or the
+intended tag target and otherwise watches a nearby defender. The direction
+in head space offsets the iris texture on the curved eye surface. The sampled
+height contracts with the opening so the iris keeps its apparent diameter.
+Focus, Strain and Relief drive the brows, cheeks, mouth and jaw.
+
+**Inspect face** runs a six-second study with a moving target and staged
+contact. In Blender, open **Raid and tackle**, switch to camera view and use
+Material Preview or Rendered shading to see the animated eyes. Scrub frames
+1–180 at 30 fps. The study samples the same procedural controls as Workbench.
+Frame 88 shows the contact blink, 104 the hold and 157 the release.
+[Watch Arjun's close-up](Roster-blink.mp4) or compare the
+[Blender key frames](Roster-expressions.png).
 
 In `art/Roster.blend`, choose the **Head turntables** scene, switch to camera view
 and scrub frames 1–360 for a complete rotation. The first frame faces forward.

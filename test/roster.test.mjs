@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { parse } from './lib/glb.mjs';
+import { applyFace } from '../raid/src/face.js';
 import { dressPlayer } from '../raid/src/courtKit.js';
 import { correctiveRig, driveCorrectives } from '../raid/src/correctives.js';
 import { soleHeight } from '../raid/src/posture.js';
@@ -67,7 +68,7 @@ for (const file of ['roster','roster-detail']) {
     const contours = new Set();
     for (const [i,p] of profiles.entries()) {
       const root = clone(scene), bones = {};
-      dressPlayer(root,p.name);
+      const { face } = dressPlayer(root,p.name);
       root.traverse(o => { if (o.isBone) bones[o.name] = o; });
       const body = root.getObjectByName('SuperHero_Court');
       const eyes = root.getObjectByName('Eyes');
@@ -92,12 +93,18 @@ for (const file of ['roster','roster-detail']) {
       const rig = correctiveRig(root,bones);
       stance(bones,i%2 ? 'defender' : 'raider')();
       driveCorrectives(rig);
-      for (const side of [0,1]) {
-        const rim = Array.from({length:count},(_,j)=>body.getVertexPosition(start+side*count+j,new Vector3()));
-        const last = side*(rings*count+1)+1+(rings-1)*count;
-        for (let j=0;j<count;j++) {
-          const point = eyes.getVertexPosition(last+j,new Vector3());
-          assert.ok(rim.some(v=>v.distanceTo(point)<.00001), p.name+' lid gap');
+      for (const blink of [0,.5,1]) {
+        Object.assign(face,{blink,focus:.28,strain:.72});
+        applyFace(face);
+        assert.equal(hair.morphTargetInfluences[hair.morphTargetDictionary.Strain],.72);
+        assert.equal(eyes.morphTargetInfluences[eyes.morphTargetDictionary['Blink_'+i]],blink);
+        for (const side of [0,1]) {
+          const rim = Array.from({length:count},(_,j)=>body.getVertexPosition(start+side*count+j,new Vector3()));
+          const last = side*(rings*count+1)+1+(rings-1)*count;
+          for (let j=0;j<count;j++) {
+            const point = eyes.getVertexPosition(last+j,new Vector3());
+            assert.ok(rim.some(v=>v.distanceTo(point)<.00001), p.name+' lid gap');
+          }
         }
       }
     }

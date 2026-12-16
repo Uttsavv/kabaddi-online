@@ -1,3 +1,4 @@
+import { studyFace } from '../raid/src/face.js';
 // Freeze the same skinned positions used in the game for a Blender contact sheet.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +51,32 @@ for (const team of squads) for (const p of team.players) {
     normal:Array.from(g.attributes.normal.array,n=>+n.toFixed(4)),
     color:Array.from(g.attributes.color.array,n=>+n.toFixed(5))
   };
+  // Sample the same identity-corrected vertices and player clock as the game.
+  // Sparse rows are [vertex, x, y, z] in the posed lineup coordinate system.
+  const motion = {}, face = player.face;
+  for (const m of [face.body,face.eyes,face.groom]) {
+    const keys = motion[m.name] = {};
+    const v = new Vector3();
+    for (const key of [face.blinkKey,'Focus','Strain','Relief']) {
+      const j = m.morphTargetDictionary[key];
+      if (j===undefined) continue;
+      const delta = m.geometry.morphAttributes.position[j];
+      const rows = keys[key===face.blinkKey?'blink':key.toLowerCase()] = [];
+      m.morphTargetInfluences[j] = 1;
+      for (let k=0;k<delta.count;k++) {
+        if (!v.fromBufferAttribute(delta,k).lengthSq()) continue;
+        m.getVertexPosition(k,v).applyMatrix4(m.matrixWorld);
+        rows.push([k,+v.x.toFixed(6),+v.y.toFixed(6),+v.z.toFixed(6)]);
+      }
+      m.morphTargetInfluences[j] = 0;
+    }
+  }
+  const frames = [];
+  for (let n=0;n<180;n++) {
+    studyFace(face,1/30);
+    frames.push([face.blink,face.focus,face.strain,face.relief,face.x,face.y].map(x=>+x.toFixed(5)));
+  }
   const skin = new Color().setHSL(.07,.35,.36 + .3*p.skin).multiplyScalar(1.9);
-  players.push({ pos, fibres, skin:skin.toArray(), team:team.color, shorts:team.alt, name:p.name, num:p.num, id:player.index, height:player.height });
+  players.push({ pos, fibres, motion, frames, skin:skin.toArray(), team:team.color, shorts:team.alt, name:p.name, num:p.num, id:player.index, height:player.height });
 }
 fs.writeFileSync(path.join(work,'lineup.json'), JSON.stringify({players,meshes}));

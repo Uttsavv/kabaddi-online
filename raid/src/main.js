@@ -1,3 +1,4 @@
+import { animateFaces } from './face.js';
 import * as THREE from 'three';
 import { C, SPEC, saveCfg, diffCfg, resetCfg, SQUADS, saveSquads, resetSquads } from './cfg.js';
 import { Athletes, loadAthlete } from './athletes.js';
@@ -661,6 +662,8 @@ function driveAthletes(dt) {
     ath.play(i, d);
     ath.update(i, dt, { x: p.x, y, z: p.z, bodyYaw, faceYaw, hl, hr, fr });
   });
+  animateFaces(ath,dt,r,live,ph==='struggle' ? S : null,
+    p=>ph==='post' && (game.result?.pts[p.team] || 0)>0);
 }
 
 const col = new THREE.Color(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3(), _p3 = new THREE.Vector3();
@@ -747,8 +750,9 @@ function renderCut() {
 let last = performance.now(), clockT = 0, fpsAcc = 0, fpsN = 0, fpsShow = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const frameMs = now - last;
-  let dt = Math.min(0.05, (now - last) / 1000); last = now; clockT += dt;
+  // The first animation timestamp can predate setup of the embedded assets.
+  const frameMs = Math.max(0, now - last);
+  let dt = Math.min(0.05, frameMs / 1000); last = now; clockT += dt;
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 1) { fpsShow = fpsN / fpsAcc; const rs = pipe.stats(); $('fps').textContent = `${Math.round(fpsShow)} fps · ${rs.dpr.toFixed(2)}x · ${rs.tier}`; fpsAcc = 0; fpsN = 0; }
   const inp = readInput(dt);
