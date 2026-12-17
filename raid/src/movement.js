@@ -2,7 +2,7 @@
 // All curves are functions of absolute time, including foot placement. Seeking
 // backwards, changing kit or skipping a frame cannot change the next pole.
 import { AnimationClip, MathUtils, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
-import { restFrames } from './anatomy.js';
+import { articulateHand, restFrames } from './anatomy.js';
 
 const v = (x, y, z) => new Vector3(x, y, z);
 const q = () => new Quaternion();
@@ -21,7 +21,7 @@ const sides = [
   ['l', 1],
   ['r', -1],
 ];
-const walk = { period: 1.08, stride: 1.26, support: 0.62, landing: 0.264 };
+const walk = { period: 1.08, stride: 1.26, support: 0.62, landing: 0.285 };
 const run = { period: 0.68, stride: 2.21, support: 0.36, landing: 0.152, running: true };
 export const movements = {
   idle: { label: 'Standing · weight shift', duration: 5.6 },
@@ -51,7 +51,7 @@ function strideFoot(g, c, phase, bout, side) {
   const { stride, support, landing, running } = g;
   const start = c - phase;
   const u = MathUtils.clamp((phase - support) / (1 - support), 0, 1);
-  const pass = MathUtils.smoothstep(u, 0, 1) - 0.58 * u * u * (1 - u) ** 2;
+  const pass = MathUtils.smoothstep(u, 0, 1) - (running ? 0.58 : 1.09) * u * u * (1 - u) ** 2;
   // The very first stance predates acceleration. Both feet start at rest.
   const midstance = (strike) => (bout && strike < 0.001 ? 0 : strike + landing);
   const anchor = (strike) => {
@@ -66,10 +66,10 @@ function strideFoot(g, c, phase, bout, side) {
     (running ? 0.055 : 0.18) *
     (effort(start, bout) * (1 - ease(phase, 0, 0.105)) + effort(start + 1, bout) * ease(u, 0.79, 1));
   const push =
-    (running ? 0.96 : 0.69) *
+    (running ? 0.96 : 0.82) *
     Math.max(drive, effort(start + support, bout)) *
-    ease(phase, support * (running ? 0.305 : 0.6), support + (running ? 0.082 : 0.043)) *
-    (1 - ease(u, 0.2, 0.79));
+    ease(phase, support * (running ? 0.305 : 0.65), support + (running ? 0.082 : 0.054)) *
+    (1 - ease(u, running ? 0.2 : 0.16, running ? 0.79 : 0.69));
   // Roll about the MTP joint. At heel strike roll about the rear outsole.
   // Fold the toe back during support, release it as the foot leaves the mat.
   const toe = push * (1 - ease(u, 0, 0.34));
@@ -85,7 +85,7 @@ function strideFoot(g, c, phase, bout, side) {
       .sub(pivot.applyQuaternion(rx(pitch)))
       .applyQuaternion(ry(yaw)),
   );
-  foot.y += 0.0792 + rise * (running ? 0.228 + 0.2 * (u - 0.4) : 0.075) + 0.064 * (push - toe);
+  foot.y += 0.0792 + rise * (running ? 0.228 + 0.2 * (u - 0.4) : 0.044) + 0.064 * (push - toe);
   return { foot, yaw, pitch, toe, recovery: ease(u, 0, 0.14) * ease(drive, 0, 0.2) };
 }
 
@@ -134,16 +134,7 @@ function arm(joint, s, side, pose) {
   );
   joint('lowerarm_' + s, ry(-side * bend).multiply(rx(twist)));
   joint('hand_' + s, ry(-side * wrist).multiply(rz(-side * 0.035 * curl)));
-  for (const [i, name] of ['index', 'middle', 'ring', 'pinky'].entries()) {
-    const flex = (0.21 + i * 0.047) * curl;
-    const digit = (j) => name + '_0' + j + '_' + s;
-    joint(digit(1), ry(side * (i - 1.35) * fan).multiply(rz(-side * flex)));
-    joint(digit(2), rz(-side * flex * 1.28));
-    joint(digit(3), rz(-side * flex * 0.58));
-  }
-  joint('thumb_01_' + s, ry(side * (0.24 * curl - 2 * fan)).multiply(rx(0.15 * curl)));
-  joint('thumb_02_' + s, ry(side * 0.13 * curl));
-  joint('thumb_03_' + s, ry(side * 0.17 * curl));
+  articulateHand(joint, s, side, curl, fan);
 }
 
 export function movementRig(root, bones) {
@@ -214,7 +205,7 @@ export function movementRig(root, bones) {
             0.001 * breath -
             0.004 * sway * sway -
             load * (raider ? 0.147 : 0.16) -
-            speed * (running ? 0.079 + 0.027 * cos(2 * (angle - 1.13)) : 0.024 + 0.019 * cos(2 * (angle - 0.48))),
+            speed * (running ? 0.079 + 0.027 * cos(2 * (angle - 1.13)) : 0.009 + 0.019 * cos(2 * (angle - 0.07))),
           -0.008 - 0.132 * load - 0.008 * speed,
         ),
       );
@@ -233,7 +224,7 @@ export function movementRig(root, bones) {
       const delta = center.clone().add(hip).sub(target.foot);
       const ceiling = target.foot.y - hip.y + Math.sqrt((link.a + link.b - 0.002) ** 2 - delta.x ** 2 - delta.z ** 2);
       // Ease into the reach limit so neither knee snaps straight.
-      center.y -= 0.5 * (center.y - ceiling + Math.hypot(center.y - ceiling, 0.0025 + 0.014 * speed));
+      center.y -= 0.5 * (center.y - ceiling + Math.hypot(center.y - ceiling, 0.0025 + (running ? 0.014 : 0.012) * speed));
       return { target, link, hip };
     });
     bones.pelvis.position.copy(center).applyQuaternion(rest[bones.pelvis.parent.name].clone().invert());
@@ -274,8 +265,8 @@ export function movementRig(root, bones) {
         lag = -side * speed * cos(angle - 0.54);
       joint(
         'clavicle_' + s,
-        rz(sg * (-0.078 + 0.025 * load + 0.217 * raise + 0.009 * breath)).multiply(
-          ry(-sg * (0.058 * pump + 0.08 * load + 0.12 * raise)),
+        rz(sg * (-0.078 + 0.025 * load + 0.217 * raise + 0.009 * breath + 0.018 * lag)).multiply(
+          ry(-sg * (0.048 * pump + 0.018 * lag + 0.08 * load + 0.12 * raise)),
         ),
       );
       const guard = raider ? (reach ? 0.34 : -0.39) : 0.12;
@@ -289,7 +280,7 @@ export function movementRig(root, bones) {
             (guard + 0.14) * load +
             lean +
             speed * (running ? -0.24 : -0.055) +
-            (running ? 0.58 : 0.31) * pump,
+            (running ? 0.58 : 0.257) * pump,
           0.22,
           raise,
         ),
@@ -308,15 +299,15 @@ export function movementRig(root, bones) {
             0.018 * breath +
             0.012 * side +
             load * (raider ? 0.72 : 0.79) +
-            speed * (running ? 1.21 : 0.19) +
-            0.12 * lag,
+            speed * (running ? 1.21 : 0.128) +
+            (running ? 0.12 : 0.088) * lag,
           1.84 + 0.158 * hello,
           raise,
         ),
         roll: lerp(0.015 - 0.105 * load - (running ? 0.14 : 0.035) * speed, -1.34, raise),
         twist: lerp(0.005 + 0.32 * load + 0.057 * lag, -0.07, raise),
         wrist: lerp(-0.035 - 0.04 * lag, 0.167 * hello, raise),
-        curl: lerp(1 + 0.12 * breath - 0.46 * load + (running ? 0.72 : 0.17) * speed, 0.14, raise),
+        curl: lerp(1 + 0.12 * breath - 0.46 * load + (running ? 0.72 : 0.105) * speed + 0.063 * lag, 0.14, raise),
         fan: 0.021 + 0.026 * load + 0.084 * raise,
       });
     }

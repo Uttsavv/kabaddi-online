@@ -187,3 +187,18 @@ for (const file of ['roster', 'roster-detail']) {
     }
   });
 }
+
+test('walk extends through support and folds the knee in recovery on both sides', async () => {
+  const { rig, bones } = setup((await parse('studio/athlete/roster.glb')).scene);
+  for (const [side] of sides) {
+    const knee = (phase) => {
+      rig.sample('walk', ((phase + (side === 'r' ? 0.5 : 0)) % 1) * movements.walk.duration);
+      const p = (n) => point(bones[n + '_' + side]);
+      return p('calf').sub(p('thigh')).angleTo(p('foot').sub(p('calf'))) * 180 / Math.PI;
+    };
+    const strike = knee(0), load = knee(.1), support = knee(.27), recovery = knee(.75);
+    assert.ok(strike < 17 && load > strike && load < 22, side + ' landing');
+    assert.ok(support > 5 && support < load, side + ' support');
+    assert.ok(recovery > 50 && recovery < 65, side + ' recovery');
+  }
+});

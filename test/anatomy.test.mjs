@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { CONTRACT, readGlb } from '../tools/check-assets.mjs';
 import { parse } from './lib/glb.mjs';
-import { restFrames, measure, violations, legLength, CLIP_LEG, clampPose, limbClearance } from '../raid/src/anatomy.js';
+import { restFrames, measure, violations, legLength, CLIP_LEG, clipFit, fitClip, clampPose, limbClearance } from '../raid/src/anatomy.js';
 import { mixClean } from '../raid/src/clippose.js';
 
 const SLACK_DEG = 3.5, SAMPLES = 24; // slack: blending between two in-range keys can bulge a few degrees
@@ -69,3 +69,55 @@ for (const [body] of files.filter(([, k]) => k === 'body')) {
     assert.deepEqual(bad, []);
   });
 }
+
+test('processed library keeps wrists, fingers and shoulders controlled through each reach', async () => {
+  const { root, bones, rest } = rig((await parse('studio/athlete/roster.glb')).scene);
+  const mixer = new THREE.AnimationMixer(root);
+  const { ratio, offset } = clipFit(bones);
+  const base = await parse('raid/assets/athlete.glb');
+  const previous = {};
+  for (const clip of [...base.animations, ...extra]) {
+    const fitted = fitClip(clip, ratio, offset);
+    const action = mixer.clipAction(fitted).play();
+    for (let frame = 0; frame < 60 * clip.duration; frame++) {
+      action.time = frame / 60;
+      mixClean(mixer, 0);
+      clampPose(root, bones, rest);
+      const angles = measure(root, bones, rest);
+      for (const side of ['l','r']) {
+        const label = clip.name + ' ' + side + ' frame ' + frame;
+        const [roll, flex, dev] = angles['hand_' + side].map(Math.abs);
+        assert.ok(roll <= 6.01 && flex <= 40.01 && dev <= 20.01, label + ' wrist');
+        const curl = digit => angles[digit + '_02_' + side][2] * (side === 'l' ? -1 : 1);
+        assert.ok(curl('index') > 1 && curl('pinky') > curl('index'), label + ' passive fingers');
+        for (const link of ['upperarm_', 'lowerarm_', 'hand_']) {
+          const key = link + side;
+          const rotation = bones[key].getWorldQuaternion(new THREE.Quaternion());
+          if (frame) assert.ok(rotation.angleTo(previous[key]) < Math.PI / 2, label + ' flipped ' + key);
+          previous[key] = rotation;
+        }
+      }
+    }
+    mixer.stopAllAction();
+    mixer.uncacheClip(fitted);
+  }
+});
+
+test('a raised arm lifts the socket and a deliberate grasp survives wrist correction', async () => {
+  const { root, bones, rest } = rig((await parse('studio/athlete/roster.glb')).scene);
+  const set = (n, axis, degrees) => {
+    bones[n].quaternion.copy(rest[bones[n].parent.name]).invert()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(axis, degrees * Math.PI / 180)).multiply(rest[n]);
+  };
+  const x = new THREE.Vector3(1,0,0), z = new THREE.Vector3(0,0,1);
+  set('upperarm_l', z, 75);
+  set('hand_l', x, 23);
+  set('index_02_l', z, -72);
+  set('ring_03_l', z, -115);
+  clampPose(root, bones, rest);
+  const a = measure(root, bones, rest);
+  assert.ok(a.clavicle_l[2] > 10);
+  assert.ok(Math.abs(a.hand_l[0]) < 1 && a.lowerarm_l[0] > 20);
+  assert.ok(Math.abs(a.index_02_l[2] + 72) < .01);
+  assert.ok(Math.abs(a.ring_03_l[2] + 80) < .01);
+});

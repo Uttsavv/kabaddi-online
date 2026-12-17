@@ -19,11 +19,47 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 const SPINE_TOTAL = ['Y', [-40, 40], 'X', [-25, 40], 'Z', [-30, 30]];
 const SPINE = ['Y', [-16, 16], 'X', [-11, 18], 'Z', [-14, 14]]; // a third of SPINE_TOTAL, plus what twist and bend add to each other
 const side = (s, l, r) => (s === 'l' ? l : r);
+// The knuckles fan about Y and curl toward the palm about Z. The two
+// smaller joints are hinges. Thumb opposition has its own axes and limits.
+const DIGITS = ['index', 'middle', 'ring', 'pinky'];
+function fingerLimits(s) {
+  const flex = (lo, hi) => side(s, [-hi, -lo], [lo, hi]);
+  return [
+    ...DIGITS.flatMap(n => [
+      [n+'_01_'+s, ['X', [-10, 10], 'Y', [-25, 25], 'Z', flex(-25, 90)]],
+      [n+'_02_'+s, ['X', [-5, 5], 'Y', [-5, 5], 'Z', flex(-4, 110)]],
+      [n+'_03_'+s, ['X', [-5, 5], 'Y', [-5, 5], 'Z', flex(-12, 80)]],
+    ]),
+    ['thumb_01_'+s, ['X', [-35, 50], 'Y', [-45, 45], 'Z', [-45, 45]]],
+    ['thumb_02_'+s, ['X', [-10, 10], 'Y', flex(-60, 15), 'Z', [-15, 15]]],
+    ['thumb_03_'+s, ['X', [-6, 6], 'Y', flex(-80, 15), 'Z', [-8, 8]]],
+  ];
+}
+const fingers = { l: fingerLimits('l'), r: fingerLimits('r') };
+const rX = new THREE.Quaternion(), rY = rX.clone(), rZ = rX.clone();
+const rx = a => rX.setFromAxisAngle(X,a), ry = a => rY.setFromAxisAngle(Y,a), rz = a => rZ.setFromAxisAngle(Z,a);
+
+// Shared relaxed grasp. The little finger closes farther than the index.
+// The writer consumes the rotation immediately, including on the phone path.
+export function articulateHand(joint, s, side, curl, fan) {
+  for (const [i, name] of DIGITS.entries()) {
+    const flex = (0.21 + i * 0.047) * curl;
+    const digit = (j) => name + '_0' + j + '_' + s;
+    joint(digit(1), ry(side * (i - 1.35) * fan).multiply(rz(-side * flex)));
+    joint(digit(2), rz(-side * flex * 1.28));
+    joint(digit(3), rz(-side * flex * 0.58));
+  }
+  joint('thumb_01_' + s, ry(side * (0.24 * curl - 2 * fan)).multiply(rx(0.15 * curl)));
+  joint('thumb_02_' + s, ry(side * 0.13 * curl));
+  joint('thumb_03_' + s, ry(side * 0.17 * curl));
+}
+
 export const LIMITS = {
   spine_01: SPINE, spine_02: SPINE, spine_03: SPINE,
   neck_01: ['Y', [-35, 35], 'X', [-35, 35], 'Z', [-25, 25]],
   Head: ['Y', [-40, 40], 'X', [-25, 25], 'Z', [-20, 20]],
   ...Object.fromEntries(['l', 'r'].flatMap((s) => [
+    ...fingers[s],
     // hip: flexion is a negative X swing (the thigh points down, its end goes forward)
     [`thigh_${s}`, ['Y', [-40, 40], 'X', [-140, 25], 'Z', side(s, [-25, 50], [-50, 25])]],
     // knee: a hinge, a little play off it
@@ -49,7 +85,8 @@ export function restFrames(root, bones) {
   return rest;
 }
 
-const _qr = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _j = new THREE.Quaternion();
+const _qp = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _j = new THREE.Quaternion();
+const _inv = new THREE.Quaternion();
 const _tw = new THREE.Quaternion(), _sw = new THREE.Quaternion(), _rv = new THREE.Vector3();
 const R2D = 180 / Math.PI, D2R = Math.PI / 180;
 
@@ -58,7 +95,7 @@ function decompose(j, axisName, a, b) {
   const d = j.x * ax.x + j.y * ax.y + j.z * ax.z;
   _tw.set(ax.x * d, ax.y * d, ax.z * d, j.w);
   if (_tw.lengthSq() < 1e-12) _tw.identity(); else _tw.normalize();
-  _sw.copy(j).multiply(_tw.clone().invert());
+  _sw.copy(j).multiply(_inv.copy(_tw).invert());
   if (_sw.w < 0) { _sw.x = -_sw.x; _sw.y = -_sw.y; _sw.z = -_sw.z; _sw.w = -_sw.w; }
   if (_tw.w < 0) { _tw.x = -_tw.x; _tw.y = -_tw.y; _tw.z = -_tw.z; _tw.w = -_tw.w; }
   const tw = 2 * Math.atan2(_tw.x * ax.x + _tw.y * ax.y + _tw.z * ax.z, _tw.w) * R2D;
@@ -69,11 +106,10 @@ function decompose(j, axisName, a, b) {
 
 // Joint rotation of `name` relative to its parent, in the character's rest axes.
 function jointRotation(root, bones, rest, name, out) {
-  const b = bones[name], p = b.parent;
-  root.getWorldQuaternion(_qr).invert();
-  const dc = _qr.clone().multiply(b.getWorldQuaternion(_qc)).multiply(rest[name].clone().invert());
-  const dp = _qr.clone().multiply(p.getWorldQuaternion(_qp)).multiply(rest[p.name].clone().invert());
-  return out.copy(dp.invert().multiply(dc));
+  // The parent's current world frame cancels. Evaluating locally also
+  // avoids walking up the entire skeleton for every finger segment.
+  const b = bones[name];
+  return out.copy(rest[b.parent.name]).multiply(b.quaternion).multiply(_inv.copy(rest[name]).invert()).normalize();
 }
 
 /** Angles of every limited joint: { name: [twist, swingA, swingB] } in degrees. */
@@ -103,9 +139,8 @@ const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qe = new THRE
 const _S = new THREE.Vector3(), _M = new THREE.Vector3(), _H = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();
 const _n = new THREE.Vector3(), _h = new THREE.Vector3(), _g = new THREE.Vector3(), _t = new THREE.Vector3();
 
-function clampJoint(root, bones, rest, n) {
+function clampJoint(root, bones, rest, n, L = LIMITS[n]) {
   const b = bones[n]; if (!b || !rest[b.parent?.name]) return 0;
-  const L = LIMITS[n];
   const [tw, sa, sb] = decompose(jointRotation(root, bones, rest, n, _j), L[0], L[2], L[4]);
   const ct = clampN(tw, L[1]), ca = clampN(sa, L[3]), cb = clampN(sb, L[5]);
   if (ct === tw && ca === sa && cb === sb) return 0;
@@ -191,6 +226,8 @@ const SPINE_CHAIN = ['spine_01', 'spine_02', 'spine_03'];
 const BEND = [.38, .72, 1], TURN = [.25, .61, 1];
 export function spreadSpine(root, bones, rest) {
   if (SPINE_CHAIN.some(n => !bones[n] || !rest[n] || !rest[bones[n].parent.name])) return;
+  followReach(root,bones,rest,'l',1);
+  followReach(root,bones,rest,'r',-1);
   const tot = new THREE.Quaternion(), L = SPINE_TOTAL;
   for (const n of SPINE_CHAIN) tot.multiply(jointRotation(root, bones, rest, n, _j));
   const pitch = decompose(tot, L[0], L[2], L[4])[1];
@@ -317,6 +354,111 @@ export function separateLimbs(root, bones, rest) {
   return moved;
 }
 
+// In a reach the clavicle carries the socket forward and upward. Preserve
+// the upper arm's direction in chest space as the socket moves. Run before
+// contact IK so the new shoulder is the origin of the reach.
+const socket = new THREE.Quaternion(), arm = socket.clone(), chestArm = socket.clone();
+const direction = new THREE.Vector3();
+function followReach(root, bones, rest, s, sign) {
+  const c = 'clavicle_'+s, u = 'upperarm_'+s;
+  if (!bones[c] || !bones[u] || !rest[bones[c].parent.name]) return;
+  jointRotation(root,bones,rest,c,socket);
+  jointRotation(root,bones,rest,u,arm);
+  chestArm.multiplyQuaternions(socket,arm);
+  direction.set(sign,0,0).applyQuaternion(chestArm);
+  // Bound extension in chest space, independent of axial roll. Avoid an
+  // Euler clamp on the humerus, which flips at a cross-body tag.
+  const behind = direction.z < -Math.sin(62*D2R);
+  if (behind) {
+    _t.set(direction.x,direction.y,0);
+    if (_t.lengthSq()<1e-8) _t.set(sign,0,0);
+    _t.setLength(Math.cos(62*D2R)).z = -Math.sin(62*D2R);
+    chestArm.premultiply(_qa.setFromUnitVectors(direction,_t));
+    direction.copy(_t);
+  }
+  const [tw, yaw, lift] = decompose(socket,'X','Y','Z');
+  const forward = Math.max(0,direction.z);
+  const elevation = THREE.MathUtils.smoothstep(direction.y,-.7,.95);
+  const reach = Math.max(-yaw*sign, 10*forward - 3);
+  const rise = Math.max(lift*sign, 19*elevation - 5);
+  if (!behind && Math.abs(reach+yaw*sign)+Math.abs(rise-lift*sign)<.01) return;
+  _rv.set(0,-sign*reach,sign*rise);
+  const angle = _rv.length()*D2R;
+  socket.setFromAxisAngle(_rv.normalize(),angle).multiply(rx(tw*D2R));
+  setJoint(bones,rest,c,socket);
+  setJoint(bones,rest,u,socket.invert().multiply(chestArm));
+}
+
+// With a nearly straight elbow the cross product of the two links is
+// unreliable. Unwind a reversed bend plane around the shoulder-wrist line.
+// Rotating the entire chain about this line keeps a tag or hold in place.
+function unwindArm(root, bones, rest, s, sign) {
+  const U = bones['upperarm_'+s], L = bones['lowerarm_'+s], H = bones['hand_'+s];
+  if (!U || !L || !H) return;
+  U.getWorldPosition(_S); L.getWorldPosition(_M); H.getWorldPosition(_H);
+  _u.subVectors(_M,_S).normalize(); _f.subVectors(_H,_M).normalize();
+  const straight = THREE.MathUtils.smoothstep(_u.dot(_f),.966,.998);
+  if (!straight) return;
+  // For a hanging arm, the elbow should flex forward, with the normal
+  // across the chest. Fade out before an overhead or cross-body reach.
+  const chest = bones.spine_03;
+  if (!chest) return;
+  _ax.subVectors(_H,_S).normalize();
+  _qa.copy(rest[chest.name]).invert().premultiply(chest.getWorldQuaternion(_qb));
+  const hang = THREE.MathUtils.smoothstep(-_ax.dot(_t.copy(Y).applyQuaternion(_qa)),.65,.94);
+  if (!hang) return;
+  _t.set(sign,0,0).applyQuaternion(_qa);
+  _t.addScaledVector(_ax,-_t.dot(_ax)).normalize();
+  _h.copy(Y).applyQuaternion(_qa.copy(rest[U.name]).invert()).applyQuaternion(U.getWorldQuaternion(_qb));
+  _h.addScaledVector(_ax,-_ax.dot(_h)).normalize();
+  // The sine of the error is continuous even at the signed angle seam.
+  const correction = _ax.dot(_g.crossVectors(_h,_t));
+  turnWorld(U,_qa.setFromAxisAngle(_ax,correction*straight*hang*.8));
+}
+
+// Pronation belongs in the forearm. Transfer available axial twist there
+// first, preserving the palm orientation. Limit residual twist and deviation
+// more tightly during playback than in the imported source files.
+const wrist = new THREE.Quaternion(), forearm = wrist.clone();
+function finishHand(root, bones, rest, s, sign) {
+  const h = 'hand_'+s, l = 'lowerarm_'+s;
+  if (!bones[h] || !bones[l]) return;
+  jointRotation(root,bones,rest,h,wrist);
+  const [tw] = decompose(wrist,'X','Z','Y');
+  if (Math.abs(tw) > .05) {
+    jointRotation(root,bones,rest,l,forearm);
+    const roll = decompose(forearm,'X','Y','Z')[0];
+    const shift = THREE.MathUtils.clamp(roll+tw,-90,90)-roll;
+    forearm.multiply(rx(shift*D2R));
+    setJoint(bones,rest,l,forearm);
+  }
+  clampJoint(root,bones,rest,h,WRIST);
+  // Leave authored fingers alone. A bind-pose hand has no expression
+  // tracks, so shape it according to whether it hangs or reaches out.
+  let expression = 0;
+  for (const [name] of fingers[s]) {
+    if (!bones[name]) continue;
+    expression = Math.max(expression,1-Math.abs(jointRotation(root,bones,rest,name,_j).w));
+  }
+  // Crossfade through the first few degrees so the last mixer frame
+  // cannot suddenly open or close the hand as a finger track fades out.
+  const relaxed = 1-THREE.MathUtils.smoothstep(expression,0,.002);
+  if (relaxed) {
+    const U = bones['upperarm_'+s];
+    if (!U) return;
+    U.getWorldPosition(_S); bones[h].getWorldPosition(_H);
+    _up.copy(Y).applyQuaternion(root.getWorldQuaternion(_qa));
+    const hang = THREE.MathUtils.smoothstep(_u.subVectors(_S,_H).normalize().dot(_up),.15,.94);
+    articulateHand((n,q) => {
+      const b = bones[n];
+      if (b) b.quaternion.slerp(_qa.copy(rest[b.parent.name]).invert().multiply(q).multiply(rest[n]),relaxed);
+    },s,sign,.26 + .73*hang,.065 - .044*hang);
+  } else {
+    for (const [name] of fingers[s]) clampJoint(root,bones,rest,name);
+  }
+}
+const WRIST = ['X', [-6,6], 'Z', [-40,40], 'Y', [-20,20]];
+
 const ORDER = ['~spine', 'neck_01', 'Head',
   ...['l', 'r'].flatMap((s) => [`!calf_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`, `clavicle_${s}`, `!lowerarm_${s}`, `lowerarm_${s}`, `hand_${s}`])];
 
@@ -328,6 +470,11 @@ export function clampPose(root, bones, rest, torsoReady = false, hingesSolved = 
     if (n === '~spine') { if (!torsoReady) spreadSpine(root, bones, rest); }
     else if (n[0] === '!') { if (!hingesSolved) fixHinge(root, bones, rest, n.slice(1)); }
     else moved += clampJoint(root, bones, rest, n);
+  }
+  for (const s of ['l','r']) {
+    const sign = s==='l' ? 1 : -1;
+    if (!hingesSolved) unwindArm(root,bones,rest,s,sign);
+    finishHand(root,bones,rest,s,sign);
   }
   if (separateLimbs(root, bones, rest)) { moved++; for (const n of ['foot_l', 'ball_l', 'foot_r', 'ball_r']) if (bones[n]) clampJoint(root, bones, rest, n); }
   return moved;

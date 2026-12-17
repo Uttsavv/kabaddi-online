@@ -1,13 +1,24 @@
 # Basic movement for the full squads
 
-Open [Workbench](../workbench/index.html) → **Characters → Models**. Choose v12 for detail
-or v11 for match geometry. **Motion inspector → Basic movement** opens on a standing
-weight shift. Switch the lead, choose a player from either squad and orbit the body.
-Select **Right arm** or **Left arm** to follow the elbow, wrist and fingers through
-a cycle. Side and three-quarter views look from the selected arm's side. Use comma
-and period to step 1/30 s. For a height-matched comparison of the two meshes, choose
-the other resolution under **Compare with**. The earlier static poses and raw clips
-are still available below this group. Select the static **Standing** for **Inspect face**.
+Open [Workbench](../workbench/index.html#animations) → **Characters → Animations**.
+**Basics** comes first in **Game actions** and opens on **Walk** in profile.
+Switch between **Detail · v12** and **Match · v11**, choose a player from either
+squad and switch the lead. Select **Right arm** or **Left arm** to follow the
+elbow, wrist and fingers. Side and three-quarter views look from the selected
+arm's side. Use comma and period to step 1/30 s.
+
+**Joint angles** follows the main athlete on both sides. Arm raise is measured
+from the trunk. Elbow, wrist and knee bend are angles between adjacent links.
+Middle finger reports the middle knuckle. The remaining signed readings use the
+rig's parent-relative rest axes. Clavicle lift and forward rotation use mirrored
+signs so that left and right can be read together.
+
+The default Walk, Run and two ready slots preview the roster motions on v11 and
+v12. Their saved clip IDs, speed, blends and editable slot controls remain in
+place. Other assignments and older bodies use the clip library. **All clips**
+plays the library with joint corrections. For original transforms, choose the
+clip in **Models** and select **Raw motion**. Models also offers side-by-side
+body comparison and the static **Standing** pose with **Inspect face**.
 
 [Workbench playback](Movement-Workbench.mp4) shows v12 in orange from the front and
 v11 in blue from the side with opposite leads. Arm close-ups start at 33.64 s and
@@ -48,8 +59,23 @@ applies each player's height, kit, hair and eye tracking.
   shifted away from the support side. The shoulder now opens slightly through
   transfer. The new elbow arcs come from shoulder rotation and mirrored flexion.
   The game keeps the authored bend planes unless procedural targets intervene.
-  Contact IK still goes through hinge repair. Joint limits, skin weights,
-  player keys and corrective shapes are unchanged.
+  Contact IK still goes through hinge repair. Skin weights, player keys and
+  corrective shapes are unchanged.
+- The walking foot lands further ahead of the pelvis. The torso rises over the
+  support foot before the heel lifts and the knee folds. Elbow flexion and
+  finger curl lag the opposite leg. The hand follows a shorter arc, with a
+  small lift and forward roll at the clavicle.
+- In processed clips, the clavicle follows the reach while the upper arm keeps
+  its direction in chest space. The rig bounds backward extension at 62°.
+  A near-straight arm hanging at the side rotates about the shoulder-to-wrist
+  line to guide the elbow forward without dragging the hand sideways. Reaches
+  across the chest and overhead keep their original bend plane.
+- Transfer axial wrist rotation into available forearm roll first. Playback
+  caps residual twist at 6°, flexion and extension at 40°, and side deviation
+  at 20°. These are animation targets. The source-file bounds are wider.
+  Hands with no finger motion open during reaches and relax as they drop.
+  An authored gesture takes precedence. All three joints of every finger and
+  thumb have separate bounds in the mirrored rest frame.
 - `raid/src/movement.js` samples absolute time. The game builds five shared
   mixer clips once on roster load. Walk and run use 60 or more samples/s,
   standing and ready use 15. Forward velocity and player height set cadence.
@@ -61,7 +87,7 @@ applies each player's height, kit, hair and eye tracking.
 ## Acceptance checks for the next move
 
 These are project targets at unit scale. Sample both leads on both meshes at
-60 Hz or higher. Run `node --test test/movement.test.mjs` and compare skinned
+60 Hz or higher. Run `node --test test/movement.test.mjs test/anatomy.test.mjs` and compare skinned
 frames at normal and half speed. Check the seam and scrub backwards too.
 
 | Measure | Target |
@@ -71,6 +97,7 @@ frames at normal and half speed. Check the seam and scrub backwards too.
 | Wave | From 1.05 to 2.20 s the palm normal has forward component above 0.80 and the wrist clears its elbow by 200 mm. |
 | Weight transfer | Standing pelvis travel spans 75–110 mm laterally. Apply the full role-specific ranges in `raid/src/posture.js` at every ready sample, including gaze and support margin. |
 | Contact | Lowest shoe vertex within 2 mm of the floor in non-running studies. No penetration over 2 mm. Run flight clears 10 mm. From 11% of stride through toe-off the ball joint drifts less than 1 mm in court space. |
+| Walking knee | Land below 17°, accept weight below 22°, extend through support and recover to 50–65° at three quarters of the cycle. |
 | Timing | Walk covers 1.26 m in 1.08 s with 62% support per foot. Run covers 2.21 m in 0.68 s with 36% support. Both start and finish the timed bouts at rest. |
 | Replay | Local transforms match within 0.00001 across the seam and repeat exactly on seek. Preserve stride phase through walk/run changes. After the first 0.2 s of a mixer transition each wrist and ankle stays within 9 mm of the study in straight travel. |
 

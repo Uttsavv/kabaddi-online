@@ -1,4 +1,4 @@
-// Capture the actual Models viewport. Sample at fixed times even on software GL.
+// Capture the Animations → Basics viewport. Sample at fixed times even on software GL.
 import { chromium } from 'playwright-core';
 import { fileUrl } from '../tools/browser.mjs';
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'
 const page = await browser.newPage({ viewport: { width: 1116, height: 716 } });
 page.on('pageerror', (e) => console.error(e.message));
 try {
-  await page.goto(fileUrl(import.meta.url, '../workbench/dist/index.html') + '#models');
+  await page.goto(fileUrl(import.meta.url, '../workbench/dist/index.html') + '#animations');
   await page.waitForFunction(() => window.WB);
   for (const [dir, model, player, angle, arm, rate] of [
     ['front', 'v12', 0, 0, '', 1],
@@ -28,7 +28,7 @@ try {
           el.value = value;
           el.dispatchEvent(new Event('change'));
         };
-        click('[data-md="body:' + model + '"]');
+        click('[data-roster="' + model + '"]');
         select('mdPlayer', player);
         select('speed', rate);
         click('[data-view="' + angle + '"]');
@@ -43,9 +43,8 @@ try {
       if (arm && !['idle', 'run', 'wave'].includes(name)) continue;
       console.log(dir, name, frame, Date.now());
       await page.evaluate((name) => {
-        const clip = document.getElementById('mdClip');
-        clip.value = name;
-        clip.dispatchEvent(new Event('change'));
+        document.querySelector('[data-basic="' + name + '"]').click();
+        window.WB.P.playing = false;
       }, name);
       const n = Math.round(motion.duration * 25);
       for (let i = 0; i < n; i++) {

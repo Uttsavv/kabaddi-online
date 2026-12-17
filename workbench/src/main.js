@@ -1,6 +1,6 @@
 import { studyFace, updateFace } from '../../raid/src/face.js';
 import { courtKit, dressPlayer } from '../../raid/src/courtKit.js';
-import { movementRig, movements } from '../../raid/src/movement.js';
+import { movementClips, movementRig, movements } from '../../raid/src/movement.js';
 import { stance } from './stance.js';
 import { shuffle, cycle } from './footwork.js';
 import { groundOffset } from './groundOffset.js';
@@ -12,7 +12,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { mixClean } from '../../raid/src/clippose.js';
-import { clampPose, restFrames, clipFit, fitClip } from '../../raid/src/anatomy.js';
+import { clampPose, measure, restFrames, clipFit, fitClip } from '../../raid/src/anatomy.js';
 import { correctiveRig, driveCorrectives } from '../../raid/src/correctives.js';
 import { loadAthlete, loadBody, bodyMaterial, outlineMaterial, toonGradient } from './athletes_lab.js';
 import * as DATA from './data.js';
@@ -157,6 +157,7 @@ const bodyOf = (v) => BODIES[v] || BODIES[D.models.athlete.body] || asset;
 let _rb = null; function rigBones() { if (!_rb) { _rb = []; asset.scene.traverse((o) => { if (o.isBone) _rb.push(o.name); }); } return _rb; }
 const CLIPS = {}; const CLIPSRC = {};
 const DUR = (n) => (CLIPS[n] ? CLIPS[n].duration : 1);
+const entryDuration = e => e.basic ? movements[e.basic].duration : DUR(e.clip);
 const skinCol = (s) => new THREE.Color().setHSL(0.07, 0.35, 0.36 + 0.3 * (s ?? 0.5)).multiplyScalar(1.9);
 class Actor {
   constructor(kit = {}, build = [1, 1], style = surfaceStyle(), outline = outlineOn(), body) {
@@ -189,21 +190,24 @@ class Actor {
   }
   setBuild(b) { const s = (D.models.athlete.scale || 1) * b[0]; this.root.scale.set(s, s, s); } // height only: a width scale shears a bending body
   setKit(kit) { for (const m of this.mats) { const U = m.userData.U; if (!U) continue; if (kit.jersey) U.uJersey.value.set(kit.jersey); if (kit.shorts) U.uShorts.value.set(kit.shorts); if (kit.skin != null) U.uSkin.value.copy(skinCol(kit.skin)); } }
-  act(n) {
+  act(n, basic) {
     if (this.acts[n]) return this.acts[n];
-    const c = CLIPS[n]; if (!c) return null;
-    const a = this.mixer.clipAction(fitClip(c, this.fit.ratio, this.fit.offset)); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.acts[n] = a; return a;
+    const body = bodyOf(this.bodyV);
+    if (basic) body.basics ??= movementClips(body.scene);
+    const c = basic ? body.basics[basic] : CLIPS[n]; if (!c) return null;
+    const a = this.mixer.clipAction(basic ? c : fitClip(c, this.fit.ratio, this.fit.offset)); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.acts[n] = a; return a;
   }
   // entries: [{clip, time, w}]
   pose(entries) {
     for (const n of this.used) this.acts[n].setEffectiveWeight(0);
     this.used.clear();
-    for (const e of entries) { const a = this.act(e.clip); if (!a) continue; a.time = e.time; a.setEffectiveWeight(e.w); this.used.add(e.clip); }
+    for (const e of entries) { const key = e.basic ? '@'+e.basic : e.clip; const a = this.act(key,e.basic); if (!a) continue; a.time = e.time; a.setEffectiveWeight(e.w); this.used.add(key); }
     mixClean(this.mixer, 0);
     if (D.poseEdits) for (const e of entries) { const ed = D.poseEdits[e.clip]; if (ed && e.w > 0.001) applyEdits(this.bones, ed, e.time, e.w); }
-    clampPose(this.root, this.bones, this.rest);
+    const solved = entries.length===1 && entries[0].basic && !Object.keys(D.poseEdits?.[entries[0].clip] || {}).length;
+    clampPose(this.root, this.bones, this.rest, solved, solved);
     driveCorrectives(this.correctives);
-    this.gy = this.noGround ? 0 : groundOffset(this);
+    this.gy = this.noGround || solved ? 0 : groundOffset(this);
     this.root.position.y = this.baseY + this.gy * this.root.scale.y;
   }
   place(x, z, yawDeg, y = 0) {
@@ -229,14 +233,14 @@ const SHADOW_GEO = new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2);
 // Sample a sequence of clips at time t. seq: [{clip, start, speed, loop, fade}]
 function seqEntries(seq, t) {
   let i = 0; while (i < seq.length - 1 && seq[i + 1].start <= t) i++;
-  const at = (e) => { const d = DUR(e.clip); let x = (t - e.start) * (e.speed || 1); x = e.loop ? ((x % d) + d) % d : clamp(x, 0, d - 1e-4); return x; };
+  const at = (e) => { const d = entryDuration(e); let x = (t - e.start) * (e.speed || 1); x = e.loop ? ((x % d) + d) % d : clamp(x, 0, d - 1e-4); return x; };
   const cur = seq[i], out = [];
   const w = i > 0 && cur.fade > 0 ? sm(clamp((t - cur.start) / cur.fade, 0, 1)) : 1;
-  out.push({ clip: cur.clip, time: at(cur), w });
-  if (w < 1) out.push({ clip: seq[i - 1].clip, time: at(seq[i - 1]), w: 1 - w });
+  out.push({ clip: cur.clip, basic: cur.basic, time: at(cur), w });
+  if (w < 1) out.push({ clip: seq[i - 1].clip, basic: seq[i - 1].basic, time: at(seq[i - 1]), w: 1 - w });
   return out;
 }
-function seqDur(seq) { const l = seq[seq.length - 1]; return l.start + DUR(l.clip) / (l.speed || 1); }
+function seqDur(seq) { const l = seq[seq.length - 1]; return l.start + entryDuration(l) / (l.speed || 1); }
 function rootMotionAt(clip, t) {
   const R = ROOTMO[clip]; if (!R) return [0, 0, 0];
   const M = R.motion; if (t <= M[0][0]) return [M[0][1], M[0][2], M[0][3]];
@@ -321,17 +325,39 @@ function ring(r, color, y = 0.02, w = 0.04, op = 0.85) { const m = new THREE.Mes
 
 // ============================================================= ANIMATIONS ==
 const TWEAK_BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l', 'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
-const AN = { mode: store.get('an.mode', 'slots'), slot: store.get('an.slot', 'raider_toe_touch'), clip: null, q: '', partners: true, travel: true, skel: false, cmp: '', from: '', tb: 'spine_02' };
+const basicNames = {
+  idle:'Standing', walk:'Walk', walkStop:'Walk · start and stop', run:'Run', runStop:'Run · start and stop',
+  raidReady:'Raider ready', coverReady:'Defender ready', stage:'Step into position · raider', set:'Step into position · defender', wave:'Friendly wave',
+};
+// Keep the saved clip IDs, including custom assignments and imported takes.
+// Only the stock roster slots use the match sampler. All clips remains the source library.
+const matchMoves = {raider_walk:'walk', raider_run:'run', raider_idle:'raidReady', def_ready:'coverReady'};
+function slotMotion(slot) {
+  const name = matchMoves[slot];
+  if (name && hasRoster(D.models.athlete.body) && DATA.SLOTS.find(d=>d.id===slot)?.clip === D.slots[slot].clip) return name;
+}
+const AN = { mode: 'basics', slot: store.get('an.slot', 'raider_toe_touch'), clip: null, q: '', partners: true, travel: true, skel: false, cmp: '', from: '', tb: 'spine_02' };
 let skelHelpers = [];
 function animSeq() {
   const s = D.slots[AN.slot];
   if (AN.mode === 'slots' && s) {
-    if (AN.from && D.slots[AN.from]) { const f = D.slots[AN.from]; const d1 = DUR(f.clip) / f.speed; return [{ clip: f.clip, start: 0, speed: f.speed, loop: f.loop }, { clip: s.clip, start: Math.max(0.2, d1 - s.fade * 0.5), speed: s.speed, loop: false, fade: s.fade }]; }
-    return [{ clip: s.clip, start: 0, speed: s.speed, loop: false }];
+    const current = { clip:s.clip, basic:slotMotion(AN.slot), start:0, speed:s.speed, loop:false };
+    if (!AN.from || !D.slots[AN.from]) return [current];
+    const f = D.slots[AN.from];
+    const previous = {clip:f.clip, basic:slotMotion(AN.from), start:0, speed:f.speed, loop:f.loop};
+    current.start = Math.max(.2,entryDuration(previous)/f.speed - s.fade*.5);
+    current.fade = s.fade;
+    return [previous,current];
   }
   return [{ clip: AN.clip, start: 0, speed: 1, loop: false }];
 }
 function curClip() { return AN.mode === 'slots' ? D.slots[AN.slot]?.clip : AN.clip; }
+function jointPanel() {
+  return `<div class="sec"><h3>Joint angles</h3><table id="jointAngles"><thead><tr><th></th><th>Left</th><th>Right</th></tr></thead><tbody>${
+    ['Clavicle lift','Shoulder forward','Arm raise','Elbow bend','Forearm roll','Wrist bend','Middle finger','Hip flexion','Knee bend','Ankle pitch']
+      .map(label=>`<tr><td style="text-align:left">${label}</td><td data-joint="l"></td><td data-joint="r"></td></tr>`).join('')
+  }</tbody></table></div>`;
+}
 const anTab = tab({
   id: 'animations', name: 'Animations', transport: true,
   enter() {
@@ -340,6 +366,14 @@ const anTab = tab({
   },
   rebuild(reframe) {
     actors.forEach((a) => a.dispose()); actors = []; skelHelpers.forEach((h) => h.removeFromParent()); skelHelpers = [];
+    this.syncTweak = null;
+    this.lanes = [];
+    this.follow = this.carried = 0;
+    if (AN.mode==='basics') {
+      basicInspector.rebuild(reframe);
+      return;
+    }
+    basicInspector.exit();
     $('vtools').innerHTML = backdropSelect(backdropKey) + `<button id="anSk" class="${AN.skel ? 'on' : ''}">Skeleton</button><button id="anCam">Reframe</button>`;
     const clip = curClip(); if (!clip || !CLIPS[clip]) { hud('No clip', clip ? `"${clip}" is not loaded` : ''); return; }
     const seq = animSeq();
@@ -365,7 +399,7 @@ const anTab = tab({
     for (const L of lanes) { L.actor = new Actor(kitFor(L.team)); actors.push(L.actor); if (AN.skel) { const h = new THREE.SkeletonHelper(L.actor.root); extras.add(h); skelHelpers.push(h); } }
     this.lanes = lanes;
     P.dur = Math.max(...lanes.map((L) => seqDur(L.seq))); if (P.t > P.dur) P.t = 0; P.playing = true; syncTr();
-    hud(AN.mode === 'slots' ? (DATA.SLOTS.find((s) => s.id === AN.slot)?.name || AN.slot) : clipLabel(clip), clip + (AN.from ? '  ·  transition test' : ''));
+    hud(AN.mode === 'slots' ? (DATA.SLOTS.find((s) => s.id === AN.slot)?.name || AN.slot) : clipLabel(clip), (seq.at(-1).basic ? 'Basics · '+movements[seq.at(-1).basic].label : clip) + (AN.from ? '  ·  transition test' : ''));
     $('hudl').insertAdjacentHTML('beforeend', '<div class="badge fs" id="fsPill" title="Average speed of a foot that is on the mat">Measuring feet…</div>'); this.fs = null;
     if (reframe) this.frame();
     $('anSk').onclick = () => { AN.skel = !AN.skel; this.rebuild(); };
@@ -373,7 +407,7 @@ const anTab = tab({
   },
   frame() {
     const xs = (this.lanes || []).map((L) => L.start[0]), zs = (this.lanes || []).map((L) => L.start[1]);
-    const cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0, cz = zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0;
+    const cx = this.follow + (xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0), cz = zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0;
     const span = Math.max(2, (Math.max(...xs, 0) - Math.min(...xs, 0)) + 2, (Math.max(...zs, 0) - Math.min(...zs, 0)) + 2);
     const ak = clamp(1.25 / Math.max(0.3, camera.aspect), 1, 2.4); const d = (2.2 + span * 1.1) * ak * (isPhone() ? 1.25 : 1);
     if (AN.cmp && TAB === anTab) frame([cx + 0.3, 0.9, cz], [cx + 0.3 - d * 0.62, 1.6 + span * 0.15, cz + d * 0.78]); else frame([cx + 0.3, 0.9, cz], [cx + 0.6, 1.6 + span * 0.15, cz + d]);
@@ -398,40 +432,95 @@ const anTab = tab({
   },
   // Foot slide: how fast a foot moves while it is on the mat (studio meter).
   footSlide(dt) {
-    const L = (this.lanes || [])[0]; if (!L || !P.playing || dt <= 0) { return; }
+    const L = this.lanes?.find(l=>!l.partner && !l.cmp); if (!L || !P.playing || dt <= 0) { return; }
     const A = L.actor; A.root.updateMatrixWorld(true); const v = new THREE.Vector3();
+    const current = this.mainEnt?.[0], gait = movements[current?.basic]?.gait;
     this.fs = this.fs || { prev: {}, sum: 0, n: 0, t: 0 };
     for (const n of ['ball_l', 'ball_r']) { const b = A.bones[n]; if (!b) continue; b.getWorldPosition(v); const p = this.fs.prev[n];
+      // During heel strike the ball is rotating toward the ground. Only
+      // measure its slide during the known forefoot contact interval.
+      if (gait) {
+        const phase = (current.time/gait.period + (n==='ball_r' ? .5 : 0))%1;
+        if (phase<.11 || phase>gait.support) { delete this.fs.prev[n]; continue; }
+      }
       if (p && v.y < 0.09 && p.y < 0.09) { const sp = Math.hypot(v.x - p.x, v.z - p.z) / dt; if (sp < 6) { this.fs.sum += sp; this.fs.n++; } }
       this.fs.prev[n] = v.clone(); }
     this.fs.t += dt; if (this.fs.t > 0.5) { this.fs.t = 0; const avg = this.fs.n ? this.fs.sum / this.fs.n : 0; const el = $('fsPill'); if (el) { el.textContent = (avg < 0.12 ? 'Feet planted' : avg < 0.3 ? 'Some foot slide' : 'Feet sliding') + ' · ' + avg.toFixed(2) + ' m/s'; el.className = 'badge fs ' + (avg < 0.12 ? 'ok' : avg < 0.3 ? 'mid' : 'bad'); } this.fs.sum *= 0.5; this.fs.n *= 0.5; }
   },
+  exit() { basicInspector.exit(); },
+  wrap() {
+    const lane = this.lanes?.[0], gait = movements[lane?.seq[0].basic]?.gait;
+    if (gait && !AN.from && !AN.cmp && AN.travel && backdropKey==='studio') {
+      this.carried = (this.carried+gait.stride*lane.actor.root.scale.y)%1;
+      if (this.fs) this.fs.prev = {};
+    }
+  },
   update(dt) {
+    if (AN.mode==='basics') {
+      basicInspector.update(dt);
+      this.jointReadout();
+      return;
+    }
     for (const L of this.lanes || []) {
-      const ent = seqEntries(L.seq, P.t); L.actor.pose(ent); if (L === this.lanes[0]) this.mainEnt = ent;
+      const ent = seqEntries(L.seq, P.t); L.actor.pose(ent); if (!L.partner && !L.cmp) this.mainEnt = ent;
       let [x, z, yaw] = L.start;
       if (AN.travel && L.travel) {
-        let mo = [0, 0, 0];
         // travel comes from the clip that is playing (the later one during a crossfade)
-        const e = ent[0]; mo = rootMotionAt(e.clip, e.time);
+        const e = ent[0];
+        const gait = movements[e.basic]?.gait;
+        const mo = e.basic ? [0, gait ? this.carried+gait.stride*e.time/gait.period*L.actor.root.scale.y : 0, 0] : rootMotionAt(e.clip,e.time);
+        // Continue from the previous stride when previewing a blend.
+        const prev = L.seq[0], from = movements[prev.basic]?.gait;
+        if (from && L.seq.length>1 && P.t>=L.seq[1].start)
+          mo[1] += L.seq[1].start*prev.speed*from.stride/from.period*L.actor.root.scale.y;
         const y0 = yaw * D2R, c = Math.cos(y0), s = Math.sin(y0);
         x += -c * mo[0] + s * mo[1]; z += s * mo[0] + c * mo[1]; yaw += mo[2];
       }
       L.actor.place(x, z, yaw);
+      if (L.actor.player?.face && dt) updateFace(L.actor.player.face,dt,{active:true});
+      if (L === this.lanes[0] && !AN.from && !AN.cmp && movements[ent[0].basic]?.gait) {
+        const travel = x-L.start[0], delta = travel-this.follow;
+        controls.target.x += delta; camera.position.x += delta;
+        if (camGoal) { camGoal.t.x += delta; camGoal.p.x += delta; }
+        this.follow = travel;
+      }
     }
     this.footSlide(dt);
+    this.jointReadout();
+  },
+  jointReadout() {
+    const table = $('jointAngles'), a = this.lanes?.find(l=>!l.partner && !l.cmp)?.actor || actors[0];
+    if (!table || !a || table.closest('.closed')) return;
+    const angles = measure(a.root,a.bones,a.rest);
+    if (!angles.middle_02_l || !angles.middle_02_r) { table.hidden=true; return; }
+    const point = n => a.bones[n].getWorldPosition(new THREE.Vector3());
+    for (const side of ['l','r']) {
+      const p = n => point(n+'_'+side), sign = side==='l' ? 1 : -1;
+      const bend = (u,v,w) => p(v).sub(p(u)).angleTo(p(w).sub(p(v)))/D2R;
+      const clavicle = angles['clavicle_'+side], arm = angles['lowerarm_'+side];
+      const values = [clavicle[2]*sign,-clavicle[1]*sign,
+        p('lowerarm').sub(p('upperarm')).angleTo(point('pelvis').sub(point('neck_01')))/D2R,
+        bend('upperarm','lowerarm','hand'),arm[0],bend('lowerarm','hand','middle_01'),
+        -sign*angles['middle_02_'+side][2],-angles['thigh_'+side][1],bend('thigh','calf','foot'),angles['foot_'+side][1]];
+      table.querySelectorAll('[data-joint="'+side+'"]').forEach((cell,i) => {
+        const str = Math.round(values[i])+'°';
+        if (cell.textContent!==str) cell.textContent=str;
+      });
+    }
   },
   libHead() {
-    return `<div class="chips"><button class="${AN.mode === 'slots' ? 'on' : ''}" data-mode="slots">Game actions</button><button class="${AN.mode === 'clips' ? 'on' : ''}" data-mode="clips">All clips (${Object.keys(CLIPS).length})</button></div>
+    return `<div class="chips"><button class="${AN.mode !== 'clips' ? 'on' : ''}" data-mode="slots">Game actions</button><button class="${AN.mode === 'clips' ? 'on' : ''}" data-mode="clips">All clips (${Object.keys(CLIPS).length})</button></div>
       <input type="search" id="anQ" placeholder="Search moves" value="${esc(AN.q)}" aria-label="Search moves">`;
   },
   list() {
     const q = AN.q.toLowerCase(); const hit = (s) => !q || s.toLowerCase().includes(q);
-    if (AN.mode === 'slots') {
-      return DATA.SLOT_GROUPS.map(([g, gn]) => {
+    if (AN.mode !== 'clips') {
+      const basics = Object.entries(basicNames).filter(([,name])=>hit(name+' basics')).map(([key,name])=>
+        `<button class="it ${AN.mode==='basics' && key===basicState.clip ? 'on':''}" data-basic="${key}"><span class="dot" style="background:var(--acc)"></span><span>${name}</span></button>`).join('');
+      return (basics ? '<div class="grp">Basics</div>'+basics : '') + DATA.SLOT_GROUPS.map(([g, gn]) => {
         const rows = DATA.SLOTS.filter((s) => s.group === g && hit(s.name + ' ' + D.slots[s.id].clip)).map((s) => {
           const c = D.slots[s.id].clip, ok = !!CLIPS[c], nv = D.videos.filter((v) => v.slot === s.id).length;
-          return `<button class="it ${s.id === AN.slot ? 'on' : ''}" data-slot="${s.id}"><span class="dot" style="background:${ok ? (c.startsWith('KB_') ? 'var(--acc)' : '#6b7486') : 'var(--bad)'}"></span><span>${esc(s.name)}<small>${esc(ok ? clipLabel(c) : 'missing: ' + c)}</small></span>${nv ? `<span class="tag">▶ ${nv}</span>` : ''}</button>`;
+          return `<button class="it ${AN.mode==='slots' && s.id === AN.slot ? 'on' : ''}" data-slot="${s.id}"><span class="dot" style="background:${ok ? (c.startsWith('KB_') ? 'var(--acc)' : '#6b7486') : 'var(--bad)'}"></span><span>${esc(s.name)}${['raider_walk','raider_run'].includes(s.id)?' · game slot':''}<small>${esc(ok ? clipLabel(c) : 'missing: ' + c)}</small></span>${nv ? `<span class="tag">▶ ${nv}</span>` : ''}</button>`;
         }).join('');
         return rows ? `<div class="grp">${gn}</div>${rows}` : '';
       }).join('');
@@ -444,14 +533,16 @@ const anTab = tab({
     return Object.entries(groups).map(([g, ns]) => `<div class="grp">${esc(g)}<span class="small">${ns.length}</span></div>` + ns.map((n) => `<button class="it ${n === AN.clip ? 'on' : ''}" data-clip="${esc(n)}"><span>${esc(clipLabel(n))}<small>${esc(n)} · ${DUR(n).toFixed(2)} s</small></span></button>`).join('')).join('');
   },
   side() {
+    if (AN.mode==='basics') return basicInspector.side() + jointPanel();
     const clip = curClip(); const m = META[clip]; const s = D.slots[AN.slot]; const SD = DATA.SLOTS.find((x) => x.id === AN.slot);
     const clipOpts = Object.keys(CLIPS).map((n) => [n, clipLabel(n) + '  (' + n + ')']);
+    const basic = AN.mode==='slots' && slotMotion(AN.slot);
     const vids = AN.mode === 'slots' ? D.videos.filter(v => v.slot === AN.slot)
       .sort((a, b) => Number(b.check === 'eye') - Number(a.check === 'eye')) : [];
-    let h = `<div class="sec" data-k="about" data-closed="1"><h3>About: ${esc(AN.mode === 'slots' ? SD?.name : clipLabel(clip))}</h3><div class="mute small">${esc(clip || '')} · ${clip && CLIPS[clip] ? DUR(clip).toFixed(2) + ' s' : 'not loaded'} · ${esc(CLIPSRC[clip] || '')}</div>${m?.real ? `<p>${esc(m.real)}</p>` : ''}</div>`;
+    let h = `<div class="sec" data-k="about" data-closed="1"><h3>About: ${esc(AN.mode === 'slots' ? SD?.name : clipLabel(clip))}</h3><div class="mute small">${esc(clip || '')} · ${clip && CLIPS[clip] ? (basic ? movements[basic].duration : DUR(clip)).toFixed(2) + ' s' : 'not loaded'} · ${esc(CLIPSRC[clip] || '')}</div>${m?.real ? `<p>${esc(m.real)}</p>` : ''}</div>`;
     if (AN.mode === 'slots' && s) {
       h += `<div class="sec"><h3>What the game plays</h3>
-        ${F.sel('Clip', `slots.${AN.slot}.clip`, clipOpts)}
+        ${F.sel('Clip', `slots.${AN.slot}.clip`, basic ? clipOpts.map(([id,label])=>[id,id===clip?'Basics · '+basicNames[basic]:label]) : clipOpts)}
         ${F.num('Speed', `slots.${AN.slot}.speed`, 0.2, 2.5, 0.05)}
         ${F.num('Blend in (s)', `slots.${AN.slot}.fade`, 0, 0.8, 0.01)}
         ${F.check('Loops', `slots.${AN.slot}.loop`)}
@@ -478,9 +569,10 @@ const anTab = tab({
     h += `<div class="sec" data-closed="1"><h3>Load more clips</h3><p class="small mute">A .glb or .gltf with animations for the same rig (bones named like <code>pelvis</code>, <code>spine_01</code>, <code>thigh_l</code>). New mocap clips from the animation thread load here.</p>
       <div class="row"><button id="anImp">Load clip file…</button>${CAP.files ? '<button id="anProj">From project files…</button>' : ''}</div>
       ${(D.clipFiles || []).length ? `<p class="small mute">Clip files the game loads: ${D.clipFiles.map(esc).join(', ')}</p>` : ''}</div>`;
-    return h;
+    return h + jointPanel();
   },
   afterSide() {
+    if (AN.mode==='basics') return basicInspector.afterSide();
     const S = $('side');
     S.querySelector('#anPart').onchange = (e) => { AN.partners = e.target.checked; this.rebuild(true); };
     S.querySelector('#anTrav').onchange = (e) => { AN.travel = e.target.checked; };
@@ -503,14 +595,16 @@ const anTab = tab({
   },
   onChange(p, ev) { if (p.startsWith('partnerGap.')) { this.rebuild(); return; } if (p.startsWith('slots.')) { if (p.endsWith('.clip')) { this.rebuild(true); renderLib(); } else this.rebuild(); } },
 });
-$('libhead').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b && TAB === anTab) { AN.mode = b.dataset.mode; store.set('an.mode', AN.mode); AN.from = ''; renderLib(); renderSide(); anTab.rebuild(true); } });
+$('libhead').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b && TAB === anTab) { AN.mode = b.dataset.mode==='slots' ? 'basics' : 'clips'; AN.from = ''; P.t=0; P.playing=true; anTab.rebuild(true); renderLib(); renderSide(); } });
 $('libhead').addEventListener('input', (e) => { if (e.target.id === 'anQ') { AN.q = e.target.value; $('list').innerHTML = anTab.list(); } });
 $('list').addEventListener('click', (e) => {
   if (TAB !== anTab) return;
   const s = e.target.closest('[data-slot]'); const c = e.target.closest('[data-clip]');
-  if (s) { AN.slot = s.dataset.slot; store.set('an.slot', AN.slot); AN.from = ''; }
+  const basic = e.target.closest('[data-basic]');
+  if (basic) { AN.mode='basics'; basicState.clip=basic.dataset.basic; AN.from=''; P.playing=true; }
+  else if (s) { AN.mode='slots'; AN.slot = s.dataset.slot; store.set('an.slot', AN.slot); AN.from = ''; }
   else if (c) AN.clip = c.dataset.clip; else return;
-  P.t = 0; $('list').querySelectorAll('.it.on').forEach((x) => x.classList.remove('on')); (s || c).classList.add('on');
+  P.t = 0; $('list').querySelectorAll('.it.on').forEach((x) => x.classList.remove('on')); (basic || s || c).classList.add('on');
   anTab.rebuild(true); renderSide(); if (isPhone()) scrollTo({ top: 0, behavior: 'smooth' });
 });
 
@@ -620,13 +714,19 @@ for (const T of D.squads) for (const p of T.players) if (p.name == null) p.name 
 // ================================================================= MODELS ==
 const poses = { relaxed:'Standing', raider:'Raider stance', defender:'Defender stance' };
 const MD = { sel:'body:v12', player:0, portrait:false, angle:0, clip:'idle', lead:'r', detail:'', process:true };
-const bodyV = () => (MD.sel.startsWith('body:') ? MD.sel.slice(5) : null);
 const verOf = (id) => DATA.VERSIONS.body.find((v) => v.id === id);
 const loadedModels = {}; // id -> { scene, clips, name, bytes }
 const rosterEntries = () => D.squads.flatMap(team => team.players.map(p => ({team,p})));
 const hasRoster = id => !!BODIES[id]?.scene.getObjectByName('SuperHero_Court')?.userData.roster;
+const basicState = {...MD, clip:'walk', angle:90};
+const basicInspector = motionInspector(basicState,true);
 const mdTab = tab({
   id: 'models', name: 'Models', transport: true,
+  ...motionInspector(MD,false),
+});
+function motionInspector(MD, basics) {
+  const bodyV = () => (MD.sel.startsWith('body:') ? MD.sel.slice(5) : null);
+  return {
   enter() { setBackdrop(store.get('bd.models', 'studio')); this.rebuild(true); },
   rebuild(reframe) {
     actors.forEach((a) => a.dispose()); actors = []; extras.children.forEach(o=>o.dispose?.()); extras.clear();
@@ -748,7 +848,8 @@ const mdTab = tab({
     this.tracking = null;
     this.canInspectFace = !compare && hasRoster(id) && MD.clip === 'relaxed';
     const mode = motion?.label || poses[MD.clip] || (MD.clip === 'study' ? 'Original study' : MD.clip === 'bind' ? 'Bind pose' : edited ? 'Workbench' : 'Raw motion');
-    hud(id ? id+' · '+verOf(id).label+(compare ? '   /   '+MD.cmp+' · '+verOf(MD.cmp).label : '') : esc(src.name), mode+(clip ? '  ·  '+esc(clip.name) : MD.clip === 'study' ? '  ·  Chain shuffle' : ''));
+    if (basics) hud(basicNames[MD.clip], 'Basics · '+id);
+    else hud(id ? id+' · '+verOf(id).label+(compare ? '   /   '+MD.cmp+' · '+verOf(MD.cmp).label : '') : esc(src.name), mode+(clip ? '  ·  '+esc(clip.name) : MD.clip === 'study' ? '  ·  Chain shuffle' : ''));
     this.update();
     if (reframe) this.view();
   },
@@ -764,7 +865,7 @@ const mdTab = tab({
       return;
     }
     if (this.focusArm) {
-      const d = Math.max(.98,.93/camera.aspect);
+      const d = Math.max(1.49,1.39/camera.aspect)*actors[0].player.height;
       const [x,y,z] = this.tracking.toArray();
       frame([x,y,z],[x+d*Math.sin(yaw),y+.045,z+d*Math.cos(yaw)],true);
       return;
@@ -788,8 +889,10 @@ const mdTab = tab({
       const a = actors[0], side = this.focusArm;
       const next = new THREE.Vector3(0,0,a.root.position.z+(this.gap*Math.sin(MD.angle*D2R)));
       if (side) {
-        a.bones['lowerarm_'+side].getWorldPosition(next);
-        next.lerp(a.bones['hand_'+side].getWorldPosition(new THREE.Vector3()),.81);
+        // Keep the socket and fingertips in frame even at full extension.
+        a.bones['upperarm_'+side].getWorldPosition(next);
+        next.lerp(a.bones['middle_04_leaf_'+side].getWorldPosition(new THREE.Vector3()),.5);
+        next.lerp(a.bones['lowerarm_'+side].getWorldPosition(new THREE.Vector3()),.18);
       }
       if (this.tracking) {
         const delta = next.clone().sub(this.tracking);
@@ -805,7 +908,12 @@ const mdTab = tab({
       else updateFace(face,dt,{ active:!!this.motion?.role || ['raider','defender'].includes(MD.clip) });
     }
   },
-  exit() { this.wires?.forEach(m=>m.dispose()); this.samples=[]; clearTimeout(this.h); },
+  exit() {
+    this.wires?.forEach(m=>m.dispose()); this.wires=[];
+    this.contacts?.forEach(m=>m.removeFromParent()); this.contacts=[];
+    this.samples=[]; clearTimeout(this.h);
+    if (basics) { extras.children.forEach(o=>o.dispose?.()); extras.clear(); $('vtools').onclick=null; }
+  },
   list() {
     return `<div class="grp">Athlete body · versions</div>` + DATA.VERSIONS.body.slice().reverse().map((v) => `<button class="it ${MD.sel === 'body:' + v.id ? 'on' : ''}" data-md="body:${v.id}"><span class="dot" style="background:${D.models.athlete.body === v.id ? 'var(--acc)' : 'var(--dim)'}"></span><span>${esc(v.id)} · ${esc(v.label)}<small>${esc(v.date)} · ${esc(v.file.split('/').pop())}</small></span>${D.models.athlete.body === v.id ? '<span class="tag">selected</span>' : ''}</button>`).join('') +
       (Object.keys(loadedModels).length ? `<div class="grp">Loaded to check</div>` + Object.entries(loadedModels).map(([k, m]) => `<button class="it ${MD.sel === k ? 'on' : ''}" data-md="${esc(k)}"><span class="dot"></span><span>${esc(m.name)}<small>${(m.bytes / 1048576).toFixed(1)} MB</small></span></button>`).join('') : '') +
@@ -815,17 +923,18 @@ const mdTab = tab({
     const st = this.stats; if (!st) return '';
     const option = (key,label) => `<option value="${esc(key)}" ${MD.clip===key?'selected':''}>${esc(label)}</option>`;
     const library = Object.keys(CLIPS).filter(n=>!this.embedded[n]);
-    let h = hasRoster(bodyV()) ? `<div class="sec"><h3>Player</h3><select id="mdPlayer" aria-label="Player" style="width:100%">${rosterEntries().map(({team,p},i) => `<option value="${i}" ${i===MD.player?'selected':''}>${esc(team.short)} · #${esc(p.num)} ${esc(p.name)}</option>`).join('')}</select>
+    let h = hasRoster(bodyV()) ? `<div class="sec"><h3>Player</h3><select id="mdPlayer" aria-label="Player">${rosterEntries().map(({team,p},i) => `<option value="${i}" ${i===MD.player?'selected':''}>${esc(team.short)} · #${esc(p.num)} ${esc(p.name)}</option>`).join('')}</select>
       ${this.canInspectFace ? `<div class="row"><button class="sm" id="mdFace">${MD.portrait?'Show full player':'Inspect face'}</button></div>${MD.portrait?'<p class="small mute">6 s loop · Raid, tackle and release</p>':''}` : ''}</div>` : '';
-    h += `<div class="sec"><h3>Motion inspector</h3>
-      <select aria-label="Motion" style="width:100%" id="mdClip">${hasRoster(bodyV())?'<optgroup label="Basic movement">'+Object.entries(movements).map(([k,m])=>option(k,m.label)).join('')+'</optgroup>':''}${bodyV()?Object.entries(poses).map(([k,v])=>option(k,v)).join(''):''}${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
+    h += `<div class="sec"><h3>${basics?basicNames[MD.clip]:'Motion inspector'}</h3>`;
+    if (!basics) h += `<select aria-label="Motion" style="width:100%" id="mdClip">${hasRoster(bodyV())?'<optgroup label="Basic movement">'+Object.entries(movements).map(([k,m])=>option(k,m.label)).join('')+'</optgroup>':''}${bodyV()?Object.entries(poses).map(([k,v])=>option(k,v)).join(''):''}${option('bind','Bind pose')}${bodyV()?option('study','Chain shuffle · original study'):''}
       <optgroup label="In this file">${Object.entries(this.embedded).map(([n,c])=>option(n,c.name||n)).join('')}</optgroup>
-      ${bodyV()?'<optgroup label="Shared library">'+library.map(n=>option(n,clipLabel(n))).join('')+'</optgroup>':''}</select>
-      ${this.motion ? `<div class="row"><button class="sm" id="mdLead">${MD.lead==='r'?'Right':'Left'} lead · switch</button></div>
+      ${bodyV()?'<optgroup label="Shared library">'+library.map(n=>option(n,clipLabel(n))).join('')+'</optgroup>':''}</select>`;
+    h += `${this.motion ? `<div class="row"><button class="sm" id="mdLead">${MD.lead==='r'?'Right':'Left'} lead · switch</button></div>
         ${this.gap?'':`<div class="row">${[['','Full player'],['r','Right arm'],['l','Left arm']].map(([side,label])=>`<button class="sm ${side===MD.detail?'on':''}" data-arm="${side}">${label}</button>`).join('')}</div>`}` : ''}
       ${this.process ? `<div class="row"><button id="mdRaw" class="sm ${MD.process?'':'pri'}">Raw motion</button><button id="mdProcessed" class="sm ${MD.process?'pri':''}">Workbench</button></div>`:''}
       <p class="small mute">${this.motion?'Use comma and period to step through frames. Slow playback with the speed menu.':poses[MD.clip]?'Static pose with feet planted. Compare builds and inspect the silhouette from each angle.':MD.clip==='study'?'Load the outside foot, step, then gather. Authored drill with a low free hand. <a href="https://www.youtube.com/watch?v=uDA3kOwmD-g&amp;t=78s" target="_blank" rel="noopener">Match reference ↗</a>': MD.clip==='bind'?'Rest skeleton with no animation.':this.process && MD.process?'Applies hip fit, edits, joint limits and floor correction.':'Original clip transforms. No edits, scaling or floor correction.'}</p>
       <div class="row">${['Front','¾','Side','Back'].map((s,i)=>`<button class="sm" data-view="${[0,40,90,180][i]}">${s}</button>`).join('')}</div></div>`;
+    if (basics) return h + `<div class="sec"><h3>Roster model</h3><div class="row">${['v12','v11'].map(id=>`<button class="sm ${bodyV()===id?'on':''}" data-roster="${id}">${id==='v12'?'Detail · v12':'Match · v11'}</button>`).join('')}</div></div>`;
     if (bodyV()) { const v = verOf(bodyV()), cur = D.models.athlete.body === v.id;
       h += `<div class="sec"><h3>Version ${esc(v.id)} ${cur ? '<span class="tag">selected</span>' : '<button class="sm pri" id="mdUse">Use for previews</button>'}</h3><p><b>${esc(v.label)}</b></p><p class="small mute">${esc(v.date)} · <code>kabaddi/${esc(v.file)}</code></p><p class="small mute">${esc(v.note)}</p>
         <label class="fld"><span>Compare with</span><select id="mdCmp"><option value="">(nothing)</option>${DATA.VERSIONS.body.filter((x) => x.id !== v.id && (!this.motion || hasRoster(x.id))).map((x) => `<option value="${x.id}" ${MD.cmp === x.id ? 'selected' : ''}>${esc(x.id + ' · ' + x.label)}</option>`).join('')}</select></label></div>`; }
@@ -849,7 +958,8 @@ const mdTab = tab({
     if ($('mdPlayer')) $('mdPlayer').onchange = e => { MD.player=Number(e.target.value); this.rebuild(true); renderSide(); };
     if ($('mdLead')) $('mdLead').onclick = () => { MD.lead=MD.lead==='r'?'l':'r'; if (MD.detail) MD.detail=MD.lead; this.rebuild(true); renderSide(); };
     for (const b of S.querySelectorAll('[data-arm]')) b.onclick = () => { MD.detail=b.dataset.arm; this.rebuild(true); renderSide(); };
-    $('mdClip').onchange = e => { MD.clip=e.target.value; P.t=0; this.rebuild(true); renderSide(); };
+    for (const b of S.querySelectorAll('[data-roster]')) b.onclick = () => { MD.sel='body:'+b.dataset.roster; this.rebuild(true); renderSide(); };
+    if ($('mdClip')) $('mdClip').onchange = e => { MD.clip=e.target.value; P.t=0; this.rebuild(true); renderSide(); };
     for (const b of S.querySelectorAll('[data-view]')) b.onclick = () => { MD.angle=Number(b.dataset.view); this.rebuild(true); };
     for (const id of ['mdRaw','mdProcessed']) if ($(id)) $(id).onclick=()=>{ MD.process=id==='mdProcessed'; this.rebuild(true); renderSide(); };
     const us = S.querySelector('#mdUse'); if (us) us.onclick = () => { D.models.athlete.body = bodyV(); changed(); toast('Preview body set to ' + verOf(bodyV()).label); renderLib(); renderSide(); };
@@ -858,7 +968,8 @@ const mdTab = tab({
     const d = S.querySelector('#mdDrop'); if (d) d.onclick = () => { delete loadedModels[MD.sel]; MD.sel = 'body:' + D.models.athlete.body; renderLib(); this.rebuild(true); renderSide(); };
   },
   onChange(p) { if (p.startsWith('models.athlete')) { clearTimeout(this.h); this.h = setTimeout(() => this.rebuild(), 120); } },
-});
+  };
+}
 function modelStats(obj, src) {
   let tris = 0, meshes = 0; const mats = new Set(), tex = new Map(), bones = new Set();
   obj.traverse((o) => {
@@ -1689,7 +1800,9 @@ function loop() {
   if (TAB.transport && P.playing && !(TAB === vdTab && VD.sync && vdTab.pl)) {
     P.t += dt * P.speed;
     if (P.t >= P.dur) {
-      if (P.loop && TAB === mdTab && mdTab.motion) { mdTab.wrap(); P.t %= P.dur; }
+      const inspector = TAB===mdTab ? mdTab : TAB===anTab && AN.mode==='basics' ? basicInspector : null;
+      if (P.loop && inspector?.motion) { inspector.wrap(); P.t %= P.dur; }
+      else if (P.loop && TAB===anTab) { anTab.wrap(); P.t %= P.dur; }
       else P.t = P.loop ? 0 : P.dur;
     }
     syncTr();

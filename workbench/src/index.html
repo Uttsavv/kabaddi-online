@@ -272,6 +272,12 @@ pre{background:#0b0c10;border-radius:var(--r2);padding:10px 12px;overflow:auto;f
 .it.on small{color:var(--ink-muted)}
 .it.on .tag{color:var(--ink)}
 .sec{background:var(--surface-1)}
+#mdPlayer,#jointAngles{width:calc(100% - 16px)}
+#jointAngles{font-variant-numeric:tabular-nums;text-align:right;border-collapse:collapse}
+#jointAngles th{color:var(--ink-muted);font-weight:500}
+#jointAngles td,#jointAngles th{padding:3px 2px}
+#jointAngles td[data-joint]{width:20%}
+#jointAngles tr:nth-child(3),#jointAngles tr:nth-child(6),#jointAngles tr:nth-child(8){border-top:1px solid var(--surface-2)}
 .sec>h3,.sec>h2{font:600 12px/1 var(--font-ui);font-stretch:100%;letter-spacing:0;background:var(--surface-2);color:var(--ink)}
 .sec>h3::before,.sec>h2::before{color:var(--ink-faint)}
 .sec>h3 button,.sec>h2 button{font:500 11px var(--font-ui);background:none;color:var(--ink-muted);min-height:20px;padding:0 6px}
@@ -418,6 +424,22 @@ input[type=range],input[type=checkbox]{accent-color:var(--acc)}
   #tabs .etabs button{min-height:38px;font-size:14px}
   #tabs .edesc{display:none}
   #view{top:calc(var(--hh,48px) + 42px)}
+  /* Keep the head and feet clear while scrubbing a movement on touch screens. */
+  #view:has([data-mt]){padding:44px 0 calc(44px + env(safe-area-inset-bottom))}
+  #hud:has([data-mt]){top:4px;left:6px;right:6px;flex-wrap:nowrap;align-items:center}
+  #hud:has([data-mt]) #hudl{min-width:0;max-width:43%;flex-shrink:0}
+  @media (max-width:540px){#hud:has([data-mt]) .badge .mute{display:none}}
+  #hud:has([data-mt]) .badge{padding:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #hud:has([data-mt]) .badge b{font-size:14px}
+  #vtools:has([data-mt]){min-width:0;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
+  #vtools:has([data-mt])>*{flex:none;max-width:110px;font-size:12px}
+  #view:has([data-mt]) #tr{padding:4px 8px calc(4px + env(safe-area-inset-bottom));gap:6px;background:var(--surface-1)}
+  #view:has([data-mt]) #time{width:88px;white-space:nowrap}
+  @media (orientation:landscape){
+    #view:has([data-mt]){height:53vh;padding-top:0}
+    #hud:has([data-mt]) #hudl{max-width:27%}
+    #vtools:has([data-mt]){max-width:31%;flex-wrap:wrap;justify-content:flex-end}
+  }
   .dockhead{min-height:34px}
   .dockhead .dmin,.splitter{display:none}
   #sidetools{position:sticky;top:0;z-index:2}
