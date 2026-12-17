@@ -7,6 +7,7 @@
 // motion in those terms; clampPose() pulls a posed skeleton back inside them after every
 // clip, procedural lean and IK has been applied, so no layer can produce a broken joint.
 import * as THREE from 'three';
+import { easeReversals, gesture, handShape, kabaddiClip, squat, supportFeet } from './kabaddiPose.js';
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
@@ -420,7 +421,7 @@ function unwindArm(root, bones, rest, s, sign) {
 // first, preserving the palm orientation. Limit residual twist and deviation
 // more tightly during playback than in the imported source files.
 const wrist = new THREE.Quaternion(), forearm = wrist.clone();
-function finishHand(root, bones, rest, s, sign) {
+function finishHand(root, bones, rest, s, sign, shape, weight) {
   const h = 'hand_'+s, l = 'lowerarm_'+s;
   if (!bones[h] || !bones[l]) return;
   jointRotation(root,bones,rest,h,wrist);
@@ -449,10 +450,13 @@ function finishHand(root, bones, rest, s, sign) {
     U.getWorldPosition(_S); bones[h].getWorldPosition(_H);
     _up.copy(Y).applyQuaternion(root.getWorldQuaternion(_qa));
     const hang = THREE.MathUtils.smoothstep(_u.subVectors(_S,_H).normalize().dot(_up),.15,.94);
+    const blend = shape ? shape[2]*weight : 0;
+    const curl = THREE.MathUtils.lerp(.26+.73*hang,shape?.[0] ?? 0,blend);
+    const fan = THREE.MathUtils.lerp(.065-.044*hang,shape?.[1] ?? 0,blend);
     articulateHand((n,q) => {
       const b = bones[n];
       if (b) b.quaternion.slerp(_qa.copy(rest[b.parent.name]).invert().multiply(q).multiply(rest[n]),relaxed);
-    },s,sign,.26 + .73*hang,.065 - .044*hang);
+    },s,sign,curl,fan);
   } else {
     for (const [name] of fingers[s]) clampJoint(root,bones,rest,name);
   }
@@ -463,20 +467,39 @@ const ORDER = ['~spine', 'neck_01', 'Head',
   ...['l', 'r'].flatMap((s) => [`!calf_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`, `clavicle_${s}`, `!lowerarm_${s}`, `lowerarm_${s}`, `hand_${s}`])];
 
 /** Put knees and elbows on their hinge, then pull every joint inside LIMITS, parent first. */
-export function clampPose(root, bones, rest, torsoReady = false, hingesSolved = false) {
+export function clampPose(root, bones, rest, torsoReady = false, hingesSolved = false, action = null) {
   root.updateMatrixWorld(true);
+  const name = action?.getClip().name;
+  const weight = name && kabaddiClip(name) ? action.getEffectiveWeight() : 0;
+  // In a four-player huddle a full bow puts every head at the same point.
+  if (weight && name.startsWith('KB_cel_team_huddle__'))
+    hingePelvis(bones,rest,[bones.thigh_l,bones.thigh_r],-.35*weight);
+  if (weight && name==='KB_cel_touch_mat') {
+    const t = action.time;
+    const dip = weight*THREE.MathUtils.smoothstep(t,.3,.75)*(1-THREE.MathUtils.smoothstep(t,1,1.52));
+    if (dip) {
+      squat(root,bones,rest,dip);
+      hingePelvis(bones,rest,[bones.thigh_l,bones.thigh_r],.67*dip);
+    }
+  }
   let moved = 0;
   for (const n of ORDER) {
     if (n === '~spine') { if (!torsoReady) spreadSpine(root, bones, rest); }
-    else if (n[0] === '!') { if (!hingesSolved) fixHinge(root, bones, rest, n.slice(1)); }
+    else if (n[0] === '!') {
+      if (weight && n.startsWith('!lowerarm')) gesture(root,bones,rest,name,action.time,n.at(-1),weight);
+      if (!hingesSolved) fixHinge(root, bones, rest, n.slice(1));
+    }
     else moved += clampJoint(root, bones, rest, n);
   }
   for (const s of ['l','r']) {
     const sign = s==='l' ? 1 : -1;
     if (!hingesSolved) unwindArm(root,bones,rest,s,sign);
-    finishHand(root,bones,rest,s,sign);
+    finishHand(root,bones,rest,s,sign,weight && handShape(name,action.time,s),weight);
   }
-  if (separateLimbs(root, bones, rest)) { moved++; for (const n of ['foot_l', 'ball_l', 'foot_r', 'ball_r']) if (bones[n]) clampJoint(root, bones, rest, n); }
+  const separated = separateLimbs(root,bones,rest);
+  if (separated) moved++;
+  if (weight) supportFeet(root,bones,rest,weight);
+  if (weight || separated) for (const n of ['foot_l','ball_l','foot_r','ball_r']) if (bones[n]) clampJoint(root,bones,rest,n);
   return moved;
 }
 
@@ -504,11 +527,12 @@ export function clipFit(bones) {
 const FITTED = new WeakMap();
 /** The clip with its root and pelvis translation scaled by `ratio` and the pelvis moved by `offset` (cached). */
 export function fitClip(clip, ratio, offset = [0, 0, 0]) {
-  if (Math.abs(ratio - 1) < 0.005 && offset.every((v) => Math.abs(v) < 0.002)) return clip;
+  if (!kabaddiClip(clip.name) && Math.abs(ratio - 1) < 0.005 && offset.every((v) => Math.abs(v) < 0.002)) return clip;
   const key = ratio.toFixed(3) + offset.map((v) => v.toFixed(3)).join(), cache = FITTED.get(clip) || {};
   FITTED.set(clip, cache);
   if (!cache[key]) {
     const c = clip.clone();
+    if (kabaddiClip(c.name)) easeReversals(c);
     for (const t of c.tracks) {
       if (/^(root|pelvis)\.position$/.test(t.name)) t.values = t.values.map((v) => v * ratio);
       if (t.name === 'pelvis.position') t.values = t.values.map((v, i) => v + offset[i % 3]);
@@ -516,4 +540,12 @@ export function fitClip(clip, ratio, offset = [0, 0, 0]) {
     cache[key] = c;
   }
   return cache[key];
+}
+
+// A second arm solve after both partners have been placed only needs to
+// repair the elbow and wrist. Never reapply the body's hip/spine pass.
+export function constrainReach({root,bones,rest},s) {
+  fixHinge(root,bones,rest,'lowerarm_'+s);
+  clampJoint(root,bones,rest,'lowerarm_'+s);
+  finishHand(root,bones,rest,s,s==='l'?1:-1,null,0);
 }

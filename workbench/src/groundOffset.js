@@ -1,3 +1,4 @@
+import { soleCorrection } from '../../raid/src/kabaddiPose.js';
 import { Vector3 } from 'three';
 
 const soles = new WeakMap();
@@ -22,7 +23,7 @@ function footVertices(mesh) {
   return ids;
 }
 
-export function groundOffset({ root, body }) {
+export function groundOffset({ root, body }, action = null) {
   if (!body || root.scale.y <= 0) return 0;
   root.updateMatrixWorld(true);
   let low = Infinity;
@@ -31,5 +32,5 @@ export function groundOffset({ root, body }) {
     low = Math.min(low, v.y);
   }
   // Ignore the previous correction and authored placement. Keep jump height.
-  return Math.max(0, (root.position.y - low) / root.scale.y);
+  return soleCorrection((low - root.position.y) / root.scale.y, action);
 }

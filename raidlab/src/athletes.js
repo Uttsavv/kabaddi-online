@@ -1,3 +1,4 @@
+import { soleCorrection } from '../../raid/src/kabaddiPose.js';
 import { movementClips, movements, strideAction } from '../../raid/src/movement.js';
 import { soleHeight } from '../../raid/src/posture.js';
 import { courtKit, dressPlayer } from '../../raid/src/courtKit.js';
@@ -214,7 +215,11 @@ export class Athletes {
     r.twist += (tw - r.twist) * Math.min(1, dt * 12);
     if (Math.abs(r.twist) > 0.01) for (const b of ['spine_01', 'spine_02', 'spine_03']) { _q.setFromAxisAngle(_up, r.twist / 3); rotateBoneWorld(r.bones[b], _q); }
     // Resolve the hip hinge before reaching so it cannot pull a hand off its target.
-    spreadSpine(r.root, r.bones, r.rest);
+    // The native stride already distributes twist and impact through the
+    // spine. Redistributing that curve a second time stiffens the ribs.
+    const native = movements[r.cur?.getClip().name];
+    if (!native || o.stance || o.step || Math.abs(r.twist) > .01 || o.hl || o.hr || o.fr)
+      spreadSpine(r.root, r.bones, r.rest);
     // IK: hands/foot ease in and out so contact never snaps
     const B = r.bones;
     const blend = (k, on) => { r.ik[k] += ((on ? 1 : 0) - r.ik[k]) * Math.min(1, dt * (on ? 16 : 8)); return r.ik[k]; };
@@ -228,13 +233,13 @@ export class Athletes {
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
     if (o.step && !globalThis.NOFEET) this.stepFeet(r, dt, o, fwd); else if (r.feet) r.feet = null;
     // Preserve authored bend planes unless a procedural target changed them.
-    const solved = movements[r.cur?.getClip().name] && Math.max(wl,wr,wf)<=.01 && !o.step && !o.stance;
-    clampPose(r.root, r.bones, r.rest, true, solved);
+    const solved = native && Math.max(wl,wr,wf)<=.01 && !o.step && !o.stance;
+    clampPose(r.root, r.bones, r.rest, true, solved, r.cur);
     driveCorrectives(r.correctives);
     // Measure the actual sole after IK. Leave upward travel intact on jumps.
     if (r.shoes) {
       r.root.updateMatrixWorld(true);
-      r.root.position.y += Math.max(0, -soleHeight(r.shoes));
+      r.root.position.y += soleCorrection(soleHeight(r.shoes) - Math.max(0, r.root.position.y), o.stance || o.step ? null : r.cur);
     }
     // hit flash
     r.flash = Math.max(0, r.flash - dt * 3);

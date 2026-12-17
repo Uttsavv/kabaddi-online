@@ -173,8 +173,16 @@ export function movementRig(root, bones) {
       c = gait ? t / gait.period - (bout ? 0.5 : 0) : 0;
     const speed = gait ? effort(c, cycles) : 0,
       running = gait?.running;
-    const angle = c * tau,
-      swing = cos(angle - 0.17) * speed;
+    // Heel strike is phase zero. The loaded hip tips first, then the
+    // thorax bends as the support leg yields. The arm reverses before
+    // the wrist. A second harmonic gives the two steps unequal accents.
+    const angle = c * tau;
+    const impact = speed * cos(2 * (angle - (running ? 0.89 : 0.46)));
+    const shift = speed * cos(angle - (running ? 0.56 : 1.02));
+    const hipTurn = speed * cos(angle + (running ? 0.48 : 0.02));
+    const ribs = speed * (cos(angle + (running ? 0.65 : 0.19)) + 0.062 * sin(2 * angle - 0.32));
+    const drive = angle + (running ? 0.75 : 0.24);
+    const swing = speed * (cos(drive) + 0.071 * sin(2 * drive - 0.22));
     const wave = name === 'wave' ? pulse(t, 0.24, 1.02, 2.23, 3.04) : 0;
     const hello = wave * sin((t - 1.04) * tau * 1.68) * pulse(t, 0.67, 1.18, 2.13, 2.58);
     const raider = role === 'raider';
@@ -188,13 +196,15 @@ export function movementRig(root, bones) {
       ((ready ? 0.022 : 0.042) * sway +
         0.091 * transfer +
         0.036 * wave +
-        (running ? 0.022 : 0.038) * speed * sin(angle + 0.18) +
+        (running ? 0.023 : 0.035) * speed * sin(angle + (running ? 0.63 : 0.23)) +
         (raider ? -0.029 : 0) * load);
-    const lean = load * (raider ? 0.51 : 0.54) + speed * (running ? 0.24 : 0.063) + 0.013 * breath + 0.016 * wave;
-    const yaw = mirror * ((raider ? 0.19 : -0.05) * load + 0.036 * sway - 0.093 * swing - 0.06 * wave);
-    const tilt = -0.34 * dx + mirror * 0.044 * speed * sin(angle);
+    const lean = load * (raider ? 0.51 : 0.54) + speed * (running ? 0.306 : 0.123) + (running ? 0.068 : 0.035) * impact + 0.013 * breath + 0.016 * wave;
+    const yaw = mirror * ((raider ? 0.19 : -0.05) * load + 0.036 * sway - (running ? 0.074 : 0.078) * hipTurn - 0.06 * wave);
+    const tilt = -0.34 * dx + mirror * ((running ? 0.059 : 0.055) * shift + 0.008 * speed * sin(3 * angle));
+    const tuck = (running ? 0.045 : 0.018) * impact;
+    const bank = -mirror * ((running ? 0.066 : 0.04) * shift + 0.012 * speed * sin(angle - .35));
     const pelvis = ry(yaw)
-      .multiply(rx(0.72 * lean))
+      .multiply(rx(0.72 * lean - tuck))
       .multiply(rz(tilt));
     const center = origin
       .clone()
@@ -205,7 +215,7 @@ export function movementRig(root, bones) {
             0.001 * breath -
             0.004 * sway * sway -
             load * (raider ? 0.147 : 0.16) -
-            speed * (running ? 0.079 + 0.027 * cos(2 * (angle - 1.13)) : 0.009 + 0.019 * cos(2 * (angle - 0.07))),
+            speed * (running ? 0.058 + 0.042 * cos(2 * (angle - 1.01)) : 0.009 + 0.019 * cos(2 * (angle - 0.07))),
           -0.008 - 0.132 * load - 0.008 * speed,
         ),
       );
@@ -229,13 +239,13 @@ export function movementRig(root, bones) {
     });
     bones.pelvis.position.copy(center).applyQuaternion(rest[bones.pelvis.parent.name].clone().invert());
     joint('pelvis', pelvis);
-    const turn = mirror * (0.19 * swing + 0.145 * wave + 0.024 * sway);
+    const turn = mirror * ((running ? 0.139 : 0.099) * ribs + (running ? 0.074 : 0.078) * hipTurn + 0.145 * wave + 0.024 * sway);
     for (const [i, w] of [0.25, 0.36, 0.39].entries()) {
       joint(
         'spine_0' + (i + 1),
         ry(turn * w)
-          .multiply(rx(0.28 * lean * w))
-          .multiply(rz(-1.46 * tilt * w)),
+          .multiply(rx(0.28 * lean * w + tuck * [0.51, 0.32, 0.17][i]))
+          .multiply(rz(-1.46 * tilt * w + bank * [0.54, 0.31, 0.15][i])),
       );
     }
     for (const [n, w] of [
@@ -246,7 +256,7 @@ export function movementRig(root, bones) {
         n,
         ry(-(turn + yaw) * w)
           .multiply(rx((-0.92 * lean + 0.045 * wave) * w))
-          .multiply(rz((0.38 * tilt + 0.061 * wave * mirror) * w)),
+          .multiply(rz((0.38 * tilt - 0.8 * bank + 0.061 * wave * mirror) * w)),
       );
     }
     for (const [i, [s, sg]] of sides.entries()) {
@@ -262,11 +272,13 @@ export function movementRig(root, bones) {
         reach = side < 0,
         raise = reach ? wave : 0;
       const pump = -side * swing,
-        lag = -side * speed * cos(angle - 0.54);
+        lag = -side * speed * cos(drive - 0.52);
+      const collar = -side * speed * cos(drive + 0.2);
+      const lift = (running ? .038 : .026) * collar + (running ? .018 : .01) * impact;
       joint(
         'clavicle_' + s,
-        rz(sg * (-0.078 + 0.025 * load + 0.217 * raise + 0.009 * breath + 0.018 * lag)).multiply(
-          ry(-sg * (0.048 * pump + 0.018 * lag + 0.08 * load + 0.12 * raise)),
+        rz(sg * (-0.078 + 0.025 * load + 0.217 * raise + 0.009 * breath + lift)).multiply(
+          ry(-sg * ((running ? .081 : .06) * collar + 0.08 * load + 0.12 * raise)),
         ),
       );
       const guard = raider ? (reach ? 0.34 : -0.39) : 0.12;
@@ -279,8 +291,8 @@ export function movementRig(root, bones) {
             0.021 * side * sway +
             (guard + 0.14) * load +
             lean +
-            speed * (running ? -0.24 : -0.055) +
-            (running ? 0.58 : 0.257) * pump,
+            speed * (running ? -0.148 : 0.027) +
+            (running ? 0.432 : 0.21) * pump + 0.018 * sg * speed,
           0.22,
           raise,
         ),
@@ -289,23 +301,23 @@ export function movementRig(root, bones) {
             clearance +
             0.17 * load * (1 - load) +
             load * (raider ? (reach ? 0.05 : 0.27) : 0.215) +
-            (running ? 0.095 : 0.037) * speed,
+            (running ? 0.103 : 0.04) * speed,
           1.26 + 0.055 * hello,
           raise,
         ),
-        inward: lerp(0.085 + 0.07 * load + 0.018 * speed, -0.085, raise),
+        inward: lerp(0.085 + 0.07 * load + (running ? 0.064 : 0.014) * speed, -0.085, raise),
         bend: lerp(
           0.225 +
             0.018 * breath +
             0.012 * side +
             load * (raider ? 0.72 : 0.79) +
-            speed * (running ? 1.21 : 0.128) +
-            (running ? 0.12 : 0.088) * lag,
+            speed * (running ? 1.505 : 0.183) +
+            (running ? 0.221 : 0.095) * lag + (running ? 0.079 : 0.022) * speed * sin(2 * drive),
           1.84 + 0.158 * hello,
           raise,
         ),
         roll: lerp(0.015 - 0.105 * load - (running ? 0.14 : 0.035) * speed, -1.34, raise),
-        twist: lerp(0.005 + 0.32 * load + 0.057 * lag, -0.07, raise),
+        twist: lerp(0.005 + 0.32 * load + (running ? 0.145 : 0.093) * lag, -0.07, raise),
         wrist: lerp(-0.035 - 0.04 * lag, 0.167 * hello, raise),
         curl: lerp(1 + 0.12 * breath - 0.46 * load + (running ? 0.72 : 0.105) * speed + 0.063 * lag, 0.14, raise),
         fan: 0.021 + 0.026 * load + 0.084 * raise,

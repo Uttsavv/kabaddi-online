@@ -3,6 +3,7 @@ import { courtKit, dressPlayer } from '../../raid/src/courtKit.js';
 import { movementClips, movementRig, movements } from '../../raid/src/movement.js';
 import { stance } from './stance.js';
 import { shuffle, cycle } from './footwork.js';
+import { partnerContact } from './partnerContact.js';
 import { groundOffset } from './groundOffset.js';
 import { fmtT, parseT, referenceTime } from './referenceTime.js';
 import { leagueKit } from '../../raid/src/league.js';
@@ -205,9 +206,11 @@ class Actor {
     mixClean(this.mixer, 0);
     if (D.poseEdits) for (const e of entries) { const ed = D.poseEdits[e.clip]; if (ed && e.w > 0.001) applyEdits(this.bones, ed, e.time, e.w); }
     const solved = entries.length===1 && entries[0].basic && !Object.keys(D.poseEdits?.[entries[0].clip] || {}).length;
-    clampPose(this.root, this.bones, this.rest, solved, solved);
+    const active = entries[0];
+    const action = active && !active.basic && !Object.keys(D.poseEdits?.[active.clip] || {}).length ? this.acts[active.clip] : null;
+    clampPose(this.root, this.bones, this.rest, solved, solved, action);
     driveCorrectives(this.correctives);
-    this.gy = this.noGround || solved ? 0 : groundOffset(this);
+    this.gy = this.noGround || solved ? 0 : groundOffset(this, action);
     this.root.position.y = this.baseY + this.gy * this.root.scale.y;
   }
   place(x, z, yawDeg, y = 0) {
@@ -485,6 +488,7 @@ const anTab = tab({
         this.follow = travel;
       }
     }
+    if (this.lanes && AN.travel && !AN.from && !AN.cmp) partnerContact(this.lanes, P.t, D.poseEdits);
     this.footSlide(dt);
     this.jointReadout();
   },

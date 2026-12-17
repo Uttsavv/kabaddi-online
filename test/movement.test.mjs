@@ -103,7 +103,14 @@ for (const file of ['roster', 'roster-detail']) {
                 assert.ok(anchors[s].distanceTo(ball) < 0.001, msg + ' sliding ' + s);
                 contacts[s]++;
               } else anchors[s] = null;
-              if (!bout && phase < 0.035) assert.ok(wrist.z < p('foot').z - 0.25, msg + ' same-side arm swing');
+              if (!bout && phase < 0.035) {
+                // A runner can carry both wrists ahead of the landing foot.
+                // Check the actual opposing swing of the elbows and wrists.
+                const other = s === 'l' ? 'r' : 'l';
+                assert.ok(point(bones['lowerarm_'+other]).z - elbow.z > .14, msg + ' elbow drive');
+                assert.ok(point(bones['hand_'+other]).z - wrist.z > .16, msg + ' same-side arm swing');
+                if (!gait.running) assert.ok(wrist.z < p('foot').z - .25, msg + ' walking reach');
+              }
             }
           }
         }
@@ -200,5 +207,33 @@ test('walk extends through support and folds the knee in recovery on both sides'
     assert.ok(strike < 17 && load > strike && load < 22, side + ' landing');
     assert.ok(support > 5 && support < load, side + ' support');
     assert.ok(recovery > 50 && recovery < 65, side + ' recovery');
+  }
+});
+
+test('the ribs yield on landing and the shoulders bank through each stride', async () => {
+  const { rig, bones } = setup((await parse('studio/athlete/roster.glb')).scene);
+  const range = (values) => Math.max(...values) - Math.min(...values);
+  for (const gait of ['walk', 'run']) {
+    const bank = [],
+      pitch = [],
+      elbow = [];
+    for (let i = 0; i < 48; i++) {
+      rig.sample(gait, (movements[gait].duration * i) / 48);
+      const l = point(bones.upperarm_l),
+        r = point(bones.upperarm_r),
+        e = point(bones.lowerarm_l);
+      const torso = l
+        .clone()
+        .lerp(r, 0.5)
+        .sub(point(bones.thigh_l).lerp(point(bones.thigh_r), 0.5));
+      bank.push((Math.atan2(l.y - r.y, l.x - r.x) * 180) / Math.PI);
+      pitch.push((Math.atan2(torso.z, torso.y) * 180) / Math.PI);
+      elbow.push((e.clone().sub(l).angleTo(point(bones.hand_l).sub(e)) * 180) / Math.PI);
+    }
+    const run = gait === 'run';
+    assert.ok(range(bank) > (run ? 8 : 5) && range(bank) < 13, gait + ' shoulder roll');
+    assert.ok(range(elbow) > (run ? 22 : 8), gait + ' elbow follow-through');
+    for (const foot of [0, 24])
+      assert.ok(pitch[foot + 6] > pitch[foot + 20] + (run ? 3 : 1), gait + ' pitch at loading');
   }
 });

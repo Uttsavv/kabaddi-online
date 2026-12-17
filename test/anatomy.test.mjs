@@ -82,7 +82,7 @@ test('processed library keeps wrists, fingers and shoulders controlled through e
     for (let frame = 0; frame < 60 * clip.duration; frame++) {
       action.time = frame / 60;
       mixClean(mixer, 0);
-      clampPose(root, bones, rest);
+      clampPose(root, bones, rest, false, false, action);
       const angles = measure(root, bones, rest);
       for (const side of ['l','r']) {
         const label = clip.name + ' ' + side + ' frame ' + frame;
@@ -120,4 +120,74 @@ test('a raised arm lifts the socket and a deliberate grasp survives wrist correc
   assert.ok(Math.abs(a.hand_l[0]) < 1 && a.lowerarm_l[0] > 20);
   assert.ok(Math.abs(a.index_02_l[2] + 72) < .01);
   assert.ok(Math.abs(a.ring_03_l[2] + 80) < .01);
+});
+
+test('kabaddi support, flight, contact and grip survive a seek on the roster', async () => {
+  const { groundOffset } = await import('../workbench/src/groundOffset.js');
+  const { soleHeight } = await import('../raid/src/posture.js');
+  const { root, bones, rest } = rig((await parse('studio/athlete/roster.glb')).scene);
+  const mixer = new THREE.AnimationMixer(root),
+    fit = clipFit(bones),
+    body = root.getObjectByName('Shoes');
+  const point = (n) => bones[n].getWorldPosition(new THREE.Vector3());
+  const sample = (name, t) => {
+    mixer.stopAllAction();
+    root.position.y = 0;
+    const clip = extra.find((c) => c.name === name);
+    const action = mixer.clipAction(fitClip(clip, fit.ratio, fit.offset)).play();
+    action.time = t;
+    mixClean(mixer, 0);
+    clampPose(root, bones, rest, false, false, action);
+    root.position.y = groundOffset({ root, body }, action);
+    root.updateMatrixWorld(true);
+    const angles = measure(root, bones, rest);
+    assert.deepEqual(violations(angles, 0.1), [], name);
+    return angles;
+  };
+  for (const name of ['KB_react_dejected', 'KB_idle_raider_walkin', 'KB_mc_walk', 'MC_walk']) {
+    for (const t of [0.1, 0.35, 0.55]) {
+      sample(name, t);
+      assert.ok(Math.abs(soleHeight(body)) < 0.001, name);
+    }
+  }
+  sample('KB_cel_team_huddle__cover', 0.9);
+  assert.ok(point('Head').z < 0.39, 'space between heads');
+  assert.ok(point('hand_l').y > point('upperarm_l').y && point('hand_r').x < -0.39, 'linked shoulders');
+  sample('KB_cel_touch_mat', 0.9);
+  assert.ok(Math.abs(point('middle_04_leaf_r').y) < 0.015);
+  sample('KB_cel_namaste', 1);
+  assert.ok(point('hand_l').x > point('hand_r').x);
+  assert.ok(point('middle_04_leaf_l').distanceTo(point('middle_04_leaf_r')) < 0.06);
+  assert.ok(sample('KB_cel_fist_pump', 0.7).index_02_l[2] < -40);
+  assert.ok(sample('KB_def_ankle_hold__corner', 1.1).index_02_r[2] > 30);
+  assert.ok(sample('KB_raid_hand_touch__raider', 0.65).index_02_r[2] < 5);
+  sample('KB_raid_frog_jump__raider', 0.95);
+  assert.ok(soleHeight(body) > 0.3);
+});
+
+test('high-five approaches from opposite sides and the palms meet above the shoulders', async () => {
+  const meta = JSON.parse(fs.readFileSync('workbench/src/clipmeta.json'));
+  const travel = JSON.parse(fs.readFileSync('studio/clips/kabaddi_moves_rootmotion.json'));
+  const scene = (await parse('studio/athlete/roster.glb')).scene;
+  const palms = [];
+  for (const n of [1, 2]) {
+    const name = 'KB_cel_team_highfive__defender_' + n;
+    const { root, bones, rest } = rig(scene);
+    const [x, z, yaw] = meta[name].start;
+    const fit = clipFit(bones),
+      mixer = new THREE.AnimationMixer(root);
+    const clip = extra.find((c) => c.name === name);
+    const action = mixer.clipAction(fitClip(clip, fit.ratio, fit.offset)).play();
+    action.time = 0.9;
+    mixClean(mixer, 0);
+    const [, dx, dz] = travel[name].motion.find(([t]) => t === action.time);
+    root.position.set(x, 0, z);
+    root.rotation.y = THREE.MathUtils.degToRad(yaw);
+    root.translateX(-dx).translateZ(dz);
+    clampPose(root, bones, rest, false, false, action);
+    const palm = bones.middle_01_r.getWorldPosition(new THREE.Vector3());
+    assert.ok(palm.y > 1.85);
+    palms.push(palm);
+  }
+  assert.ok(palms[0].distanceTo(palms[1]) < 0.075);
 });

@@ -84,6 +84,41 @@ applies each player's height, kit, hair and eye tracking.
   play uses crossfades in response to input. The specialist sprint, shuffle,
   backpedal, chain contacts, raids and tackles still have their own paths.
 
+## Walk and run references
+
+I measured the shoulder, elbow, wrist and pelvic markers in the CMU Graphics Lab
+[walk 35_01](https://mocap.cs.cmu.edu/search.php?subjectnumber=35) and
+[run 09_01](https://mocap.cs.cmu.edu/search.php?subjectnumber=9) in the
+direction of travel. The captures informed the timing and ranges. The game
+generates its own curves. For the timing between pelvis, back and ribs, see
+[The coordinated movement of the spine and pelvis during running](https://www.sciencedirect.com/science/article/pii/S0167945715300646).
+
+On the roster rig, measure forward lean along the line from the midpoint
+between the hips to the midpoint between the shoulders. In Run this changes
+from about 8° on rebound to 12° during loading. The shoulder line banks about
+5° either side of level. The elbow opens as the arm trails and folds as the
+hand comes up, spanning roughly 92–120°. In Walk the shoulder bank is smaller
+and the arm hangs longer. These values describe this athlete at the default
+cadence. Avoid hard-coding them as universal joint limits.
+
+## Kabaddi playback
+
+- `raid/src/kabaddiPose.js` eases fast changes of direction on cached clip
+  copies. It samples the neighbours 50 ms each side because sparse keys can
+  span entire holds. The source GLBs and root travel stay unchanged.
+- A loaded foot turns with the knee. The correction fades as the heel rises.
+  The shoe mesh controls ground height on walking and stance takes. Airborne
+  moves retain their authored lift.
+- For a touch, fingers extend before contact. For a hold the fingers close
+  around the target. The respect gesture lowers the hips and tips the torso
+  before the wrist reaches down. For the huddle, check the gap between heads
+  and the alternating arm heights from above.
+- In Workbench, inspect tags and holds with Partners and Travel enabled.
+  The final wrist targets follow the other player's bones after both
+  players move. Their surface offsets approximate body thickness. A player
+  beyond arm's reach can still miss. A custom pose edit on the reaching
+  player takes precedence over this adjustment.
+
 ## Acceptance checks for the next move
 
 These are project targets at unit scale. Sample both leads on both meshes at

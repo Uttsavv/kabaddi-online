@@ -7,7 +7,7 @@ import { twoBone, elbowPole } from '../../studio/src/poseMath.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
-import { clampPose, restFrames } from '../../raid/src/anatomy.js';
+import { clampPose, restFrames, fitClip } from '../../raid/src/anatomy.js';
 import { mixClean } from '../../raid/src/clippose.js';
 import { correctiveRig, driveCorrectives } from '../../raid/src/correctives.js';
 
@@ -134,7 +134,7 @@ export class Athletes {
         }
       });
       rec.rest = restFrames(root, rec.bones); rec.crig = correctiveRig(root, rec.bones);
-      for (const k in asset.clips) { const a = rec.mixer.clipAction(asset.clips[k]); rec.actions[k] = a; }
+      for (const k in asset.clips) { const a = rec.mixer.clipAction(fitClip(asset.clips[k], 1)); rec.actions[k] = a; }
       if (opt.slim) { const h = 0.97 + 0.06 * ((p.skinTone ?? 0.5) - 0.5) * 2; root.userData.scl = [h, h, h]; } // uniform: a width-only scale shears the body as it bends
       scene.add(root); this.list.push(rec);
     });
@@ -194,7 +194,7 @@ export class Athletes {
     if (wr > 0.01 && r.tr) twoBone(B.upperarm_r, B.lowerarm_r, B.hand_r, r.tr, elbowPole(fwd, 1, _d), wr);
     if (wf > 0.01 && r.tf) twoBone(B.thigh_r, B.calf_r, B.foot_r, r.tf, fwd.clone(), wf);
     if (o.step && !globalThis.NOFEET) this.stepFeet(r, dt, o, fwd); else if (r.feet) r.feet = null;
-    clampPose(r.root, r.bones, r.rest);
+    clampPose(r.root, r.bones, r.rest, false, false, r.cur);
     driveCorrectives(r.crig);
     // hit flash
     r.flash = Math.max(0, r.flash - dt * 3);
