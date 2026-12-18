@@ -240,7 +240,9 @@ inspected individually. The GLBs come from the scripts, so a rebuild replaces ma
 
 To rebuild, use Blender 4.5, Node, Chrome and Python 3.12 with `mhr==1.2.2`, SciPy and Pillow.
 Use `npm run build:athlete` once if the MakeHuman data is missing from the cache.
-Set BLENDER to the executable path when Blender is outside PATH. Run the following from
+Set BLENDER to the executable path when Blender is outside PATH. The `--roster` turntable
+and face review run in [Baku](https://github.com/anomalyco/baku) (`ba`; set BA when it is
+outside PATH). Run the following from
 the repository root with MHR assets stored outside the checkout.
 
 ```sh
