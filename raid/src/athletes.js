@@ -114,6 +114,7 @@ function twoBone(upper, lower, end, target, pole, w) {
   aimBone(lower, end, _end.clone(), w);
 }
 
+const _tq = new THREE.Quaternion(), _ta = new THREE.Vector3();
 export class Athletes {
   constructor(scene, style, players, asset, opt = {}) {
     this.scene = scene; this.style = style; this.players = players; this.list = [];
@@ -178,7 +179,18 @@ export class Athletes {
     mixClean(r.mixer, dt);
     r.root.position.set(o.x, o.y || 0, o.z);
     r.root.rotation.set(0, Math.PI / 2 - o.bodyYaw, 0);
+    // balance: tip the whole body over its feet toward the centre of mass
+    const tx = o.tilt?.x || 0, tz = o.tilt?.z || 0, kt = Math.min(1, dt * 14);
+    r.tiltX = (r.tiltX || 0) + (tx - (r.tiltX || 0)) * kt; r.tiltZ = (r.tiltZ || 0) + (tz - (r.tiltZ || 0)) * kt;
+    const tl = Math.hypot(r.tiltX, r.tiltZ);
+    if (tl > 1e-3) { _tq.setFromAxisAngle(_ta.set(r.tiltZ / tl, 0, -r.tiltX / tl), Math.atan(tl)); r.root.quaternion.premultiply(_tq); }
     r.root.updateMatrixWorld(true);
+    // in contact the hips go where the physics has the centre of mass, whatever the clip does with them
+    if (o.com) {
+      r.bones.pelvis.getWorldPosition(_ta);
+      r.root.position.x += o.com.x - _ta.x; r.root.position.z += o.com.z - _ta.z;
+      r.root.updateMatrixWorld(true);
+    }
     // upper body turns toward where the player is looking (side-steps, backpedals)
     let tw = o.faceYaw != null ? -angle(o.bodyYaw, o.faceYaw) : 0;
     tw = Math.max(-1.4, Math.min(1.4, tw));
