@@ -1,5 +1,6 @@
 import { soleCorrection } from '../../raid/src/kabaddiPose.js';
 import { Vector3 } from 'three';
+import { lowestPoint } from '../../raid/src/selfcontact.js';
 
 const soles = new WeakMap();
 const v = new Vector3();
@@ -32,5 +33,7 @@ export function groundOffset({ root, body }, action = null) {
     low = Math.min(low, v.y);
   }
   // Ignore the previous correction and authored placement. Keep jump height.
-  return soleCorrection((low - root.position.y) / root.scale.y, action);
+  const sole = soleCorrection((low - root.position.y) / root.scale.y, action);
+  // A body lying on the mat rests on it, whatever part is lowest.
+  return Math.max(sole, (root.position.y - lowestPoint(root)) / root.scale.y);
 }

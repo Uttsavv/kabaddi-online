@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { mixClean } from '../../raid/src/clippose.js';
 import { clampPose, restFrames } from '../../raid/src/anatomy.js';
+import { SOLID, depthIn, separation, shapeOf, volumes, wrapArms } from '../../raid/src/selfcontact.js';
 import { bodyMaterial, outlineMaterial, toonGradient, twoBone, rotateBoneWorld } from './athletes.js';
 
 const D2R = Math.PI / 180;
@@ -93,6 +94,10 @@ function rootAt(a, t) {
   if (O.bob) o.y += -Math.abs(Math.sin(Math.PI * O.bob[1] * t)) * O.bob[0];
   if (O.sway) { const s = Math.sin(2 * Math.PI * O.sway[1] * t) * O.sway[0]; o.x += -Math.cos(o.yaw) * s; o.z += Math.sin(o.yaw) * s; }
   if (O.jump) for (const [t0, t1, h] of O.jump) if (t >= t0 && t <= t1) o.y += 4 * h * ((t - t0) / (t1 - t0)) * (1 - (t - t0) / (t1 - t0));
+  if (a._sep) {
+    const f = clamp(t * SEP_HZ, 0, a._sepN - 1), i = Math.min(Math.floor(f), a._sepN - 2), u = f - i, S = a._sep;
+    o.x += lerp(S[i * 2], S[i * 2 + 2], u); o.z += lerp(S[i * 2 + 1], S[i * 2 + 3], u);
+  }
   return o;
 }
 const fwdOf = (yaw, v) => v.set(Math.sin(yaw), 0, Math.cos(yaw));
@@ -111,7 +116,7 @@ function trackAt(K, t) {
 }
 
 // Precomputed from the root path only, so it is exact under scrubbing.
-const HZ = 120;
+const HZ = 120, SEP_HZ = 30, SEP_RETURN = 0.5; // m/s a pushed-off player drifts back onto their path
 function planFeet(a, dur) {
   const F = a.feet; if (!F) return;
   const n = Math.ceil(dur * HZ) + 1;
@@ -163,14 +168,15 @@ export class Stage {
     for (const { move, ox } of lanes) {
       prepMove(move);
       const actors = move.actors.map((d) => {
-        if (d.feet && !d._feet) planFeet(d, move.dur);
         const A = new Actor(this.asset, look, kitFor(d), buildFor(d));
         A.def = d; this.scene.add(A.root); return A;
       });
+      if (!move._separated) { this.separatePaths(move, actors); move._separated = true; move.actors.forEach((d) => { d._feet = null; }); }
+      for (const d of move.actors) if (d.feet && !d._feet) planFeet(d, move.dur);
       this.lanes.push({ move, ox, actors });
     }
   }
-  replan(move) { move.actors.forEach((d) => { d._feet = null; if (d.feet) planFeet(d, move.dur); }); }
+  replan(move) { move._separated = false; move.actors.forEach((d) => { d._feet = null; if (d.feet) planFeet(d, move.dur); }); }
 
   evalLane(L, t) {
     const { move, ox, actors } = L;
@@ -179,6 +185,44 @@ export class Stage {
     // pass 2: IK (may read other actors' bones)
     for (const A of actors) this.evalIK(A, t, ox, actors, move);
     for (const A of actors) clampPose(A.root, A.bones, A.rest);
+    if (actors.length > 1) for (const A of actors) {
+      const shape = shapeOf(A.root);
+      if (shape) wrapArms(A.bones, shape, actors.filter((o) => o !== A && shapeOf(o.root)).map((o) => volumes(o.bones, shapeOf(o.root))));
+    }
+  }
+
+  // Two players can't stand in the same place. Before anything plays, walk the move and
+  // record how far each path must move so no trunk, head or thigh is inside another
+  // player's, easing back once they are clear; rootAt adds it, so feet are planned and IK reaches from where bodies are.
+  separatePaths(move, actors) {
+    for (const A of actors) A.def._sep = null;
+    if (actors.length < 2) return;
+    const n = Math.ceil(move.dur * SEP_HZ) + 1, sep = actors.map(() => new Float32Array(n * 2));
+    for (let k = 0; k < n; k++) {
+      const t = Math.min(move.dur, k / SEP_HZ);
+      for (const A of actors) { this.evalBody(A, t, 0, move); this.ground(A); }
+      actors.forEach((A, i) => { // start from last frame's offset, eased back toward the planned path
+        if (!k) return;
+        const dx = sep[i][k * 2 - 2], dz = sep[i][k * 2 - 1], f = Math.max(0, 1 - SEP_RETURN / SEP_HZ / (Math.hypot(dx, dz) || 1));
+        A.root.position.x += dx * f; A.root.position.z += dz * f; A.root.updateMatrixWorld(true);
+      });
+      for (let it = 0; it < 8; it++) {
+        const push = separation(actors.map((A) => A.root));
+        if (push.every((p) => p.lengthSq() < 1e-8)) break;
+        actors.forEach((A, i) => { A.root.position.x += push[i].x * 0.6; A.root.position.z += push[i].z * 0.6; A.root.updateMatrixWorld(true); });
+      }
+      actors.forEach((A, i) => { sep[i][k * 2] = A.root.position.x - A.r.x; sep[i][k * 2 + 1] = A.root.position.z - A.r.z; });
+    }
+    actors.forEach((A, i) => { A.def._sep = sep[i]; A.def._sepN = n; });
+  }
+
+  // Lift a body whose skin is below the mat, as the bake does (a dive or a fall lands on it).
+  ground(A) {
+    if (!A.skin) { A.skin = []; A.root.traverse((x) => { if (x.isSkinnedMesh) A.skin.push(x); }); }
+    A.root.updateMatrixWorld(true);
+    let low = Infinity;
+    for (const m of A.skin) for (let i = 0; i < m.geometry.attributes.position.count; i += 7) low = Math.min(low, m.getVertexPosition(i, this.v[4]).applyMatrix4(m.matrixWorld).y);
+    if (low < 0) { A.root.position.y -= low; A.root.updateMatrixWorld(true); }
   }
 
   evalBody(A, t, ox, move) {
@@ -232,7 +276,7 @@ export class Stage {
       if (spec.b) {
         T.bones[spec.b].getWorldPosition(out);
         if (spec.o) { const tr = T.r, f = fwdOf(tr.yaw, this.v[3]); out.addScaledVector(f, spec.o[2]); rightOf(tr.yaw, f); out.addScaledVector(f, spec.o[0]); out.y += spec.o[1]; }
-        return out;
+        return T === A ? out : this.onSkin(T, out);
       }
       return this.local(T.r, spec.l, ox, out);
     }
@@ -244,6 +288,19 @@ export class Stage {
       return out.set((P.x + Q.x) / 2 + ox + (spec.o ? spec.o[0] : 0), spec.y ?? 0.9, (P.z + Q.z) / 2 + (spec.o ? spec.o[1] : 0));
     }
     return out.set(0, 0, 0);
+  }
+  // A hand that takes hold of another player rests on their skin, not inside their trunk,
+  // head or thighs (hands and arms may meet: a grip or a high five).
+  onSkin(T, out) {
+    const shape = shapeOf(T.root); if (!shape) return out;
+    const vols = volumes(T.bones, shape), n = this.v[3], palm = 0.03 * T.root.scale.y;
+    for (let k = 0; k < 4; k++) {
+      let worst = 0, dir = null;
+      for (const k of SOLID) { const d = depthIn(out, palm, vols[k], n); if (d > worst) { worst = d; dir = n.clone(); } }
+      if (!dir) break;
+      out.addScaledVector(dir, worst);
+    }
+    return out;
   }
   local(r, l, ox, out) {
     const f = fwdOf(r.yaw, this.v[3]);
