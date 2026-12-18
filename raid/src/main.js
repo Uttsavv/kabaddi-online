@@ -369,7 +369,7 @@ function cutLabel(k) {
   const m = { touch: ['TAG', 'TAG CAM', 'TAG'], hold: ['TACKLE', 'TACKLE CAM', 'TACKLE'], line: ['HOME', 'LINE CAM', 'HOME'], close: ['SURROUND', 'SKY CAM', 'SURROUND'], dubki: ['DUCK', 'DUCK CAM', 'DUCK'] }[k] || ['', '', ''];
   return m[styleKey === 'spike' ? 0 : styleKey === 'prime' || styleKey === 'pro' ? 1 : 2];
 }
-const CALLS = { spike: { touch: ['TAGGED!!'], toe: ['FOOT TAG!!'], bonus: ['YELLOW LINE +1'], ankle: ['LEG GRAB!!'], thigh: ['GRABBED!!'], chain: ['SURROUNDED!!'], block: ['STOPPED!!'], dubki: ['DUCKED UNDER!'], line: ['MADE IT HOME!!'], super: ['SUPER TACKLE!!'], dash: ['PUSHED OUT!!'], allout: ['ALL OUT!!'], escape: ['ESCAPED!'], dod: ['MUST SCORE'] } };
+const CALLS = { spike: { touch: ['TAGGED!!'], toe: ['FOOT TAG!!'], bonus: ['YELLOW LINE +1'], ankle: ['ANKLE HOLD!!'], down: ['BROUGHT DOWN!!'], free: ['BROKE FREE!!'], thigh: ['GRABBED!!'], chain: ['SURROUNDED!!'], block: ['STOPPED!!'], dubki: ['DUCKED UNDER!'], line: ['MADE IT HOME!!'], super: ['SUPER TACKLE!!'], dash: ['PUSHED OUT!!'], allout: ['ALL OUT!!'], escape: ['ESCAPED!'], dod: ['MUST SCORE'] } };
 let lastCall = { k: '', t: 0 };
 function callout(key, sub, color) {
   if (!C.callouts) return;
@@ -425,10 +425,15 @@ function handleEvents() {
       case 'hold': {
         sfx.bigDrum(); drama.stop = C.hitStop * 1.5; camS.shake = 0.3;
         const lab = e.label.toLowerCase();
-        callout(lab.startsWith('surr') ? 'chain' : lab.startsWith('leg') ? 'ankle' : lab.startsWith('grab') ? 'thigh' : 'block', e.holders.map((h) => '#' + h.num).join(' + '));
+        callout(lab.startsWith('surr') ? 'chain' : lab.startsWith('ankle') ? 'ankle' : lab.startsWith('grab') ? 'thigh' : lab.startsWith('brought') ? 'down' : 'block', e.holders.map((h) => '#' + h.num).join(' + '));
         bigMoment('hold', e.x, e.z, 0, 1.2); mark(2, e.x, e.z); break;
       }
       case 'pile': sfx.drum(); break;
+      case 'breakFree': sfx.bigDrum(); callout('free'); bigMoment('dubki', e.p.x, e.p.z, e.p.yaw, 0.6); camS.shake = 0.25; break;
+      case 'tornFree': sfx.slap(); break;
+      case 'shove': sfx.slap(); camS.shake = 0.2; break;
+      case 'bump': if (e.v > 3) { sfx.drum(); camS.shake = 0.15; } break;
+      case 'fall': sfx.drum(); if (e.p === game.raider) camS.shake = 0.3; break;
       case 'dash': sfx.bigDrum(); callout('dash'); mark(2, game.raider.x, game.raider.z); break;
       case 'lineReach': sfx.bigDrum(); callout('line'); bigMoment('line', e.x, e.z, 0, 0.8); mark(3, e.x, e.z); break;
       case 'raidEnd': raidEnd(e); break;
@@ -586,9 +591,11 @@ function drawMini() {
 }
 
 // Maps what each player is doing in the rules engine to a motion clip, then lets
-// the IK layer put hands and feet on the exact contact point.
+// the IK layer put hands and feet on the exact contact point. The physics says
+// where the feet are and how far the body leans over them; hands that hold go
+// to the bone they hold.
 const V3 = () => new THREE.Vector3();
-const _h1 = V3(), _h2 = V3(), _f1 = V3();
+const _h1 = V3(), _h2 = V3(), _f1 = V3(), _g1 = V3(), _g2 = V3();
 function locoClip(p, sp, ready, forward) {
   if (sp < 0.3) return { clip: ready ? (p === game.raider ? 'raidReady' : 'coverReady') : 'idle', t0: p.id*.13 % 1 };
   if (forward && sp < 4.6) return { clip: sp < 2 ? 'walk' : 'run', metresPerSecond: sp };
@@ -596,17 +603,63 @@ function locoClip(p, sp, ready, forward) {
   if (sp < 4.6) return { clip: 'Jog_Fwd_Loop', speed: clamp(sp / 3.4, 0.6, 1.5) };
   return { clip: 'Sprint_Loop', speed: clamp(sp / 6.3, 0.75, 1.35) };
 }
+// Stand the skeleton on the physics feet and tip it toward the centre of mass:
+// the part of the lean that is balance being lost shows in full, the lean a
+// runner chooses is mostly in the clip already.
+const _pose = { x: 0, z: 0, tilt: { x: 0, z: 0 } };
+function bodyPose(p) {
+  _pose.x = p.x; _pose.z = p.z; _pose.tilt.x = _pose.tilt.z = 0;
+  if (p.mode !== 'stand' || p.bx == null) return _pose;
+  let lx = p.x - p.bx - 0.7 * p.ix, lz = p.z - p.bz - 0.7 * p.iz;
+  const l = Math.hypot(lx, lz), max = 0.75 * p.hc;
+  if (l > max) { lx *= max / l; lz *= max / l; }
+  _pose.x = p.x - lx; _pose.z = p.z - lz; _pose.tilt.x = lx / p.hc; _pose.tilt.z = lz / p.hc;
+  return _pose;
+}
+// Where a holder's left and right hands go on the body part he holds.
+function gripHands(p, g, ri) {
+  const r = g.b, side = Math.atan2(r.z - p.z, r.x - p.x), sx = -Math.sin(side) * 0.13, sz = Math.cos(side) * 0.13;
+  if (g.part === 'ankle') {
+    ath.bonePos(ri, 'foot_l', _g1); ath.bonePos(ri, 'foot_r', _g2);
+    const near = _g1.distanceToSquared(_h1.set(p.x, 0, p.z)) < _g2.distanceToSquared(_h1) ? _g1 : _g2;
+    _h1.copy(near).add(_f1.set(sx * 0.5, 0.06, sz * 0.5)); _h2.copy(near).add(_f1.set(-sx * 0.5, 0.1, -sz * 0.5));
+  } else if (g.part === 'thigh') {
+    for (const [s, out] of [['l', _h1], ['r', _h2]]) { ath.bonePos(ri, 'thigh_' + s, _g1); ath.bonePos(ri, 'calf_' + s, _g2); out.copy(_g1).lerp(_g2, 0.55); }
+  } else {
+    ath.bonePos(ri, g.part === 'torso' ? 'spine_03' : 'pelvis', _g1);
+    _h1.copy(_g1).add(_f1.set(sx, 0, sz)); _h2.copy(_g1).add(_f1.set(-sx, 0, -sz));
+  }
+  return [_h1, _h2];
+}
 function driveAthletes(dt) {
   if (!ath) return;
   const r = game.raider, S = game.strug, ph = game.phase;
   const live = ['pre', 'raid', 'struggle'].includes(ph);
+  const holds = new Map();
+  for (const g of game.phys.grips) if (g.on && g.part !== 'hand') holds.set(g.a, g);
   game.players.forEach((p, i) => {
     const a = p.anim, sp = Math.hypot(p.vx, p.vz);
     p.hitT = Math.max(0, (p.hitT || 0) - dt);
-    let d = null, bodyYaw = p.yaw, faceYaw = null, hl = null, hr = null, fr = null, y = 0;
+    let d = null, bodyYaw = p.yaw, faceYaw = null, hl = null, hr = null, fr = null, y = 0, com = null;
+    const pose = bodyPose(p);
+    let px = pose.x, pz = pose.z, tilt = pose.tilt;
     const ready = live && ((p === r && ph !== 'pre') || (p.team === game.defTeam && p.state !== 'bench'));
+    const hold = holds.get(p);
     if (p.state === 'bench') { d = { clip: 'Sitting_Idle_Loop' }; bodyYaw = p.yaw; }
-    else if (p.down > 0) d = { clip: 'Death01', once: true, speed: 1.6, fade: 0.1 };
+    else if (hold && r) {
+      // hands on him: on the mat for a dive or ankle hold, braced and leaning back otherwise
+      bodyYaw = Math.atan2(r.z - p.z, r.x - p.x);
+      d = p.mode === 'stand' ? { clip: 'Push_Loop', speed: 0.6 + 0.3 * clamp(hold.load / 600, 0, 2) } : { clip: 'Slide_Loop', fade: 0.12 };
+      if (p.mode === 'stand') com = p;
+      [hl, hr] = gripHands(p, hold, game.players.indexOf(r));
+    } else if (p.mode !== 'stand' && p.state === 'dive') {
+      d = { clip: 'Slide_Loop', fade: 0.1 }; bodyYaw = Math.atan2(p.vz, p.vx) || p.yaw;
+    } else if (p.mode !== 'stand' || p.down > 0) {
+      // fell: the clip goes down backwards, so face away from the fall
+      const fx = p.fallX ?? -Math.cos(p.yaw), fz = p.fallZ ?? -Math.sin(p.yaw);
+      d = { clip: 'Death01', once: true, key: 'fall' + (p.fallKey || 0), speed: 1.6, fade: 0.1 };
+      bodyYaw = Math.atan2(-fz, -fx); px = p.x - fx * 0.5; pz = p.z - fz * 0.5; tilt = null;
+    }
     else if (p === r && p.act) {
       const A = p.act, k = A.t / A.dur;
       bodyYaw = A.yaw ?? p.yaw;
@@ -626,21 +679,18 @@ function driveAthletes(dt) {
       const s = game.sideSign(game.raiding);
       bodyYaw = s > 0 ? Math.PI : 0;
       d = { clip: 'Push_Loop', speed: 0.8 + 0.4 * clamp(S.push || 0.5, 0, 2) };
+      if (p.mode === 'stand') com = p;
       const ext = clamp(1.4 - (S.reachLeft || 1), 0.5, 1.4);
       hr = _h1.set(p.x - s * ext, 0.25, p.z + 0.2);
-    } else if (S && p.state === 'holding') {
-      bodyYaw = Math.atan2(r.z - p.z, r.x - p.x);
-      d = { clip: 'Push_Loop', speed: 0.9 };
-      const j = S.holders.indexOf(p), hy = [0.35, 0.8, 1.05][j % 3];
-      hl = _h1.set(r.x - 0.12, hy, r.z - 0.12); hr = _h2.set(r.x + 0.12, hy, r.z + 0.12);
     } else if (p.state === 'dive' || p.state === 'ankle') {
       if (r) bodyYaw = Math.atan2(r.z - p.z, r.x - p.x);
       d = { clip: p.state === 'dive' ? 'Sword_Dash' : 'Slide_Start', once: true, key: p.state + (p.t | 0), speed: 1.4, fade: 0.06 };
-      if (r && Math.hypot(r.x - p.x, r.z - p.z) < 1.4) { hl = _h1.set(r.x, 0.25, r.z - 0.1); hr = _h2.set(r.x, 0.3, r.z + 0.1); }
+      if (r && Math.hypot(r.x - p.x, r.z - p.z) < 1.4) { hl = _h1.set(r.bx, 0.25, r.bz - 0.1); hr = _h2.set(r.bx, 0.3, r.bz + 0.1); }
     } else if (p.state === 'dash') {
       if (r) bodyYaw = Math.atan2(r.z - p.z, r.x - p.x);
       d = { clip: 'Shield_Dash', once: true, key: 'dash', speed: 1.3, fade: 0.06 };
-      if (r && Math.hypot(r.x - p.x, r.z - p.z) < 1.2) { hl = _h1.set(r.x, 1.05, r.z - 0.15); hr = _h2.set(r.x, 1.05, r.z + 0.15); }
+      // both palms on his chest for the shove
+      if (r && Math.hypot(r.x - p.x, r.z - p.z) < 1.2) { ath.bonePos(game.players.indexOf(r), 'spine_03', _g1); hl = _h1.copy(_g1).add(_f1.set(0, 0, -0.14)); hr = _h2.copy(_g1).add(_f1.set(0, 0, 0.14)); }
     } else if (p.hitT > 0) d = { clip: 'Hit_Chest', once: true, key: 'hit', speed: 1.3, fade: 0.05 };
     else if (ph === 'post' && game.result && p.team === (game.result.kind === 'success' ? game.raiding : game.defTeam) && (game.result.pts[p.team] || 0) > 0 && !p.out) d = { clip: 'Yes', key: 'post' };
     else {
@@ -661,7 +711,7 @@ function driveAthletes(dt) {
     p.bodyYaw = bodyYaw;
     if (p.touched && p.hitT > 0.4) ath.flash(i);
     ath.play(i, d);
-    ath.update(i, dt, { x: p.x, y, z: p.z, bodyYaw, faceYaw, hl, hr, fr });
+    ath.update(i, dt, { x: px, y, z: pz, bodyYaw, faceYaw, hl, hr, fr, tilt, com });
   });
   animateFaces(ath,dt,r,live,ph==='struggle' ? S : null,
     p=>ph==='post' && (game.result?.pts[p.team] || 0)>0);
@@ -674,8 +724,7 @@ function applyChainHands() {
     if (c.broken > 0) continue;
     for (let i = 0; i + 1 < c.members.length; i++) {
       const a = c.members[i], b = c.members[i + 1];
-      if (a.out || b.out || a.state !== 'idle' || b.state !== 'idle' || a.down > 0 || b.down > 0) continue;
-      const d = Math.hypot(b.x - a.x, b.z - a.z); if (d > C.chainMax) continue;
+      if (!game.phys.gripBetween(a, b)) continue;
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, my = 0.98 - 0.28 * (a.anim.crouch + b.anim.crouch) / 2;
       for (const [p, q] of [[a, b], [b, a]]) {
         const rx = -Math.sin(p.yaw), rz = Math.cos(p.yaw);
@@ -702,8 +751,8 @@ function updateFx(t) {
   if (live) for (const [ci, c] of game.chains.entries()) {
     for (let i = 0; i + 1 < c.members.length; i++) {
       const a = c.members[i], b = c.members[i + 1];
-      if (a.out || b.out || a.down > 0 || b.down > 0 || a.state === 'holding') continue;
-      const d = Math.hypot(b.x - a.x, b.z - a.z); if (d > C.chainMax || c.broken > 0) continue;
+      if (!game.phys.gripBetween(a, b)) continue;
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
       _q.setFromAxisAngle(_u.set(0, 1, 0), -Math.atan2(b.z - a.z, b.x - a.x));
       const mine = game.userDefending() && ci === game.userChain;
       _m4.compose(_p3.set(a.x, 0.02, a.z), _q, _s3.set(d, 1, c.closing > 0 ? 2.4 : mine ? 2.4 : 0.8)); F.links.setMatrixAt(k, _m4);
@@ -830,7 +879,7 @@ $('howBtn').onclick = () => $('how').classList.toggle('hide');
 $('sqBtn').onclick = () => { const s = $('squads'); s.classList.toggle('hide'); s.innerHTML = squadsTable(false); };
 $('bcam').onclick = toggleCam; $('bsty').onclick = cycleStyle; $('bpause').onclick = togglePause; $('bdev').onclick = toggleDev;
 function squadsTable() {
-  return SQUADS.map((sq) => `<h3 style="margin:10px 0 4px;color:${sq.color}">${sq.name}</h3><table style="margin:auto;font-size:12px;border-collapse:collapse"><tr style="opacity:.7"><td>#</td><td style="text-align:left">Player</td><td>Role</td><td>SPD</td><td>STR</td><td>AGI</td><td>RAID</td><td>TKL</td><td>STA</td></tr>${sq.players.map((p) => `<tr><td>${p.num}</td><td style="text-align:left;padding-right:10px">${p.n}</td><td style="padding-right:8px">${p.role}</td><td>${p.spd}</td><td>${p.str}</td><td>${p.agi}</td><td>${p.raid}</td><td>${p.tkl}</td><td>${p.stam}</td></tr>`).join('')}</table>`).join('') + '<p style="font-size:12px">Edit ratings in dev mode (F5 → Squads). Ratings drive speed, reach, hold and escape odds, and struggle strength.</p>';
+  return SQUADS.map((sq) => `<h3 style="margin:10px 0 4px;color:${sq.color}">${sq.name}</h3><table style="margin:auto;font-size:12px;border-collapse:collapse"><tr style="opacity:.7"><td>#</td><td style="text-align:left">Player</td><td>Role</td><td>SPD</td><td>STR</td><td>AGI</td><td>RAID</td><td>TKL</td><td>STA</td></tr>${sq.players.map((p) => `<tr><td>${p.num}</td><td style="text-align:left;padding-right:10px">${p.n}</td><td style="padding-right:8px">${p.role}</td><td>${p.spd}</td><td>${p.str}</td><td>${p.agi}</td><td>${p.raid}</td><td>${p.tkl}</td><td>${p.stam}</td></tr>`).join('')}</table>`).join('') + '<p style="font-size:12px">Edit ratings in dev mode (F5 → Squads). STR sets body mass and TKL grip strength for the contact physics; SPD, AGI, RAID and STA set speed, footwork, reach and fatigue.</p>';
 }
 
 function toggleDev() {

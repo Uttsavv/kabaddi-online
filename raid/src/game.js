@@ -3,6 +3,7 @@
 import { C, SQUADS } from './cfg.js';
 import { newAnim } from './rig.js';
 import { COURT } from './arena.js';
+import { Physics, makeBody, place, partY, impulse } from './physics.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -13,7 +14,7 @@ export { clamp, lerp, angDiff };
 const ROLE_ORDER = { 'Left corner': 0, 'Left cover': 2, 'All-rounder': 3, 'Raider': 3.5, 'Right cover': 4, 'Right corner': 6 };
 
 export class Game {
-  constructor() { this.events = []; this.auto = false; this.newMatch(); }
+  constructor() { this.events = []; this.auto = false; this.phys = new Physics(C); this.newMatch(); }
 
   newMatch() {
     this.players = [];
@@ -29,6 +30,7 @@ export class Game {
         x: 0, z: 0, vx: 0, vz: 0, yaw: 0, out: false, stamina: 1, state: 'idle', t: 0, act: null, touched: false, down: 0,
         anim: newAnim(), raids: 0, pts: 0, tkls: 0,
       });
+      this.build(this.players[this.players.length - 1]);
     }));
     this.half = 1; this.clock = C.halfMin * 60; this.raidNo = 0; this.firstRaider = 0; this.raiding = 0;
     this.phase = 'menu'; this.phaseT = 0; this.over = false; this.raider = null;
@@ -37,6 +39,10 @@ export class Game {
   }
 
   alive(t) { return this.players.filter((p) => p.team === t && !p.out); }
+  // Mass and grip come from the ratings; heavier players are harder to move and to stop.
+  build(p) { makeBody(p, { mass: C.massBase + C.massStr * p.st.str, grip: C.gripBase + C.gripTkl * p.st.tkl }); }
+  onCourt() { return this.players.filter((p) => !p.out && p.state !== 'bench'); }
+  stand(p, x, z) { place(p, x, z); p.duck = false; p.effort = 1; }
   // CPU defence plays softer against a human raider (dev slider 'assist')
   ease() { return this.userRaiding() ? 1 - C.assist : 1; }
   sideSign(t) { return t === 0 ? 1 : -1; } // raider of team t advances in +sign x
@@ -55,14 +61,14 @@ export class Game {
       const sg = t === 0 ? -1 : 1;
       al.forEach((p, i) => {
         const z = al.length > 1 ? lerp(-3.9, 3.9, i / (al.length - 1)) : 0;
-        p.x = sg * (4.6 - 0.3 * Math.abs(z) / 4); p.z = z; p.vx = p.vz = 0; p.yaw = sg > 0 ? Math.PI : 0; p.state = 'idle'; p.act = null; p.touched = false; p.down = 0;
+        this.stand(p, sg * (4.6 - 0.3 * Math.abs(z) / 4), z); p.yaw = sg > 0 ? Math.PI : 0; p.state = 'idle'; p.act = null; p.touched = false; p.down = 0;
       });
       this.players.filter((p) => p.team === t && p.out).forEach((p, k) => this.toBench(p, k));
     }
   }
   toBench(p, k) {
     const sg = p.team === 0 ? -1 : 1;
-    p.x = sg * (2.2 + k * 0.75); p.z = -7.6; p.yaw = Math.PI / 2; p.state = 'bench'; p.vx = p.vz = 0; p.act = null; p.touched = false;
+    this.stand(p, sg * (2.2 + k * 0.75), -7.6); p.yaw = Math.PI / 2; p.state = 'bench'; p.act = null; p.touched = false;
   }
 
   startMatch() { this.newMatch(); this.raiding = 0; this.firstRaider = 0; this.beginRaid(); }
@@ -78,10 +84,12 @@ export class Game {
     if (!this.lastRaider) this.lastRaider = [null, null];
     this.raidNo++;
     const t = this.raiding, D = this.defTeam;
+    this.phys.grips = []; this.phys.pushes = []; this.phys.events = [];
+    for (const p of this.players) this.build(p);
     this.placeAll();
     const r = this.pickRaider(t); this.raider = r; this.lastRaider[t] = r; r.raids++;
     const s = this.sideSign(t);
-    r.x = -s * 1.6; r.z = 0; r.yaw = s > 0 ? 0 : Math.PI; r.state = 'raid';
+    this.stand(r, -s * 1.6, 0); r.yaw = s > 0 ? 0 : Math.PI; r.state = 'raid'; r.down = 0;
     this.defCountAtStart = this.alive(D).length;
     this.doOrDie = this.teams[t].empty >= C.doOrDie;
     this.superOn = this.defCountAtStart <= C.superMax;
@@ -111,7 +119,7 @@ export class Game {
     al.forEach((p, i) => {
       const z = n > 1 ? lerp(-4.0, 4.0, i / (n - 1)) : 0;
       p.slotD = 4.25 + 0.85 * (1 - Math.pow(Math.abs(z) / 4, 2)); p.slotZ = z;
-      p.x = sg * p.slotD; p.z = z; p.vx = p.vz = 0;
+      this.stand(p, sg * p.slotD, z);
     });
     for (const c of this.chains) {
       c.ax = c.members.reduce((s, p) => s + p.slotD, 0) / c.members.length;
@@ -130,12 +138,14 @@ export class Game {
       this.moveTo(r, -s * 0.5, r.z, 2.2, dt);
       r.yaw = s > 0 ? 0 : Math.PI;
       this.defenseUpdate(dt, null);
+      this.simulate(dt);
       this.clock = Math.max(0, this.clock - dt * 0.3);
       if (this.phaseT > 1.3) { this.phase = 'raid'; this.phaseT = 0; this.emit('go'); }
       this.animAll(dt); return;
     }
     if (this.phase === 'post') {
-      for (const p of this.players) { p.vx *= 0.9; p.vz *= 0.9; p.x += p.vx * dt; p.z += p.vz * dt; if (p.down > 0) p.down -= dt; }
+      for (const p of this.onCourt()) { p.wx = p.wz = 0; p.duck = false; this.recover(p, dt); }
+      this.simulate(dt);
       if (this.phaseT > 1.7 && !this.holdPost) this.nextRaid();
       this.animAll(dt); return;
     }
@@ -148,27 +158,49 @@ export class Game {
       const ri = this.userRaiding() ? inp : this.raiderAI(dt);
       this.raiderUpdate(r, ri, dt);
       this.defenseUpdate(dt, this.userDefending() ? inp : null);
-      this.collisions(dt);
-      this.checkRaidEnd();
+      this.simulate(dt);
+      if (this.phase === 'raid') this.checkRaidEnd(dt);
     } else if (this.phase === 'struggle') {
       this.struggleUpdate(dt, inp);
-      this.defenseUpdate(dt, null, true);
+      if (this.phase === 'struggle') { this.defenseUpdate(dt, null, true); this.simulate(dt); }
     }
     for (const p of this.players) if (!p.out && p !== r) p.stamina = Math.min(1, p.stamina + dt * 0.004);
     this.animAll(dt);
   }
 
-  moveTo(p, tx, tz, sp, dt) {
+  // Steering only sets the velocity a player wants; his legs, the floor and
+  // everyone he is touching decide what he gets (physics.js).
+  moveTo(p, tx, tz, sp) {
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-    const v = Math.min(sp, d / Math.max(dt, 1e-3) * 0.5);
-    const want = d > 0.02 ? [dx / d * v, dz / d * v] : [0, 0];
-    const k = Math.min(1, dt * C.defAccel);
-    p.vx += (want[0] - p.vx) * k; p.vz += (want[1] - p.vz) * k;
-    p.x += p.vx * dt; p.z += p.vz * dt;
+    const v = Math.min(sp, d * C.defAccel * 0.25);
+    p.wx = d > 0.02 ? dx / d * v : 0; p.wz = d > 0.02 ? dz / d * v : 0; p.effort = 1;
+  }
+  // One physics step for everyone on court, then the rules read what happened.
+  simulate(dt) {
+    const bodies = this.onCourt();
+    this.bumpT = Math.max(0, (this.bumpT || 0) - dt);
+    this.maintainLinks();
+    this.phys.step(bodies, dt);
+    for (const p of bodies) if (p !== this.raider || this.phase !== 'raid') this.keepIn(p);
+    const evs = this.phys.events; this.phys.events = [];
+    for (const e of evs) this.onPhys(e);
+  }
+  keepIn(p) {
+    const zb = COURT.halfW + COURT.lobby - 0.3, xb = COURT.halfL + 0.6;
+    if (Math.abs(p.z) > zb) { const k = Math.sign(p.z) * zb - p.z; p.z += k; p.bz += k; p.vz = 0; }
+    if (Math.abs(p.x) > xb) { const k = Math.sign(p.x) * xb - p.x; p.x += k; p.bx += k; p.vx = 0; }
+  }
+  // Back on his feet once the down time runs out.
+  recover(p, dt) {
+    if (p.down > 0) { p.down -= dt; p.wx = p.wz = 0; if (p.down > 0) return true; if (p.state === 'down') p.state = 'idle'; }
+    if (p.mode !== 'stand' && p.state !== 'holding' && p.state !== 'dive') { const yaw = p.yaw; this.stand(p, p.x, p.z); p.yaw = yaw; }
+    return false;
   }
   pSpeed(p) { return (0.8 + 0.4 * p.st.spd) * (0.82 + 0.18 * p.stamina); }
 
   raiderUpdate(r, inp, dt) {
+    r.duck = false;
+    if (this.recover(r, dt)) return;
     const act = r.act;
     let sp = C.raidSpeed * this.pSpeed(r);
     if (inp.sprint) sp *= C.sprintMul;
@@ -186,17 +218,25 @@ export class Game {
       else if (inp.a2) this.raiderAct(r, 'toe', inp);
       else if (inp.a3 && r.dubkiCd <= 0) this.raiderAct(r, 'dubki', inp);
     }
+    // a fresh sprint or a hard cut is an all-out push off the mat
+    const cv = Math.hypot(r.vx, r.vz);
+    const cut = cv > 1 && ml > 0.3 && (r.vx * mx + r.vz * mz) / (cv * ml) < 0.2;
+    if ((inp.sprint && !r.wasSprint) || cut) r.burst = C.burstTime;
+    r.wasSprint = inp.sprint;
+    r.burst = Math.max(0, (r.burst || 0) - dt);
+    r.effort = Math.min(1, (0.7 + 0.3 * r.st.agi) * (0.8 + 0.2 * r.stamina) * (r.burst > 0 ? C.burstMul : 1));
     if (r.act) {
       const a = r.act; a.t += dt; const k = a.t / a.dur;
       if (a.type === 'dubki') {
+        // drop under the arms and drive through low
         const v = C.dubkiSpeed * (0.85 + 0.3 * r.st.agi) * (1 - k * 0.6);
-        r.vx = a.dx * v; r.vz = a.dz * v;
+        r.wx = a.dx * v; r.wz = a.dz * v; r.duck = true; r.effort = 1;
       } else {
         // lunge toward aim, then plant
         // reach out with the limb, keep the body back; after the touch you can push off right away
         const lv = k < 0.45 ? a.lunge : 0;
         const rec = k > 0.5 && this.userRaiding() ? 1 : 0.25;
-        r.vx = a.dx * lv + mx * sp * rec; r.vz = a.dz * lv + mz * sp * rec;
+        r.wx = a.dx * lv + mx * sp * rec; r.wz = a.dz * lv + mz * sp * rec; r.effort = 1;
         if (this.userRaiding() && k > 0.6 && a.hit.size && (mx * a.dx + mz * a.dz) < -0.3) a.t = a.dur;
         r.yaw += angDiff(r.yaw, a.yaw) * Math.min(1, dt * 18);
         if (k > 0.22 && k < 0.78) this.touchCheck(r, a);
@@ -207,24 +247,16 @@ export class Game {
       }
       if (a.t >= a.dur) { if (a.type === 'dubki') r.dubkiCd = C.dubkiCd; r.act = null; r.vulnT = this.userRaiding() ? 0.05 : (a.type === 'toe' ? 0.25 : 0.1); }
     } else {
-      // athletic movement: hard acceleration, harder braking, a burst on the first step of a sprint or a sharp cut
-      const tvx = mx * sp, tvz = mz * sp;
-      const cv = Math.hypot(r.vx, r.vz);
-      const cut = cv > 1 && ml > 0.3 && (r.vx * mx + r.vz * mz) / (cv * ml) < 0.2;
-      if ((inp.sprint && !r.wasSprint) || cut) r.burst = C.burstTime;
-      r.wasSprint = inp.sprint;
-      r.burst = Math.max(0, (r.burst || 0) - dt);
-      const bm = r.burst > 0 ? C.burstMul : 1;
-      let ex = tvx - r.vx, ez = tvz - r.vz; const el = Math.hypot(ex, ez);
-      const acc = (ml < 0.1 || cut ? C.brake : C.accel) * bm * (0.85 + 0.3 * r.st.agi) * dt;
-      if (el > acc) { ex *= acc / el; ez *= acc / el; }
-      r.vx += ex; r.vz += ez;
+      r.wx = mx * sp; r.wz = mz * sp;
       if (inp.sprint && ml > 0.2) r.yaw += angDiff(r.yaw, Math.atan2(mz, mx)) * Math.min(1, dt * 10);
       else if (inp.faceYaw != null) r.yaw += angDiff(r.yaw, inp.faceYaw) * Math.min(1, dt * 14);
       else if (ml > 0.2) r.yaw += angDiff(r.yaw, Math.atan2(mz, mx)) * Math.min(1, dt * 8);
     }
     r.vulnT = Math.max(0, (r.vulnT || 0) - dt);
-    r.x += r.vx * dt; r.z += r.vz * dt;
+    // the court edge is solid to your own legs: you only leave it if someone puts you out
+    const bound = (this.contact ? COURT.halfW + COURT.lobby : COURT.halfW) - 0.35;
+    if (Math.abs(r.z) > bound && r.wz * Math.sign(r.z) > 0) r.wz = 0;
+    if (this.depth(r.x) > COURT.halfL - 0.4 && this.sideSign(this.raiding) * r.wx > 0) r.wx = 0;
     if (this.depth(r.x) > 0.4) this.entered = true;
     if (this.depth(r.x) > COURT.baulk && !this.crossedBaulk) { this.crossedBaulk = true; this.emit('baulk'); }
   }
@@ -287,6 +319,9 @@ export class Game {
       if (a.hit.has(d) || d.state === 'bench') continue;
       if (Math.hypot(d.x - tx, d.z - tz) > 0.5) continue;
       a.hit.add(d);
+      // the slap or the kick lands: a small shove for him, the same back for you
+      const j = a.type === 'hand' ? 16 : 22;
+      impulse(d, fx * j, fz * j, partY(d, a.type === 'hand' ? 'torso' : 'thigh')); impulse(r, -fx * j, -fz * j, partY(r, 'torso'));
       if (!d.touched) { d.touched = true; d.hitT = 0.45; this.touchedList.push(d); this.contact = true; if (this.userRaiding()) { this.teamCd = Math.max(this.teamCd, 1.75 * C.assist); for (const q of this.alive(this.defTeam)) q.reactT = 0; } this.emit('touch', { p: r, d, kind: a.type, x: (tx + d.x) / 2, z: (tz + d.z) / 2 }); }
     }
   }
@@ -435,8 +470,14 @@ export class Game {
           this.moveTo(p, px, pz, C.closeSpeed * this.pSpeed(p), dt);
           p.yaw += angDiff(p.yaw, Math.atan2(r.z - p.z, r.x - p.x)) * Math.min(1, dt * 14);
         });
-        const early = !this.userRaiding() && c.closing < c.closeDur * 0.5 && free.filter((p) => Math.hypot(p.x - r.x, p.z - r.z) < C.closeCatch * 0.8).length >= Math.min(2, c.members.length);
-        if (c.closing <= 0 || early) { c.closing = 0; this.resolveClose(c); }
+        // hands go on him as each one arrives; the grab holds only if it can stop him
+        if (this.phase === 'raid') for (const p of free) {
+          if (p.grabbed === c || Math.hypot(p.x - r.x, p.z - r.z) > p.reach + 0.1) continue;
+          p.grabbed = c;
+          const g = this.grabRaider(p, c.members.indexOf(p) === 0 ? 'thigh' : 'waist', c === this.chains[this.userChain] && this.userDefending());
+          if (g) { this.startStruggle([p], free.length > 1 ? 'Surrounded!' : 'Block!', true); return; }
+        }
+        if (c.closing <= 0) { c.closing = 0; this.resolveClose(c); }
       } else {
         free.forEach((p) => {
           const i = c.members.indexOf(p);
@@ -451,14 +492,6 @@ export class Game {
           this.moveTo(p, fx, fz, sp, dt);
           p.yaw += angDiff(p.yaw, Math.atan2(r.z - p.z, r.x - p.x)) * Math.min(1, dt * 8);
         });
-        // link constraint: joined hands keep partners together
-        if (c.broken <= 0) for (let it = 0; it < 2; it++) for (let i = 0; i + 1 < c.members.length; i++) {
-          const a = c.members[i], b = c.members[i + 1];
-          if (a.state !== 'idle' || b.state !== 'idle' || a.down > 0 || b.down > 0) continue;
-          const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), max = C.chainSpacing * 1.25;
-          if (d > max) { const k = (d - max) / d * 0.5; a.x += dx * k; a.z += dz * k; b.x -= dx * k; b.z -= dz * k; }
-          if (d < 0.65) { const k = (0.65 - d) / (d || 1) * 0.5; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
-        }
       }
       for (const p of c.members) this.defenderUpdate(p, c, dt);
     }
@@ -537,41 +570,56 @@ export class Game {
     return o;
   }
 
+  // Hands on the raider. Whether they stick is physics: the grip has to stop
+  // his body moving away (physics.js grab). Skill and assist scale the grip.
+  grabRaider(p, part, mine, extra = 0) {
+    const r = this.raider;
+    let q = (0.75 + 0.5 * p.st.tkl) * (0.85 + 0.3 * rnd()) * (1.12 - 0.3 * r.st.agi);
+    if (r.duck) q *= part === 'ankle' ? 0.6 : 0.25;
+    q *= mine ? 1 + 0.6 * C.assist : 0.55 + 0.45 * this.ease();
+    return this.phys.grab(p, r, part, { quality: q, extra });
+  }
+  knockDown(p, t) { if (p.mode === 'stand') this.phys.launch(p, p.vx, p.vz, 0); p.down = Math.max(p.down, t); if (p.state === 'idle') p.state = 'down'; }
+
   defenderUpdate(p, c, dt) {
     const r = this.raider;
-    if (p.down > 0) { p.down -= dt; p.vx *= 0.85; p.vz *= 0.85; p.x += p.vx * dt; p.z += p.vz * dt; if (p.down <= 0) p.state = 'idle'; return; }
+    if (p.state === 'holding') return;
+    if (p.state !== 'dive' && this.recover(p, dt)) return;
     if (p.reactT > 0) { p.reactT -= dt; if (p.reactT <= 0 && this.phase === 'raid') this.holdBy(p, c, true); }
-    if (p.state === 'dive' || p.state === 'dash') {
+    const mine = this.userDefending() && c === this.chains[this.userChain];
+    if (p.state === 'dive') {
+      // airborne, then sliding on the mat; hands find his legs if they get there
       p.t += dt;
-      const dur = p.state === 'dive' ? C.diveDur : C.diveDur * 1.2;
-      p.x += p.vx * dt; p.z += p.vz * dt;
-      const dist = Math.hypot(r.x - p.x, r.z - p.z);
-      if (this.phase === 'raid' && dist < C.diveCatch + (p.state === 'dash' ? 0.2 : 0)) {
-        if (p.state === 'dash') {
-          const pr = clamp(0.45 + 0.45 * (p.st.str - r.st.str * 0.7) + (Math.abs(r.z) > 4.3 ? 0.25 : 0), 0.1, 0.95);
-          if (rnd() < pr) { this.contact = true; this.emit('dash', { d: p }); this.endRaid('tackle', 'Pushed out!', [p]); p.state = 'idle'; return; }
-          p.state = 'down'; p.down = C.downTime * 0.7; this.emit('miss', { d: p }); return;
-        }
-        const vuln = r.act && r.act.type !== 'dubki' || r.vulnT > 0;
-        const duck = r.act && r.act.type === 'dubki';
-        let pr = (vuln ? C.holdVuln : C.holdBase + 0.08) * (0.7 + 0.5 * p.st.tkl - 0.35 * r.st.agi + 0.1);
-        if (duck) pr *= 0.3;
-        pr *= 0.5 + 0.5 * this.ease();
-        if (rnd() < clamp(pr, 0.03, 0.98)) { p.state = 'idle'; this.startStruggle([p], 'Grabbed!', false); return; }
-        p.state = 'down'; p.down = C.downTime; p.vx *= 0.3; p.vz *= 0.3; this.emit('miss', { d: p }); return;
+      if (this.phase === 'raid' && Math.hypot(r.x - p.x, r.z - p.z) < C.diveCatch && !p.grabbed) {
+        p.grabbed = true;
+        const g = this.grabRaider(p, Math.hypot(r.bx - p.x, r.bz - p.z) < Math.hypot(r.x - p.x, r.z - p.z) ? 'ankle' : 'thigh', mine, 0.35);
+        if (g) { this.startStruggle([p], 'Grabbed!', false); return; }
+        this.emit('miss', { d: p });
       }
-      if (p.t >= dur) { p.state = 'down'; p.down = C.downTime; this.emit('miss', { d: p }); }
+      if (p.t >= C.diveDur * 1.6 || (p.mode === 'lying' && Math.hypot(p.vx, p.vz) < 0.3)) { p.state = 'down'; p.down = Math.max(p.down, C.downTime * 0.6); p.grabbed = false; }
+      return;
+    }
+    if (p.state === 'dash') {
+      // sprint at him and shove with both hands; the shove pushes back on you too
+      p.t += dt;
+      const dx = r.x - p.x, dz = r.z - p.z, d = Math.hypot(dx, dz) || 1, v = C.diveSpeed * 0.95;
+      p.wx = dx / d * v; p.wz = dz / d * v; p.effort = 1;
+      if (!p.shoved && d < p.reach + r.r && this.phase === 'raid') {
+        p.shoved = true; this.contact = true; this.shover = p; this.shoveT = 1.2;
+        this.phys.shove(p, r, C.shoveForce * (0.75 + 0.5 * p.st.str), 0.28);
+        this.emit('shove', { d: p });
+      }
+      if (p.t > C.diveDur * 1.4) { p.state = 'idle'; p.shoved = false; }
+      return;
     }
     if (p.state === 'ankle') {
-      p.t += dt; if (p.t >= 0.12) {
-        const dist = Math.hypot(r.x - p.x, r.z - p.z);
-        const vuln = (r.act && r.act.type !== 'dubki') || r.vulnT > 0;
-        const duck = r.act && r.act.type === 'dubki';
-        let pr = (vuln ? C.holdVuln : C.holdBase) * (0.72 + 0.5 * p.st.tkl - 0.35 * r.st.agi + 0.08);
-        if (duck) pr *= 0.25;
-        pr *= 0.5 + 0.5 * this.ease();
-        if (dist < C.holdRange + 0.25 && this.phase === 'raid' && rnd() < clamp(pr, 0.03, 0.98)) { p.state = 'idle'; this.startStruggle([p], 'Leg grab!', false); }
-        else { p.state = 'down'; p.down = C.downTime * 0.8; this.emit('miss', { d: p }); }
+      // drop to the mat and reach for an ankle
+      p.t += dt;
+      if (p.t >= 0.12) {
+        p.state = 'idle';
+        const g = this.phase === 'raid' ? this.grabRaider(p, 'ankle', mine, 0.45) : null;
+        if (g) { this.phys.launch(p, p.vx * 0.3, p.vz * 0.3, 0); this.startStruggle([p], 'Ankle hold!', false); }
+        else { this.knockDown(p, C.downTime * 0.8); this.emit('miss', { d: p }); }
       }
     }
   }
@@ -589,14 +637,17 @@ export class Game {
     const dx = r.x - p.x, dz = r.z - p.z, d = Math.hypot(dx, dz);
     this.teamCd = C.teamCd;
     if (Math.abs(r.z) > C.dashZone && d < C.diveRange * 0.9 && Math.sign(dz) === Math.sign(r.z)) {
-      p.state = 'dash'; p.t = 0; const v = C.diveSpeed * 0.95; p.vx = dx / d * v; p.vz = dz / d * v; this.emit('lunge', { d: p, kind: 'dash' }); return;
+      p.state = 'dash'; p.t = 0; p.shoved = false; this.emit('lunge', { d: p, kind: 'dash' }); return;
     }
     if (d < C.holdRange) { p.state = 'ankle'; p.t = 0; p.yaw = Math.atan2(dz, dx); this.emit('lunge', { d: p, kind: 'ankle' }); return; }
     if (d < C.diveRange) {
       // lead the target a little
       const px = r.x + r.vx * 0.18, pz = r.z + r.vz * 0.18; const ex = px - p.x, ez = pz - p.z, el = Math.hypot(ex, ez) || 1;
       const v = C.diveSpeed * (0.85 + 0.3 * p.st.spd);
-      p.state = 'dive'; p.t = 0; p.vx = ex / el * v; p.vz = ez / el * v; p.yaw = Math.atan2(ez, ex); this.emit('lunge', { d: p, kind: 'dive' });
+      p.state = 'dive'; p.t = 0; p.grabbed = false; p.yaw = Math.atan2(ez, ex);
+      // a dive is a jump: the legs push off once, then he flies and slides
+      this.phys.launch(p, ex / el * v, ez / el * v, C.diveDur * 0.55);
+      this.emit('lunge', { d: p, kind: 'dive' });
       return;
     }
     if (!react) this.emit('tooFar', { d: p });
@@ -613,6 +664,7 @@ export class Game {
     // against a human raider the CPU wrap takes longer, so you can see it coming and get out
     c.closing = c.closeDur = C.closeDur * (this.userRaiding() ? 1 + 1.2 * C.assist : 1); c.cx = r.x + r.vx * 0.15; c.cz = r.z + r.vz * 0.15;
     c.baseAng = Math.atan2(cz - r.z, cx - r.x);
+    for (const p of c.members) p.grabbed = null;
     this.teamCd = C.teamCd;
     this.emit('close', { c });
     if (this._solo) return true;
@@ -625,25 +677,14 @@ export class Game {
     return true;
   }
 
+  // The wrap ran its course and no hands stuck: the links that threw themselves
+  // in are on the mat and the chain is weak for a moment.
   resolveClose(c) {
     const r = this.raider; if (this.phase !== 'raid') return;
-    const free = c.members.filter((p) => p.state === 'idle' && p.down <= 0);
-    const mine = this.userDefending() && c === this.chains[this.userChain];
-    const near = free.filter((p) => Math.hypot(p.x - r.x, p.z - r.z) < C.closeCatch * (mine ? 1 + 0.6 * C.assist : 1));
-    const need = Math.min(2, c.members.length);
-    const duck = r.act && r.act.type === 'dubki';
-    if (near.length >= need && !duck) {
-      const avgT = near.reduce((s, p) => s + p.st.tkl, 0) / near.length;
-      const vuln = (r.act && r.act.type !== 'dubki') || r.vulnT > 0;
-      let pr = C.closeWin * (0.75 + 0.55 * (avgT - r.st.agi * 0.75));
-      if (vuln) pr = Math.max(pr, 0.95);
-      if (mine) pr += 0.35 * C.assist; else pr *= 0.6 + 0.4 * this.ease();
-      if (rnd() < clamp(pr, 0.05, 0.97)) { this.startStruggle(near, near.length > 1 ? 'Surrounded!' : 'Block!', true); return; }
-    }
-    // missed: overcommitted links stumble and the chain is weak for a moment
+    for (const p of c.members) p.grabbed = null;
     c.broken = C.breakT;
-    for (const p of free) if (Math.hypot(p.x - r.x, p.z - r.z) < 1.6) { p.down = C.downTime * 0.6; p.state = 'down'; }
-    this.emit('chainMiss', { c, duck });
+    for (const p of c.members) if (p.state === 'idle' && p.down <= 0 && Math.hypot(p.x - r.x, p.z - r.z) < 1.4) this.knockDown(p, C.downTime * 0.6);
+    this.emit('chainMiss', { c, duck: !!(r.act && r.act.type === 'dubki') });
   }
 
   chainAI(c, dt, support) {
@@ -678,113 +719,149 @@ export class Game {
     if (ld < C.diveRange * 0.9 && (retreating || touchedHere) && rnd() < rate * dt * 0.8 * solo) { this.holdBy(lead, c, false); return; }
   }
 
-  collisions(dt) {
-    const r = this.raider; if (this.phase !== 'raid') return;
-    const duck = r.act && r.act.type === 'dubki';
-    // every body on court is a solid capsule; heavier/braced players move less
-    const on = this.players.filter((p) => !p.out && p.state !== 'bench' && p.state !== 'holding');
-    const mass = (p) => (0.6 + 0.6 * p.st.str) * (p.team === this.defTeam && p.state === 'idle' && p.down <= 0 ? 1.5 : 1) * (p.down > 0 ? 0.6 : 1);
-    for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
-      const a = on[i], b = on[j];
-      if (a.state === 'dive' || b.state === 'dive') continue;
-      const dx = b.x - a.x, dz = b.z - a.z, dd = Math.hypot(dx, dz);
-      const min = (a.down > 0 || b.down > 0) ? 0.4 : (a === r || b === r) && duck ? 0.35 : 0.6;
-      if (dd >= min || dd < 1e-4) continue;
-      const nx = dx / dd, nz = dz / dd, over = min - dd, ma = mass(a), mb = mass(b), t = ma + mb;
-      a.x -= nx * over * mb / t; a.z -= nz * over * mb / t; b.x += nx * over * ma / t; b.z += nz * over * ma / t;
-      // kill the closing speed (bodies bump, they don't pass through)
-      const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
-      if (rv < 0) { a.vx += nx * rv * mb / t; a.vz += nz * rv * mb / t; b.vx -= nx * rv * ma / t; b.vz -= nz * rv * ma / t; }
-      if ((a === r || b === r) && rv < -1.6 && !(this.bumpT > 0)) {
-        this.bumpT = 0.4; const o = a === r ? b : a;
-        this.emit('bump', { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, other: o });
-        // running straight into a defender gets you grabbed (CPU defenders, or anyone if he barrels in)
-        const cpu = !(this.userDefending() && o.chain === this.chains[this.userChain]);
-        if (o.team === this.defTeam && o.state === 'idle' && o.down <= 0 && this.phase === 'raid' && !duck && !r.act && -rv > 2.4 && (cpu || -rv > 3.5) && rnd() < 0.15 + 0.3 * o.st.tkl - 0.15 * r.st.agi + Math.min(0.3, (-rv - 2.4) * 0.15)) { this.startStruggle([o], 'Grabbed!', false); return; }
-      }
+  // Joined hands are real grips: made when partners are idle and close, let go
+  // when one of them commits to a move, torn when stretched or hit too hard.
+  maintainLinks() {
+    const live = this.phase === 'pre' || this.phase === 'raid';
+    for (const c of this.chains) for (let i = 0; i + 1 < c.members.length; i++) {
+      const a = c.members[i], b = c.members[i + 1];
+      const g = this.phys.gripBetween(a, b);
+      const ok = live && c.broken <= 0 && !a.out && !b.out && a.state === 'idle' && b.state === 'idle' && a.down <= 0 && b.down <= 0 && a.mode === 'stand' && b.mode === 'stand';
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (g && !ok) this.phys.release(g);
+      else if (!g && ok && d < C.chainSpacing * 1.3) this.phys.link(a, b, C.chainMax);
     }
-    this.bumpT = Math.max(0, (this.bumpT || 0) - dt);
-    // joined hands are a wall: run into a link and you're caught (dubki goes under)
-    for (const c of this.chains) {
-      if (c.broken > 0 || c.closing > 0 || c.linkCd > 0) continue;
-      for (let i = 0; i + 1 < c.members.length; i++) {
-        const a = c.members[i], b = c.members[i + 1];
-        if (a.state !== 'idle' || b.state !== 'idle' || a.down > 0 || b.down > 0) continue;
-        const vx = b.x - a.x, vz = b.z - a.z, L = vx * vx + vz * vz; if (L > C.chainMax * C.chainMax) continue;
-        const t = clamp(((r.x - a.x) * vx + (r.z - a.z) * vz) / L, 0, 1);
-        if (t < 0.15 || t > 0.85) continue;
-        const px = a.x + vx * t, pz = a.z + vz * t; const dd = Math.hypot(r.x - px, r.z - pz);
-        if (dd < 0.32) {
-          c.linkCd = 0.8;
-          if (duck) { this.emit('under', { c }); continue; }
-          if (this.teamCd > 0 && this.userRaiding()) { this.emit('breakThrough', { c }); continue; }
-          const pr = C.linkBlock * (0.7 + 0.3 * (a.st.str + b.st.str) / 2 - 0.3 * r.st.str + 0.15) * (0.4 + 0.6 * this.ease());
-          if (rnd() < pr) { this.startStruggle([a, b], 'Surrounded!', true); return; }
-          c.broken = C.breakT; this.emit('breakThrough', { c });
-        }
+  }
+  chainOf(p) { return this.chains.find((c) => c.members.includes(p)); }
+
+  // What the physics did, read by the rules.
+  onPhys(e) {
+    const r = this.raider, D = this.defTeam;
+    if (e.type === 'hit') {
+      if (this.phase !== 'raid' || (e.a !== r && e.b !== r)) return;
+      const o = e.a === r ? e.b : e.a;
+      if (o.team !== D) return;
+      if (!(this.bumpT > 0)) { this.bumpT = 0.4; this.emit('bump', { x: e.x, z: e.z, other: o, v: e.v }); }
+      // a defender the raider runs into gets his hands on him if he reacts in time
+      const cpu = !(this.userDefending() && o.chain === this.chains[this.userChain]);
+      if (o.state === 'idle' && o.down <= 0 && !r.duck && !r.act && e.v > 1.6 && (cpu || e.v > 3)
+        && rnd() < (0.35 + 0.5 * o.st.tkl) * (cpu ? this.ease() : 1)) {
+        const g = this.grabRaider(o, 'waist', !cpu);
+        if (g) this.startStruggle([o], 'Grabbed!', false);
       }
+    } else if (e.type === 'linkHit') {
+      if (e.p !== r || this.phase !== 'raid') return;
+      const c = this.chainOf(e.A); if (!c) return;
+      if (this.teamCd > 0 && this.userRaiding()) return;
+      // the arms stopped him: both partners wrap him up
+      const mine = this.userDefending() && c === this.chains[this.userChain];
+      const held = [e.A, e.B].filter((p) => this.grabRaider(p, 'waist', mine, 0.2));
+      if (held.length) this.startStruggle(held, 'Surrounded!', true);
+    } else if (e.type === 'linkBreak') {
+      const c = this.chainOf(e.A); if (c) c.broken = C.breakT;
+      if (e.p === r) this.emit('breakThrough', { c });
+    } else if (e.type === 'release') {
+      if (e.g.part === 'hand' && e.why === 'torn') { const c = this.chainOf(e.g.a); if (c) c.broken = Math.max(c.broken, C.breakT * 0.5); }
+      if (e.g.b === r && e.why === 'torn') this.emit('tornFree', { d: e.g.a });
+    } else if (e.type === 'fall') {
+      const p = e.p;
+      this.emit('fall', { p, x: p.x, z: p.z, dx: e.dx, dz: e.dz });
+      if (p === r) {
+        if (this.phase === 'raid') {
+          r.act = null; r.down = C.downTime * 1.2;
+          // a raider on the mat in your half: everyone near dives on him
+          const near = this.alive(D).filter((d) => d.state === 'idle' && d.down <= 0 && Math.hypot(d.x - r.x, d.z - r.z) < d.reach + 0.6);
+          const held = near.filter((d) => this.grabRaider(d, 'torso', this.userDefending(), 0.5));
+          if (held.length) this.startStruggle(held, 'Brought down!', held.length > 1);
+        }
+      } else if (p.state !== 'holding' && p.state !== 'dive') this.knockDown(p, C.downTime);
     }
   }
 
   startStruggle(holders, label, chain) {
     const r = this.raider;
     this.contact = true;
-    for (const h of holders) { h.state = 'holding'; h.holdOff = Math.atan2(h.z - r.z, h.x - r.x); }
-    if (r.act) r.act = null;
+    for (const h of holders) h.state = 'holding';
+    r.act = null; r.duck = false;
     this.strug = { holders: [...holders], t: 0, pinT: 0, chain, burstR: 0, burstD: 0, cpuMashR: 5 + rnd() * 4 * (0.5 + r.st.agi), cpuMashD: 5 + rnd() * 3, joinT: 0.3, label };
     this.phase = 'struggle'; this.phaseT = 0;
     for (const p of holders) p.tkls++;
     this.emit('hold', { label, holders, chain, x: r.x, z: r.z });
   }
 
+  // The struggle is a tug of war in the physics: the raider drives for the
+  // midline with his legs, the holders hang on and dig in. Grips that are
+  // pulled harder than they can hold tear; feet that are pushed harder than
+  // the mat grips skid. The rules only read the result.
   struggleUpdate(dt, inp) {
-    const S = this.strug, r = this.raider, s = this.sideSign(this.raiding);
+    const S = this.strug, r = this.raider, s = this.sideSign(this.raiding), P = this.phys;
     S.t += dt;
-    // mash
     if (this.userRaiding()) S.burstR += (inp.mash || 0) * C.mashAdd; else if (rnd() < S.cpuMashR * dt) S.burstR += C.mashAdd;
     if (this.userDefending()) S.burstD += (inp.mash || 0) * C.mashAdd; else if (rnd() < S.cpuMashD * dt) S.burstD += C.mashAdd;
     S.burstR = Math.min(C.mashMax, Math.max(0, S.burstR - C.mashDecay * dt * S.burstR));
     S.burstD = Math.min(C.mashMax, Math.max(0, S.burstD - C.mashDecay * dt * S.burstD));
-    // pile-on: free defenders nearby join
+    const heaveR = S.burstR / C.mashMax, heaveD = S.burstD / C.mashMax;
+    // who still has hands on him
+    const grips = P.gripsOn(r);
+    for (const h of S.holders) if (!grips.some((g) => g.a === h)) { h.state = 'idle'; this.emit('lost', { d: h }); }
+    S.holders = S.holders.filter((h) => grips.some((g) => g.a === h));
     S.joinT -= dt;
     if (S.joinT <= 0 && C.pileJoin > 0) {
       S.joinT = 0.3;
       for (const d of this.alive(this.defTeam)) {
-        if (d.state !== 'idle' || d.down > 0 || S.holders.includes(d)) continue;
-        if (Math.hypot(d.x - r.x, d.z - r.z) < C.pileJoin) { d.state = 'holding'; d.holdOff = Math.atan2(d.z - r.z, d.x - r.x); S.holders.push(d); this.emit('pile', { d }); break; }
+        if (d.state !== 'idle' || d.down > 0 || S.holders.includes(d) || Math.hypot(d.x - r.x, d.z - r.z) > C.pileJoin) continue;
+        if (this.grabRaider(d, rnd() < 0.5 ? 'waist' : 'thigh', this.userDefending(), 0.2)) { d.state = 'holding'; S.holders.push(d); d.tkls++; this.emit('pile', { d }); break; }
       }
     }
-    const R = C.drive * (0.55 + 0.45 * r.st.str) * (0.75 + 0.25 * r.stamina) + S.burstR;
-    let Dp = S.burstD + (S.chain ? C.chainBonus : 0);
-    for (const h of S.holders) Dp += C.holderW * (0.45 + 0.55 * h.st.tkl) * (0.6 + 0.4 * h.st.str);
-    S.R = R; S.D = Dp;
-    const v = Math.max(0, R - Dp) * C.dragSpeed;
-    // drag toward the midline
-    const dirx = -s, dirz = -r.z * 0.08;
-    r.x += dirx * v * dt; r.z += dirz * v * dt;
-    r.yaw += angDiff(r.yaw, s > 0 ? Math.PI : 0) * Math.min(1, dt * 6);
-    S.prog = v;
-    if (v < 0.06) S.pinT += dt; else S.pinT = Math.max(0, S.pinT - dt * 0.6);
-    // holders hang on around him
-    S.holders.forEach((h, i) => {
-      const a = h.holdOff; const rad = 0.5 + 0.12 * (i % 2);
-      const tx = r.x + Math.cos(a) * rad, tz = r.z + Math.sin(a) * rad;
-      h.x += (tx - h.x) * Math.min(1, dt * 10); h.z += (tz - h.z) * Math.min(1, dt * 10);
-      h.yaw = Math.atan2(r.z - h.z, r.x - h.x);
-    });
+    if (!S.holders.length) {
+      // tore free: the raid goes on
+      this.strug = null; this.phase = 'raid'; this.phaseT = 0; this.teamCd = Math.max(this.teamCd, 0.7);
+      this.emit('breakFree', { p: r });
+      return;
+    }
+    // he twists and heaves: the more he heaves, the harder grips are to keep
+    const assist = this.userRaiding() ? 1 - 0.3 * C.assist : this.userDefending() ? 1 + 0.3 * C.assist : 1;
+    for (const g of P.gripsOn(r)) {
+      g.max = g.a.grip * assist * (1 - 0.3 * r.st.agi * heaveR) * (1 + 0.25 * heaveD) * (0.8 + 0.2 * g.a.stamina);
+      if (g.part !== 'ankle') g.len = Math.max(r.r + g.a.r * 0.6, g.len - dt * 0.4);
+    }
     const dep = this.depth(r.x);
+    if (r.mode === 'stand') {
+      const sp = C.raidSpeed * C.sprintMul;
+      r.wx = -s * sp; r.wz = -r.z * 0.1 * sp;
+      r.effort = (0.75 + 0.35 * r.st.str) * (0.75 + 0.25 * r.stamina) + 0.6 * heaveR;
+      r.yaw += angDiff(r.yaw, s > 0 ? Math.PI : 0) * Math.min(1, dt * 6);
+    }
+    for (const h of S.holders) {
+      h.yaw = Math.atan2(r.z - h.z, r.x - h.x);
+      if (h.mode !== 'stand') continue;
+      // dig in and lean back toward your own end
+      h.wx = s * 1.4; h.wz = (h.z - r.z) * 0.5; h.effort = (0.75 + 0.35 * h.st.str) + 0.5 * heaveD;
+    }
+    const toward = -s * r.vx;
+    S.prog = toward; S.R = Math.hypot(r.wx, r.wz) ? r.effort : 0; S.D = S.holders.length;
+    S.push = clamp(toward, 0, 2);
+    if (toward < 0.15) S.pinT += dt; else S.pinT = Math.max(0, S.pinT - dt * 0.6);
     const reach = C.lungeReach * (0.8 + 0.25 * r.st.agi);
     S.reachLeft = dep - reach;
     if (dep - reach <= 0) { this.emit('lineReach', { x: 0, z: r.z }); this.endRaid('success', 'Made it home!'); return; }
+    if (r.mode !== 'stand') {
+      // on the way down he stretches for the line: a body length plus an arm
+      const fallen = (S.downT = (S.downT || 0) + dt);
+      if (fallen < dt * 1.5 && -s * (r.fallX || 0) > 0.3 && dep - (reach + 0.5 * r.H) <= 0) { this.emit('lineReach', { x: 0, z: r.z }); this.endRaid('success', 'Stretched to the line!'); return; }
+      if (fallen > 0.35) { this.endRaid('tackle', S.label === 'Brought down!' ? S.label : 'Brought down!', S.holders); return; }
+    }
     if (S.pinT > C.pinTime || S.t > C.struggleMax) { this.endRaid('tackle', S.label, S.holders); }
   }
 
-  checkRaidEnd() {
+  checkRaidEnd(dt) {
     const r = this.raider, dep = this.depth(r.x);
-    // the court edges are solid for the raider: you can't lose a raid by holding a key too long
+    // the court edges are solid for the raider's own legs; a defender's shove can still put him out
+    this.shoveT = Math.max(0, (this.shoveT || 0) - dt);
+    if (this.shoveT > 0 && Math.abs(r.z) > COURT.halfW) { this.emit('dash', { d: this.shover }); return this.endRaid('tackle', 'Pushed out!', [this.shover]); }
     const bound = (this.contact ? COURT.halfW + COURT.lobby : COURT.halfW) - 0.2;
-    if (Math.abs(r.z) > bound) { r.z = Math.sign(r.z) * bound; r.vz = 0; }
-    if (dep > COURT.halfL - 0.25) { r.x = this.fromDepth(COURT.halfL - 0.25); r.vx = 0; }
+    if (Math.abs(r.z) > bound) { const k = Math.sign(r.z) * bound - r.z; r.z += k; r.bz += k; r.vz = 0; }
+    if (dep > COURT.halfL - 0.25) { const k = this.fromDepth(COURT.halfL - 0.25) - r.x; r.x += k; r.bx += k; r.vx = 0; }
     if (dep < -0.15 && this.phase === 'raid' && this.entered) {
       if (this.touchedList.length || this.bonus) return this.endRaid('success');
       if (!this.crossedBaulk) return this.endRaid('out', "Didn't cross the white line");
@@ -823,6 +900,8 @@ export class Game {
       for (const p of this.players) if (p.team === tt) { p.out = false; } T[tt].outQ = [];
     }
     this.result = res; this.phase = 'post'; this.phaseT = 0; this.strug = null;
+    for (const g of this.phys.grips) g.on = false;
+    this.phys.prune(); this.shoveT = 0; r.duck = false;
     for (const p of this.players) if (p.state === 'holding') { p.state = 'idle'; }
     for (const c of this.chains) c.closing = 0;
     this.emit('raidEnd', res);
