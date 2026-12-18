@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "baku": { "command": "ba", "args": ["mcp", "--session", "kabaddi"] }
+  }
+}

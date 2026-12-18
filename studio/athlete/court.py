@@ -17,6 +17,7 @@ BONES += [f'{bone}_{s}' for s in 'lr' for bone in
 
 def cook(work, assets, roster=False):
     blender = os.environ.get('BLENDER', 'blender')
+    baku = os.environ.get('BA', 'ba')
     cache = Path(os.environ.get('KABADDI_CACHE', Path.home()/'.cache/kabaddi'))
     mh = cache/'ara3d-data-1.3.0/package/assets'
     if not (mh/'catalog.json').exists():
@@ -27,6 +28,15 @@ def cook(work, assets, roster=False):
 
     def blend(script, path, *args):
         execute(blender, '-b', '-t', '4', '--python-exit-code', '1', '-P', script, '--', path, *args)
+
+    def ba(script, blend, work):
+        session = f'kabaddi-{Path(script).stem}-{os.getpid()}'
+        params = json.dumps(dict(blend=str(ROOT/blend), work=str(work)))
+        try:
+            execute(baku, '--session', session, 'script', script, '--root', str(work),
+                    '--timeout_ms', '3600000', '--params', params)
+        finally:
+            run([baku, '--session', session, 'session.shutdown'], cwd=ROOT)
 
     def python(script, cfg, **env):
         execute(sys.executable, HERE/script, json.dumps(cfg), **env)
@@ -55,11 +65,9 @@ def cook(work, assets, roster=False):
         execute('node','art/lineup.mjs',work)
         execute(sys.executable,'art/lineup_maps.py',work)
         blend('art/lineup.py',work)
-        execute(blender,'-b','art/Roster.blend','-t','4','--python-exit-code','1',
-                '-P','art/turntable.py','--',work)
-        execute(blender,'-b','art/Roster.blend','-t','4','--python-exit-code','1',
-                '-P','art/review_face.py','--',work)
-        for view in ('faces','lineup','shoes','profile','expressions','kit'):
+        ba('art/turntable.ba.js', 'art/Roster.blend', work)
+        ba('art/review_face.ba.js', 'art/Roster.blend', work)
+        for view in ('faces','lineup','shoes','profile','expressions','kit','Hawks','Cobras'):
             copyfile(work/(view+'.png'), ROOT/'art'/('Roster-'+view+'.png'))
 
 

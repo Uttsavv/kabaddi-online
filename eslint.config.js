@@ -22,6 +22,10 @@ export default [
   },
   { files: ['raid/src/clippose.js'], rules: { 'no-restricted-syntax': 'off' } },
   {
+    files: ['**/*.ba.js'],
+    languageOptions: { globals: { ba: 'readonly', bpy: 'readonly', D: 'readonly', C: 'readonly', params: 'readonly', fs: 'readonly', bulk: 'readonly' } },
+  },
+  {
     files: ['raid/src/phoneplay.mjs', 'raid/src/hand.mjs', 'raidlab/labplay.mjs', 'studio/bakerun.mjs'],
     languageOptions: { globals: { KB: 'readonly', LAB: 'readonly', WB: 'readonly' } },
   },
