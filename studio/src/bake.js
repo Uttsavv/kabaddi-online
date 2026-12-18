@@ -60,7 +60,7 @@ export function bakeMove(stage, m, fps = 20) {
     const c = Math.cos(m0[3] * Math.PI / 180), s = Math.sin(m0[3] * Math.PI / 180);
     // root motion in the player's start frame: [t, right, forward, turnDeg]
     const motion = o.motion.map(([t, x, z, yaw]) => { const dx = x - m0[1], dz = z - m0[2]; return [t, +(-c * dx + s * dz).toFixed(3), +(s * dx + c * dz).toFixed(3), +(yaw - m0[3]).toFixed(1)]; });
-    return { clip, motion, move: m.id, actor: m.actors[i].name, team: m.actors[i].team };
+    return { clip, motion, start: [m0[1], m0[2], m0[3]], move: m.id, actor: m.actors[i].name, team: m.actors[i].team };
   });
 }
 

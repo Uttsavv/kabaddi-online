@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
 import { clampPose, spreadSpine, restFrames, clipFit, fitClip } from './anatomy.js';
+import { lowestPoint } from './selfcontact.js';
 import { mixClean } from './clippose.js';
 
 export async function loadAthlete(b64, mocap) {
@@ -221,6 +222,8 @@ export class Athletes {
     if (r.shoes) {
       r.root.updateMatrixWorld(true);
       r.root.position.y += soleCorrection(soleHeight(r.shoes) - Math.max(0, r.root.position.y), o.stance || o.step ? null : r.cur);
+      // a body lying on the mat rests on it, whatever part is lowest
+      r.root.position.y -= Math.min(0, lowestPoint(r.root));
     }
     // hit flash
     r.flash = Math.max(0, r.flash - dt * 3);

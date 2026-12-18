@@ -459,7 +459,7 @@ async function boot() {
 window.addEventListener('hashchange', () => { const id = location.hash.slice(1); if (byId[id] && id !== S.lanes[0]) pick(id); });
 async function bakeAll(ids) {
   const all = [], motion = {};
-  for (const id of ids) { const m = withEdits(byId[id]); for (const r of bakeMove(stage, m)) { all.push(r.clip); motion[r.clip.name] = { move: r.move, actor: r.actor, team: r.team, dur: r.clip.duration, motion: r.motion }; } }
+  for (const id of ids) { const m = withEdits(byId[id]); for (const r of bakeMove(stage, m)) { all.push(r.clip); motion[r.clip.name] = { move: r.move, actor: r.actor, team: r.team, dur: r.clip.duration, motion: r.motion, start: r.start }; } }
   const buf = await exportGLB(asset, all);
   rebuild();
   return { buf, motion, names: all.map((c) => c.name) };

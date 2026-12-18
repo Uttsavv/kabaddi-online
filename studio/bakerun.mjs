@@ -15,6 +15,10 @@ const r = await page.evaluate(async () => {
 });
 fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync(new URL('clips/kabaddi_moves.glb', import.meta.url), Buffer.from(r.b64, 'base64'));
+// Where each player starts goes to the workbench, which places the clips; the root motion file keeps its old shape.
+const metaFile = new URL('../workbench/src/clipmeta.json', import.meta.url), meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+for (const [name, m] of Object.entries(r.motion)) { if (meta[name]) meta[name].start = m.start.map((v, i) => +v.toFixed(i === 2 ? 1 : 3)); delete m.start; }
+fs.writeFileSync(metaFile, JSON.stringify(meta));
 fs.writeFileSync(new URL('clips/kabaddi_moves_rootmotion.json', import.meta.url), JSON.stringify(r.motion));
 console.log(r.names.length, 'clips; reloaded', r.back, 'tracks', r.tracks, 'bytes', Buffer.from(r.b64,'base64').length, errs);
 console.log(r.names.join(' '));

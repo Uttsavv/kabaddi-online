@@ -9,8 +9,8 @@ import { dressPlayer } from '../raid/src/courtKit.js';
 
 const moves = (await parse('studio/clips/kabaddi_moves.glb')).animations;
 const mocap = (await parse('studio/mocap/kabaddi_mocap.glb')).animations;
-const reaches = new Set(['KB_raid_dubki__raider','KB_raid_hand_touch__raider',
-  'KB_def_waist_hold__defender','KB_def_thigh_dive__defender']);
+// Baked studio moves already carry the hip hinge (the studio poses through spreadSpine), so only these still need it at runtime.
+const reaches = new Set(['KB_def_waist_hold__defender']);
 const pos = bone => bone.getWorldPosition(new Vector3());
 const rotation = bone => bone.getWorldQuaternion(new Quaternion());
 

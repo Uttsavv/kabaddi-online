@@ -8,6 +8,7 @@
 // clip, procedural lean and IK has been applied, so no layer can produce a broken joint.
 import * as THREE from 'three';
 import { easeReversals, gesture, handShape, kabaddiClip, squat, supportFeet } from './kabaddiPose.js';
+import { memoryOf, separateArms, separateLegs, shapeOf } from './selfcontact.js';
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
@@ -466,6 +467,7 @@ const WRIST = ['X', [-6,6], 'Z', [-40,40], 'Y', [-20,20]];
 const ORDER = ['~spine', 'neck_01', 'Head',
   ...['l', 'r'].flatMap((s) => [`!calf_${s}`, `thigh_${s}`, `calf_${s}`, `foot_${s}`, `ball_${s}`, `clavicle_${s}`, `!lowerarm_${s}`, `lowerarm_${s}`, `hand_${s}`])];
 
+const TOUCH_MAT_PITCH = 2.695; // rad from the rest pelvis, at the bottom of the respect squat
 /** Put knees and elbows on their hinge, then pull every joint inside LIMITS, parent first. */
 export function clampPose(root, bones, rest, torsoReady = false, hingesSolved = false, action = null) {
   root.updateMatrixWorld(true);
@@ -479,7 +481,9 @@ export function clampPose(root, bones, rest, torsoReady = false, hingesSolved = 
     const dip = weight*THREE.MathUtils.smoothstep(t,.3,.75)*(1-THREE.MathUtils.smoothstep(t,1,1.52));
     if (dip) {
       squat(root,bones,rest,dip);
-      hingePelvis(bones,rest,[bones.thigh_l,bones.thigh_r],.67*dip);
+      // Bow to a set pelvis pitch, whatever lean the clip brings, or the hips run out of flexion and the feet slide.
+      const q = bones.pelvis.quaternion.clone().multiply(rest.pelvis.clone().invert());
+      hingePelvis(bones,rest,[bones.thigh_l,bones.thigh_r],(TOUCH_MAT_PITCH-2*Math.atan2(q.x,q.w))*dip);
     }
   }
   let moved = 0;
@@ -499,7 +503,11 @@ export function clampPose(root, bones, rest, torsoReady = false, hingesSolved = 
   const separated = separateLimbs(root,bones,rest);
   if (separated) moved++;
   if (weight) supportFeet(root,bones,rest,weight);
-  if (weight || separated) for (const n of ['foot_l','ball_l','foot_r','ball_r']) if (bones[n]) clampJoint(root,bones,rest,n);
+  // Legs, then arms, clear the body last, once nothing else will move the legs or trunk.
+  const shape = shapeOf(root), legs = shape ? separateLegs(bones,shape,n => inRange(root,bones,rest,n)) : 0;
+  if (legs) moved++;
+  if (weight || separated || legs) for (const n of ['foot_l','ball_l','foot_r','ball_r']) if (bones[n]) clampJoint(root,bones,rest,n);
+  if (shape && separateArms(bones,shape,memoryOf(root))) moved++;
   return moved;
 }
 
