@@ -3,14 +3,15 @@ import type { GameEvent, PlayerView } from '../contract.ts';
 import type { LessonStep, SimView } from '../sim/index.ts';
 import { save, settings } from './settings.ts';
 
-type Part = 'walk' | 'cross' | 'baulk' | 'touch' | 'out' | 'dodge' | 'home' | 'done';
-const STEP: Record<Exclude<Part, 'done'>, LessonStep> = { walk: 'wait', cross: 'wait', baulk: 'wait', touch: 'offer', out: 'wait', dodge: 'tackle', home: 'home' };
+type Part = 'walk' | 'cross' | 'baulk' | 'feint' | 'touch' | 'out' | 'dodge' | 'home' | 'done';
+const STEP: Record<Exclude<Part, 'done'>, LessonStep> = { walk: 'wait', cross: 'wait', baulk: 'wait', feint: 'wait', touch: 'offer', out: 'wait', dodge: 'tackle', home: 'home' };
 
 const SAY: Record<Exclude<Part, 'done'>, string> = {
   walk: 'Number 7 in orange is you. Move with {move}',
   cross: 'Go up the mat and over the middle line.',
   baulk: 'Now the next line, the baulk line. A raid only counts past it.',
-  touch: 'Get close to a man. When his feet are marked, press {touch}',
+  feint: 'Fake him first. From out here, press {touch}',
+  touch: 'He bit! Get close to one. When his feet are marked, press {touch}',
   out: 'Touched! His hand is up: he is out.',
   dodge: 'Now the others try to hold you here. Wait for it...',
   home: 'He missed! Run home, back over the middle line!',
@@ -34,6 +35,7 @@ export class Lesson {
     this.pause = Math.max(0, this.pause - dt);
     for (const e of events) {
       if (e.kind === 'tag') { this.part = 'out'; this.pause = SAVOUR; }
+      else if (e.kind === 'feint' && this.part === 'feint') this.part = 'touch';
       else if (e.kind === 'feint' && this.part === 'touch') this.pause = 2.5;
       else if (e.kind === 'perfect' && this.part === 'dodge') this.part = 'home';
       else if (e.kind === 'raidEnd') this.part = 'done';
@@ -41,7 +43,7 @@ export class Lesson {
     if (this.part === 'out' && !this.pause) this.part = 'dodge';
     if (this.part === 'walk' && this.moved > 0.4) this.part = 'cross';
     if (this.part === 'cross' && me.x > 0.3) this.part = 'baulk';
-    if (this.part === 'baulk' && v.crossedBaulk) this.part = 'touch';
+    if (this.part === 'baulk' && v.crossedBaulk) this.part = 'feint';
     this.now = this.part === 'dodge' && v.tackler >= 0 && v.players[v.tackler].actTime > 0.5;
     this.say = this.part === 'done' ? '' : this.now ? NOW : this.part === 'touch' && this.pause && v.mark < 0 ? FAR : SAY[this.part];
     return this.part === was || this.part === 'done' ? null : STEP[this.part];

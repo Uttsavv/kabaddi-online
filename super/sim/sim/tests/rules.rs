@@ -587,6 +587,32 @@ fn a_guided_raid_waits_for_the_player_and_always_ends_well() {
 }
 
 #[test]
+fn hammering_every_button_cannot_strand_the_guided_raid() {
+    let mut s = Sim::new(Config { mode: Mode::Lesson, difficulty: Difficulty::Easy, ..config(3, Mode::Lesson, 7) });
+    let mut stage = Lesson::Wait;
+    for n in 0..60 * 60 {
+        let next = if s.tags > 0 { Lesson::Tackle } else if s.baulk { Lesson::Offer } else { Lesson::Wait };
+        if stage != Lesson::Home && next != stage {
+            stage = next;
+            s.teach(stage);
+        }
+        let mut inputs = ROBOTS;
+        let stick = if stage == Lesson::Home { v2(-1.0, 0.0) } else { V2::from_yaw(n as f32 * 0.013) + v2(0.35, 0.0) };
+        inputs[0] = Some(Input { stick, touch: n % 14 < 3, dodge: n % 90 < 3, ..Input::default() });
+        let events = run(&mut s, &inputs, 1);
+        if has(&events, EventKind::Perfect) && stage == Lesson::Tackle {
+            stage = Lesson::Home;
+            s.teach(stage);
+        }
+        if let Some(end) = events.iter().find(|e| e.kind == EventKind::RaidEnd) {
+            assert_eq!((end.outcome, end.count), (Outcome::Escape, 1));
+            return;
+        }
+    }
+    panic!("stuck at {stage:?}, {} on the mat", s.defenders().filter(|&i| s.p[i].active()).count());
+}
+
+#[test]
 fn typescript_names_and_offsets_are_current() {
     let mut now = String::new();
     super_sim::abi::typescript(&mut now).unwrap();

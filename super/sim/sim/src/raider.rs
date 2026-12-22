@@ -72,6 +72,10 @@ impl World {
 
     /// Whom a touch thrown now would go for: the man off balance first, then the nearest along the stick.
     pub(crate) fn touchable(&self) -> Option<usize> {
+        // One touch is the lesson, so a player who keeps pressing cannot clear the mat and be left waiting for nobody.
+        if self.guided() && self.tags > 0 {
+            return None;
+        }
         let r = self.r();
         let aim = r.wish.norm_or(V2::ZERO);
         let score = |i: usize| {
@@ -171,7 +175,7 @@ impl Sim {
         let kept_in = self.guided() && self.lesson != Lesson::Home && self.crossed;
         let r = self.rm();
         r.pos += r.vel * dt;
-        r.pos.x = r.pos.x.max(if kept_in { 0.5 } else { 0.3 - T.court.half_length });
+        r.pos.x = r.pos.x.max(if kept_in { 2.6 } else { 0.3 - T.court.half_length });
         if r.lean >= 1.0 {
             return;
         }

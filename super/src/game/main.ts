@@ -276,7 +276,7 @@ class Game {
       if (step) this.raid.teach(step);
       line.text = lesson.say;
       line.now = lesson.now;
-      line.want = lesson.now ? 'dodge' : lesson.part === 'touch' ? (v.mark >= 0 ? 'touch' : null) : lesson.part === 'done' || lesson.part === 'dodge' ? null : 'moves';
+      line.want = lesson.now ? 'dodge' : lesson.part === 'feint' ? 'touch' : lesson.part === 'touch' ? (v.mark >= 0 ? 'touch' : null) : lesson.part === 'done' || lesson.part === 'dodge' ? null : 'moves';
       return;
     }
     coach.update(v, me, dt);
