@@ -49,7 +49,6 @@ const K = {
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
   brushBig: look({ cell: CELL.brush, grow: 1.2, stretch: 6.5, bright: 1.1, add: 0.2, heat: 0.2, fade: FADE.soft, behind: 1.4 }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
-  arc: look({ cell: CELL.arc, face: FACE.ground, grow: 1.6, bright: 1.6, heat: 0.4 }),
   mote: look({ cell: CELL.shard, bright: 2.2, real: 1, fade: FADE.soft }),
   chip: look({ cell: CELL.shard, add: 0, gravity: 9.8, fade: FADE.soft }),
   confetti: look({ cell: CELL.shard, add: 0, stretch: 0.5, bright: 2.4, fade: FADE.soft, real: 1 }),
@@ -198,7 +197,7 @@ export class Effects {
       }
       case 'perfect':
         this.phantomOn = true;
-        this.phantomDeep = this.phantomRest > RARE ? 0.6 : 0.15;
+        this.phantomDeep = this.phantomRest > RARE ? 0.35 : 0.1;
         this.phantomRest = 0;
         this.phantomFor = 0;
         this.ghosts.spawn(at, PHANTOM, 0.7, 0.8, true);
@@ -210,7 +209,6 @@ export class Effects {
         break;
       case 'dodge':
         this.ghosts.spawn(at, c, 0.32, actor?.raider ? 0.8 : 0.4);
-        p.emit(K.arc, c.main, e.x, 0.02, e.z, 0.5, 0.28, 0, 0, 0, Math.atan2(az, ax), 0, 0.5);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         break;
       case 'dubki':

@@ -1095,7 +1095,7 @@ export class Actor {
     const b = this.body;
     this.sunk = Math.min(this.beaten * b.scale, Math.max(0, b.p[1] - 0.42 * b.scale));
     b.shift(0, JOINTS, 0, -this.sunk, 0);
-    qaxis(q0, 0, Math.cos(this.facing), 0, -Math.sin(this.facing), this.beaten * 0.9);
+    qaxis(q0, 0, Math.cos(this.facing), 0, -Math.sin(this.facing), this.beaten * (p.act === 'struggle' ? 2.4 : 0.9));
     b.swing(J.spine1, J.thighL, q0);
   }
 
