@@ -143,6 +143,7 @@ def splice(a, b, n):
 
 def action(spec):
     spec = dict(spec)
+    late = spec.pop('hit2', None)
     take, s, h, e = spec['take'], spec['start'], spec['hit'], spec['end']
     rot, root, con = rt.cached(take)
     auto = spec.pop('auto', None)
@@ -201,6 +202,7 @@ def action(spec):
     origin = pad_smooth(root[:, [0, 2]], 4)
     r, hp = rooted(rot, root, theta, origin)
     v = p[-1 if spec['act'] == 'blown' else 0, I['head']] - p[-1 if spec['act'] == 'blown' else 0, 0]
+    h = h if late is None else late
     head = dict(act=spec['act'], style=spec.get('style', ''), take=take, loop=spec.get('loop', False), lie=spec.get('lie', ''),
                 hit=int(h), limb=limb, dir=round(float(direction), 4), axis=round(float(np.arctan2(v[0], v[2]) - theta0), 4))
     if limb:
@@ -212,6 +214,7 @@ def action(spec):
 def specs():
     out = [(t, 0, None, 'run') for t in clips.RUNS] + [(t, 0, None, 'cycle') for t in clips.CYCLES] + [(t, 0, None, 'court') for t in clips.COURT] + [(t, 0, None, 'guard') for t in clips.GUARD]
     out += [(t, a, b, 'stance') for t, a, b in clips.STANCE]
+    out += [(t, a, b, 'prowl') for t, a, b in clips.PROWL] + [(t, a, b, 'spar') for t, a, b in clips.SPAR] + [(t, a, b, 'sad') for t, a, b in clips.MOPE]
     for take, kind, n in clips.SAD:
         a, b = cuts(take.split('_')[0], kind)
         out.append((take, a, min(b, a + n), 'sad'))

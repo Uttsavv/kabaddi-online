@@ -14,17 +14,28 @@ export interface Tier {
   minScale: number;
   samples: number;
   shadow: number;
+  /** Share of the seats that are filled. */
   crowd: number;
   particles: number;
-  radialTaps: number;
+  ghosts: number;
+  blurTaps: number;
   mirror: boolean;
+  /** Bodies reflected in the mat, nearest first. */
+  reflected: number;
+  /** Longest side of the effects and signs pictures. */
+  fx: number;
+  signs: number;
+  anisotropy: number;
 }
 
 export const TIERS: Record<Quality, Tier> = {
-  low: { dpr: 1.5, minScale: 0.7, samples: 0, shadow: 1024, crowd: 0.8, particles: 500, radialTaps: 3, mirror: false },
-  medium: { dpr: 1.75, minScale: 0.65, samples: 2, shadow: 1024, crowd: 1, particles: 900, radialTaps: 5, mirror: true },
-  high: { dpr: 2.25, minScale: 0.6, samples: 4, shadow: 2048, crowd: 1, particles: 1400, radialTaps: 7, mirror: true },
+  low: { dpr: 1.5, minScale: 0.65, samples: 0, shadow: 768, crowd: 0.7, particles: 420, ghosts: 3, blurTaps: 3, mirror: false, reflected: 0, fx: 1024, signs: 1024, anisotropy: 2 },
+  medium: { dpr: 1.75, minScale: 0.6, samples: 2, shadow: 1024, crowd: 0.9, particles: 700, ghosts: 5, blurTaps: 4, mirror: true, reflected: 4, fx: 1024, signs: 2048, anisotropy: 4 },
+  high: { dpr: 2.25, minScale: 0.55, samples: 4, shadow: 2048, crowd: 1, particles: 1200, ghosts: 7, blurTaps: 6, mirror: true, reflected: 8, fx: 2048, signs: 2048, anisotropy: 8 },
 };
+
+/** What the scene's alpha channel says about a pixel: how far the lens may blur it, or whose body it is. */
+export const ALPHA = { floor: 0, boards: 0.15, stands: 0.3, body: 0.6, raider: 1 } as const;
 
 export const uniform = <T>(value: T): THREE.IUniform<T> => ({ value });
 

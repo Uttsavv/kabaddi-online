@@ -12,4 +12,4 @@ for s in bodies weights drape lps assemble; do python "$S/$s.py"; done
 cp out/parts.pkl out/parts0.pkl
 python "$S/lodgen.py"
 rm -f out/lpslk.npz
-for s in hair bake bakekit export; do python "$S/$s.py"; done
+for s in hair hairtex bake bakekit export; do python "$S/$s.py"; done

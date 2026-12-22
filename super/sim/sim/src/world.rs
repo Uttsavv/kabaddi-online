@@ -17,6 +17,7 @@ wire! {
         pub nerve: f32,
         pub angle: f32,
         pub sway: f32,
+        pub row: f32,
         pub jab_t: f32,
         pub jab: f32,
         pub aim: V2,
@@ -86,6 +87,10 @@ wire! {
         pub safe_t: f32,
         pub primed_t: f32,
         pub offset: V2,
+        pub lean: f32,
+        pub clasp: u8,
+        pub sham: bool,
+        pub open_coil: bool,
         pub brain: Brain,
     }
 
@@ -105,6 +110,7 @@ wire! {
         pub cool: f32,
         pub sort_t: f32,
         pub join_t: f32,
+        pub quiet: f32,
     }
 
     pub struct Config {
@@ -114,6 +120,7 @@ wire! {
         pub mode: Mode,
         pub defenders: u8,
         pub raider_slot: u8,
+        pub raids: u8,
     }
 
     pub struct World {
@@ -144,6 +151,8 @@ wire! {
         pub lobbies: bool,
         pub crossed: bool,
         pub tags: u8,
+        pub dashes: u8,
+        pub alarmed: bool,
         pub chain: u8,
         pub chain_t: f32,
         pub grip: f32,
@@ -154,6 +163,8 @@ wire! {
         pub out_count: [u8; 2],
         pub empties: [u8; 2],
         pub do_or_die: bool,
+        pub stood: bool,
+        pub rally_t: f32,
         pub raid_no: u8,
         pub next_raider: [u8; 2],
         pub outcome: Outcome,
@@ -174,7 +185,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0001;
+const VERSION: u32 = 0x5355_0002;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {
@@ -273,6 +284,34 @@ impl World {
     }
     pub fn last_stand(&self) -> bool {
         self.active() <= T.last_stand as usize
+    }
+    /// Defenders lifted by a Last Stand or by their own full meter.
+    pub fn fired_up(&self) -> bool {
+        self.rally_t > 0.0 || self.last_stand()
+    }
+    /// Raids in this match, both sides counted; a config of 0 asks for a full one.
+    pub fn raids(&self) -> u8 {
+        if self.config.raids == 0 { T.raids } else { self.config.raids }
+    }
+    /// Room left to the nearer sideline.
+    pub fn room(&self) -> f32 {
+        self.side_line() - self.r().pos.z.abs()
+    }
+    /// The man a person on `side` should be steering in defence: `current` while he is up, then whoever can best cut the raider off.
+    pub fn best_placed(&self, side: u8, current: i8) -> i8 {
+        let able = |p: &Player| p.active() && !matches!(p.act, Act::Blown | Act::Down | Act::Rise);
+        let own = side as usize * TEAM..(side as usize + 1) * TEAM;
+        if side == self.raiding {
+            return self.raider as i8;
+        }
+        if usize::try_from(current).is_ok_and(|c| own.contains(&c) && able(&self.p[c])) {
+            return current;
+        }
+        let r = self.r();
+        let cut = r.pos + v2(if self.tags > 0 { -1.4 } else { 0.0 }, 0.0) + r.vel * 0.25;
+        let cost = |i: usize| (self.p[i].pos - cut).len() + if self.p[i].act == Act::Move { 0.0 } else { 1.0 };
+        let on = own.clone().filter(|&i| able(&self.p[i])).min_by(|&a, &b| cost(a).total_cmp(&cost(b)));
+        on.or_else(|| own.clone().find(|&i| self.p[i].on_mat)).map_or(current, |i| i as i8)
     }
     pub fn side_line(&self) -> f32 {
         if self.lobbies { T.court.half_width } else { T.court.half_width - T.court.lobby }

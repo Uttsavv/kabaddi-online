@@ -19,14 +19,35 @@ impl World {
         g
     }
 
-    /// Once a touch is owed, the men nearest the midline stop circling and stand in the way home.
-    fn guards_home(&self, i: usize, g: &Glimpse, level: &Level) -> bool {
-        let want = if self.tags == 0 || g.pos.x < 2.0 { 0.0 } else { libm::roundf(level.coordination * self.active() as f32 * 0.4) };
-        let nearer = self.defenders().filter(|&j| j != i && self.p[j].active() && (self.p[j].pos.x, j) < (self.p[i].pos.x, i)).count();
-        (nearer as f32) < want
+    /// Once a touch is owed, the men nearest the midline stop circling and stand across the way home, each in his own lane.
+    fn guard_lane(&self, i: usize, g: &Glimpse, level: &Level) -> Option<f32> {
+        if self.tags == 0 || g.pos.x < 1.3 || self.p[i].human {
+            return None;
+        }
+        let want = (level.guards as usize + (self.tags > 2) as usize).min(self.active().div_ceil(2));
+        let guard = |a: usize| {
+            let nearer = self.defenders().filter(|&j| j != a && self.p[j].active() && !self.p[j].human && (self.p[j].pos.x, j) < (self.p[a].pos.x, a)).count();
+            self.p[a].active() && !self.p[a].human && nearer < want
+        };
+        if !guard(i) {
+            return None;
+        }
+        let z = |a: usize| (self.p[a].pos.z, a);
+        let rank = self.defenders().filter(|&j| j != i && guard(j) && z(j) < z(i)).count();
+        Some((rank as f32 - (want as f32 - 1.0) * 0.5) * 1.9)
     }
 
-    fn robots_ready(&self, i: usize) -> bool {
+    /// A person is steering one of the defenders, so the rest play to him.
+    fn led(&self) -> Option<usize> {
+        self.defenders().find(|&i| self.p[i].human && self.p[i].active())
+    }
+
+    /// 0 in open mat, 1 when his back is against a line.
+    fn trapped(&self, g: &Glimpse) -> f32 {
+        ramp(self.side_line() - g.pos.z.abs(), T.trap_room + 0.4, 0.3)
+    }
+
+    pub(crate) fn robots_ready(&self, i: usize) -> bool {
         let p = &self.p[i];
         p.active() && !p.human && p.act == Act::Move && p.brain.plan == Plan::Stalk
     }
@@ -42,9 +63,10 @@ impl World {
         }
         let hidden = !in_sight(g.yaw, gap);
         let inward = ramp(g.pos.x, 0.8, 2.5);
+        let shut = if self.side_line() - g.pos.z.abs() < T.trap_room && gap.z * g.pos.z < 0.0 { 0.6 } else { 0.0 };
         let hide = if hidden { 0.7 + 0.5 * person.creep } else { 0.0 };
         let gate = if g.vel.x < -1.5 && gap.x < 0.3 { 0.9 } else { 0.0 };
-        gate + hide + p.brain.nerve * 0.6 + person.aggression * 0.4 + g.open * (0.5 + person.patience * 0.6) - (dist - 1.8).max(0.0) * 0.45 + inward * 0.2
+        gate + shut + hide + p.brain.nerve * 0.6 + person.aggression * 0.4 + g.open * (0.5 + person.patience * 0.6) - (dist - 1.8).max(0.0) * 0.45 + inward * 0.2
     }
 }
 
@@ -61,11 +83,21 @@ impl Sim {
         let s = &mut self.w.squad;
         s.cool = (s.cool - dt).max(0.0);
         if self.r().act == Act::Struggle {
+            self.squad.quiet = 0.0;
             self.pile_in(level, dt);
             return;
         }
+        let pressing =
+            |p: &Player| matches!(p.act, Act::Windup | Act::Tackle) || matches!(p.brain.plan, Plan::Close | Plan::Feint) && p.brain.delay <= 0.0 && (p.pos - g.pos).len() < 2.8;
+        let pressed = self.defenders().any(|i| self.p[i].active() && pressing(&self.p[i]));
+        self.squad.quiet = if pressed || g.pos.x < 1.0 { 0.0 } else { self.squad.quiet + dt };
+        let led = self.led();
+        if let Some(lead) = led {
+            self.follow(lead, &g, level);
+        }
         self.squad.join_t = level.join_delay;
         self.hotheads(&g, dt);
+        self.rush_the_charge(&g, level);
         let busy = self.defenders().any(|i| BUSY.contains(&self.p[i].brain.plan) || matches!(self.p[i].act, Act::Windup | Act::Tackle));
         let fleeing = g.vel.x < -2.0 && self.tags > 0;
         let going = self.defenders().filter(|&i| BUSY.contains(&self.p[i].brain.plan)).count();
@@ -73,13 +105,21 @@ impl Sim {
             return;
         }
         let late = 1.0 - ramp(self.breath, 2.0, 9.0);
+        let rush = if self.tags == 0 && g.pos.x > 2.4 && g.vel.x > 2.5 { 2.0 } else { 0.0 };
         let deep = ramp(g.pos.x, 0.3, 3.0);
-        let stand = if self.last_stand() { 0.35 } else { 0.0 };
+        let stand = if self.fired_up() { 0.35 } else { 0.0 };
+        let trap = self.trapped(&g);
+        let idle = ramp(self.squad.quiet, level.lull * 0.4, level.lull);
         let crowd = self.defenders().filter(|&i| self.p[i].active() && (self.p[i].pos - g.pos).len() < 2.9).count() as f32;
-        let gain = level.heat * (0.3 + crowd * 0.32 + deep * 0.75 + late * 0.8 + stand) + g.open * (0.8 + hard) + if fleeing { 1.2 + 1.6 * level.coordination } else { 0.0 };
-        self.squad.heat += gain * dt * if self.awake() { 0.5 } else { 1.0 };
-        let ripe = self.squad.heat > self.squad.trigger && (self.squad.cool == 0.0 || fleeing || g.open > 0.8 && hard > 0.4);
-        if ripe && g.pos.x > 0.35 {
+        let gain = level.heat * (0.3 + crowd * 0.32 + deep * 0.75 + late * 0.8 + stand + trap * 0.9 + rush)
+            + g.open * (0.8 + hard)
+            + if fleeing { 1.2 + 1.6 * level.coordination } else { 0.0 }
+            + 3.0 * idle;
+        let gain = gain * (1.0 + T.anger * self.tags as f32);
+        self.squad.heat += gain * dt * if self.awake() && !self.stood { 0.6 } else { 1.0 } * if led.is_some() { 0.45 } else { 1.0 };
+        let ripe = self.squad.heat > self.squad.trigger && (self.squad.cool == 0.0 || idle >= 1.0 || fleeing || g.open > 0.8 && hard > 0.4);
+        // Nobody leaves the line to chase a man who is not really in yet.
+        if ripe && (g.pos.x > 1.4 || g.pos.x > 0.35 && (self.tags > 0 || self.breath < 6.0)) {
             self.call_play(&g, level);
         }
     }
@@ -100,11 +140,13 @@ impl Sim {
         let Some(lead) = lead else {
             return;
         };
-        let together = self.rng.chance(level.coordination);
+        let together = self.w.rng.chance((level.coordination + T.anger * 0.6 * self.w.tags as f32).min(0.97));
+        let restless = self.squad.quiet >= level.lull * 0.9;
         let trick = level.feint * (0.6 + 0.8 * T.person(self.p[lead].temper).feint);
         let early = self.time < T.opening && g.pos.x < T.court.baulk;
         let shallow = (g.pos.x < T.shallow || early) && self.tags == 0 && g.open < 0.5;
-        let bait = self.rng.chance(if shallow { T.probe_feint } else { trick }) && g.open < 0.5;
+        let easy = self.config.difficulty == Difficulty::Easy;
+        let bait = self.rng.chance(if shallow || restless && easy { T.probe_feint } else { trick }) && g.open < 0.5;
         let together = together && !shallow;
         self.send(lead, if bait { Plan::Feint } else { Plan::Close }, 0.0);
         if together {
@@ -135,14 +177,31 @@ impl Sim {
                 }
             }
         }
-        let gap = self.w.rng.range(level.gap[0], level.gap[1]);
+        let gap = self.w.rng.range(level.gap[0], level.gap[1]) / (1.0 + T.anger * self.tags as f32);
         let squad = &mut self.w.squad;
         squad.heat = 0.0;
         squad.cool = gap;
         squad.trigger = self.w.rng.range(0.45, 1.0);
     }
 
-    fn send(&mut self, i: usize, plan: Plan, delay: f32) {
+    /// When the man they play for goes, the two best placed go with him.
+    fn follow(&mut self, lead: usize, g: &Glimpse, level: &Level) {
+        let me = self.p[lead];
+        let gone = me.act == Act::Tackle || me.act == Act::Windup && me.open_coil && me.charge > 0.5;
+        if !gone || (me.pos - g.pos).len() > 4.4 {
+            return;
+        }
+        let going = self.defenders().filter(|&i| i != lead && BUSY.contains(&self.p[i].brain.plan)).count();
+        let join = if self.config.difficulty == Difficulty::Easy { 1 } else { 2 };
+        for k in going..join {
+            let next = self.defenders().filter(|&i| self.robots_ready(i)).max_by(|&a, &b| self.chance_for(a, g).total_cmp(&self.chance_for(b, g)));
+            if let Some(i) = next {
+                self.send(i, Plan::Close, level.join_delay * 0.3 * k as f32);
+            }
+        }
+    }
+
+    pub(crate) fn send(&mut self, i: usize, plan: Plan, delay: f32) {
         let b = &mut self.p[i].brain;
         b.plan = plan;
         b.plan_t = 0.0;
@@ -155,9 +214,29 @@ impl Sim {
     fn hotheads(&mut self, g: &Glimpse, dt: f32) {
         for i in self.defenders() {
             let person = T.person(self.p[i].temper);
-            if person.solo > 0.0 && self.time > T.rash && self.robots_ready(i) && (self.p[i].pos - g.pos).len() < 3.2 && g.pos.x > 0.4 && self.rng.chance(person.solo * dt) {
+            if person.solo > 0.0 && self.time > T.rash && self.robots_ready(i) && (self.p[i].pos - g.pos).len() < 3.2 && g.pos.x > 1.6 && self.rng.chance(person.solo * dt) {
                 self.send(i, Plan::Close, 0.0);
             }
+        }
+    }
+
+    /// The man he is aiming at gives ground; one he is not aiming at comes for him while he loads up.
+    fn rush_the_charge(&mut self, g: &Glimpse, level: &Level) {
+        if g.act != Act::Charge || g.charge < 0.25 || self.alarmed || g.pos.x < 0.4 {
+            return;
+        }
+        self.alarmed = true;
+        let odds = (level.pounce + T.dash_wise * self.dashes as f32).min(1.0);
+        if !self.rng.chance(odds) {
+            return;
+        }
+        let side = self.defenders().filter(|&i| self.robots_ready(i)).map(|i| {
+            let gap = self.p[i].pos - g.pos;
+            (gap.len() + if wrap(gap.yaw() - g.yaw).abs() < 0.55 { 2.0 } else { 0.0 }, i)
+        });
+        if let Some((_, i)) = side.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 < 4.8) {
+            self.p[i].brain.nerve = 1.0;
+            self.send(i, Plan::Close, 0.0);
         }
     }
 
@@ -206,7 +285,9 @@ impl Sim {
         let (up, down) = (cut(line - at.z), cut(line + at.z));
         let hi = (up + (half - down) * 0.5).min(if up < half { up } else { 3.0 });
         let lo = -(down + (half - up) * 0.5).min(if down < half { down } else { 3.0 });
+        let crowded = n > 3 && (hi - lo) / (n as f32 - 1.0) < 0.42;
         for (k, &(_, i)) in order[..n].iter().enumerate() {
+            self.p[i].brain.row = if crowded && k % 2 == 1 { T.row_gap } else { 0.0 };
             self.p[i].brain.angle = if n == 1 { (lo + hi) * 0.5 } else { lerp(lo, hi, k as f32 / (n - 1) as f32) };
         }
     }
@@ -217,6 +298,9 @@ impl Sim {
         for i in self.defenders() {
             if i != near && (self.p[i].pos - at).len() < 3.0 {
                 self.p[i].brain.nerve = (self.p[i].brain.nerve - 0.3).max(0.0);
+                if self.robots_ready(i) && self.p[i].pos.x > at.x - 0.8 {
+                    self.send(i, Plan::Recoil, 0.0);
+                }
             }
         }
     }
@@ -234,7 +318,7 @@ impl Sim {
         let dist = gap.len();
         let hidden = !in_sight(g.yaw, gap);
         let stared = !hidden && wrap(gap.yaw() - g.yaw).abs() < 0.45;
-        let calm = if self.last_stand() { 1.0 } else { person.nerve * lerp(level.nerve, 1.0, 0.3) };
+        let calm = if self.fired_up() { 1.0 } else { person.nerve * lerp(level.nerve, 1.0, 0.3) };
         let scare = if g.act == Act::Charge && !hidden { 0.9 * (0.4 + g.charge) } else { 0.0 } + if stared && dist < 2.4 { 0.35 } else { 0.0 };
         {
             let w = &mut self.w;
@@ -258,7 +342,7 @@ impl Sim {
                 if p.brain.plan_t > 0.45 {
                     p.brain.plan = Plan::Stalk;
                 }
-                Input { stick: gap.norm_or(v2(1.0, 0.0)) * if dist < 3.2 { 0.8 } else { 0.0 }, ..Input::default() }
+                Input { stick: gap.norm_or(v2(1.0, 0.0)) * if dist < 3.6 { 1.0 } else { 0.0 }, ..Input::default() }
             }
             Plan::Stalk => self.stalk(i, &g, dt),
         }
@@ -275,6 +359,13 @@ impl Sim {
         let fleeing = g.vel.x < -2.2;
         let closing = (g.vel - me.vel).dot(gap.norm_or(V2::ZERO));
         let hunted = !hidden && (g.act == Act::Strike && dist < 2.8 || dist < 2.95 && closing > 2.5);
+        // The man in his path sets himself for the catch instead of waiting for the call.
+        if fleeing && self.tags > 0 && !b.decided && me.pos.x < g.pos.x - 0.6 && dist < 3.6 && (me.pos.z - g.pos.z).abs() < 1.9 && self.robots_ready(i) {
+            self.p[i].brain.decided = true;
+            if self.rng.chance(level.cutoff) {
+                self.send(i, Plan::Close, 0.0);
+            }
+        }
         if hunted && !b.decided {
             self.p[i].brain.decided = true;
             if self.rng.chance(level.evade * (0.6 + 0.6 * person.patience)) && me.stamina > 0.4 {
@@ -286,18 +377,19 @@ impl Sim {
         }
         let fear = 1.0 - b.nerve;
         let mut radius = lerp(T.far_radius, T.near_radius, ramp(g.pos.x, 0.0, 2.6)) + person.radius + fear * 0.55;
-        radius += sin(b.sway) * 0.16 - b.jab * 0.6 * b.nerve;
+        radius += b.row + sin(b.sway) * 0.16 - b.jab * 0.6 * b.nerve;
         if g.act == Act::Charge && !hidden {
             radius += T.charge_fear * (0.35 + g.charge);
         }
         let front = ramp(b.angle.abs(), 1.7, 0.9);
-        radius += 0.45 * front;
+        radius += 0.45 * front - 0.7 * (1.0 - front) * ramp(g.pos.x, 2.8, 4.6);
         if hidden && b.nerve > 0.25 {
             radius = lerp(radius, T.creep_radius, person.creep * (0.5 + 0.5 * b.nerve));
         }
         if self.awake() {
-            radius += 0.7;
+            radius += if self.stood { 0.3 } else { 1.0 };
         }
+        radius -= 0.5 * self.trapped(g);
         radius -= 0.5 * (1.0 - ramp(self.breath, 2.0, 8.0));
         let mut angle = b.angle + sin(b.sway * 0.31 + i as f32) * 0.12;
         if g.act == Act::Charge && !hidden {
@@ -308,14 +400,31 @@ impl Sim {
         let mut to = v2(centre.x.max(1.1), centre.z * ramp(centre.x, -1.4, 1.0).max(0.4)) + V2::from_yaw(angle) * radius;
         if fleeing {
             to = if me.pos.x < g.pos.x - 0.4 {
-                v2((g.pos.x - 1.7).max(0.7), lerp(me.pos.z, g.pos.z + g.vel.z * 0.3, 0.75))
+                v2((g.pos.x - 1.7).max(0.7), lerp(me.pos.z, g.pos.z + g.vel.z * 0.3, level.cutoff))
             } else {
                 g.pos + g.vel * 0.35 + v2(0.7, (me.pos.z - g.pos.z).clamp(-0.8, 0.8))
             };
         }
-        if !fleeing && self.guards_home(i, g, level) {
-            let side = (me.pos.z - g.pos.z).clamp(-0.9, 0.9);
-            to = v2((g.pos.x - 2.5).max(0.9), g.pos.z * 0.75 + side);
+        if !fleeing && let Some(lane) = self.guard_lane(i, g, level) {
+            to = v2((g.pos.x - 2.3).clamp(0.8, 2.6), g.pos.z * 0.8 + lane);
+        } else if !fleeing && !hidden && dist < 3.3 && closing > 0.6 && front > 0.0 {
+            // Give ground to a charge, and run round him rather than into a corner.
+            let away = gap.norm_or(v2(1.0, 0.0));
+            let pinned = ramp(T.court.half_length - me.pos.x, 1.5, 0.5).max(ramp(self.side_line() - me.pos.z.abs(), 1.4, 0.5));
+            let open = v2(3.2, 0.0) - me.pos;
+            let round = if away.right().dot(open) > 0.0 { away.right() } else { -away.right() };
+            to = me.pos + (away * (1.0 - pinned) + round * (0.35 + pinned)) * 1.6;
+        }
+        // They hold a deep line and let him walk into it; the bag only closes behind a man who is properly in.
+        if self.tags == 0 && !fleeing && g.pos.x < 2.6 {
+            to.x = to.x.max(lerp(T.stand_off, 2.4, ramp(g.pos.x, 1.7, 2.6)));
+        }
+        // Bunched men fall to one strike, so they keep an arm's length and a half between them.
+        for j in self.defenders() {
+            let apart = me.pos - self.p[j].pos;
+            if j != i && self.p[j].active() && apart.len() < T.spacing {
+                to += apart.norm_or(v2(0.0, if i < j { -1.0 } else { 1.0 })) * ((T.spacing - apart.len()) * 0.9);
+            }
         }
         let line = self.side_line() - 0.45;
         to = v2(to.x.clamp(0.6, T.court.half_length - 0.45), to.z.clamp(-line, line));

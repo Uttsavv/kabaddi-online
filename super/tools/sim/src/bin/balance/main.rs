@@ -2,7 +2,13 @@ use std::env::args;
 use super_sim::kinds::*;
 use super_sim_tools::{Tally, play, raid};
 
+mod people;
+
 fn main() {
+    if args().nth(1).as_deref() == Some("people") {
+        people::table(args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(1000));
+        return;
+    }
     let n: u32 = args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(2000);
     println!(
         "{:<8}{:<11}{:>7}{:>6}{:>6}{:>6}{:>6}{:>6} |{:>6}{:>6}{:>6}{:>7}{:>7} |{:>6}{:>6}{:>6}{:>6}{:>6}{:>6}{:>6}{:>6}{:>7}{:>6}",

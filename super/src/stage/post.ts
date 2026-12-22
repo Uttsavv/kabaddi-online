@@ -1,16 +1,53 @@
 import * as THREE from 'three';
-import { clamp, type StageTextures, type Tier, uniform } from './shared';
+import { ALPHA, clamp, type StageTextures, type Tier, uniform } from './shared';
 
 const VERT = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 export const SHOCKS = 3;
 const MASK = 10;
+
+/** Half-float colour is optional on phones and its antialiased form fails on some, so each is tried on a real framebuffer before it is used. */
+export function pickFormat(gl: WebGL2RenderingContext, samples: number): { wide: boolean; samples: number } {
+  gl.getExtension('EXT_color_buffer_float');
+  gl.getExtension('EXT_color_buffer_half_float');
+  const works = (format: number, count: number): boolean => {
+    if (count > 0 && Math.max(0, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null ?? [])) < count) return false;
+    const from = gl.createFramebuffer(), to = gl.createFramebuffer(), buffer = gl.createRenderbuffer(), texture = gl.createTexture();
+    while (gl.getError() !== gl.NO_ERROR && !gl.isContextLost());
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, format, 4, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    let good = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (good && count > 0) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, 4, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, from);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, buffer);
+      good = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (good) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
+        gl.blitFramebuffer(0, 0, 4, 4, 0, 0, 4, 4, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        good = gl.getError() === gl.NO_ERROR;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.deleteFramebuffer(from); gl.deleteFramebuffer(to); gl.deleteRenderbuffer(buffer); gl.deleteTexture(texture);
+    return good;
+  };
+  for (const [wide, format] of [[true, gl.RGBA16F], [false, gl.SRGB8_ALPHA8]] as const)
+    for (const count of samples > 0 ? [samples, 0] : [0]) if (works(format, count)) return { wide, samples: count };
+  return { wide: false, samples: 0 };
+}
 
 export class Post {
   readonly look = {
     focus: uniform(new THREE.Vector2(0.5, 0.45)),
     speed: uniform(0),
     lines: uniform(0),
-    /** 0 off, 1 dark ink on white, 2 light ink on black. */
+    /** 0 off, 1 dark ink on white, 2 light ink on black, 3 the background drops away. */
     ink: uniform(0),
     inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
     inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
@@ -18,17 +55,21 @@ export class Post {
     danger: uniform(0),
     beat: uniform(0),
     threat: uniform(new THREE.Vector3()),
-    threatColor: uniform(new THREE.Color(1, 0.1, 0.04)),
     heat: uniform(0),
+    /** How far the background is out of focus. */
+    dof: uniform(0),
     flash: uniform(0),
     flashColor: uniform(new THREE.Color(1, 0.8, 0.5)),
     shock: uniform(Array.from({ length: SHOCKS }, () => new THREE.Vector4(0.5, 0.5, 0, 0))),
     mask: uniform(Array.from({ length: MASK }, () => new THREE.Vector4())),
     maskRadius: uniform(0.05),
     exposure: uniform(1),
-    grade: uniform(0),
   };
   scale = 1;
+  readonly format: { wide: boolean; samples: number };
+  /** Draw calls and triangles of the last frame by pass, filled when `counting`. */
+  readonly tally: Record<string, [calls: number, triangles: number]> = {};
+  counting = false;
   private readonly scene: THREE.WebGLRenderTarget;
   readonly mirror: THREE.WebGLRenderTarget;
   private readonly far: THREE.WebGLRenderTarget;
@@ -40,35 +81,42 @@ export class Post {
   private readonly down: THREE.ShaderMaterial;
   private readonly up: THREE.ShaderMaterial;
   private readonly final: THREE.ShaderMaterial;
+  private readonly spread = uniform(1.25);
   private readonly uv = uniform(new THREE.Vector2(1, 1));
   private readonly texel = uniform(new THREE.Vector2());
   private w = 1;
   private h = 1;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, tex: StageTextures, tier: Tier, time: THREE.IUniform<number>) {
-    const rt = (samples: number, depth: boolean) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthBuffer: depth, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
-    this.scene = rt(tier.samples, true);
+    this.format = pickFormat(renderer.getContext() as WebGL2RenderingContext, tier.samples);
+    renderer.resetState();
+    const { wide, samples } = this.format;
+    const rt = (samples: number, depth: boolean) => new THREE.WebGLRenderTarget(4, 4, {
+      type: wide ? THREE.HalfFloatType : THREE.UnsignedByteType, colorSpace: wide ? THREE.NoColorSpace : THREE.SRGBColorSpace,
+      samples, depthBuffer: depth, resolveDepthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false,
+    });
+    this.scene = rt(samples, true);
     this.mirror = rt(0, true);
     this.far = rt(0, false);
     this.glow = [rt(0, false), rt(0, false), rt(0, false), rt(0, false)];
     const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) =>
       new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
     const src = () => uniform<THREE.Texture | null>(null);
-    this.farPass = pass({ tSrc: uniform(this.scene.texture), uUv: this.uv, uTexel: this.texel }, /* glsl */ `
-      uniform sampler2D tSrc; uniform vec2 uUv, uTexel; varying vec2 vUv;
+    this.farPass = pass({ tSrc: uniform(this.scene.texture), uUv: this.uv, uTexel: this.texel, uSpread: this.spread }, /* glsl */ `
+      uniform sampler2D tSrc; uniform vec2 uUv, uTexel; uniform float uSpread; varying vec2 vUv;
       void main() {
         vec4 s = vec4(0.0);
         for (int i = 0; i < 12; i++) {
-          float a = float(i) * 2.39996, r = sqrt(float(i) + 0.5) * 1.25;
+          float a = float(i) * 2.39996, r = sqrt(float(i) + 0.5) * uSpread;
           vec4 c = texture2D(tSrc, min(vUv * uUv + vec2(cos(a), sin(a)) * r * uTexel, uUv - uTexel));
-          float w = 1.0 - smoothstep(0.0, 0.5, c.a) * 0.985;
+          float w = 1.0 - smoothstep(${ALPHA.stands.toFixed(2)}, ${ALPHA.body.toFixed(2)}, c.a) * 0.985;
           s += vec4(min(c.rgb, 6.0) * w, w);
         }
         gl_FragColor = vec4(s.rgb / s.a, s.a / 12.0);
       }`);
     this.brightPass = pass({ tSrc: uniform(this.scene.texture), uUv: this.uv, uTexel: this.texel }, /* glsl */ `
       uniform sampler2D tSrc; uniform vec2 uUv, uTexel; varying vec2 vUv;
-      vec3 tap(vec2 o) { vec3 c = min(texture2D(tSrc, min(vUv * uUv + o * uTexel, uUv - uTexel)).rgb, 24.0); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(0.75, 1.9, l) / (1.0 + l * 0.12); }
+      vec3 tap(vec2 o) { vec3 c = min(texture2D(tSrc, min(vUv * uUv + o * uTexel, uUv - uTexel)).rgb, 24.0); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(${wide ? '0.75, 1.9' : '0.55, 0.98'}, l) / (1.0 + l * 0.12); }
       void main() { gl_FragColor = vec4((tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.25, 1.0); }`);
     this.down = pass({ tSrc: src(), uTexel: uniform(new THREE.Vector2()) }, /* glsl */ `
       uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
@@ -90,12 +138,12 @@ export class Post {
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
       uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uDanger: L.danger, uBeat: L.beat,
-      uThreat: L.threat, uThreatColor: L.threatColor, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
+      uThreat: L.threat, uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter;
-      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uDanger, uBeat, uFlash, uMaskR, uExposure;
-      uniform vec3 uInkColor, uThreat, uThreatColor, uFlashColor;
+      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
+      uniform vec3 uInkColor, uThreat, uFlashColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
       vec4 scene(vec2 uv) { return texture2D(tScene, clamp(uv, 0.001, 0.999) * uUv); }
@@ -146,21 +194,26 @@ export class Post {
         }
         #endif
         vec3 c = s0.rgb; float mask = clamp(s0.a, 0.0, 1.0);
+        float fig = smoothstep(${(ALPHA.stands + 0.06).toFixed(2)}, ${(ALPHA.body - 0.08).toFixed(2)}, mask);
         #if TAPS > 0
-        vec2 dir = (uFocus - vUv); float rad = length(dir * asp);
-        float amt = uSpeed * smoothstep(0.18, 0.95, rad) * 0.11 * (1.0 - mask * 0.75);
-        if (amt > 0.0015) {
-          float j = texture2D(tNoise, vUv * vec2(7.3, 3.9) + fract(uTime * 7.0)).a;
-          for (int i = 1; i <= TAPS; i++) c += scene(uv + dir * amt * (float(i) - 0.5 * j) / float(TAPS)).rgb;
-          c /= float(TAPS) + 1.0;
+        if (uSpeed > 0.01 && fig < 0.5) {
+          vec2 dir = uFocus - vUv;
+          float amt = uSpeed * smoothstep(0.30, 1.0, length(dir * asp)) * 0.10;
+          if (amt > 0.002) {
+            float j = texture2D(tNoise, vUv * vec2(7.3, 3.9) + fract(uTime * 7.0)).a, sum = 1.0;
+            for (int i = 1; i <= TAPS; i++) {
+              vec4 q = scene(uv + dir * amt * (float(i) - 0.5 * j) / float(TAPS));
+              float w = step(q.a, ${((ALPHA.stands + ALPHA.body) / 2).toFixed(2)});
+              c += q.rgb * w; sum += w;
+            }
+            c /= sum;
+          }
         }
         #endif
-        vec4 far = texture2D(tFar, uv);
-        c = mix(c, far.rgb, (1.0 - smoothstep(0.0, 0.5, mask)) * smoothstep(0.50, 0.66, vUv.y) * 0.6);
-        vec3 glow = texture2D(tGlow, uv).rgb;
-        c += glow * (0.42 + uFlash * 0.35);
-        c *= 1.0 + shockGlow * 0.35;
-        c += uFlashColor * uFlash * (0.02 + 0.42 * exp(-3.0 * length((vUv - uInkCenter) * asp)));
+        c = mix(c, texture2D(tFar, uv).rgb, (1.0 - fig) * smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask) * uDof);
+        c += texture2D(tGlow, uv).rgb * (0.42 + uFlash * 0.25) * (1.0 - 0.62 * fig);
+        c *= 1.0 + shockGlow * 0.30 * (1.0 - fig);
+        if (uFlash > 0.01) c += uFlashColor * uFlash * (0.02 + 0.40 * exp(-3.6 * length((vUv - uInkCenter) * asp))) * (1.0 - 0.85 * fig);
 
         float keep = 0.0;
         if (uPhantom > 0.001) {
@@ -181,7 +234,7 @@ export class Post {
         if (uLines > 0.01) {
           float seed = floor(uTime * 24.0) * 0.173;
           float ln = rays(fd, 210.0, seed) * smoothstep(0.50, 1.15, fr + 0.30 * rays(fd, 60.0, seed + 0.3));
-          c = mix(c, c * 0.6 + vec3(0.95, 0.97, 1.0) * 0.85, ln * uLines * 0.5 * (1.0 - mask * 0.8));
+          c = mix(c, c * 0.6 + vec3(0.95, 0.97, 1.0) * 0.85, ln * uLines * 0.5 * (1.0 - fig));
         }
 
         c = film(c * uExposure);
@@ -193,36 +246,52 @@ export class Post {
         vec2 e = (vUv - 0.5) * vec2(1.0, 0.92);
         float edge = dot(e, e) * 2.0;
         c *= 1.0 - smoothstep(0.12, 0.75, edge) * 0.62;
-        float fear = uDanger * (0.45 + 0.55 * uBeat);
-        float veil = smoothstep(0.62 - 0.34 * fear, 0.95, edge * 1.35 + 0.10 * texture2D(tNoise, vUv * vec2(1.7, 0.8) + uTime * 0.03).r);
-        c = mix(c, mix(vec3(lum) * vec3(0.55, 0.10, 0.12), vec3(0.05, 0.0, 0.008), 0.65), veil * clamp(fear * 1.15, 0.0, 0.92));
+        if (uDanger > 0.02) {
+          float r = length((vUv - mix(vec2(0.5), uFocus, 0.35)) * vec2(1.0, 0.86)) * 2.0;
+          float open = 1.42 - 0.62 * uDanger - 0.07 * uBeat * uDanger;
+          float shut = smoothstep(open - 0.42, open + 0.34, r + 0.05 * (texture2D(tNoise, vUv * vec2(1.7, 0.8) + uTime * 0.02).r - 0.5));
+          c = mix(c, vec3(lum * 0.10) * vec3(0.8, 0.85, 1.1), shut * smoothstep(0.02, 0.5, uDanger) * 0.92);
+        }
         if (uThreat.z > 0.01) {
-          vec2 q = (vUv - 0.5) * 2.0;
-          float side = dot(q, uThreat.xy) - (abs(uThreat.x) * 0.80 + abs(uThreat.y) * 0.74);
-          float smoke = texture2D(tNoise, q * vec2(0.35, 0.3) - uThreat.xy * uTime * 0.22).r;
-          float g = smoothstep(-0.30, 0.30, side + (smoke - 0.5) * 0.5);
-          c = mix(c, uThreatColor * (0.7 + 0.9 * smoothstep(0.15, 0.45, side + smoke * 0.12)), g * uThreat.z * (0.55 + 0.45 * uBeat));
+          vec2 q = (vUv - 0.5) * 2.0, t = uThreat.xy;
+          vec2 hit = t / max(abs(t.x), abs(t.y));
+          bool wall = abs(t.x) >= abs(t.y);
+          float deep = wall ? (1.0 - q.x * sign(t.x)) * 0.5 * uAspect : (1.0 - q.y * sign(t.y)) * 0.5;
+          float run = (wall ? q.y - hit.y : (q.x - hit.x) * uAspect) * 0.5;
+          float body = exp(-run * run * 5.5);
+          float claw = texture2D(tNoise, vec2(run * 0.9 + 0.31, uTime * 0.10)).b, fray = texture2D(tNoise, vec2(run * 2.7, deep * 0.55 - uTime * 0.16)).r;
+          float edgeW = body * uThreat.z * (0.022 + (0.030 + 0.30 * pow(claw, 6.0)) * (0.62 + 0.5 * uBeat)) + (fray - 0.5) * 0.030 * body;
+          float ink = smoothstep(0.004, -0.004, deep - edgeW) * step(0.004, edgeW);
+          float burn = exp(-abs(deep - edgeW) * mix(150.0, 85.0, uBeat)) * step(0.004, edgeW);
+          float ember = exp(-max(0.0, deep - edgeW) * 26.0) * body * uThreat.z * (0.10 + 0.22 * uBeat);
+          c = mix(c, vec3(0.010, 0.002, 0.004), ink * 0.97);
+          c += (vec3(1.0, 0.16, 0.03) * burn * (0.9 + 1.3 * uBeat) + vec3(1.0, 0.75, 0.45) * pow(burn, 3.0) * uBeat) * body + vec3(1.0, 0.07, 0.02) * ember * (1.0 - ink);
         }
 
-        if (uInk > 0.5) {
+        if (uInk > 2.5) {
+          vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
+          float ln = step(0.34, rays(d, 52.0, 0.61) * smoothstep(0.14, 0.7, r) * 1.4);
+          vec3 dark = c * 0.20 + uInkColor * ln * 0.55;
+          c = mix(dark, clamp(c * 1.12 + 0.015, 0.0, 1.0), fig);
+        } else if (uInk > 0.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
           float ln = rays(d, 46.0, uInk * 0.37) ;
           float burst = smoothstep(0.10, 0.12, r * (0.55 + 0.9 * ln) - 0.02);
           float streak = step(0.32, ln * smoothstep(0.10, 0.55, r) * 1.4);
           float raw = dot(s0.rgb, vec3(0.3, 0.6, 0.1));
-          float tone = smoothstep(0.10, 0.16, raw), bright = smoothstep(2.4, 2.8, raw) * (1.0 - mask);
+          float tone = smoothstep(0.10, 0.16, raw), bright = smoothstep(2.4, 2.8, raw) * (1.0 - fig);
           float hero = smoothstep(0.74, 0.92, mask);
           vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);
           if (uInk < 1.5) {
             vec3 bg = mix(paper, ink, streak);
-            vec3 fig = mix(ink, mix(vec3(0.42, 0.41, 0.44), uInkColor, hero), tone);
-            c = mix(bg, fig, step(0.4, mask));
+            vec3 man = mix(ink, mix(vec3(0.42, 0.41, 0.44), uInkColor, hero), tone);
+            c = mix(bg, man, step(0.5, fig));
             c = mix(c, uInkColor, bright);
           } else {
             vec3 bg = mix(ink, uInkColor, streak * 0.95);
             bg = mix(vec3(1.0), bg, burst);
-            vec3 fig = mix(ink, mix(vec3(0.50, 0.49, 0.52), paper, hero), tone);
-            c = mix(bg, fig, step(0.4, mask));
+            vec3 man = mix(ink, mix(vec3(0.50, 0.49, 0.52), paper, hero), tone);
+            c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);
           }
         }
@@ -230,7 +299,7 @@ export class Post {
         c += g * (0.0025 + 0.07 * c) * (1.0 - lum * 0.6);
         c = max(c, 0.0);
         gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
-      }`, { defines: { TAPS: tier.radialTaps, SMOOTH: tier.samples > 0 ? 0 : 1 } });
+      }`, { defines: { TAPS: tier.blurTaps, SMOOTH: samples > 0 ? 0 : 1 } });
     const tri = new THREE.BufferGeometry();
     tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.quad = new THREE.Mesh(tri, this.final);
@@ -261,23 +330,37 @@ export class Post {
     this.renderer.render(this.quad, this.cam);
   }
 
-  render(scene: THREE.Scene, camera: THREE.Camera, mirror: THREE.Camera | null): void {
+  private count(name: string, run: () => void): void {
+    if (!this.counting) { run(); return; }
+    const i = this.renderer.info.render, calls = i.calls, triangles = i.triangles;
+    run();
+    this.tally[name] = [i.calls - calls, i.triangles - triangles];
+  }
+
+  render(scene: THREE.Scene, camera: THREE.Camera, mirror: THREE.Camera | null, shadows: boolean): void {
     const r = this.renderer;
     const sw = this.width, sh = this.height;
     this.scene.viewport.set(0, 0, sw, sh);
     this.scene.scissor.set(0, 0, sw, sh);
     this.uv.value.set(sw / this.w, sh / this.h);
     this.texel.value.set(1 / this.w, 1 / this.h);
+    this.spread.value = (1.1 + 2.6 * Math.max(0, this.look.dof.value - 0.5)) * (sh / 683);
+    r.shadowMap.autoUpdate = false;
+    r.shadowMap.needsUpdate = false;
     if (mirror) {
       r.setRenderTarget(this.mirror);
       r.clear();
-      r.render(scene, mirror);
-      r.shadowMap.autoUpdate = false;
+      this.count('mirror', () => r.render(scene, mirror));
     }
+    // The mirror sees only some bodies, so the shadow map waits for the main view.
+    r.shadowMap.needsUpdate = shadows;
     r.setRenderTarget(this.scene);
     r.clear();
-    r.render(scene, camera);
-    r.shadowMap.autoUpdate = true;
+    this.count('scene', () => r.render(scene, camera));
+    this.count('post', () => this.finish());
+  }
+
+  private finish(): void {
     this.draw(this.farPass, this.far);
     const g = this.glow;
     this.draw(this.brightPass, g[0]!);

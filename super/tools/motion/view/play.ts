@@ -12,11 +12,16 @@ registerHooks({
 
 const REST = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
 
-/** A raid played by the real simulation with robots on both sides. */
-export async function play(seed: number, defenders = 7, mode = 'match'): Promise<{ view: RaidView; events: Raid['events']; step(): number }> {
+/** Opens raids in the real simulation. `side` -1 lets robots play both teams. */
+export async function sessions(): Promise<(seed: number, side: 0 | -1, difficulty?: 'easy' | 'normal' | 'hard', defenders?: number, mode?: 'raid' | 'match') => Raid> {
   const { loadSim, Raid: Game } = await import('../../../src/sim/index.ts');
   const sim = await loadSim(readFileSync(new URL('../../../assets/sim.wasm', import.meta.url)));
-  const raid = new Game(sim, { seed, difficulty: 'hard', humanSide: -1, humanSlot: 0, mode: mode as 'match', defenders });
+  return (seed, side, difficulty = 'hard', defenders = 7, mode = 'raid') => new Game(sim, { seed, difficulty, humanSide: side, humanSlot: 0, mode, defenders });
+}
+
+/** A match played with robots on both sides. */
+export async function play(seed: number): Promise<{ view: RaidView; events: Raid['events']; step(): number }> {
+  const raid = (await sessions())(seed, -1, 'hard', 7, 'match');
   return {
     view: raid.view,
     events: raid.events,

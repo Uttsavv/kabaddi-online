@@ -4,11 +4,14 @@ import { Arena, parseArena } from './arena';
 import { Crowd } from './crowd';
 import { Director } from './director';
 import { Effects } from './effects';
+import { Floor } from './floor';
+import { Ghosts } from './ghosts';
+import { Pacer } from './pace';
 import { Particles } from './particles';
 import { Post } from './post';
 import { Ribbons } from './ribbons';
-import { Contacts, JOINT, Shades } from './shades';
-import { PHANTOM, TEAM, TEXTURE_FILES, TIERS, clamp, damp, makeShared, ramp, smooth, type Shared, type StageTextures, type Tier } from './shared';
+import { JOINT, Shades } from './shades';
+import { ALPHA, PHANTOM, TEXTURE_FILES, TIERS, clamp, damp, makeShared, ramp, smooth, uniform, type Shared, type StageTextures, type Tier } from './shared';
 
 export type { Shared } from './shared';
 export { TEAM, PHANTOM } from './shared';
@@ -18,15 +21,38 @@ const MAX_ATHLETES = 14;
 const V = new THREE.Vector3(), W = new THREE.Vector3();
 const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2, 1), MIX = new THREE.Color();
 
+interface Body {
+  object: THREE.Object3D;
+  meshes: THREE.Mesh[];
+  sphere: THREE.Sphere;
+  veil: THREE.IUniform<number>;
+  lead: boolean;
+}
+
 interface Loaded {
   arena: Arena;
   crowd: Crowd;
   particles: Particles;
   ribbons: Ribbons;
   shades: Shades;
-  contacts: Contacts;
+  floor: Floor;
+  ghosts: Ghosts;
   effects: Effects;
   post: Post;
+}
+
+/** Large pictures cost four times their size in memory once unpacked, so small tiers keep a smaller copy. Only for pictures without alpha. */
+function shrink(tex: THREE.Texture, size: number): THREE.Texture {
+  const image = tex.image as HTMLImageElement;
+  if (image.width <= size) return tex;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = Math.round((image.height * size) / image.width);
+  const g = canvas.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(image, 0, 0, canvas.width, canvas.height);
+  tex.dispose();
+  return new THREE.CanvasTexture(canvas);
 }
 
 export class Stage {
@@ -43,8 +69,13 @@ export class Stage {
   private readonly rimCool = new THREE.DirectionalLight(0x7ab4ff, 1.5);
   private readonly sky = new THREE.HemisphereLight(0xaec4ff, 0x2a2436, 0.18);
   private readonly energy = new THREE.PointLight(0xff8030, 0, 7, 1.6);
-  private readonly worlds: Float32Array[] = [];
-  private readonly athletes: THREE.Object3D[] = [];
+  private readonly athletes: Body[] = [];
+  private readonly order = new Float32Array(MAX_ATHLETES);
+  private readonly pacer: Pacer;
+  /** Called when the graphics context comes back empty. Resolve once everything the caller uploaded is back in place. */
+  onRestore: (() => Promise<void> | void) | null = null;
+  private lost = false;
+  private frames = 0;
   private readonly mirrorCam = new THREE.PerspectiveCamera();
   private parts: Loaded | null = null;
   private width = 844;
@@ -52,13 +83,13 @@ export class Stage {
   private dpr = 1;
   private beat = 0;
   private threat = 0;
-  private frame = 16.7;
   private last = 0;
-  private held = 0;
   private tick = -1;
+  private phase: RaidView['phase'] = 'over';
 
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.tier = TIERS[quality];
+    this.pacer = new Pacer(this.tier.minScale, this.tier.mirror ? 2 : 1);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     const r = this.renderer;
     r.autoClear = false;
@@ -68,6 +99,10 @@ export class Stage {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.info.autoReset = false;
+    // Asking for shader errors blocks the main thread, so only automated runs do it.
+    r.debug.checkShaderErrors = navigator.webdriver;
+    canvas.addEventListener('webglcontextlost', () => { this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => void this.restore());
     this.key.castShadow = true;
     const s = this.key.shadow;
     s.mapSize.set(this.tier.shadow, this.tier.shadow);
@@ -95,9 +130,14 @@ export class Stage {
     return this.beat;
   }
 
-  get stats(): { calls: number; triangles: number; particles: number; scale: number } {
-    const i = this.renderer.info.render;
-    return { calls: i.calls, triangles: i.triangles, particles: this.parts?.particles.alive() ?? 0, scale: this.parts?.post.scale ?? 1 };
+  get stats(): { calls: number; triangles: number; particles: number; scale: number; programs: number; passes: Post['tally'] } {
+    const { render, programs } = this.renderer.info, p = this.parts;
+    return { calls: render.calls, triangles: render.triangles, particles: p?.particles.alive() ?? 0, scale: p?.post.scale ?? 1, programs: programs?.length ?? 0, passes: p?.post.tally ?? {} };
+  }
+
+  /** Splits `stats` by pass. */
+  set counting(on: boolean) {
+    if (this.parts) this.parts.post.counting = on;
   }
 
   async load(baseUrl: string): Promise<void> {
@@ -113,26 +153,34 @@ export class Stage {
     const tex = Object.fromEntries(TEXTURE_FILES.map((f, i) => [f, images[i]!])) as unknown as StageTextures;
     tex.crowd.premultiplyAlpha = false;
     tex.noise.premultiplyAlpha = false;
+    tex.fx = shrink(tex.fx, this.tier.fx);
+    tex.signs = shrink(tex.signs, this.tier.signs);
     const data = parseArena(bin);
-    const arena = new Arena(data, tex, this.shared, this.renderer);
+    const arena = new Arena(data, tex, this.shared, Math.min(this.tier.anisotropy, this.renderer.capabilities.getMaxAnisotropy()));
     const crowd = new Crowd(data.seats, tex, this.shared, this.tier.crowd);
     const particles = new Particles(this.tier.particles, tex, this.shared);
     const ribbons = new Ribbons(tex);
     const shades = new Shades(tex, this.shared);
-    const contacts = new Contacts(MAX_ATHLETES);
-    const effects = new Effects(particles, ribbons, shades, this.shared);
+    const floor = new Floor(this.shared);
+    const ghosts = new Ghosts(this.tier.ghosts, tex, this.shared);
+    const effects = new Effects(particles, ribbons, shades, ghosts, this.shared);
     const post = new Post(this.renderer, tex, this.tier, this.shared.time);
+    crowd.mesh.renderOrder = -2;
     this.scene.add(arena.group, crowd.mesh);
     this.light();
-    this.scene.add(contacts.mesh, shades.mesh, ribbons.mesh, particles.mesh);
+    this.scene.add(floor.mesh, ghosts.group, shades.mesh, ribbons.mesh, particles.mesh);
     arena.mirror.value = post.mirror.texture;
     arena.mirrorOn.value = this.tier.mirror ? 1 : 0;
-    this.parts = { arena, crowd, particles, ribbons, shades, contacts, effects, post };
+    this.parts = { arena, crowd, particles, ribbons, shades, floor, ghosts, effects, post };
     this.resize(this.width, this.height, this.dpr);
   }
 
   /** One panorama of the finished arena lights every athlete, so skin and cloth pick up the boards, stands and rigs. */
   private light(): void {
+    this.scene.environment?.dispose();
+    this.scene.environment = null;
+    const hidden = this.scene.children.filter((o) => o.visible && !(o as THREE.Light).isLight && o !== this.parts?.arena.group && o !== this.parts?.crowd.mesh && this.parts);
+    for (const o of hidden) o.visible = false;
     const box = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.7, 4.3), side: THREE.DoubleSide }));
     box.position.set(-3, 9, 3.4);
     box.rotation.x = Math.PI / 2;
@@ -147,25 +195,83 @@ export class Stage {
     gen.dispose();
     this.scene.environment = env.texture;
     this.scene.environmentIntensity = 0.42;
+    for (const o of hidden) o.visible = true;
+  }
+
+  /** Draws every kind of thing once, out of sight, so no shader is left to build when play starts. Call after the athletes are added. */
+  async warm(): Promise<void> {
+    const p = this.parts;
+    if (!p) return;
+    const { shades, ribbons, particles, floor, ghosts } = p;
+    const all = [shades.mesh, ribbons.mesh, particles.mesh, floor.mesh, ...ghosts.slots.map((s) => s.mesh)], skins = new Set<THREE.Material>();
+    for (const b of this.athletes) b.object.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o.material.transparent) all.push(o);
+      else skins.add(o.material);
+    });
+    const was = all.map((m) => m.visible), counts = all.map((m) => (m.geometry as THREE.InstancedBufferGeometry).instanceCount);
+    const show = () => all.forEach((m) => { m.visible = true; if (m.geometry instanceof THREE.InstancedBufferGeometry) m.geometry.instanceCount = Math.max(1, m.geometry.instanceCount); });
+    show();
+    const { position, quaternion } = this.camera, from = position.clone(), facing = quaternion.clone();
+    position.set(-8, 3, 0);
+    this.camera.lookAt(0, 0.8, 0);
+    this.camera.updateMatrixWorld();
+    await this.renderer.compileAsync(this.scene, this.camera);
+    show();
+    for (const b of this.athletes) { b.sphere.radius = 1e3; for (const m of b.meshes) m.layers.enable(1); }
+    this.renderer.info.reset();
+    // Athlete skins swap between two programs by distance, so both are drawn once. The program key follows the order the defines were added in, and a swap adds NEAR last.
+    for (const m of skins) if (m.defines && 'NEAR' in m.defines) {
+      delete m.defines.NEAR;
+      m.defines.NEAR = '';
+      m.needsUpdate = true;
+    }
+    for (let i = 0; i < 2; i++) {
+      p.post.render(this.scene, this.camera, this.tier.mirror ? this.mirrorCam : null, true);
+      for (const m of skins) {
+        const d = (m.defines ??= {});
+        if ('NEAR' in d) delete d.NEAR;
+        else d.NEAR = '';
+        m.needsUpdate = true;
+      }
+    }
+    position.copy(from);
+    quaternion.copy(facing);
+    this.camera.updateMatrixWorld();
+    all.forEach((m, i) => { m.visible = was[i]!; if (m.geometry instanceof THREE.InstancedBufferGeometry) m.geometry.instanceCount = counts[i]!; });
+  }
+
+  private async restore(): Promise<void> {
+    if (!this.parts) return;
+    this.light();
+    await this.onRestore?.();
+    await this.warm();
+    this.last = 0;
+    this.lost = false;
   }
 
   /** Athletes go in the same order as `raid.players`. */
   addAthlete(object: THREE.Object3D, team: Side): void {
+    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), lead: false };
     object.userData.team = team;
     object.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.castShadow = true;
-        o.frustumCulled = false;
-        o.layers.enable(1);
-        this.stamp(o, object);
-      }
+      if (!(o instanceof THREE.Mesh)) return;
+      const solid = !(o.material as THREE.Material).transparent;
+      o.castShadow = solid;
+      o.frustumCulled = true;
+      Object.assign(o, { boundingSphere: body.sphere });
+      if (!solid) return;
+      o.layers.enable(1);
+      body.meshes.push(o);
+      this.stamp(o, body);
     });
-    this.athletes.push(object);
+    this.athletes.push(body);
+    this.parts?.ghosts.add(object);
     this.scene.add(object);
   }
 
-  /** Opaque athlete materials write a constant alpha, 1 for the raider and 0.6 for the rest, which the post pass reads as its figure mask. */
-  private stamp(mesh: THREE.Mesh, athlete: THREE.Object3D): void {
+  /** Opaque athlete materials write a constant alpha that the post pass reads as its figure mask, and can thin out to a screen of dots with only the outline kept. */
+  private stamp(mesh: THREE.Mesh, body: Body): void {
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       if (m.transparent) continue;
       m.blending = THREE.CustomBlending;
@@ -173,11 +279,24 @@ export class Stage {
       m.blendDst = THREE.ZeroFactor;
       m.blendSrcAlpha = THREE.ConstantAlphaFactor;
       m.blendDstAlpha = THREE.ZeroFactor;
+      const build = m.onBeforeCompile, key = m.customProgramCacheKey();
+      m.customProgramCacheKey = () => `${key}|veil`;
+      m.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) => {
+        build.call(m, s, r);
+        s.uniforms.uVeil = body.veil;
+        const rim = s.fragmentShader.includes('#include <normal_pars_fragment>') ? '0.30 * smoothstep(0.55, 0.95, 1.0 - abs(normalize(vNormal).z)) * step(uVeil, 0.97)' : '0.0';
+        s.fragmentShader = s.fragmentShader.replace('void main() {', () => `uniform float uVeil;
+          void main() {
+            if (uVeil > 0.004) {
+              float dots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+              if (dots >= 1.0 - uVeil + ${rim}) discard;
+            }`);
+      };
     }
     const before = mesh.onBeforeRender;
     mesh.onBeforeRender = (...a) => {
       before.apply(mesh, a);
-      if (!a[4].transparent) a[4].blendAlpha = athlete.userData.lead ? 1 : 0.6;
+      if (!a[4].transparent) a[4].blendAlpha = body.lead ? ALPHA.raider : ALPHA.body;
     };
   }
 
@@ -185,30 +304,60 @@ export class Stage {
     const p = this.parts;
     if (!p) return;
     const dt = clamp(realDt, 0, 0.1), s = this.shared;
-    if (raid.tick < this.tick) this.director.reset();
+    if (raid.tick < this.tick || (raid.phase === 'intro' && this.phase !== 'intro')) {
+      this.director.reset();
+      p.effects.reset();
+      p.floor.clear();
+    }
+    this.phase = raid.phase;
     this.tick = raid.tick;
     s.time.value += dt;
     s.worldTime.value += dt * clamp(raid.flow, 0, 1.5);
     s.danger.value = damp(s.danger.value, raid.danger, 6, dt);
     p.effects.update(raid, events, poses, dt);
+    this.director.aspect = this.width / this.height;
+    for (let i = 0; i < raid.players.length && i < MAX_ATHLETES; i++) {
+      const w = poses[i]?.world;
+      this.director.chest[i] = w ? Math.atan2(w[JOINT.upperArmL]! - w[JOINT.upperArmR]!, w[JOINT.upperArmR + 2]! - w[JOINT.upperArmL + 2]!) : NaN;
+    }
     this.director.update(raid, events, dt);
     this.frameCamera();
-    const raider = raid.players.find((q) => q.raider);
-    const pose = raider ? poses[raid.players.indexOf(raider)] : undefined;
+    let raider: PlayerView | undefined, pose: Pose | undefined;
+    for (let i = 0; i < raid.players.length; i++) if (raid.players[i]!.raider) { raider = raid.players[i]; pose = poses[i]; }
     this.lights(raid, raider, dt);
 
     p.ribbons.update(s.worldTime.value);
-    p.shades.update(this.camera, s.time.value, dt);
-    this.worlds.length = 0;
-    raid.players.forEach((q, i) => {
-      const w = poses[i]?.world;
-      if (w && this.worlds.length < MAX_ATHLETES) this.worlds.push(w);
-      const a = this.athletes[i];
-      if (a) a.userData.lead = q.raider;
-    });
-    p.contacts.update(this.worlds);
+    p.shades.update(this.camera, dt);
+    p.ghosts.update();
+    p.floor.update(raid, events, poses, dt);
+    p.floor.flush();
+    this.sort(raid, poses);
     p.particles.flush();
     this.screen(raid, raider, pose, dt);
+  }
+
+  /** Bounds and orders the bodies: nearest drawn first, only the nearest few reflected. */
+  private sort(raid: RaidView, poses: readonly Pose[]): void {
+    const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
+    for (let i = 0; i < n; i++) {
+      const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
+      b.lead = q.raider;
+      b.veil.value = this.director.veil[i]!;
+      b.sphere.radius = 1.35;
+      if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
+      else b.sphere.center.set(q.x, q.y + 1, q.z);
+      order[i] = b.sphere.center.distanceTo(camera.position);
+    }
+    for (let i = 0; i < n; i++) {
+      let nearer = 0;
+      for (let k = 0; k < n; k++) if (order[k]! < order[i]!) nearer++;
+      const b = athletes[i]!, shown = nearer < this.tier.reflected && b.veil.value < 0.5;
+      for (const m of b.meshes) {
+        m.renderOrder = nearer - 60;
+        if (shown) m.layers.enable(1);
+        else m.layers.disable(1);
+      }
+    }
   }
 
   private frameCamera(): void {
@@ -241,7 +390,13 @@ export class Stage {
     this.key.intensity = 3.1 * dim * (1 - 0.25 * ph);
     this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(fx, 0.55, fz), 1.15);
     this.energy.color.copy(s.energyColor.value).lerp(MIX.setRGB(1, 0.85, 0.7), 0.25);
-    this.energy.intensity = s.energy.value * 10;
+    this.energy.intensity = s.energy.value * 6;
+    const d = this.director, fill = d.staged === 'hero' ? d.focus : 0;
+    if (fill > 0.01) {
+      this.energy.position.lerpVectors(d.look, d.position, 0.55).setY(2.1);
+      this.energy.color.setRGB(1, 0.86, 0.72);
+      this.energy.intensity = 9 * fill;
+    }
     MIX.copy(NEUTRAL).lerp(ramp(raid.raidingSide).main, smooth(0.45, 0.9, s.excitement.value) * 0.9).lerp(COLD, ph);
     p.arena.update(MIX, 1);
     p.crowd.wash.value.lerp(MIX, Math.min(1, dt * 4));
@@ -262,9 +417,10 @@ export class Stage {
       this.project(r.x, h, r.z, q);
       L.focus.value.set(clamp(q.x, 0.15, 0.85), clamp(q.y, 0.2, 0.8));
     }
-    L.speed.value = d.cut ? 0 : damp(L.speed.value, clamp(d.rush * 0.75 + e.flash * 0.8 + (r?.act === 'strike' ? 0.35 + 0.65 * (r?.charge ?? 0) : 0), 0, 1.4), 12, dt);
-    const lines = Math.max(smooth(0.45, 1, d.rush) * (r?.awake ? 1 : 0.55), r?.act === 'strike' ? 0.4 + 0.6 * r.charge : 0, 0);
-    L.lines.value = damp(L.lines.value, d.staged === 'hero' ? 0 : lines, 10, dt);
+    L.speed.value = d.cut ? 0 : e.rip;
+    const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
+    L.lines.value = damp(L.lines.value, d.staged === 'hero' ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, s.phantom.value * 0.35), 12, dt);
+    L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r ? Math.max(r.act === 'charge' ? r.charge : 0, r.awake ? 0.7 : 0) : 0, 8, dt);
     L.ink.value = e.ink;
     L.inkColor.value.copy(e.inkColor);
@@ -290,13 +446,13 @@ export class Stage {
       v.set(q.x, q.y, k.reach * (1 - (1 - t) ** 2.2), k.amp * (1 - t) ** 1.4 * smooth(0, 0.22, t));
     });
 
-    const danger = d.staged === 'hero' ? 0 : s.danger.value;
+    const danger = d.staged && d.staged !== 'phantom' ? 0 : s.danger.value;
     this.beat = (this.beat + dt * (1.1 + 1.5 * danger)) % 1;
     const b = this.beat;
     L.beat.value = Math.exp(-b * 9) + 0.65 * Math.exp(-Math.max(0, b - 0.24) * 11) * (b > 0.24 ? 1 : 0);
     L.danger.value = danger;
     const mag = Math.hypot(raid.threatX, raid.threatZ);
-    this.threat = damp(this.threat, mag > 0.01 && !d.staged ? clamp(0.6 + 0.5 * raid.danger, 0, 1) : 0, 8, dt);
+    this.threat = damp(this.threat, mag > 0.01 && !d.staged ? smooth(0.2, 0.55, raid.danger) : 0, mag > 0.01 ? 16 : 6, dt);
     if (mag > 0.01) {
       const y = d.yaw, side = (-Math.sin(y) * raid.threatX + Math.cos(y) * raid.threatZ) / mag, front = (Math.cos(y) * raid.threatX + Math.sin(y) * raid.threatZ) / mag;
       L.threat.value.set(side, Math.min(front, 0), this.threat);
@@ -304,31 +460,21 @@ export class Stage {
       L.threat.value.x /= n;
       L.threat.value.y /= n;
     } else L.threat.value.z = this.threat;
-    L.threatColor.value.copy(TEAM[(1 - raid.raidingSide) as Side].main).lerp(MIX.setRGB(0.9, 0.03, 0.02), 0.93);
   }
 
   render(): void {
     const p = this.parts;
     if (!p) return;
-    this.pace(p.post);
-    this.renderer.info.reset();
-    p.arena.mirrorSize.value.set(p.post.width, p.post.height);
-    p.post.render(this.scene, this.camera, this.tier.mirror ? this.mirrorCam : null);
-  }
-
-  private pace(post: Post): void {
+    if (this.lost) return;
     const now = performance.now(), ms = now - this.last;
     this.last = now;
-    if (!this.adaptive || ms > 250) return;
-    this.frame += (ms - this.frame) * 0.06;
-    if (++this.held < 45) return;
-    if (this.frame > 18.2 && post.scale > this.tier.minScale) {
-      post.scale = Math.max(this.tier.minScale, post.scale - 0.08);
-      this.held = 0;
-    } else if (this.frame < 17.0 && post.scale < 1 && this.held > 240) {
-      post.scale = Math.min(1, post.scale + 0.05);
-      this.held = 0;
-    }
+    if (this.adaptive) this.pacer.frame(ms);
+    p.post.scale = this.adaptive ? this.pacer.scale : 1;
+    const relief = this.adaptive ? this.pacer.relief : 0, mirror = this.tier.mirror && relief < 1;
+    p.arena.mirrorOn.value = mirror ? 1 : 0;
+    this.renderer.info.reset();
+    p.arena.mirrorSize.value.set(p.post.width, p.post.height);
+    p.post.render(this.scene, this.camera, mirror ? this.mirrorCam : null, relief < (this.tier.mirror ? 2 : 1) || (this.frames++ & 1) === 0);
   }
 
   resize(w: number, h: number, dpr: number): void {

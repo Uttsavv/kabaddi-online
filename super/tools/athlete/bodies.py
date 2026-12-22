@@ -1,9 +1,10 @@
+import os
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
-from mh import *; from bones import *; from tpose import solve; from reg import fam,vnorm
+from mh import *; from bones import *; from tpose import solve; from reg import fam,vnorm; import faces
 C2=np.load('out/ids2.npy')
-# name: sculpt, head pick, height, head scale, width(x,z of torso/limbs), head tweak
-BUILDS=[('raider','a55c995c',33,1.80,.97,{}),('raider2','65836fbb',38,1.79,1.0,{}),('corner','c370d7b2',34,1.93,.97,{20:-.5}),('cover','4539cc20',35,1.72,.98,{20:-.5}),('tall','9311f4f8',26,1.95,.96,{})]
-FAT={'raider':(.10,.12,.10),'raider2':(.12,.12,.08),'corner':(.08,.14,.12),'cover':(.06,.12,.08),'tall':(.12,.14,.08)}
+# name, sculpt, height, head scale
+BUILDS=[('raider','a55c995c',1.80,.97),('raider2','65836fbb',1.79,1.0),('corner','c370d7b2',1.93,.97),('cover','4539cc20',1.72,.98),('tall','9311f4f8',1.95,.96)]
+FAT={'raider':(.10,.12,-.05),'raider2':(.12,.12,-.01),'corner':(.08,.14,.05),'cover':(.06,.12,.01),'tall':(.12,.14,-.01)}
 L=lod(1); F=L['faces']; W,hand,head,foot=fam(L); m=model(1,True)
 from mhr import FACE_EXPRESSION_NAMES as FE
 def lbsmats(s):
@@ -18,7 +19,7 @@ def corr(P):
 if __name__=='__main__':
     S=L['shape_vectors'][:45]
     # check inverse LBS assumption
-    for name,sc,hp,H,hs,tw in BUILDS:
+    for name,sc,H,hs in BUILDS:
         z=np.load(f'out/r_{sc}.npz'); P=torch.tensor(z['P'])[None].float(); I=torch.tensor(z['I'])[None].float(); s=float(z['s']); Rr=float(z['R'])
         R0=np.array([[1,0,0],[0,np.cos(Rr),-np.sin(Rr)],[0,np.sin(Rr),np.cos(Rr)]])
         x=((z['x']-z['T'])@R0)/s*100
@@ -28,10 +29,11 @@ if __name__=='__main__':
         # genital region back to the smooth model surface
         d=rest-b0; bc=b0/100
         cr=np.exp(-((bc[:,0]/.05)**2+((bc[:,1]-.86)/.07)**2)**2)*(bc[:,2]>.02); d*=(1-cr)[:,None]
-        hc=np.zeros(45); hc[20:40]=C2[hp][20:40]
-        for k,val in tw.items(): hc[k]+=val
-        rest=b0+d+np.tensordot(hc,S,1)
-        P2,_=solve(P); 
+        hc=faces.coeffs(name,C2)
+        rest=b0+d+np.tensordot(hc,S,1)+100*faces.delta(name,L['base_shape']/100)
+        cache=f'out/t_{sc}.npy'
+        if not os.path.exists(cache): np.save(cache,solve(P)[0].numpy())
+        P2=torch.tensor(np.load(cache))
         _,sk=m(I,P2,None); R,t=lbsmats(sk); A,b=blend(R,t); c,_=corr(P2)
         X=(np.einsum('nij,nj->ni',A,rest+c)+b)/100; J=sk[0,:,:3].numpy()/100
         k=H/(X[:,1].max()-X[:,1].min())*1.0

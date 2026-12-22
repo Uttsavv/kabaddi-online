@@ -27,6 +27,15 @@ pub(crate) fn slide_to_rest(p: &mut Player, friction: f32, dt: f32) {
     p.vel = p.vel.norm_or(V2::ZERO) * (l - friction * dt).max(0.0);
 }
 
+impl World {
+    /// Square to the raider with the nerve to take him on.
+    pub(crate) fn braced(&self, i: usize) -> bool {
+        let p = &self.p[i];
+        let square = p.facing().dot((self.r().pos - p.pos).norm_or(p.facing())) > 0.4;
+        square && (p.human || p.brain.nerve > T.level(self.config.difficulty).brace) && !self.immune(TackleKind::Block)
+    }
+}
+
 impl Sim {
     /// Advances one 60 Hz tick. `None` leaves that player to the robots.
     pub fn step(&mut self, people: &[Option<Input>; PLAYERS]) {
@@ -41,6 +50,7 @@ impl Sim {
         self.time += dt;
         self.phase_t += dt;
         self.remember(self.w.flow);
+        let frozen = self.w.flow <= T.stop_flow;
         self.squad_think(dt);
         let mirror = if self.raiding == 1 { -1.0 } else { 1.0 };
         for (i, person) in people.iter().enumerate() {
@@ -55,7 +65,7 @@ impl Sim {
             };
             let p = &mut self.p[i];
             p.human = person.is_some();
-            latch(p, &input);
+            latch(p, &input, frozen);
             if self.p[i].raider {
                 self.raider_act(&input, lead_dt);
             } else if self.p[i].side != self.raiding {
@@ -64,10 +74,27 @@ impl Sim {
                 self.teammate_act(i, dt);
             }
         }
+        self.stand_up(dt);
         self.pile_step(dt);
         self.bodies();
-        self.rules_step(dt);
+        self.rules_step(dt, lead_dt);
         self.sense_step(dt);
+    }
+
+    /// The moment a raid leaves three men standing they rise to it, once.
+    fn stand_up(&mut self, dt: f32) {
+        self.rally_t = (self.rally_t - dt).max(0.0);
+        if self.stood || self.phase != Phase::Raid || !self.last_stand() || self.tags == 0 || self.active() == 0 {
+            return;
+        }
+        self.stood = true;
+        self.slow = self.slow.max(T.stand_ticks);
+        self.slow_flow = T.stand_flow;
+        for i in self.defenders() {
+            self.p[i].brain.nerve = 1.0;
+        }
+        self.squad.heat += 0.8;
+        self.squad.cool = 0.0;
     }
 
     fn run_clock(&mut self) {
@@ -84,6 +111,10 @@ impl Sim {
         } else if w.slow > 0 {
             w.slow -= 1;
             (w.slow_flow, w.slow_flow)
+        } else if w.phase == Phase::Raid && w.r().act == Act::Charge {
+            (lerp(1.0, T.charge_flow, w.r().charge), 1.0)
+        } else if w.phase == Phase::Raid && w.awake() {
+            (T.awake_flow, 1.0)
         } else {
             (1.0, 1.0)
         };
@@ -149,8 +180,9 @@ impl Sim {
             let closing = w.p[ri].vel.dot((w.p[i].pos - w.p[ri].pos).norm_or(V2::ZERO));
             if push_apart(&mut w.p, ri, i, 0.35) && closing > 1.5 {
                 match w.p[i].act {
-                    Act::Windup if w.p[i].act_t > 0.1 && !w.immune(w.p[i].tackle) => caught = Some(i),
+                    Act::Windup if w.p[i].act_t > 0.2 && !w.p[i].sham && !w.immune(w.p[i].tackle) => caught = Some(i),
                     Act::Tackle | Act::Windup => {}
+                    Act::Move if closing > T.brush_speed && w.braced(i) => caught = Some(i),
                     _ if closing > T.brush_speed => brushed = Some(i),
                     _ => {}
                 }
@@ -160,9 +192,22 @@ impl Sim {
         if let Some(i) = caught
             && self.phase == Phase::Raid
         {
+            let kind = self.choose_tackle(i);
             let p = &mut self.p[i];
+            let waiting = p.act == Act::Move;
+            if waiting {
+                p.tackle = kind;
+            }
             p.dir = p.facing();
-            self.grab(i);
+            p.vel = V2::ZERO;
+            p.live = true;
+            p.sham = false;
+            p.start(Act::Tackle, T.hold(kind).active, 0.0);
+            p.clasp = if waiting { T.walk_in_ticks } else { T.clasp_ticks };
+            if waiting {
+                let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: self.raider as i8, tackle: kind, pos: self.p[i].pos, ..Event::default() };
+                self.emit(e);
+            }
         } else if let Some(i) = brushed
             && self.phase == Phase::Raid
         {
@@ -176,9 +221,9 @@ impl Sim {
     }
 }
 
-/// Presses are remembered for a few ticks so an early thumb still counts.
-fn latch(p: &mut Player, input: &Input) {
-    let edge = |now: bool, was: bool, buf: u8| if now && !was { T.buffer_ticks } else { buf.saturating_sub(1) };
+/// Presses are remembered for a few ticks so an early thumb still counts, and for as long as a hit stop holds the picture still.
+fn latch(p: &mut Player, input: &Input, frozen: bool) {
+    let edge = |now: bool, was: bool, buf: u8| if now && !was { T.buffer_ticks } else { buf.saturating_sub(!frozen as u8) };
     p.buf_attack = edge(input.attack, p.was_attack, p.buf_attack);
     p.buf_evade = edge(input.evade, p.was_evade, p.buf_evade);
     p.buf_awaken = edge(input.awaken, p.was_awaken, p.buf_awaken);

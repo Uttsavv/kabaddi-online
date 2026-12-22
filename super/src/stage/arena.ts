@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COURT } from '../contract';
-import { OVERLAY, type Shared, type StageTextures, uniform } from './shared';
+import { ALPHA, OVERLAY, type Shared, type StageTextures, uniform } from './shared';
 
 const BOARD_X = 10.8;
 const BOARD_Z = 9.4;
@@ -56,12 +56,13 @@ export class Arena {
   readonly mirrorSize = uniform(new THREE.Vector2(1, 1));
   readonly mirrorOn = uniform(0);
 
-  constructor(data: ArenaData, tex: StageTextures, private readonly shared: Shared, seed: THREE.WebGLRenderer) {
+  constructor(data: ArenaData, tex: StageTextures, private readonly shared: Shared, anisotropy: number) {
     for (const t of [tex.mat, tex.noise, tex.signs]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     tex.signs.colorSpace = THREE.SRGBColorSpace;
-    tex.mat.anisotropy = tex.signs.anisotropy = Math.min(8, seed.capabilities.getMaxAnisotropy());
+    tex.mat.anisotropy = tex.signs.anisotropy = anisotropy;
     this.mat = this.buildMat(tex);
     this.group.add(this.buildShell(data), this.buildSigns(tex), this.mat, this.buildBeams(data, tex), this.buildFlares(data));
+    this.mat.renderOrder = -3;
   }
 
   private base() {
@@ -90,7 +91,7 @@ export class Arena {
           vC = mix(vC, mix(vec3(0.010, 0.014, 0.034), uWash * 0.05, 0.35 + 0.3 * sweep) * (0.7 + 0.6 * uExcite), haze);
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `varying vec3 vC; void main() { gl_FragColor = vec4(vC, 0.0); }`,
+      fragmentShader: `varying vec3 vC; void main() { gl_FragColor = vec4(vC, ${ALPHA.stands.toFixed(2)}); }`,
       side: THREE.DoubleSide,
     }));
     m.frustumCulled = false;
@@ -164,7 +165,7 @@ export class Arena {
           float fw = max(fwidth(dots.x), fwidth(dots.y));
           vec2 f = abs(fract(dots) - 0.5);
           float led = mix(smoothstep(0.5, 0.22, max(f.x, f.y)) * 1.7, 1.0, smoothstep(0.25, 0.7, fw));
-          gl_FragColor = vec4(c * led * exp(-max(0.0, vDist - 10.0) * 0.012), 0.0);
+          gl_FragColor = vec4(c * led * exp(-max(0.0, vDist - 10.0) * 0.012), mix(${ALPHA.boards.toFixed(2)}, ${ALPHA.stands.toFixed(2)}, vKind.x));
         }`,
       side: THREE.DoubleSide,
     }));
@@ -256,12 +257,12 @@ export class Arena {
             vec2 muv0 = gl_FragCoord.xy / uMirrorSize; muv0.x = 1.0 - muv0.x;
             muv0 += vec2(-nt.x, nt.y) * 0.012;
             vec4 body = vec4(0.0);
-            for (int i = 0; i < 5; i++) {
-              vec4 b = texture2D(tMirror, muv0 + vec2(mod(float(i), 2.0) * 0.004 - 0.002, float(i - 2) * 0.0065));
+            for (int i = 0; i < 3; i++) {
+              vec4 b = texture2D(tMirror, muv0 + vec2(mod(float(i), 2.0) * 0.004 - 0.002, float(i - 1) * 0.0105));
               float on = smoothstep(0.1, 0.5, b.a);
               body += vec4(b.rgb * on, on);
             }
-            body *= 0.2;
+            body *= 0.3333;
             refl = refl * (1.0 - body.a);
             totalEmissiveRadiance += body.rgb * (0.34 + fres) * 0.9 * polish;
           }
@@ -311,9 +312,9 @@ export class Arena {
         varying vec3 vC; varying float vA; varying vec3 vP; uniform sampler2D tNoise; uniform float uWorld, uExcite;
         void main() {
           float n = texture2D(tNoise, vec2(vP.x + vP.z * 0.7, vP.y * 1.3) * 0.055 + vec2(uWorld * 0.012, -uWorld * 0.006)).r;
-          gl_FragColor = vec4(vC * vA * (0.25 + 1.2 * n * n) * (0.20 + 0.20 * uExcite), 0.0);
+          gl_FragColor = vec4(vC * vA * (0.25 + 1.2 * n * n) * (0.34 + 0.34 * uExcite), 0.0);
         }`,
-      side: THREE.DoubleSide,
+      side: THREE.BackSide,
     }));
     m.frustumCulled = false;
     m.renderOrder = 2;

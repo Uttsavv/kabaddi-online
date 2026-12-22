@@ -18,6 +18,7 @@ export interface BuildInfo {
   eyes: [number[], number[]];
   tint: [number, number, number];
   hair: [number, number, number];
+  iris: [number, number, number];
   /** Resting eyelids, negative is wider open. */
   lids: number;
   lods: [LodInfo, LodInfo];
@@ -41,11 +42,19 @@ export interface Build {
   rest: Float32Array;
   lods: readonly [Lod, Lod];
 }
+export interface AthleteMaps {
+  /** Heads and kits. */
+  color: THREE.DataArrayTexture;
+  /** Body skin and gear. */
+  small: THREE.DataArrayTexture;
+  surface: THREE.DataArrayTexture;
+  hair: THREE.DataTexture;
+  eye: THREE.Texture;
+}
 export interface AthleteKit {
   readonly quality: Quality;
   readonly builds: readonly Build[];
-  readonly color: THREE.DataArrayTexture;
-  readonly surface: THREE.DataArrayTexture;
+  readonly maps: AthleteMaps;
   readonly glyphs: ImageBitmap;
   readonly manifest: Manifest;
   dispose(): void;
@@ -54,16 +63,20 @@ export interface AthleteKit {
 export const POSITION_RANGE = 2.2;
 export const MORPH_RANGE = 0.12;
 export const MORPH_WIDTH = 256;
-export const SURFACE = { head: 0, body: 5, kit: 10, gear: 11, detail: 12 } as const;
-export const COLOR = { head: 0, body: 5, kit: 6, gear: 8, hair: 9 } as const;
+export const SURFACE = { head: 0, body: 5, kit: 10, gear: 11, detail: 12, folds: 13 } as const;
+export const COLOR = { head: 0, kit: 5 } as const;
 
 const HEADS = ['raider', 'raider2', 'corner', 'cover', 'tall'];
-const COLOR_LAYERS = [
-  ...HEADS.map((b) => [`head_${b}_c`, `head_${b}_m`]), ['body_c', 'body_raider_m'], ['kit_ember_c', 'kit_m'], ['kit_volt_c', 'kit_m'], ['gear_c', 'gear_m'], ['hair_c', 'hair_m'],
-];
+const COLOR_LAYERS = [...HEADS.map((b) => [`head_${b}_c`, `head_${b}_m`]), ['kit_ember_c', 'kit_m'], ['kit_volt_c', 'kit_m']];
+const SMALL_LAYERS = [['body_c', 'body_raider_m'], ['gear_c', 'gear_m']];
 const SURFACE_LAYERS = [
   ...HEADS.map((b) => [`head_${b}_n`, `head_${b}_m`]), ...HEADS.map((b) => [`body_${b}_n`, `body_${b}_m`]), ['kit_n', 'kit_m'], ['gear_n', 'gear_m'], ['detail_n', 'detail_m'],
+  ['folds_a', 'folds_am'], ['folds_b', 'folds_bm'],
 ];
+/** Edge length of each stack. Phones run the middle tier, where these come to about 47 MB with mipmaps. */
+export const SIZES: Record<Quality, { color: number; small: number; surface: number; hair: number }> = {
+  low: { color: 512, small: 256, surface: 256, hair: 512 }, medium: { color: 768, small: 512, surface: 448, hair: 1024 }, high: { color: 1024, small: 1024, surface: 1024, hair: 1024 },
+};
 
 /** Stacks pictures into one array texture: rgb from the first of each pair, alpha from one channel of the second. */
 function stack(size: number, layers: readonly string[][], images: ReadonlyMap<string, ImageBitmap>, channel: (layer: number) => number, srgb: boolean): THREE.DataArrayTexture {
@@ -91,6 +104,41 @@ function stack(size: number, layers: readonly string[][], images: ReadonlyMap<st
   t.anisotropy = 4;
   t.needsUpdate = true;
   t.onUpdate = () => { (t.image as { data: Uint8Array | null }).data = null; };
+  return t;
+}
+
+/** Brightness on the left of the picture, coverage on the right. Coverage is topped up down the mip chain so far hair stays as full as near hair. */
+function strands(size: number, image: ImageBitmap): THREE.DataTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size * 2;
+  canvas.height = size;
+  const g = canvas.getContext('2d', { willReadFrequently: true })!;
+  g.setTransform(1, 0, 0, -1, 0, size);
+  g.drawImage(image, 0, 0, size * 2, size);
+  const px = g.getImageData(0, 0, size * 2, size).data;
+  let level = new Uint8Array(size * size * 2);
+  for (let y = 0, o = 0; y < size; y++) for (let x = 0; x < size; x++, o += 2) {
+    level[o] = px[(y * size * 2 + x) * 4];
+    level[o + 1] = px[(y * size * 2 + x + size) * 4];
+  }
+  const mipmaps = [{ data: level, width: size, height: size }];
+  for (let n = size >> 1; n >= 1; n >>= 1) {
+    const next = new Uint8Array(n * n * 2), m = n * 2;
+    for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o += 2) {
+      const i = (y * 2 * m + x * 2) * 2, j = i + m * 2;
+      const a = level[i + 1], b = level[i + 3], c = level[j + 1], d = level[j + 3], w = a + b + c + d;
+      next[o] = w ? (level[i] * a + level[i + 2] * b + level[j] * c + level[j + 2] * d) / w : (level[i] + level[i + 2] + level[j] + level[j + 2]) / 4;
+      next[o + 1] = Math.min(255, w * 0.25 * (n > 32 ? 1.16 : 1));
+    }
+    mipmaps.push({ data: next, width: n, height: n });
+    level = next;
+  }
+  const t = new THREE.DataTexture(mipmaps[0].data, size, size, THREE.RGFormat, THREE.UnsignedByteType);
+  t.mipmaps = mipmaps;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
   return t;
 }
 
@@ -126,7 +174,7 @@ export async function loadAthletes(baseUrl: string, quality: Quality): Promise<A
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
     return r;
   };
-  const names = [...new Set([...COLOR_LAYERS, ...SURFACE_LAYERS].flat()), 'glyphs'];
+  const names = [...new Set([...COLOR_LAYERS, ...SMALL_LAYERS, ...SURFACE_LAYERS].flat()), 'hair', 'eye', 'glyphs'];
   const images = new Map<string, ImageBitmap>();
   const picture = async (n: string): Promise<void> => {
     images.set(n, await createImageBitmap(await (await get(`${n}.webp`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
@@ -134,18 +182,25 @@ export async function loadAthletes(baseUrl: string, quality: Quality): Promise<A
   const [manifest, bin] = await Promise.all([
     get('athletes.json').then((r) => r.json() as Promise<Manifest>), get('athletes.bin').then((r) => r.arrayBuffer()), ...names.map(picture),
   ]);
-  const color = stack(quality === 'low' ? 512 : 1024, COLOR_LAYERS, images, () => 0, true);
-  const surface = stack(quality === 'high' ? 1024 : 512, SURFACE_LAYERS, images, (i) => (i === SURFACE.detail ? 0 : 1), false);
+  const size = SIZES[quality], ao = (): number => 0;
+  const eye = new THREE.Texture(images.get('eye')!);
+  eye.colorSpace = THREE.SRGBColorSpace;
+  eye.flipY = false;
+  eye.anisotropy = 4;
+  eye.needsUpdate = true;
+  const maps: AthleteMaps = {
+    color: stack(size.color, COLOR_LAYERS, images, ao, true), small: stack(size.small, SMALL_LAYERS, images, ao, true),
+    surface: stack(size.surface, SURFACE_LAYERS, images, (i) => (i >= SURFACE.detail ? 0 : 1), false), hair: strands(size.hair, images.get('hair')!), eye,
+  };
   const glyphs = images.get('glyphs')!;
-  for (const [n, i] of images) if (n !== 'glyphs') i.close();
+  for (const [n, i] of images) if (n !== 'glyphs' && n !== 'eye') i.close();
   const builds = manifest.builds.map((info): Build => ({
     info, rest: new Float32Array(info.rest), lods: [readLod(bin, info.lods[0], manifest.expressions.length), readLod(bin, info.lods[1], manifest.expressions.length)],
   }));
   return {
-    quality, manifest, builds, color, surface, glyphs,
+    quality, manifest, builds, maps, glyphs,
     dispose() {
-      color.dispose();
-      surface.dispose();
+      for (const t of Object.values(maps) as THREE.Texture[]) t.dispose();
       glyphs.close();
       for (const b of builds) for (const l of b.lods) { l.geometry.dispose(); l.morphs.dispose(); }
     },

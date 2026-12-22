@@ -4,9 +4,10 @@ import type { Bone, Pose } from '../contract.ts';
 export const PALETTE = 49;
 const index = (b: Bone): number => BONES.findIndex(([n]) => n === b);
 const PARENT = BONES.map(([, p]) => (p === null ? -1 : index(p)));
-const HIPS = index('hips');
+export const HIPS = index('hips');
 const ARMS = (['clavL', 'clavR'] as const).map(index);
 const THIGHS = (['thighL', 'thighR'] as const).map(index);
+export const JOINTS = { arms: ARMS.map((c) => [c + 1, c + 3] as const), legs: THIGHS.map((t) => [t, t + 2] as const) };
 export const HEAD = index('head');
 export const CHEST = index('chest');
 

@@ -8,37 +8,38 @@ export const CELL = {
 export const FACE = { camera: 0, velocity: 1, ground: 2, upright: 3 } as const;
 export const FADE = { erode: 0, soft: 1, reveal: 2 } as const;
 
-export interface Spark {
-  x: number; y: number; z: number;
-  vx: number; vy: number; vz: number;
-  life: number; delay: number;
-  size: number; grow: number; stretch: number; drag: number;
-  color: THREE.Color; bright: number;
+/** How a kind of mark looks. Made once and reused, so a burst allocates nothing. */
+export interface Look {
+  grow: number; stretch: number; drag: number;
+  bright: number;
   /** 0 covers what is behind it, 1 only adds light. */
   add: number;
-  cell: number; angle: number; spin: number; gravity: number;
+  cell: number; gravity: number;
   /** 0 follows the world's dilated clock, 1 real time. */
   real: number;
   fade: number; face: number; heat: number; opacity: number;
+  /** Metres it is pushed away from the lens without moving on screen, so bodies stand in front of it. */
+  behind: number;
 }
 
 const STRIDE = 28;
-const BLANK: Readonly<Spark> = {
-  x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, delay: 0, size: 0.1, grow: 1, stretch: 1, drag: 0, color: new THREE.Color(1, 1, 1), bright: 1, add: 1,
-  cell: CELL.glow, angle: 0, spin: 0, gravity: 0, real: 0, fade: FADE.erode, face: FACE.camera, heat: 0, opacity: 1,
-};
+/** Slots that a caller may adjust after `emit`, which returns the mark's place in `data`. */
+export const SLOT = { delay: 3, grow: 9, stretch: 10, gravity: 19, opacity: 25 } as const;
+const BLANK: Look = { grow: 1, stretch: 1, drag: 0, bright: 1, add: 1, cell: CELL.glow, gravity: 0, real: 0, fade: FADE.erode, face: FACE.camera, heat: 0, opacity: 1, behind: 0 };
+export const look = (over: Partial<Look>): Readonly<Look> => ({ ...BLANK, ...over });
 
 export class Particles {
   readonly mesh: THREE.Mesh;
   readonly capacity: number;
-  private readonly data: Float32Array;
+  readonly data: Float32Array;
   private readonly buffer: THREE.InstancedInterleavedBuffer;
   private readonly geometry = new THREE.InstancedBufferGeometry();
-  private readonly scratch: Spark = { ...BLANK };
   private head = 0;
   private dirtyFrom = 0;
   private dirtyCount = 0;
   private used = 0;
+  private lastWorld = 0;
+  private lastReal = 0;
 
   constructor(capacity: number, tex: StageTextures, private readonly shared: Shared) {
     this.capacity = capacity;
@@ -92,6 +93,7 @@ export class Particles {
             vec3 side = normalize(vec3(toCam.z, 0.0, -toCam.x));
             mv = viewMatrix * vec4(p + side * q.x * size + vec3(0.0, (q.y + 1.0) * size * aSize.z, 0.0), 1.0);
           }
+          mv.xyz *= 1.0 + aLook.z / max(0.6, -mv.z);
           vUv = (vec2(mod(aForm.x, 4.0), 3.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.494) / 4.0;
           vColor = vec4(aColor.rgb * aColor.a, aMode.w);
           vAge = vec4(k, aMode.y, aLook.x, aLook.y * (rests && aMode.z < 1.5 ? 0.6 : 1.0));
@@ -117,21 +119,25 @@ export class Particles {
     this.mesh.renderOrder = 12;
   }
 
-  emit(over: Partial<Spark>): void {
-    const s = Object.assign(this.scratch, BLANK, over);
-    const o = this.head * STRIDE, d = this.data;
-    d[o] = s.x; d[o + 1] = s.y; d[o + 2] = s.z;
-    d[o + 3] = (s.real ? this.shared.time.value : this.shared.worldTime.value) + s.delay;
-    d[o + 4] = s.vx; d[o + 5] = s.vy; d[o + 6] = s.vz; d[o + 7] = s.life;
-    d[o + 8] = s.size; d[o + 9] = s.grow; d[o + 10] = s.stretch; d[o + 11] = s.drag;
-    d[o + 12] = s.color.r; d[o + 13] = s.color.g; d[o + 14] = s.color.b; d[o + 15] = s.bright;
-    d[o + 16] = s.cell; d[o + 17] = s.angle; d[o + 18] = s.spin; d[o + 19] = s.gravity;
-    d[o + 20] = s.real; d[o + 21] = s.fade; d[o + 22] = s.face; d[o + 23] = s.add;
-    d[o + 24] = s.heat; d[o + 25] = s.opacity;
+  emit(k: Readonly<Look>, c: THREE.Color, x: number, y: number, z: number, size: number, life: number, vx = 0, vy = 0, vz = 0, angle = 0, spin = 0, bright = k.bright): number {
+    const at = this.head * STRIDE, d = this.data;
+    let o = at;
+    d[o++] = x; d[o++] = y; d[o++] = z;
+    d[o++] = k.real ? this.shared.time.value : this.shared.worldTime.value;
+    d[o++] = vx; d[o++] = vy; d[o++] = vz; d[o++] = life;
+    d[o++] = size; d[o++] = k.grow; d[o++] = k.stretch; d[o++] = k.drag;
+    d[o++] = c.r; d[o++] = c.g; d[o++] = c.b; d[o++] = bright;
+    d[o++] = k.cell; d[o++] = angle; d[o++] = spin; d[o++] = k.gravity;
+    d[o++] = k.real; d[o++] = k.fade; d[o++] = k.face; d[o++] = k.add;
+    d[o++] = k.heat; d[o++] = k.opacity; d[o] = k.behind;
+    const end = d[at + 3]! + life + 0.3;
+    if (k.real) this.lastReal = Math.max(this.lastReal, end);
+    else this.lastWorld = Math.max(this.lastWorld, end);
     if (this.dirtyCount === 0) this.dirtyFrom = this.head;
     this.dirtyCount = Math.min(this.capacity, this.dirtyCount + 1);
     this.head = (this.head + 1) % this.capacity;
     this.used = Math.min(this.capacity, this.used + 1);
+    return at;
   }
 
   alive(): number {
@@ -145,6 +151,7 @@ export class Particles {
   }
 
   flush(): void {
+    this.mesh.visible = this.used > 0 && Math.max(this.lastWorld - this.shared.worldTime.value, this.lastReal - this.shared.time.value) > 0;
     this.geometry.instanceCount = this.used;
     if (this.dirtyCount === 0) return;
     const tail = Math.min(this.dirtyCount, this.capacity - this.dirtyFrom);

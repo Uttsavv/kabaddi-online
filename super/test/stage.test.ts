@@ -7,14 +7,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
 type Kit = typeof import('../src/stage/director') & typeof import('../src/stage/particles') & typeof import('../src/stage/ribbons') & typeof import('../src/stage/shades')
-  & typeof import('../src/stage/shared') & typeof import('../src/stage/arena') & typeof import('../src/stage/effects') & typeof import('../tools/stage/view/script');
+  & typeof import('../src/stage/shared') & typeof import('../src/stage/arena') & typeof import('../src/stage/effects') & typeof import('../src/stage/pace') & typeof import('../src/stage/floor') & typeof import('../src/stage/ghosts') & typeof import('../src/sim') & typeof import('../tools/stage/view/script');
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const assets = join(root, 'assets/stage');
 const out = mkdtempSync(join(tmpdir(), 'stage-'));
 after(() => rmSync(out, { recursive: true, force: true }));
 await build({
-  stdin: { contents: ['director', 'particles', 'ribbons', 'shades', 'shared', 'arena', 'effects'].map((f) => `export * from './src/stage/${f}';`).concat(`export * from './tools/stage/view/script';`).join('\n'), resolveDir: root, loader: 'ts' },
+  stdin: { contents: ['director', 'particles', 'ribbons', 'shades', 'shared', 'arena', 'effects', 'pace', 'floor', 'ghosts'].map((f) => `export * from './src/stage/${f}';`).concat(`export * from './src/sim';`, `export * from './tools/stage/view/script';`).join('\n'), resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: join(out, 'kit.mjs'), logLevel: 'error',
 });
 const kit = (await import(pathToFileURL(join(out, 'kit.mjs')).href)) as Kit;
@@ -41,7 +41,7 @@ const fakeTextures = () => Object.fromEntries(kit.TEXTURE_FILES.map((f) => [f, n
 
 test('pools never grow, whatever the raid throws at them', () => {
   const shared = kit.makeShared(), tex = fakeTextures(), cap = kit.TIERS.low.particles;
-  const p = new kit.Particles(cap, tex, shared), r = new kit.Ribbons(tex), s = new kit.Shades(tex, shared), fx = new kit.Effects(p, r, s, shared);
+  const p = new kit.Particles(cap, tex, shared), r = new kit.Ribbons(tex), s = new kit.Shades(tex, shared), g = new kit.Ghosts(4, tex, shared), floor = new kit.Floor(shared), fx = new kit.Effects(p, r, s, g, shared);
   const script = new kit.Script(), rng = noise(5);
   const poses = script.raid.players.map(() => ({ rot: new Float32Array(41 * 4), hips: new Float32Array(3), world: new Float32Array(41 * 3).map(() => rng() * 2) }));
   let peak = 0;
@@ -51,9 +51,11 @@ test('pools never grow, whatever the raid throws at them', () => {
     shared.worldTime.value += DT * script.raid.flow;
     fx.update(script.raid, [...script.events, ...(i % 7 ? [] : script.events)], poses, DT);
     r.update(shared.worldTime.value);
+    floor.update(script.raid, script.events, poses, DT);
+    g.update();
     p.flush();
     peak = Math.max(peak, p.alive());
-    assert.ok(fx.shocks.length === 3 && r.pool.length === kit.RIBBONS && s.pool.length === kit.SHADES);
+    assert.ok(fx.shocks.length === 3 && r.pool.length === kit.RIBBONS && s.pool.length === kit.SHADES && floor.count <= kit.MARKS);
   }
   assert.ok(peak > 60 && peak <= cap, `peak ${peak}`);
 });
@@ -63,34 +65,52 @@ function noise(seed: number): () => number {
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-function check(d: InstanceType<Kit['Director']>, raid: import('../src/contract').RaidView, last: { yaw: number; x: number; z: number; y: number } | null, dt: number): { yaw: number; x: number; y: number; z: number } {
+type Raid = import('../src/contract').RaidView;
+type Spot = { yaw: number; x: number; y: number; z: number };
+function check(d: InstanceType<Kit['Director']>, raid: Raid, last: Spot | null, dt: number): Spot {
   const R = kit.RULES, p = d.position;
   assert.ok([p.x, p.y, p.z, d.fov, d.roll, d.yaw, d.controlYaw, d.quaternion.x, d.quaternion.w].every(Number.isFinite));
-  assert.ok(p.y >= R.minHeight, `below the mat: ${p.y}`);
-  assert.ok(d.fov >= 34 && d.fov <= 74);
-  for (const b of raid.players) if (p.y <= b.y + R.bodyTop) assert.ok(Math.hypot(p.x - b.x, p.z - b.z) >= R.bodyRadius - 1e-6, `inside player ${b.id}`);
-  if (last && !d.cut) assert.ok(Math.abs(kit.wrap(d.yaw - last.yaw)) <= R.maxYawRate * dt + 1e-9, 'yaw rate');
-  if (last && !d.cut && raid.tick) assert.ok(Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) < 0.9, `jumped ${Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z)} in ${d.staged}`);
+  assert.ok(p.y >= R.minHeight && Math.abs(p.x) <= R.boundX && Math.abs(p.z) <= R.boundZ, `lens left the hall: ${p.x} ${p.y} ${p.z}`);
+  assert.ok(d.fov >= 30 && d.fov <= 74);
+  assert.ok(Math.abs(kit.wrap(d.yaw - d.baseYaw)) <= R.maxSwing + 1e-6 && Math.abs(kit.wrap(d.controlYaw - d.baseYaw)) <= R.maxSwing + 0.01, 'the view swung out of its cone');
+  raid.players.forEach((b, i) => {
+    if (b.raider && d.staged !== 'hero') assert.equal(d.veil[i], 0, 'the raider is never dissolved');
+    else if (d.staged !== 'hero' && Math.hypot(p.x - b.x, p.z - b.z, Math.max(0, p.y - b.y - 0.4)) < R.clearance) assert.ok(d.veil[i]! > 0.99, `player ${b.id} fills the lens`);
+  });
+  if (last && !d.cut) {
+    assert.ok(Math.abs(kit.wrap(d.yaw - last.yaw)) <= R.maxYawRate * dt + 1e-9, 'yaw rate');
+    const step = Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z);
+    assert.ok(step < 0.8 + Math.max(0, dt - DT) * 14, `jumped ${step} in ${d.staged}`);
+  }
   return { yaw: d.yaw, x: p.x, y: p.y, z: p.z };
 }
 
+/** Where a world point lands on the screen, -1 to 1 each way, or null behind the lens. */
+function seen(d: InstanceType<Kit['Director']>, x: number, y: number, z: number): [number, number] | null {
+  const v = d.position.clone().set(x, y, z).sub(d.position).applyQuaternion(d.quaternion.clone().invert());
+  if (v.z > -0.1) return null;
+  const k = 1 / (Math.tan((d.fov * Math.PI) / 360) * -v.z);
+  return [(v.x * k) / d.aspect, v.y * k];
+}
+const inFrame = (p: [number, number] | null, m = 1): boolean => p !== null && Math.abs(p[0]) <= m && Math.abs(p[1]) <= m;
+
 test('camera obeys its rules through the scripted raid', () => {
-  const s = new kit.Script(), d = new kit.Director(), seen = new Set<string | null>();
-  let last: ReturnType<typeof check> | null = null;
+  const s = new kit.Script(), d = new kit.Director(), shots = new Set<string | null>();
+  let last: Spot | null = null;
   for (let i = 0; i < 60 * 16; i++) {
     s.step(DT);
     d.update(s.raid, s.events, DT);
     last = check(d, s.raid, last, DT);
-    seen.add(d.staged);
+    shots.add(d.staged);
   }
-  for (const k of ['awaken', 'orbit', 'pile', 'line', 'hero']) assert.ok(seen.has(k), `${k} never played`);
+  for (const k of ['awaken', 'phantom', 'hero']) assert.ok(shots.has(k), `${k} never played`);
 });
 
 test('camera obeys its rules through random crowded raids', () => {
   for (let seed = 1; seed <= 30; seed++) {
     const rng = noise(seed * 7919), s = new kit.Script(), d = new kit.Director(), P = s.raid.players;
     s.raid.players.forEach((p) => { p.x = rng() * 12 - 6; p.z = rng() * 9 - 4.5; });
-    let last: ReturnType<typeof check> | null = null;
+    let last: Spot | null = null;
     for (let i = 0; i < 400; i++) {
       const dt = i % 50 === 0 ? 0.06 : DT;
       if (i % 25 === 0) P.forEach((p) => { p.vx = rng() * 14 - 7; p.vz = rng() * 14 - 7; p.act = (['move', 'charge', 'struggle', 'dodge', 'strike'] as const)[Math.floor(rng() * 5)]!; });
@@ -106,19 +126,135 @@ test('camera obeys its rules through random crowded raids', () => {
   }
 });
 
-test('the stick frame holds while the raider keeps a heading and the view swings home', () => {
+const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
+
+test('in real raids the raider is always in view, and so are the line and the chasers on the way home', () => {
+  const tally = { home: 0, line: 0, chasers: 0, near: 0 };
+  for (let seed = 1; seed <= 24; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: (['easy', 'normal', 'hard'] as const)[seed % 3]!, humanSide: -1, humanSlot: 0, mode: 'raid', defenders: 7 });
+    const d = new kit.Director(), v = raid.view;
+    d.aspect = [844 / 390, 16 / 9, 932 / 430][seed % 3]!;
+    let last: Spot | null = null, yaw = 0;
+    for (let i = 0; i < 60 * 40 && v.phase !== 'over'; i++) {
+      raid.step({ moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false });
+      const before = d.controlYaw;
+      d.update(v, raid.events, DT);
+      last = check(d, v, last, DT);
+      if (v.phase !== 'raid') continue;
+      const r = v.players[v.raider]!, moving = Math.hypot(r.vx, r.vz) > 1;
+      if (moving) yaw = Math.max(yaw, Math.abs(kit.wrap(d.controlYaw - before)));
+      if (d.staged === 'awaken') continue;
+      for (const y of [0.1, 1.2, 1.7]) assert.ok(inFrame(seen(d, r.x, r.y + y, r.z), 1.02), `seed ${seed} tick ${v.tick} ${d.staged}: raider off screen at ${y}: ${seen(d, r.x, r.y + y, r.z)}`);
+      const attack = v.raidingSide ? -1 : 1, depth = r.x * attack;
+      if (d.homeward > 0.95 && r.vx * attack < -2 && depth < 3.4) {
+        tally.home++;
+        if ([-3, -1.5, 0, 1.5, 3].some((z) => inFrame(seen(d, 0, 0, r.z + z)))) tally.line++;
+        const chase = v.players.filter((p) => p.side !== r.side && p.onMat && !p.spent && Math.hypot(p.x - r.x, p.z - r.z) < 4 && p.x * attack > depth);
+        tally.near += chase.length;
+        tally.chasers += chase.filter((p) => inFrame(seen(d, p.x, 1, p.z), 1.1)).length;
+      }
+    }
+    assert.ok(yaw < 0.09, `stick frame turned ${yaw} in a tick`);
+    raid.dispose();
+  }
+  assert.ok(tally.home > 200, `only ${tally.home} ticks of running home`);
+  assert.ok(tally.line / tally.home > 0.85, `line in view ${tally.line / tally.home}`);
+  assert.ok(tally.chasers / Math.max(1, tally.near) > 0.85, `chasers in view ${tally.chasers / tally.near}`);
+});
+
+test('the stick frame holds through a run home', () => {
   const s = new kit.Script(), d = new kit.Director(), r = s.raid.players[0]!;
   s.raid.tags = 1;
   r.x = 6;
   for (let i = 0; i < 30; i++) d.update(s.raid, [], DT);
   const start = d.controlYaw;
   r.vx = -6;
-  for (let i = 0; i < 20; i++) { r.x += r.vx * DT; d.update(s.raid, [], DT); }
-  const settled = d.controlYaw;
-  for (let i = 0; i < 36; i++) { r.x += r.vx * DT; d.update(s.raid, [], DT); }
-  assert.ok(Math.abs(kit.wrap(d.yaw - start)) > 0.7, `view swung ${kit.wrap(d.yaw - start)}`);
-  assert.ok(Math.abs(kit.wrap(d.controlYaw - settled)) < 0.2, `stick frame drifted ${kit.wrap(d.controlYaw - settled)}`);
-  r.vx = 0;
-  for (let i = 0; i < 90; i++) d.update(s.raid, [], DT);
-  assert.ok(Math.abs(kit.wrap(d.controlYaw - d.yaw)) < 0.25);
+  for (let i = 0; i < 56; i++) {
+    r.x += r.vx * DT;
+    d.update(s.raid, [], DT);
+    assert.ok(Math.abs(kit.wrap(d.controlYaw - start)) < 0.35, `stick frame drifted ${kit.wrap(d.controlYaw - start)}`);
+  }
+  assert.ok(d.homeward > 0.9);
+});
+
+test('the opening shot lands exactly in the play view', () => {
+  const s = new kit.Script(), d = new kit.Director(), plain = new kit.Director();
+  s.raid.phase = 'intro';
+  for (const p of s.raid.players) p.act = 'ready';
+  let gap = 0;
+  for (let i = 0; i < Math.round(kit.INTRO * 60) + 2; i++) {
+    const was = d.position.clone();
+    d.update(s.raid, [], DT);
+    const { x, y, z } = d.position;
+    s.raid.phase = 'raid';
+    plain.update(s.raid, [], DT);
+    s.raid.phase = 'intro';
+    gap = Math.hypot(x - plain.position.x, y - plain.position.y, z - plain.position.z);
+    if (i === 2) assert.ok(gap > 0.8, 'nothing staged');
+    if (i > 1) assert.ok(was.distanceTo(d.position) < 0.2, 'jump');
+  }
+  assert.equal(d.staged, null);
+  assert.ok(gap < 0.02, `${gap} m from the play view`);
+});
+
+/** A phone whose frame time is a fixed cost plus a cost per pixel, shown on a 60 Hz display. */
+const phone = (fixed: number, pixels: number, cap = 1) => (scale: number, relief: number): number => Math.max(cap, Math.ceil((fixed - relief * 0.8 + pixels * scale * scale) / 16.667 - 1e-6)) * 16.667;
+
+test('resolution falls within half a second when frames run long, then settles', () => {
+  for (const [fixed, pixels] of [[4, 18], [6, 16], [8, 22], [5, 28]] as const) {
+    const pace = new kit.Pacer(0.6), cost = phone(fixed, pixels), changes: number[] = [];
+    let clock = 0, slow = 0, was = 1;
+    for (let i = 0; i < 60 * 60 * 3; i++) {
+      const ms = cost(pace.scale, pace.relief);
+      clock += ms;
+      if (clock > 3000 && ms > 17) slow += ms;
+      pace.frame(ms);
+      if (pace.scale !== was) { changes.push(clock); was = pace.scale; }
+    }
+    assert.ok(changes[0]! < 500, `first reacted after ${changes[0]}`);
+    assert.ok(cost(pace.scale, pace.relief) < 17, `settled slow at ${pace.scale}`);
+    assert.ok(changes.length < 26, `${changes.length} changes in three minutes`);
+    assert.ok(slow / clock < 0.03, `slow for ${slow} ms`);
+  }
+});
+
+test('resolution keeps still for a fast phone, a lone hitch or a display capped at 30', () => {
+  const fast = new kit.Pacer(0.6);
+  for (let i = 0; i < 6000; i++) { fast.frame(i % 90 === 0 ? 60 : 16.7 + (i % 3) * 0.4); assert.equal(fast.scale, 1); }
+  const saver = new kit.Pacer(0.6), cost = phone(4, 6, 2);
+  for (let i = 0; i < 600; i++) saver.frame(cost(saver.scale, saver.relief));
+  assert.equal(saver.scale, 1);
+  assert.equal(saver.relief, 0);
+  for (let i = 0; i < 30; i++) saver.frame(50);
+  assert.ok(saver.scale < 1, 'a capped display can still fall behind');
+});
+
+test('resolution comes back after a passing load', () => {
+  const pace = new kit.Pacer(0.6), heavy = phone(6, 24), light = phone(4, 8);
+  for (let i = 0; i < 300; i++) pace.frame(heavy(pace.scale, pace.relief));
+  const low = pace.scale;
+  assert.ok(low < 0.8);
+  for (let i = 0; i < 60; i++) pace.frame(light(pace.scale, pace.relief));
+  assert.ok(pace.scale === low, 'came back too soon');
+  for (let i = 0; i < 60 * 90; i++) pace.frame(light(pace.scale, pace.relief));
+  assert.equal(pace.scale, 1);
+});
+
+test('full ink is kept for the great hits', () => {
+  const shared = kit.makeShared(), tex = fakeTextures();
+  const fx = new kit.Effects(new kit.Particles(400, tex, shared), new kit.Ribbons(tex), new kit.Shades(tex, shared), new kit.Ghosts(2, tex, shared), shared), s = new kit.Script();
+  const frames = (power: number): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      shared.time.value += DT;
+      fx.update(s.raid, i ? [] : [{ kind: 'tag', actor: 0, target: 1, limb: 'handR', power, combo: 1, x: 1, y: 1, z: 0, dirX: 1, dirZ: 0 }], [], DT);
+      out.push(fx.ink);
+    }
+    return out;
+  };
+  assert.deepEqual(frames(0.3), [3, 3, 0, 0, 0, 0]);
+  assert.deepEqual(frames(1), [1, 1, 2, 3, 0, 0]);
+  assert.ok(!frames(1).includes(1), 'a second charged hit straight after stays light');
+  shared.time.value += kit.INK_REST;
+  assert.ok(frames(1).includes(1));
 });

@@ -1,8 +1,12 @@
+use crate::defender::hop;
 use crate::kinds::*;
 use crate::math::*;
 use crate::step::{locomote, slide_to_rest};
 use crate::tune::{Evade, T, TICK};
 use crate::world::*;
+
+/// How close to a line his own feet will take him.
+const WALL: f32 = 0.06;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Incoming {
@@ -40,8 +44,10 @@ impl World {
             let dist = gap.len();
             let run = (dist - hold.reach).max(0.0) / hold.speed;
             let eta = match d.act {
-                Act::Windup if dist < hold.range + 0.9 => (d.act_span - d.act_t).max(0.0) + run,
-                Act::Tackle if d.act_t < d.act_hit + hold.active => {
+                Act::Windup if d.open_coil && dist < T.coil_dive[1] => (0.3 - d.act_t).max(0.12) + run,
+                Act::Windup if !d.open_coil && dist < hold.range + 0.9 => (d.act_span - d.act_t).max(0.0) + run,
+                Act::Tackle if d.clasp > 0 => 0.0,
+                Act::Tackle if d.live => {
                     let along = gap.dot(d.dir);
                     let miss = (gap - d.dir * along).len();
                     if along < 0.0 || miss > hold.reach + 0.35 {
@@ -91,7 +97,7 @@ impl World {
         }
         let t = r.act_t / r.act_span.max(0.01);
         match r.act {
-            Act::Strike => r.live && r.charge > 0.0,
+            Act::Strike => r.live && r.charge >= T.charge_armour,
             Act::Leap => (0.08..0.88).contains(&t) && matches!(kind, TackleKind::Ankle | TackleKind::Thigh),
             Act::Slide => (0.05..0.85).contains(&t) && matches!(kind, TackleKind::Dash | TackleKind::Block | TackleKind::Waist),
             Act::Dodge if r.evade == EvadeKind::Spin => t < 0.85 && matches!(kind, TackleKind::Waist | TackleKind::Block | TackleKind::Thigh),
@@ -154,12 +160,21 @@ impl Sim {
         let r = self.rm();
         let step = r.vel * dt;
         r.pos += step;
-        // Own momentum can lean on a line but only a deliberate push or a shove crosses it.
-        let out = r.pos.z.abs() - (line - 0.08);
-        if out > 0.0 && matches!(r.act, Act::Dodge | Act::Leap | Act::Slide | Act::Strike | Act::Awaken | Act::Burst) {
-            r.pos.z -= out * r.pos.z.signum();
+        r.pos.x = r.pos.x.max(-T.court.half_length + 0.3);
+        if r.lean >= 1.0 {
+            return;
         }
-        r.pos.x = r.pos.x.clamp(-T.court.half_length + 0.3, T.court.half_length - 0.08);
+        // His own momentum never carries him over a line, whatever he is doing.
+        if r.pos.z.abs() > line - WALL {
+            r.pos.z = (line - WALL) * r.pos.z.signum();
+            if r.vel.z * r.pos.z > 0.0 {
+                r.vel.z = 0.0;
+            }
+        }
+        if r.pos.x > T.court.half_length - WALL {
+            r.pos.x = T.court.half_length - WALL;
+            r.vel.x = r.vel.x.min(0.0);
+        }
     }
 
     fn settle(&mut self, dt: f32) {
@@ -172,6 +187,8 @@ impl Sim {
         }
         slide_to_rest(r, 12.0, dt);
         r.pos += r.vel * dt;
+        r.pos.x = r.pos.x.max(0.3 - T.court.half_length);
+        r.pos.z = r.pos.z.clamp(0.3 - T.court.half_width, T.court.half_width - 0.3);
     }
 
     fn raider_run(&mut self, input: &Input, power: f32, dt: f32) {
@@ -181,7 +198,15 @@ impl Sim {
         let boost = if self.awake() { T.awake_speed } else { 1.0 };
         let r = self.rm();
         locomote(r, stick, face, &T.raider, boost, dt);
-        // Footwork brakes for a line by itself; only leaning on it for a while steps over.
+        // Only a long, deliberate push straight at a line steps over it.
+        let mut push = 0.0f32;
+        if line - r.pos.z.abs() < WALL + 0.06 {
+            push = stick.z * r.pos.z.signum();
+        }
+        if T.court.half_length - r.pos.x < WALL + 0.06 {
+            push = push.max(stick.x);
+        }
+        r.lean = if push > T.lean_push { (r.lean + dt / T.lean_time).min(1.0) } else { toward(r.lean, 0.0, 4.0 * dt) };
         let limit = |room: f32| T.edge_speed + libm::sqrtf(2.0 * T.raider.brake * (room - 0.2).max(0.0));
         let wide = limit(line - r.pos.z.abs());
         if r.vel.z * r.pos.z > 0.0 {
@@ -241,6 +266,7 @@ impl Sim {
             r.hits = 0;
             r.target = NOBODY;
             r.power = 0.0;
+            r.lean = -T.lean_grace;
             let hit = T.tap_startup_ticks as f32 * TICK;
             r.start(Act::Strike, hit + T.tap_active + T.tap_recover_miss, hit);
             let aim = self.aim();
@@ -285,7 +311,16 @@ impl Sim {
             return;
         }
         if !input.attack {
-            self.launch_dash();
+            let steering = self.r().wish.len() > 0.3;
+            let near = self.pick(self.aim(), self.tap_range(), if steering { 1.5 } else { PI }, 0).is_some();
+            if self.r().charge < T.late_tap && near {
+                let r = self.rm();
+                r.charge = 0.0;
+                r.start(Act::Strike, T.tap_active + T.tap_recover_miss, 0.03);
+                self.launch_tap();
+            } else {
+                self.launch_dash();
+            }
             return;
         }
         let before = self.r().charge;
@@ -307,8 +342,9 @@ impl Sim {
                 let to = (t - r.pos).yaw();
                 self.rm().yaw = turn(r.yaw, to, 18.0 * dt);
             }
+            // A thumb on the button never plants his feet: he runs on into the touch or the charge.
+            self.raider_run(input, T.press_speed, dt);
             let r = self.rm();
-            slide_to_rest(r, 8.0, dt);
             if r.act_t >= r.act_hit {
                 if r.primed_t > 0.0 || r.awake_t > 0.0 && input.attack && r.held_ticks >= T.hold_ticks {
                     r.charge = 1.0;
@@ -318,13 +354,12 @@ impl Sim {
                     self.launch_tap();
                 } else if r.held_ticks >= T.hold_ticks {
                     r.go(Act::Charge);
-                    r.charge = 0.08;
+                    r.charge = T.hold_ticks as f32 * TICK / T.charge_time;
                     self.note(EventKind::ChargeStart);
                 } else {
                     r.act_t = r.act_hit;
                 }
             }
-            self.glide(dt);
             return;
         }
         if r.live {
@@ -354,7 +389,7 @@ impl Sim {
     fn launch_tap(&mut self) {
         let aim = self.aim();
         let steering = self.r().wish.len() > 0.3;
-        let range = T.tap_range * if self.awake() { T.awake_range } else { 1.0 };
+        let range = self.tap_range();
         let target = self.pick(aim, range, if steering { 1.9 } else { PI }, 0);
         let mut dir = aim;
         let mut run = 0.7;
@@ -370,11 +405,37 @@ impl Sim {
         r.target = target.map_or(NOBODY, |t| t as i8);
         r.dir = dir;
         r.power = T.tap_power;
+        r.stamina = (r.stamina - T.tap_stamina).max(0.0);
         r.travel = run;
         r.live = true;
         r.launched = true;
         r.vel = dir * (run / 0.085).clamp(3.0, T.tap_speed * 1.3);
+        if let Some(t) = target {
+            self.maybe_slip(t);
+        }
         self.strike_note();
+    }
+
+    /// A set man who sees a long touch coming can hop out of it. It costs him wind, so pressing the same man breaks him.
+    fn maybe_slip(&mut self, t: usize) {
+        let level = T.level(self.config.difficulty);
+        let from = self.r().pos;
+        let d = self.p[t];
+        let gap = from - d.pos;
+        let sees = d.facing().dot(gap.norm_or(d.facing())) > 0.3;
+        if d.human || d.act != Act::Move || !sees || d.stamina < 0.45 || self.phantom > 0 {
+            return;
+        }
+        let far = lerp(0.45, 1.0, ramp(gap.len(), 0.9, 1.7));
+        // Nobody is surprised by a hand from a man still standing on the midline.
+        let wary = lerp(1.5, 1.0, ramp(from.x, 1.2, 2.4));
+        if self.rng.chance(level.slip * far * wary * (0.6 + 0.4 * d.brain.nerve)) {
+            hop(&mut self.p[t], from);
+        }
+    }
+
+    fn tap_range(&self) -> f32 {
+        T.tap_range * if self.awake() { T.awake_range } else { lerp(T.tap_tired, 1.0, ramp(self.r().stamina, 0.0, 0.3)) }
     }
 
     fn launch_dash(&mut self) {
@@ -382,7 +443,11 @@ impl Sim {
         let mut aim = self.aim();
         let home = aim.x < -0.6;
         let reach = lerp(T.dash_min, T.dash_max, charge) * if self.awake() { T.awake_range } else { 1.0 };
-        let target = self.pick(aim, reach + 0.6, if home { 0.35 } else { 0.95 }, 0);
+        let mut target = self.pick(aim, reach + 0.6, if home { 0.35 } else { 0.95 }, 0);
+        // Backing off while winding up is how people line up a hit, so an untouched team is still the target.
+        if home && self.tags == 0 {
+            target = target.or_else(|| self.pick(v2(1.0, 0.0), reach, 1.5, 0));
+        }
         if let Some(t) = target {
             aim = (self.p[t].pos + self.p[t].vel * 0.12 - self.r().pos).norm_or(aim);
         }
@@ -399,7 +464,33 @@ impl Sim {
         r.launched = true;
         r.start(Act::Strike, reach / T.dash_speed + T.dash_recover_miss, 0.0);
         r.vel = aim * T.dash_speed;
+        self.scatter(aim, reach);
         self.strike_note();
+    }
+
+    /// The first dash of a raid is a shock. After that they know the wind-up and step off its line.
+    fn scatter(&mut self, aim: V2, reach: f32) {
+        let from = self.r().pos;
+        let level = T.level(self.config.difficulty);
+        let wise = (0.12 + T.dash_wise * self.dashes as f32).min(0.95);
+        self.dashes = self.dashes.saturating_add(1);
+        self.alarmed = false;
+        for i in self.defenders() {
+            let d = self.p[i];
+            let gap = d.pos - from;
+            let along = gap.dot(aim);
+            let across = (gap - aim * along).dot(aim.right());
+            let seen = d.facing().dot(-gap) > 0.0;
+            if d.human || d.act != Act::Move || !seen || along < 1.2 || along > reach + 1.0 || across.abs() > 1.2 || self.phantom > 0 {
+                continue;
+            }
+            if self.rng.chance(level.slip * wise) {
+                let p = &mut self.p[i];
+                hop(p, from);
+                p.dir = aim.right() * if across < 0.0 { -1.0 } else { 1.0 };
+                p.safe_t = 0.3;
+            }
+        }
     }
 
     fn strike_travel(&mut self, dt: f32) {
@@ -425,16 +516,30 @@ impl Sim {
         let step = r.vel.len() * dt;
         r.travel -= step;
         r.pos += r.dir * step;
-        let edge = r.pos.x > T.court.half_length - 0.35 || r.pos.z.abs() > line - 0.25 && r.pos.z * r.dir.z > 0.0;
-        if edge {
-            r.pos.x = r.pos.x.min(T.court.half_length - 0.35);
-            r.pos.z = r.pos.z.clamp(-line + 0.25, line - 0.25);
-            r.travel = 0.0;
+        r.lean = -T.lean_grace;
+        let (far, wide) = (T.court.half_length - 0.2, line - 0.15);
+        let mut along = r.dir;
+        if r.pos.x > far {
+            r.pos.x = far;
+            along.x = along.x.min(0.0);
+        }
+        if r.pos.z.abs() > wide {
+            r.pos.z = wide * r.pos.z.signum();
+            along.z = if along.z * r.pos.z > 0.0 { 0.0 } else { along.z };
+        }
+        // Meeting a line turns the strike along it, and what pointed at the crowd is lost.
+        let kept = along.len();
+        if kept < 0.999 {
+            r.travel = if kept < 0.2 { 0.0 } else { r.travel * kept };
+            r.dir = along.norm_or(r.dir);
+            r.vel = r.dir * r.vel.len();
         }
         let at = *self.r();
+        // A half-built dash is a long touch; only a full one goes through a crowd.
+        let pierce = dash && at.charge >= T.charge_armour;
         for i in self.defenders() {
             let d = self.p[i];
-            if !d.active() || at.hits >> (i % TEAM) & 1 == 1 || !dash && at.hits != 0 {
+            if !d.active() || at.hits >> (i % TEAM) & 1 == 1 || !pierce && at.hits != 0 {
                 continue;
             }
             let gap = d.pos - at.pos;
@@ -445,23 +550,25 @@ impl Sim {
                 let reach = if matches!(at.limb, Limb::HandL | Limb::HandR) { T.hand_reach } else { T.foot_reach };
                 dist < reach + 0.08 && gap.norm_or(at.dir).dot(at.dir) > 0.4 && (at.target < 0 || at.target as usize == i || dist < 0.8)
             };
-            let slipped = d.act == Act::Dodge && d.safe_t > 0.0 && !dash;
+            let slipped = d.act == Act::Dodge && d.safe_t > 0.0;
             // A committed tackle beats a touch, but never a charged strike.
-            let beaten = d.act == Act::Tackle && !dash;
+            let set = d.act == Act::Windup && !d.sham && d.act_span > 0.0 && d.act_t > d.act_span * T.set_late;
+            let beaten = (d.act == Act::Tackle || set) && !pierce;
             if near && !slipped && !beaten {
                 self.rm().hits |= 1 << (i % TEAM);
                 let limb = if dash { self.limb_for(i) } else { at.limb };
                 self.tag(i, at.power, limb);
-                if !dash {
+                if !pierce {
                     break;
                 }
             }
         }
         let r = self.rm();
         let hit = r.hits != 0;
-        let spent = r.travel <= 0.0 || !dash && (hit || r.act_t > r.act_hit + T.tap_active);
+        let spent = r.travel <= 0.0 || !pierce && hit || !dash && r.act_t > r.act_hit + T.tap_active;
         if spent {
             r.live = false;
+            r.stamina = sat(r.stamina + if hit && !dash { T.tap_stamina } else { 0.0 });
             let recover = match (dash, hit) {
                 (true, true) => T.dash_recover_hit,
                 (true, false) => T.dash_recover_miss,
@@ -476,8 +583,23 @@ impl Sim {
                 } else if hit {
                     1.6
                 } else {
-                    3.2
+                    2.4
                 };
+            if !hit {
+                self.pounce();
+            }
+        }
+    }
+
+    /// A touch that finds nobody leaves him stretched out, and the nearest men know it.
+    fn pounce(&mut self) {
+        let at = self.r().pos;
+        if at.x < 0.6 || self.phantom > 0 || !self.w.rng.chance(T.level(self.w.config.difficulty).pounce) {
+            return;
+        }
+        let near = self.defenders().filter(|&i| self.robots_ready(i)).map(|i| ((self.p[i].pos - at).len(), i)).min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, i)) = near.filter(|n| n.0 < 2.9) {
+            self.send(i, Plan::Close, 0.0);
         }
     }
 
@@ -529,12 +651,12 @@ impl Sim {
         let steering = stick.len() > 0.3;
         let threat = self.incoming().filter(|t| t.eta < 0.55);
         let mut kind = EvadeKind::Step;
-        let mut dir = if steering { stick.norm_or(r.facing()) } else { -r.facing() };
+        let mut dir = if steering { stick.norm_or(r.facing()) } else { self.best_escape(threat.map(|t| t.from)) };
         if let Some(t) = threat {
             let d = &self.p[t.from];
             let away = (r.pos - d.pos).norm_or(-r.facing());
             let side = away.right();
-            let side = if side.dot(if steering { stick } else { v2(-1.0, -r.pos.z.signum() * 0.7) }) < 0.0 { -side } else { side };
+            let side = if side.dot(if steering { stick } else { dir }) < 0.0 { -side } else { side };
             kind = match d.tackle {
                 TackleKind::Ankle => EvadeKind::Leap,
                 TackleKind::Dash => EvadeKind::Slide,
@@ -544,7 +666,7 @@ impl Sim {
             dir = match (steering, kind) {
                 (true, EvadeKind::Leap | EvadeKind::Slide) => stick.norm_or(side),
                 (true, _) if stick.norm_or(side).dot(away).abs() < 0.8 => stick.norm_or(side),
-                (false, EvadeKind::Leap | EvadeKind::Slide) => (side * 0.6 - away).norm_or(side),
+                (false, _) => dir,
                 _ => (side + away * 0.35).norm_or(side),
             };
         } else if steering && self.pick(dir, 1.7, 0.7, 0).is_some() {
@@ -552,14 +674,15 @@ impl Sim {
         }
         // Keep the escape on the mat: slide along a line instead of over it.
         let line = self.side_line() - 0.4;
-        if (r.pos.z + dir.z * 1.8).abs() > line && dir.z * r.pos.z > 0.0 {
+        if steering && (r.pos.z + dir.z * 1.8).abs() > line && dir.z * r.pos.z > 0.0 {
             dir = v2(if dir.x.abs() < 0.2 { -1.0 } else { dir.x }, dir.z * 0.15).norm_or(v2(-1.0, 0.0));
         }
         let fresh = r.stamina >= T.evade_stamina * 0.9;
         let shape = evade_shape(kind);
-        let phantom = threat.is_some_and(|t| t.eta <= T.phantom_window) && fresh && self.phantom == 0;
+        let phantom = threat.is_some_and(|t| t.eta <= T.level(self.config.difficulty).phantom_window) && fresh && self.phantom == 0;
         let r = self.rm();
         r.buf_evade = 0;
+        r.lean = -T.lean_grace;
         r.stamina = (r.stamina - T.evade_stamina).max(0.0);
         r.evade = kind;
         r.dir = dir;
@@ -644,9 +767,49 @@ impl Sim {
         self.slow = 26;
         self.slow_flow = 0.45;
         self.note(EventKind::Awaken);
+        let at = self.r().pos;
         for i in self.defenders() {
-            self.p[i].brain.nerve *= 0.3;
+            let p = &mut self.p[i];
+            p.brain.nerve *= 0.3;
+            let away = p.pos - at;
+            if p.active() && away.len() < T.awake_blast && matches!(p.act, Act::Move | Act::Windup | Act::Tackle | Act::Whiff | Act::Dodge) {
+                p.vel = away.norm_or(v2(1.0, 0.0)) * 5.0;
+                p.live = false;
+                p.clasp = 0;
+                p.start(Act::Stagger, T.stagger_time, 0.0);
+            }
         }
+    }
+
+    /// Where a sidestep with no direction asked for does most good: clear of hands, inside the lines, toward home once a touch is owed.
+    fn best_escape(&self, from: Option<usize>) -> V2 {
+        let r = self.r();
+        let mut best = -r.facing();
+        let mut top = f32::MIN;
+        let line = self.side_line() - 0.35;
+        for k in 0..16 {
+            let way = V2::from_yaw(k as f32 * TAU / 16.0);
+            let to = r.pos + way * 2.0;
+            let mut score = -way.x * if self.tags > 0 || self.bonus { 0.8 } else { 0.25 };
+            score -= 3.0 * ((to.z.abs() - line).max(0.0) + (to.x - T.court.half_length + 0.4).max(0.0));
+            for i in self.defenders() {
+                let d = &self.p[i];
+                if !d.active() || matches!(d.act, Act::Blown | Act::Down) {
+                    continue;
+                }
+                score -= 1.6 * ramp((d.pos - to).len(), 2.2, 0.5);
+                let near = d.pos - r.pos;
+                score -= 0.8 * ramp(near.len(), 2.0, 0.8) * way.dot(near.norm_or(way)).max(0.0);
+            }
+            if let Some(i) = from {
+                score -= 1.5 * way.dot((r.pos - self.p[i].pos).norm_or(way)).abs();
+            }
+            if score > top {
+                top = score;
+                best = way;
+            }
+        }
+        best
     }
 }
 

@@ -7,21 +7,26 @@ impl Sim {
     pub(crate) fn grab(&mut self, i: usize) {
         let first = self.holders() == 0;
         let late = self.last_line();
+        let room = self.room();
         self.touch(i);
         let ri = self.raider as usize;
         let r = self.p[ri];
         let p = &mut self.p[i];
         let hold = T.hold(p.tackle);
+        let firm = if p.human { lerp(T.coil_grip[0], T.coil_grip[1], p.charge) } else { 0.0 };
+        p.charge = 0.0;
         let out = (p.pos - r.pos).norm_or(-p.dir);
         p.offset = out * hold.offset;
         p.intent = 1.0;
         p.live = false;
         p.stamina = p.stamina.max(0.6);
         p.start(Act::Hold, 0.0, 0.0);
-        let shove = p.dir * (hold.speed * 0.28);
+        let out = r.pos.z.signum();
+        let edge = p.tackle == TackleKind::Block && room < T.trap_room && p.dir.z * out > 0.35;
+        let shove = if edge { v2(p.dir.x * 1.5, out * T.trap_shove) } else { p.dir * (hold.speed * 0.28) };
         let e = Event { kind: EventKind::Grab, actor: i as i8, target: ri as i8, tackle: p.tackle, count: 0, pos: p.pos.lerp(r.pos, 0.6), y: hold.height, ..Event::default() };
         if first {
-            self.grip = T.grip_start - if late { 0.1 } else { 0.0 };
+            self.grip = T.grip_start + firm - if late { 0.1 } else { 0.0 };
             self.held_t = 0.0;
             self.heave_t = 0.4;
             self.p[ri].charging = false;
@@ -38,6 +43,9 @@ impl Sim {
         }
         r.buf_attack = 0;
         r.buf_evade = 0;
+        r.lean = 0.0;
+        let side = 1 - self.raiding as usize;
+        self.meter[side] = sat(self.meter[side] + T.meter_grab);
         self.hit_stop(T.stop_grab);
         self.phantom = 0;
         let count = self.holders() as u8;
@@ -55,7 +63,7 @@ impl Sim {
             return;
         }
         let foes = self.defenders();
-        let stand = if self.last_stand() { T.stand_grip } else { 1.0 };
+        let stand = if self.fired_up() { T.stand_grip } else { 1.0 };
         let awake = if self.awake() { T.awake_strength } else { 1.0 };
         let mut n = 0.0f32;
         let mut hold_rate = 0.0;

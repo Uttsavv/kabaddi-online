@@ -5,6 +5,7 @@ use super_sim::kinds::*;
 use super_sim::math::V2;
 use super_sim::tune::{T, TICK};
 use super_sim::world::{Player, Sim};
+use super_sim_tools::human::{Human, Style};
 use super_sim_tools::{NOBODY, named, raid};
 
 const S: f32 = 30.0;
@@ -148,7 +149,10 @@ fn main() {
     let get = |i: usize, or: &str| a.get(i).cloned().unwrap_or(or.into());
     let seed = get(1, "1").parse().unwrap_or(1);
     let level = named(Difficulty::ALL, Difficulty::NAMES, &get(2, "normal")).expect("difficulty");
-    let skill = named(Skill::ALL, Skill::NAMES, &get(3, "expert")).expect("skill");
+    let who = get(3, "expert");
+    let style = named(Style::ALL, Style::NAMES, &who);
+    let skill = named(Skill::ALL, Skill::NAMES, &who).unwrap_or(Skill::Expert);
+    let mut hands = style.map(|k| Human::new(k, seed / 7));
     let every: u32 = get(4, "15").parse().unwrap_or(15);
     let text = get(5, "svg") == "text";
     let mut s = raid(seed, level, skill, 7);
@@ -158,7 +162,12 @@ fn main() {
     let mut k = 0;
     let mut tail = 0;
     while tail < 20 {
-        s.step(&NOBODY);
+        let mut inputs = NOBODY;
+        if let Some(h) = &mut hands {
+            let (who, input) = h.play(&s, 0);
+            inputs[who] = Some(input);
+        }
+        s.step(&inputs);
         if s.phase == Phase::Result {
             tail += 1;
         }

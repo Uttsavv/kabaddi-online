@@ -17,7 +17,7 @@ const q1 = new Float64Array(4);
 const v0 = new Float64Array(3);
 const v1 = new Float64Array(3);
 
-export interface Hand { curl: number; spread: number; thumb: number }
+export interface Hand { curl: number; spread: number; thumb: number; point?: number }
 
 /** One athlete's proportions and scratch pose. Globals are on the capture skeleton's axes; output is corrected to the athlete's own rest directions. */
 export class Body {
@@ -31,6 +31,7 @@ export class Body {
   readonly ankle: number;
   readonly toe: number;
   readonly ankleRef: number;
+  readonly headRest: number;
   readonly pose: Pose = { rot: new Float32Array(BONE_COUNT * 4), hips: new Float32Array(3), world: new Float32Array(BONE_COUNT * 3) };
   /** Where each elbow and knee pointed last frame, and how far it may swing round its limb in this one. */
   private readonly past = new Float64Array(12);
@@ -60,6 +61,7 @@ export class Body {
     this.scale = skel.height / 1.8;
     this.ankle = r[BONE.footL * 3 + 1];
     this.toe = r[BONE.toeL * 3 + 1];
+    this.headRest = r[BONE.head * 3 + 1];
     this.ankleRef = db.rest[J.footL * 3 + 1];
   }
 
@@ -176,6 +178,43 @@ export class Body {
     }
   }
 
+  private readonly rolled = new Float64Array(2);
+  private readonly wrist = new Float64Array(2);
+  private readonly shown = new Float64Array(JOINTS * 4);
+  private started = false;
+
+  /** Holds every joint to the turn a body can make in one frame, so the fastest moves pass through poses the eye can catch. */
+  temper(share: number, limbs: number, fresh: boolean) {
+    const { g, p, shown } = this;
+    if (fresh || !this.started) {
+      this.started = true;
+      for (let j = 0; j < JOINTS; j++) if (PARENT[j] < 0) qcopy(shown, 0, g, 0); else qdiv(shown, j * 4, g, PARENT[j] * 4, g, j * 4);
+      return;
+    }
+    let moved = false;
+    for (let j = 0; j < JOINTS; j++) {
+      const o = j * 4, a = PARENT[j];
+      if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
+      qcopy(before4, o, g, o);
+      let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
+      const flip = d < 0 ? -1 : 1;
+      d = Math.min(1, d * flip);
+      const angle = 2 * Math.acos(d), most = MOST[j] * share * ((j >= J.upperArmL && j < J.thighL && j !== J.clavR) || (j >= J.thighL && limbs > 1) ? limbs : 1);
+      if (angle > most) {
+        const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
+        for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;
+        qnorm(local, 0);
+        moved = true;
+      }
+      qcopy(shown, o, local, 0);
+      if (!moved) continue;
+      if (a < 0) { qcopy(g, 0, local, 0); continue; }
+      qmul(g, o, g, a * 4, local, 0);
+      qrot(v0, 0, g, a * 4, this.off[j * 3], this.off[j * 3 + 1], this.off[j * 3 + 2]);
+      p[j * 3] = p[a * 3] + v0[0]; p[j * 3 + 1] = p[a * 3 + 1] + v0[1]; p[j * 3 + 2] = p[a * 3 + 2] + v0[2];
+    }
+  }
+
   write(hands: readonly [Hand, Hand], jaw: number) {
     const { g, p, out, pose, boneOff } = this, rot = pose.rot, world = pose.world;
     for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, 0, 0, i < 2 ? -1 : 1);
@@ -192,7 +231,9 @@ export class Body {
       qset(v4, 0, -q1[0], 0, 0, q1[3]);
       qmul(out, fore * 4, q0, 0, v4, 0);
       qmul(out, hand * 4, q1, 0, out, hand * 4);
-      const h = hand * 4, tw = 2 * Math.atan2(out[h], out[h + 3]), roll = clamp(wrap(tw), -1.5, 1.5);
+      const h = hand * 4, had = this.rolled[e], tw = 2 * Math.atan2(out[h], out[h + 3]), near = wrap(wrap(tw) - this.wrist[e]) + this.wrist[e], roll = had + clamp(clamp(near, -1.5, 1.5) - had, -0.6, 0.6);
+      this.rolled[e] = roll;
+      this.wrist[e] = Math.abs(near) > Math.PI * 1.2 ? wrap(tw) : near;
       qaxis(q1, 0, 1, 0, 0, wrap(tw));
       qset(v4, 0, -q1[0], 0, 0, q1[3]);
       qmul(q0, 0, out, h, v4, 0);
@@ -204,8 +245,9 @@ export class Body {
       const f = hands[e], c = -m * f.curl;
       qaxis(out, (hand + 1) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb);
       qaxis(out, (hand + 2) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb * 0.7);
-      this.bend(hand + 3, c * 0.85, -m * f.spread * 0.16);
-      this.bend(hand + 4, c * 1.15, 0);
+      const index = c * (1 - (f.point ?? 0));
+      this.bend(hand + 3, index * 0.85, -m * f.spread * 0.16);
+      this.bend(hand + 4, index * 1.15, 0);
       this.bend(hand + 5, c, m * f.spread * 0.12);
       this.bend(hand + 6, c * 1.25, 0);
     }
@@ -246,6 +288,10 @@ export class Body {
   }
 }
 
+const DEG = Math.PI / 180;
+const MOST: readonly number[] = Array.from({ length: JOINTS }, (_, j) => DEG * (j === J.hips ? 32 : j < J.neck ? 20 : j <= J.head ? 26 : j === J.clavL || j === J.clavR ? 20 : j < J.thighL ? 42 : 46));
+const local = new Float64Array(4);
+const before4 = new Float64Array(JOINTS * 4);
 const LIMBS: readonly number[] = [J.upperArmL, J.upperArmR, J.thighL, J.thighR];
 const LIMB_AT: number[] = Array.from({ length: JOINTS }, (_, j) => LIMBS.indexOf(j));
 const v4 = new Float64Array(4);

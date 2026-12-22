@@ -1,7 +1,7 @@
 import os
 LAB=os.environ['ATHLETE_LAB']; MHR=os.environ.get('MHR_DIR',LAB+'/mhr'); REPO=os.path.abspath(__file__).split('/super/')[0]
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
-from kit import *; from raster import *; from drape import pose; from hair import hc,beardmask,scalp,azel,region
+from kit import *; from raster import *; from drape import pose; from hair import hc,beardmask,scalp,azel,region,goateemask
 from scipy.spatial import cKDTree
 import pickle, bpy; from mathutils.bvhtree import BVHTree; from mathutils import Vector
 from PIL import Image, ImageDraw, ImageFilter
@@ -61,6 +61,14 @@ def vein_field(P,veins,scale=1.,ext=1.):
 def grad_normal(h,P,m):
     """perturbation of the normal from a height field in metres, in uv-frame units"""
     hx=np.gradient(h,axis=1); hy=np.gradient(h,axis=0); px=np.linalg.norm(np.gradient(P,axis=1),axis=2)+1e-6; py=np.linalg.norm(np.gradient(P,axis=0),axis=2)+1e-6; return np.where(m,-hx/px,0),np.where(m,-hy/py,0)
+# per athlete: brow start, end, height, rise to the peak, drop at the tail, half thickness, strand count, darkness, slope at the inner end; then scan detail, stubble on the jaw, moustache shadow
+BROW=dict(raider=(.0130,.0530,1.6385,.0072,-.0030,.0037,860,1.0,.0010),raider2=(.0120,.0500,1.6420,.0050,-.0050,.0034,800,.86,.0),corner=(.0105,.0530,1.6400,.0030,-.0040,.0046,1100,1.0,.0004),cover=(.0140,.0480,1.6425,.0046,-.0030,.0031,680,.80,-.0006),tall=(.0128,.0560,1.6410,.0078,-.0060,.0027,680,.90,-.0002))
+LOOK=dict(raider=(.55,.16,.18),raider2=(.70,.40,.60),corner=(.95,.85,1.),cover=(.60,.30,.70),tall=(.90,.48,.75))
+def browfield(b,mp):
+    x0,x1,y0,rise,drop,h,_,_,tilt=BROW[b]; ax=np.abs(mp[...,0]); t=(ax-x0)/(x1-x0); u=np.clip(t,0,1); y=y0+rise*np.sin(np.clip(u/.68,0,1)*np.pi/2)+(drop-0)*np.clip((u-.68)/.32,0,1)**1.4+tilt*(1-u); th=h*(.80+.55*np.clip(u/.3,0,1)-.95*np.clip((u-.45)/.55,0,1)**1.3); d=(mp[...,1]-y)/th
+    f=np.exp(-np.abs(d)**2.6)*ss(-.05,.12,t)*ss(1.04,.93,t)*(mp[...,2]>.03)*np.clip(.62+.5*u/.3,0,1)
+    if b=='raider': f=f*(1-np.exp(-(((ax-.0415)+.35*(mp[...,1]-1.645))/.0009)**2)*(mp[...,0]>0))
+    return f,u
 TONE=np.array([.335,.158,.083]) # canonical skin in linear light; the runtime tints it per athlete
 def skinbase(P,N,ao_,cv,red):
     b1=fbm(P,14,4,1); b2=fbm(P,60,3,5); b3=fbm(P,260,2,9)
@@ -151,10 +159,10 @@ if __name__=='__main__':
                 c=c*(1-nl[...,None])+nl[...,None]*np.array([.56,.30,.22]); rough=rough*(1-nl)+nl*.28; glow=vw
             else:
                 ey=np.array([D['eyeC'][b][s][0] for s in 'LR']); mouth=B[b]['X'][H['mouth']].mean(0); mouth[0]=0; c0=hc(B,b); PF=P[m]
-                sf=np.zeros((S,S)); sf[m]=scalp(PF,c0); bm=np.zeros((S,S)); mo=np.zeros((S,S)); bm[m],mo[m]=beardmask(PF,None,k_,None,mouth)
+                sf=np.zeros((S,S)); sf[m]=scalp(PF,c0); bm=np.zeros((S,S)); mo=np.zeros((S,S)); bm[m],mo[m]=beardmask(PF,None,k_,None,mouth); gt=np.zeros((S,S)); gt[m]=goateemask(PF,k_,mouth)
                 red=.5*np.exp(-(np.linalg.norm((P-(mouth+np.array([0,.04,.02])*k_))/np.array([.02,.02,.03])/k_,axis=2))**2)+.35*sum(np.exp(-(np.linalg.norm(P-(mouth+np.array([s*.042,.035,-.01])*k_),axis=2)/(.022*k_))**2) for s in(1,-1))
                 ear=ss(.066,.076,np.abs(P[...,0])/k_)*ss(.08,.05,np.abs(P[...,1]-ey[0,1])/k_); c=skinbase(P,nhi,ao_,cv_*.45,red+ear*.7)
-                rel=np.log(np.clip(lc,1e-3,None)/ref); rel=np.clip(rel,-1.2,.5); lowf=np.stack([gaussian_filter(rel[...,k]*fw,14)/(gaussian_filter(fw,14)+1e-3) for k in range(3)],2); rel=rel-lowf*np.array([.55,.35,.3])-(lowf.mean(2,keepdims=True))*.1; c=c*np.exp(rel*fw[...,None]*np.array([.85,.8,.75]))
+                rel=np.log(np.clip(lc,1e-3,None)/ref); rel=np.clip(rel,-1.2,.5); keepw=fw*(1-np.clip(gaussian_filter(browM*3.,5)*2.2,0,1)); rel=np.stack([np.where(keepw>.02,rel[...,k],0)*1. for k in range(3)],2); soft=np.stack([gaussian_filter(rel[...,k]*keepw,9)/(gaussian_filter(keepw,9)+1e-3) for k in range(3)],2); g_=(keepw/np.maximum(fw,1e-3))[...,None]; rel=rel*g_+soft*(1-g_); lowf=np.stack([gaussian_filter(rel[...,k]*fw,14)/(gaussian_filter(fw,14)+1e-3) for k in range(3)],2); rel=rel-lowf*np.array([.55,.35,.3])-(lowf.mean(2,keepdims=True))*.1; c=c*np.exp(np.clip(rel,-.55,.4)*fw[...,None]*np.array([.85,.8,.75])*LOOK[b][0])
                 lip=ss(.45,.8,np.clip((lc[...,0]/(lc[...,1]+1e-3)-ref[0]/ref[1])/(ref[0]/ref[1])*2.2,0,1))*(np.abs(mp[...,1]-1.548)<.022)*(np.abs(mp[...,0])<.034)*fw; lip=gaussian_filter(lip,1.2); lipc=np.array([.30,.105,.085]); c=c*(1-lip[...,None]*.62)+lipc*lip[...,None]*.62*np.exp(.12*fbm(P*np.array([3,1,1]),300,2,8))[...,None]
                 sock_=sum(np.exp(-(np.linalg.norm((P-(e-np.array([0,.013,-.012])*k_))/np.array([.018,.007,.02])/k_,axis=2))**2) for e in ey); c=c*np.exp(-sock_[...,None]*np.array([.18,.26,.26])); lidc=sum(np.exp(-(np.linalg.norm((P-(e+np.array([0,.009,.010])*k_))/np.array([.018,.006,.02])/k_,axis=2))**2) for e in ey); c=c*np.exp(-lidc[...,None]*np.array([.12,.2,.2]))
                 # brows: strokes that follow the scan's own brow shape
@@ -163,17 +171,16 @@ if __name__=='__main__':
                     g1,g2=gxP[y,x],gyP[y,x]; a11,a12,a22=g1@g1,g1@g2,g2@g2; det=a11*a22-a12*a12+1e-16; b1,b2=g1@ax,g2@ax; du,dv=(a22*b1-a12*b2)/det*L_,(a11*b2-a12*b1)/det*L_
                     if abs(du)+abs(dv)>70: return
                     dr.line([(K*x,K*y),(K*(x+du*.5-dv*bend),K*(y+dv*.5+du*bend)),(K*(x+du),K*(y+dv))],fill=int(al),width=wd)
-                thick=dict(raider=1.1,raider2=.9,corner=1.5,cover=1.35,tall=1.0)[b]; bp=np.clip(browM*3.2*thick,0,1)*(browM>.05); bmx=gaussian_filter(np.maximum(bp,np.roll(bp,3,0)*(thick>1.2)),1.); rr,cc=np.where((bmx>.12)&m); 
-                if len(rr):
-                    pr_=bmx[rr,cc]; 
-                    for s_ in r.choice(len(rr),int(1500*thick),p=pr_/pr_.sum()):
-                        y,x=rr[s_],cc[s_]; p_=P[y,x]; sg=np.sign(p_[0]); t=np.clip((abs(p_[0])/k_-.012)/.04,0,1); ax=np.array([sg*(.35+.75*t),.95-1.05*t,-.1])+r.normal(0,.16,3); stroke(y,x,ax,r.uniform(.006,.0105)*k_,r.uniform(130,255),1 if r.random()<.6 else 2,.08*sg)
-                br_=np.asarray(im.resize((S,S),Image.BOX)).astype(float)/255; br_=np.clip(br_*1.25,0,1); under=gaussian_filter(bp,2)*.35; c=c*(1-under[...,None]*np.array([.7,.7,.7])); c=c*(1-br_[...,None]*.93)+br_[...,None]*np.array([.012,.008,.006])
+                bmx,bu=browfield(b,mp); bmx=bmx*m; rr,cc=np.where(bmx>.10); pr_=bmx[rr,cc]; bw=BROW[b]; mid=browfield(b,mp+np.array([0,.0012,0]))[0]-browfield(b,mp-np.array([0,.0012,0]))[0]
+                for s_ in r.choice(len(rr),bw[6],p=pr_/pr_.sum()):
+                    y,x=rr[s_],cc[s_]; sg=np.sign(P[y,x][0]); u_=bu[y,x]; lo=np.clip(mid[y,x]*1.2,-.8,.8); ax=np.array([sg*(.30+.95*min(1,u_*1.6)),.95-1.25*min(1,u_*1.5)+.35*lo,-.15*u_])+r.normal(0,.13,3); stroke(y,x,ax,r.uniform(.0045,.0080)*k_,r.uniform(110,230),1 if r.random()<.8 else 2,.10*sg)
+                bp=bmx
+                br_=np.asarray(im.resize((S,S),Image.BOX)).astype(float)/255; br_=np.clip(br_*1.15,0,1)*bw[7]; under=gaussian_filter(bp,1.6)*.42*bw[7]; c=c*(1-under[...,None]*np.array([.62,.66,.68])); c=c*(1-br_[...,None])+br_[...,None]*np.array([.020,.012,.008])
                 # stubble and beard base
-                gd=dict(raider=.62,raider2=.42,corner=1.0,cover=.66,tall=.78)[b]; mg=dict(raider=.72,raider2=1.,corner=1.,cover=1.,tall=.85)[b]; grow=np.maximum(bm*(1-mo)*gd,mo*mg)*ss(-.080,-.060,(P[...,1]-mouth[1])/k_+.62*np.clip(-(P[...,2]-mouth[2])/k_-.015,0,1))*ss(-.9,.4,fbm(P,120,2,70)+1.1*bm); im=Image.new('L',(K*S,K*S),0); dr=ImageDraw.Draw(im); rr,cc=np.where((grow>.06)&m); pr_=grow[rr,cc]
-                for s_ in r.choice(len(rr),int(17000*np.clip(pr_.mean()*2,.6,1.4)),p=pr_/pr_.sum()):
-                    y,x=rr[s_],cc[s_]; p_=P[y,x]; ax=np.array([(p_[0])*5,-1,.1])+r.normal(0,.35,3); stroke(y,x,ax,r.uniform(.0016,.0042 if gd<.9 else .008)*k_,r.uniform(110,235),1)
-                st=np.asarray(im.resize((S,S),Image.BOX)).astype(float)/255; c=c*(1-gaussian_filter(grow,2.)[...,None]*np.array([.46,.42,.36])*(.8 if gd<.9 else 1.35)); c=c*(1-np.clip(st*1.2,0,1)[...,None]*.85)
+                gd,mg=LOOK[b][1:]; bm=np.maximum(bm,0); grow=np.maximum(np.maximum(bm*(1-mo)*gd,mo*mg),(np.where(m,gt,0)*.95 if b=='tall' else 0))*ss(-.080,-.060,(P[...,1]-mouth[1])/k_+.62*np.clip(-(P[...,2]-mouth[2])/k_-.015,0,1))*ss(-.9,.4,fbm(P,120,2,70)+1.1*bm); im=Image.new('L',(K*S,K*S),0); dr=ImageDraw.Draw(im); rr,cc=np.where((grow>.06)&m); pr_=grow[rr,cc]
+                for s_ in r.choice(len(rr),int(26000*np.clip(pr_.mean()*2,.5,1.4)),p=pr_/pr_.sum()):
+                    y,x=rr[s_],cc[s_]; p_=P[y,x]; ax=np.array([(p_[0])*5,-1,.1])+r.normal(0,.35,3); stroke(y,x,ax,r.uniform(.0010,.0026 if b!='corner' else .006)*k_,r.uniform(110,235),1)
+                st=np.asarray(im.resize((S,S),Image.BOX)).astype(float)/255; c=c*(1-gaussian_filter(grow,2.)[...,None]*np.array([.46,.42,.36])); c=c*(1-np.clip(st*1.15,0,1)[...,None]*.80)
                 # hair and heavy beards: strands painted along the way the hair lies
                 rg=np.full((S,S),-90.); rg[m]=region(b,PF,c0); d=P-c0; hc_=np.array([.0165,.0112,.0082])
                 if b=='raider2': kn=nrm(np.array([0,.098,-.045])); e1=np.array([1.,0,0]); e2=np.cross(kn,e1); a_=np.arctan2(d@e2,d@e1)*.075; l_=d@kn
@@ -181,14 +188,15 @@ if __name__=='__main__':
                 if b=='corner': sn=fbm(P,950,2,5)+.5*fbm(P,260,2,6)
                 elif b=='cover': Wp=np.stack([fbm(P,110,2,q) for q in(1,2,3)],2)*.012; sn=1.3*fbm(P+Wp,330,3,5)
                 else: Qs=np.stack([a_*1.0,l_*.05,0*a_],2); sn=.75*fbm(Qs,1150,2,5)+.6*fbm(Qs,330,2,6)
-                hm=ss(-1.5,3.5,rg+3.2*sn+2.*fbm(P,70,2,9)); below=ss(12,-14 if b in('raider','raider2','corner') else -3,-rg-10)
-                side=(1-hm)*ss(0,6,sf+13)*(sf>-13)*ss(-34,0,rg)*(np.abs(d[...,0])/k_>.045)*(P[...,1]>mouth[1]+.045*k_); fuzz=side*np.clip(.75+.55*fbm(P,900,2,8),0,1)*.85
+                hm=ss(-5.0,6.5,rg+3.4*sn+2.2*fbm(P,70,2,9)+1.6*fbm(P,420,2,19)); below=ss(12,-14 if b in('raider','raider2','corner') else -3,-rg-10)
+                side=(1-hm)*ss(0,6,sf+13)*(sf>-13)*ss(-34,0,rg)*(np.abs(d[...,0])/k_>.045)*(P[...,1]>mouth[1]+.045*k_); fuzz=side*np.clip(.70+.60*fbm(P,900,2,8),0,1)*.80*ss(-40,-4,rg)**1.3
                 cov=np.maximum(hm,fuzz); hs_=hm*np.clip(.5+.6*sn,0,1); dens_=cov
-                heavy=(b=='corner')*ss(.30,.62,bm*(1-.0*mo)+.10*fbm(P,500,2,3)); heavy=np.maximum(heavy,ss(.35,.7,mo+.12*fbm(P,500,2,4))*dict(raider=.35,raider2=.92,corner=1.,cover=.96,tall=.45)[b]); Qb=P*np.array([1.,.10,.6]); bn=fbm(Qb,1100,2,12)
-                hcol=hc_*np.exp(.75*sn)[...,None]; c=c*(1-cov[...,None]*np.array([.97,.96,.95]))+hcol*cov[...,None]; c=c*(1-heavy[...,None]*.95)+hc_*np.exp(.7*bn)[...,None]*heavy[...,None]*.95; hs_=np.maximum(hs_,heavy*np.clip(.5+.6*bn,0,1))*2.2; dens_=np.maximum(cov,heavy)
-                rough=.50-.10*fw*np.clip((ls-.35)*2,-.3,1)+.05*fbm(P,60,3,40); rough=rough*(1-lip)+lip*.33; rough=np.maximum(rough,.62*np.clip(br_+dens_*.9,0,1)); rough+=.06*bm*gd
-                lf=nrm(nhi+dN*fw[...,None]*1.55); N=N+(lf-nhi)
-                hh=gaussian_filter(br_,.6)*.0005+gaussian_filter(st,.6)*.00025*gd+hs_*.0002+fbm(P,900,2,77)*.000045; gx,gy=grad_normal(hh,fill_(P),m); N=N+th*gx[...,None]+bh*gy[...,None]
+                xm=np.abs(P[...,0])/k_; Qb=np.stack([P[...,0]+np.sign(P[...,0])*(P[...,1]-mouth[1])*np.clip(xm/.03,0,1)*.55*(mo>.1),P[...,1]*.10,P[...,2]*.5],2); bn=.8*fbm(Qb,620,2,12)+.5*fbm(Qb,230,2,13)
+                heavy=(b=='corner')*ss(.30,.80,bm+.20*bn+.10*fbm(P,420,2,3)-.12); heavy=np.maximum(heavy,ss(.25,.85,mo+.26*bn*ss(.05,.5,mo)-.05)*dict(raider=.0,raider2=.90,corner=1.,cover=.80,tall=.78)[b]); heavy=np.maximum(heavy,.95*ss(.25,.85,gt+.24*bn*ss(.05,.5,gt)-.05)*(b=='tall'))
+                hcol=hc_*np.exp(.75*sn)[...,None]; c=c*(1-cov[...,None]*np.array([.97,.96,.95]))+hcol*cov[...,None]; c=c*(1-heavy[...,None]*.95)+1.25*hc_*np.exp(.85*bn)[...,None]*heavy[...,None]*.95; hs_=np.maximum(hs_,heavy*np.clip(.5+.6*bn,0,1))*2.2*(.5 if b=='corner' else 1)*np.clip(cov+heavy,0,1); dens_=np.maximum(cov,heavy)
+                rough=.55-.10*fw*np.clip((ls-.35)*2,-.3,1)+.05*fbm(P,60,3,40); rough=rough*(1-lip)+lip*.33; rough=np.maximum(rough,.72*np.clip(br_*1.6+dens_*.95,0,1)); rough+=.06*bm*gd
+                lf=nrm(nhi+dN*(fw*g_[...,0])[...,None]*1.45*(.45+.55*LOOK[b][0])); N=N+(lf-nhi)
+                hh=gaussian_filter(br_,.8)*.00016+gaussian_filter(st,.6)*.00025*gd+hs_*.0002+fbm(P,900,2,77)*.000045; gx,gy=grad_normal(hh,fill_(P),m); N=N+th*gx[...,None]+bh*gy[...,None]
                 c=c*(1-vw[...,None]*np.array([.12,.07,.03])*.6*(1-dens_[...,None])); glow=vw
             N=nrm(np.where(m[...,None],N,[0,0,1.]))
             lm=loR[pg][0]>=0; ln,lt,lb=lowframe(skin,0,b,Fl[pg],*loR[pg]); ts=np.stack([(N*lt).sum(2),(N*lb).sum(2)],2); mm=lm&m; ts=fill(ts,mm); ts=ts/np.maximum(1,np.linalg.norm(ts,axis=2,keepdims=True)/.95)

@@ -141,6 +141,10 @@ for (nme,F,C,Rr,Wg,lab),u in zip(src,(uvc[:nj],uvc[nj:])):
         lo=(C@fj)>-.0 ; Q=pushout(Q,src[0][1] if nme=='jersey' else src[1][1],B[b]['X'],F0,.003,it=3)
         if nme=='shorts': Q=Q-vnorm(Q,src[1][1])*(.0045*ss(hem-.012,hem+.02,Rr[:,1]))[:,None]
         pos[b]=Q[s]
+    # ease: the garment hangs off the chest and widest part of the seat, with shallow flutes that deepen toward the hem
+    yr=Rr[:,1]; an_h=np.arctan2(Rr[:,0],Rr[:,2]-.01); flare=(.013*ss(1.32,1.06,yr)+.0055*ss(1.18,hem,yr)*np.cos(6*an_h+.9*np.sin(2*an_h)+.5)) if nme=='jersey' else (.007*ss(j('thighL')[1]-.05,j('thighL')[1]-.2,yr))
+    for b in BUILDN:
+        P=pos[b]; r_=np.stack([P[:,0],0*P[:,0],P[:,2]-.01],1) if nme=='jersey' else np.stack([P[:,0]-np.sign(P[:,0])*j('thighL')[0],0*P[:,0],P[:,2]+.01],1); r_/=np.linalg.norm(r_,axis=1,keepdims=True)+1e-6; pos[b]=P+r_*flare[s][:,None]
     y=Rr[:,1]; fl=ss(j('hips')[1]+.10,hem,y)*.55 if nme=='jersey' else ss(j('thighL')[1]-.03,j('thighL')[1]-.22,y)
     part(nme,'cloth','kit',Fs,U,pos,Wg[s],flex=fl[s])
 # ---------------------------------------------------------------- pads, socks, shoes, bands (left built, right mirrored)
@@ -159,12 +163,18 @@ def foff(name,X,N):
     if name=='elbowpad': f=ss(-.1,-.75,N[:,2]); q=np.abs(X[:,0]-el[0])/.068; return .0035+.006*f*ss(1.02,.7,q)
     if name=='wrist': return .0035+0*X[:,0]
     if name=='sock': return .0028+0*X[:,0]
-GEAR=[('kneepad',lambda X:np.minimum(.078-np.abs(X[:,1]-kn[1]-.004),lim(X)+.02),12,1,seam2(0,kn[2]-.005),None),
- ('elbowpad',lambda X:.070-np.abs(X[:,0]-el[0]),10,1,seam2(0,el[2]),('raider','corner','tall','cover')),
- ('wrist',lambda X:.026-np.abs(X[:,0]-(wr[0]-.045)),8,1,seam2(0,wr[2]),('raider','raider2','cover')),
- ('sock',lambda X:np.minimum(np.minimum(sockY-X[:,1],X[:,1]-(an_[1]-.035)),lim(X)+.02),10,1,seam2(0,an_[2]-.01),None)]
+    if name=='sleeve': return .0024+.0012*ss(.012,.004,np.minimum(np.abs(X[:,0]-sl0),np.abs(X[:,0]-sl1)))
+    if name=='calf': return .0024+.0012*ss(.012,.004,np.minimum(np.abs(X[:,1]-ca0),np.abs(X[:,1]-ca1)))
+ALL=tuple(BUILDN); sl0,sl1=wr[0]-.035,el[0]-.105; ca0,ca1=an_[1]+.095,kn[1]-.082
+# name, field, smoothing, subdivision, seam, wearers on the left and on the right
+GEAR=[('kneepad',lambda X:np.minimum(.078-np.abs(X[:,1]-kn[1]-.004),lim(X)+.02),12,1,seam2(0,kn[2]-.005),('raider','corner','cover','tall'),('raider2','corner','cover')),
+ ('elbowpad',lambda X:.070-np.abs(X[:,0]-el[0]),10,1,seam2(0,el[2]),('corner','cover'),('corner','tall')),
+ ('wrist',lambda X:.034-np.abs(X[:,0]-(wr[0]-.052)),8,1,seam2(0,wr[2]),('raider2','cover'),('raider','raider2')),
+ ('sock',lambda X:np.minimum(np.minimum(sockY-X[:,1],X[:,1]-(an_[1]-.035)),lim(X)+.02),10,1,seam2(0,an_[2]-.01),ALL,ALL),
+ ('sleeve',lambda X:np.minimum(sl0-X[:,0],X[:,0]-sl1),8,1,seam2(0,el[2]),('raider','tall'),()),
+ ('calf',lambda X:np.minimum(np.minimum(ca1-X[:,1],X[:,1]-ca0),lim(X)+.02),8,1,seam2(0,kn[2]-.02),('cover',),('raider','tall'))]
 glist=[]
-for name,f,it,sub,cut,only in GEAR:
+for name,f,it,sub,cut,onL,onR in GEAR:
     m=band(f,it,sub,None,cut); pos={}
     for sd in 'LR':
         C=m.C if sd=='L' else m.C[:,mir]
@@ -176,11 +186,11 @@ for name,f,it,sub,cut,only in GEAR:
             Q=pushout(Q,m.F,Xq,Fq,.0018,it=2); N=vnorm(Q,m.F)
             q=Q.copy(); bb=np.zeros(len(Q),bool); bb[be]=True; Q=np.where(bb[:,None],Q-N*.0030*(1 if name!='sock' else .5),Q)
             pos[sd,b]=Q if sd=='L' else Q*[-1,1,1]
-    glist.append((name,m,pos,only))
+    glist.append((name,m,pos,dict(L=onL,R=onR)))
 # shoes: a loft along the foot
 def shoe(b,sd):
     X=B[b]['X']; Jb=B[b]['J']; ft=Jb[BI['foot'+sd]]; sg=1 if sd=='L' else -1; m=(X[:,1]<ft[1]*1.02)&(X[:,0]*sg>0); P=X[m]; z0,z1=P[:,2].min()-.007,P[:,2].max()+.012; Ln=z1-z0
-    s=np.array([0,.012,.045,.10,.17,.25,.33,.42,.52,.62,.71,.79,.86,.92,.965,.99,1.]); nA=20
+    s=np.array([0,.012,.045,.10,.17,.25,.33,.42,.52,.62,.71,.79,.86,.92,.965,.99,1.]); nA=18
     hw=np.interp(s,[0,.012,.05,.12,.3,.45,.62,.74,.85,.94,.98,1.],[.012,.021,.031,.0345,.034,.036,.0445,.0485,.0455,.033,.018,.006])*Ln/.285
     cx=np.interp(s,[0,.3,.6,.8,1.],[0,.0,.002,-.001,-.006]); mid=np.array([P[(P[:,2]-z0)/Ln>q][:,0].mean()*sg for q in(.0,)])
     top=np.interp(s,[0,.02,.08,.18,.30,.42,.55,.68,.80,.90,.97,1.],[.060,.082,.094,.098,.099,.089,.072,.057,.050,.044,.032,.016])*ft[1]/.091
@@ -189,28 +199,30 @@ def shoe(b,sd):
     xc=np.array([ (lambda w:(P[w,0].min()+P[w,0].max())/2*sg if w.sum()>4 else np.nan)(np.abs((P[:,2]-z0)/Ln-q)<.05) for q in s]); xc=np.interp(s,s[~np.isnan(xc)],xc[~np.isnan(xc)]); xc=np.convolve(np.pad(xc,2,'edge'),np.ones(5)/5,'valid')
     V=[]
     for i,q in enumerate(s):
-        a=np.linspace(-np.pi/2,1.5*np.pi,nA,endpoint=False); ca,sa=np.cos(a),np.sin(a); e=np.where(sa<0,.28,.62); x=np.sign(ca)*np.abs(ca)**e; y=np.sign(sa)*np.abs(sa)**(np.where(sa<0,.35,.78)); h=(top[i]-bot[i]); yy=np.where(y<0,bot[i]+h*.36*(1+y),bot[i]+h*(.36+.64*y))
-        taper=1-.40*np.clip((yy-bot[i])/h-.36,0,1)*(1 if q<.45 else .8); V.append(np.stack([sg*(xc[i]+x*hw[i]*taper),yy,np.full(nA,z0+q*Ln)],1))
+        h=top[i]-bot[i]; sh=min(np.interp(q,[0,.15,.45,.75,.93,1.],[.030,.029,.022,.021,.024,.026]),h*.62); up=h-sh; end=ss(0,.05,q)*ss(1.,.95,q)
+        pr=[(0,0),(.86,0),(1.03+.02*end,.006),(1.05+.03*end,sh-.003),(1.02,sh),(.965,sh+.004)]+[(np.interp(t_,[0,.3,.6,.85,1.],[.98,.92,.76,.46,0.] if q>.40 else [.98,.90,.80,.66,0.]),sh+up*t_) for t_ in(.30,.62,.88)]+[(0,h)]
+        prof=np.array(pr+[(-x_,y_) for x_,y_ in pr[-2:0:-1]]); V.append(np.stack([sg*(xc[i]+prof[:,0]*hw[i]),bot[i]+prof[:,1],np.full(nA,z0+q*Ln)],1))
     ce=lambda i:V[i].mean(0,keepdims=True); return np.concatenate([ce(0)]+V+[ce(-1)]),nA,len(s)
 S0,nA,nS=shoe('raider','L'); Fz=[[0,1+(k+1)%nA,1+k] for k in range(nA)]+[q for i in range(nS-1) for k in range(nA) for q in([1+i*nA+k,1+i*nA+(k+1)%nA,1+(i+1)*nA+k],[1+i*nA+(k+1)%nA,1+(i+1)*nA+(k+1)%nA,1+(i+1)*nA+k])]+[[1+nS*nA,1+(nS-1)*nA+k,1+(nS-1)*nA+(k+1)%nA] for k in range(nA)]
 Fz=np.array(Fz); cn=S0[Fz].mean(1); fn=np.cross(S0[Fz[:,1]]-S0[Fz[:,0]],S0[Fz[:,2]]-S0[Fz[:,0]])
 if ((cn-S0.mean(0))*fn).sum()<0: Fz=Fz[:,::-1]
 ringk=lambda v:(v-1)%nA; labz=np.zeros(len(Fz),int)
 for i,t in enumerate(Fz):
-    ks=[ringk(v) for v in t if 0<v<=nS*nA]; mk=np.mean([k if not(max(ks)-min(ks)>nA/2 and k<nA/2) else k+nA for k in ks])%nA; labz[i]=0 if (mk<4.4 or mk>nA-4.4) else (1 if mk<nA/2 else 2)
+    ks=[ringk(v) for v in t if 0<v<=nS*nA]; mk=np.mean([k if not(max(ks)-min(ks)>nA/2 and k<nA/2) else k+nA for k in ks])%nA; labz[i]=0 if (mk<1.2 or mk>nA-1.2) else (1 if mk<nA/2 else 2)
 spos={(sd,b):shoe(b,sd)[0] for sd in 'LR' for b in BUILDN}
 class M_: pass
-ms=M_(); ms.F=Fz; ms.lab=labz; ms.C=None; glist.append(('shoe',ms,spos,None))
+ms=M_(); ms.F=Fz; ms.lab=labz; ms.C=None; glist.append(('shoe',ms,spos,dict(L=ALL,R=ALL)))
 off=0;Fg=[];Xg=[];lg=[]
 for i,(name,m,pos,only) in enumerate(glist): Fg.append(m.F+off); Xg.append(pos['L','raider']*(1.25 if name=='shoe' else 1)); lg.append(m.lab+10*i); off+=len(Xg[-1])
 ug=unwrap(np.concatenate(Xg),np.concatenate(Fg),np.concatenate(lg)); ug=ug/ug.reshape(-1,2).max(0)*[.99,.785]+[.005,.004]; o=0
 for (name,m,pos,only) in glist:
     u=ug[o:o+len(m.F)]; o+=len(m.F); Fs,U,s=split_uv(m.F,u,None)
     for sd in 'LR':
+        if not only[sd]: continue
         Pb={b:pos[sd,b][s] for b in BUILDN}
         if name=='shoe':
             zz=pos['L','raider'][:,2]; t=ss(.095,.135,zz); w=np.zeros((len(zz),49)); w[:,BI['foot'+sd]]=1-t; w[:,BI['toe'+sd]]=t; W_=w[s]
         else: W_=np.asarray((m.C if sd=='L' else m.C[:,mir])@WS); ix=np.argsort(-W_,1)[:,4:]; np.put_along_axis(W_,ix,0,1); W_=(W_/W_.sum(1,keepdims=True))[s]
-        part(name+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_,only=only if not(name=='elbowpad' and sd=='R') else tuple(b for b in only if b!='raider'))
+        part(name+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_,only=only[sd] if only[sd]!=ALL else None)
 pickle.dump(dict(parts=parts,eyeC=eyeC,rects=gear_rect,H={k:v[1] for k,v in H.items()},expr=list(EXPR)),open(O+'parts.pkl','wb'))
 for p in parts: print(p['name'],'tris',len(p['F']),'verts',len(p['uv']))

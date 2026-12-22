@@ -12,6 +12,7 @@ fn main() {
             mode: Mode::Match,
             defenders: 7,
             raider_slot: 0,
+            raids: 0,
         });
         for t in 0..6000 {
             let mut inputs: [Option<Input>; PLAYERS] = [None; PLAYERS];

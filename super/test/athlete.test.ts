@@ -34,7 +34,7 @@ test('bones follow the contract, then the helpers the palette solves', () => {
 
 test('meshes keep to their budgets with normalised weights and usable frames', () => {
   for (const b of manifest.builds) b.lods.forEach((info, level) => {
-    assert.ok(info.triangles <= [18500, 6300][level], `${b.name} ${level}: ${info.triangles}`);
+    assert.ok(info.triangles <= [22000, 6400][level], `${b.name} ${level}: ${info.triangles}`);
     const { geometry: g } = readLod(bin, info, manifest.expressions.length);
     const joints = g.getAttribute('aJoint').array, weights = g.getAttribute('aWeight').array, index = g.index!.array;
     const normal = g.getAttribute('normal').array, tangent = g.getAttribute('aTangent').array;

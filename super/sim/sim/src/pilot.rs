@@ -34,7 +34,7 @@ const CRAFT: [Craft; 4] = [
         reaction: 0.3,
         respond: 0.22,
         evade_eta: [0.0, 0.4],
-        greed: [1.6, 3.6],
+        greed: [0.6, 1.9],
         tap_gap: [0.25, 0.55],
         beat: [0.1, 0.4],
         bursts: false,
@@ -46,7 +46,7 @@ const CRAFT: [Craft; 4] = [
         reaction: 0.23,
         respond: 0.62,
         evade_eta: [0.06, 0.32],
-        greed: [3.4, 6.6],
+        greed: [0.9, 2.9],
         tap_gap: [0.2, 0.4],
         beat: [0.18, 0.42],
         bursts: true,
@@ -58,7 +58,7 @@ const CRAFT: [Craft; 4] = [
         reaction: 0.17,
         respond: 0.86,
         evade_eta: [0.05, 0.2],
-        greed: [4.4, 7.4],
+        greed: [1.2, 4.2],
         tap_gap: [0.16, 0.26],
         beat: [0.24, 0.36],
         bursts: true,
@@ -166,8 +166,11 @@ impl Sim {
             let seen = in_sight(r.yaw, gap);
             let waiting = self.pilot.bait_t > 0.0 && r.primed_t == 0.0 && self.breath > 7.0;
             if waiting {
-                let side = way.right() * sin(self.pilot.weave) * (1.0 - ramp(r.pos.z.abs(), 2.0, 3.4));
-                input.stick = side * 0.8 + way * (dist - 2.8).clamp(-1.0, 0.7);
+                // He prowls the middle, swaying across the line of them, a lunge out of reach.
+                let beat = self.pilot.weave;
+                let spot = v2(2.3 + 0.5 * sin(beat * 0.7), 2.3 * sin(beat * 0.45));
+                let shy = way * -(1.4 * ramp(dist, 3.0, 2.0));
+                input.stick = ((spot - r.pos) * 0.9).clamp_len(0.62) + shy;
             }
             let reach = T.tap_range - 0.1;
             let ripe = matches!(self.p[i].act, Act::Windup | Act::Whiff | Act::Stagger);

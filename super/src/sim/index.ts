@@ -40,6 +40,14 @@ export interface SimView extends RaidView {
   lobbiesOpen: boolean;
   lastStand: boolean;
   phantom: boolean;
+  /** Both teams' awaken meters. `meter` is the raiding side's. */
+  meters: [number, number];
+  /** 0 to 1 while the raider pushes at a line he is about to step over. */
+  lean: number;
+  /** 1 to 0 while the defending side is awakened by its own full meter. */
+  rally: number;
+  /** Raids in this match, both sides counted. */
+  raids: number;
   players: readonly SimPlayer[];
 }
 
@@ -53,11 +61,14 @@ export interface RaidOptions {
   defenders: number;
   /** How well a robot raids. Follows the difficulty when left out. */
   raiderSkill?: Skill;
+  /** Length of a match in raids, both sides counted. A full match when left out. */
+  raids?: number;
 }
 
 interface Exports {
   memory: WebAssembly.Memory;
-  create(seed: number, difficulty: number, skill: number, mode: number, defenders: number, raiderSlot: number): number;
+  create(seed: number, difficulty: number, skill: number, mode: number, defenders: number, raiderSlot: number, raids: number): number;
+  seat(session: number, side: number, current: number): number;
   destroy(session: number): void;
   control(session: number, player: number, x: number, z: number, buttons: number): void;
   step(session: number): void;
@@ -95,7 +106,7 @@ function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false,
     bonusTaken: false, tags: 0, chain: 0, struggle: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false,
-    lastStand: false, phantom: false, players: Array.from({ length: TEAM * 2 }, blankPlayer),
+    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
 
@@ -162,11 +173,14 @@ export class Raid {
   private floats = new Float32Array(0);
   private seat: number;
 
-  constructor(module: SimModule, readonly options: RaidOptions) {
+  readonly options: RaidOptions;
+
+  constructor(module: SimModule, options: RaidOptions) {
+    this.options = options;
     this.sim = module.raw;
     const { seed, difficulty, humanSide, humanSlot, mode, defenders } = options;
     const skill = options.raiderSkill ?? (humanSide === -1 ? 'expert' : ROBOT_SKILL[difficulty]);
-    this.session = this.sim.create(seed >>> 0, DIFFICULTY.indexOf(difficulty), SKILL.indexOf(skill), MODE.indexOf(mode), defenders, humanSide === 0 ? humanSlot : 1);
+    this.session = this.sim.create(seed >>> 0, DIFFICULTY.indexOf(difficulty), SKILL.indexOf(skill), MODE.indexOf(mode), defenders, humanSide === 0 ? humanSlot : 1, options.raids ?? 0);
     this.seat = humanSide === -1 ? -1 : humanSide * TEAM + humanSlot;
     this.read();
   }
@@ -174,7 +188,7 @@ export class Raid {
   get view(): SimView { return this.current; }
   get events(): readonly GameEvent[] { return this.happened; }
 
-  /** The player the human is steering now, or -1. He raids whenever his side does, and otherwise defends with whoever is still in. */
+  /** The player the human is steering now, or -1. He raids whenever his side does, and otherwise defends with whoever can best cut the raider off once his own man is out. */
   get controlled(): number { return this.seat; }
 
   get hash(): number { return this.sim.hash(this.session) >>> 0; }
@@ -256,6 +270,11 @@ export class Raid {
     v.lobbiesOpen = d[H.lobbiesOpen] !== 0;
     v.lastStand = d[H.lastStand] !== 0;
     v.phantom = d[H.phantom] !== 0;
+    v.meters[0] = d[H.meter0];
+    v.meters[1] = d[H.meter1];
+    v.lean = d[H.lean];
+    v.rally = d[H.rally];
+    v.raids = d[H.raids];
     for (let i = 0; i < v.players.length; i++) readPlayer(v.players[i], d, PLAYERS_AT + i * PLAYER_STRIDE);
     this.readEvents(d);
     this.takeSeat();
@@ -286,23 +305,8 @@ export class Raid {
       this.seat = v.raider;
       return;
     }
-    const own = humanSide * TEAM;
-    const fresh = v.phase === 'intro' ? own + humanSlot : this.seat;
-    const able = (p: SimPlayer) => p.side === humanSide && p.onMat && !p.spent;
-    if (able(v.players[fresh])) {
-      this.seat = fresh;
-      return;
-    }
-    const raider = v.players[v.raider];
-    let best = Infinity;
-    for (let i = own; i < own + TEAM; i++) {
-      const p = v.players[i];
-      const far = Math.hypot(p.x - raider.x, p.z - raider.z);
-      if (able(p) && far < best) {
-        best = far;
-        this.seat = i;
-      }
-    }
+    const current = v.phase === 'intro' ? humanSide * TEAM + humanSlot : this.seat;
+    this.seat = this.sim.seat(this.session, humanSide, current);
   }
 }
 

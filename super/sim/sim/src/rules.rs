@@ -3,7 +3,7 @@ use crate::math::*;
 use crate::tune::T;
 use crate::world::*;
 
-const START: [V2; TEAM] = [v2(2.9, -3.2), v2(3.8, -2.3), v2(4.5, -1.2), v2(4.9, 0.0), v2(4.5, 1.2), v2(3.8, 2.3), v2(2.9, 3.2)];
+const START: [V2; TEAM] = [v2(3.7, -3.3), v2(4.4, -2.4), v2(4.9, -1.2), v2(5.2, 0.0), v2(4.9, 1.2), v2(4.4, 2.4), v2(3.7, 3.3)];
 const HOME: [V2; TEAM] = [v2(-3.0, -3.0), v2(-3.9, -2.0), v2(-4.6, -1.0), v2(-5.0, 0.0), v2(-4.6, 1.0), v2(-3.9, 2.0), v2(-3.0, 3.0)];
 
 impl World {
@@ -56,10 +56,14 @@ impl Sim {
         w.lobbies = false;
         w.crossed = false;
         w.tags = 0;
+        w.dashes = 0;
+        w.alarmed = false;
         w.chain = 0;
         w.chain_t = 0.0;
         w.grip = 0.0;
         w.points = 0;
+        w.stood = false;
+        w.rally_t = 0.0;
         w.do_or_die = w.empties[side as usize] >= 2;
         let on = |w: &World, s: usize, slot: usize| !w.outs[s].contains(&(slot as i8));
         let mut slot = w.next_raider[side as usize] as usize;
@@ -105,7 +109,7 @@ impl Sim {
         }
     }
 
-    pub(crate) fn rules_step(&mut self, dt: f32) {
+    pub(crate) fn rules_step(&mut self, dt: f32, lead_dt: f32) {
         match self.phase {
             Phase::Intro if self.phase_t >= T.intro => {
                 self.phase = Phase::Raid;
@@ -118,9 +122,9 @@ impl Sim {
                     }
                 }
             }
-            Phase::Raid => self.raid_rules(dt),
+            Phase::Raid => self.raid_rules(dt, lead_dt),
             Phase::Result if self.phase_t >= T.result => {
-                if self.config.mode == Mode::Raid || self.raid_no >= T.raids {
+                if self.config.mode == Mode::Raid || self.raid_no >= self.raids() {
                     self.phase = Phase::Over;
                 } else {
                     let next = 1 - self.raiding;
@@ -131,23 +135,32 @@ impl Sim {
         }
     }
 
-    fn raid_rules(&mut self, dt: f32) {
+    fn raid_rules(&mut self, dt: f32, lead_dt: f32) {
         self.chain_t = (self.chain_t - dt).max(0.0);
         if self.chain_t == 0.0 {
             self.chain = 0;
         }
         let r = *self.r();
         let held = matches!(r.act, Act::Struggle);
+        let hurry = if self.rally_t > 0.0 {
+            T.rally_burn
+        } else if self.stood {
+            T.stand_burn
+        } else {
+            1.0
+        };
         let burn = if self.phantom > 0 {
             0.0
         } else if r.act == Act::Charge || r.charging {
             T.charge_burn
+        } else if self.awake() {
+            T.awake_burn
         } else if held {
             T.held_burn
         } else {
             1.0
         };
-        self.breath = (self.breath - burn * dt).max(0.0);
+        self.breath = (self.breath - burn * hurry * lead_dt).max(0.0);
 
         if !self.crossed && r.pos.x > 0.15 {
             self.crossed = true;
@@ -240,6 +253,7 @@ impl Sim {
             _ => {
                 w.send_off(raid, w.raider as i8 % TEAM as i8);
                 w.revive(defend, 1);
+                w.meter[defend] = sat(w.meter[defend] + T.meter_catch);
                 defend_points += 1 + (outcome == Outcome::Caught && stand) as u8;
             }
         }

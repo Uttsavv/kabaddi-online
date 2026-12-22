@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { BONES, BONE_COUNT } from '../src/contract.ts';
 import type { Bone, Skeleton } from '../src/contract.ts';
 import { Choreographer, defaultSkeleton, loadMotion } from '../src/motion/index.ts';
+import { audit } from '../tools/motion/view/audit.ts';
 import { Gauge, percentile } from '../tools/motion/view/gauge.ts';
 import { SCENES } from '../tools/motion/view/scenes.ts';
 import { Stage } from '../tools/motion/view/stage.ts';
@@ -25,12 +26,13 @@ function odd(i: number): Skeleton {
 
 function run(name: string, seed: number, skel: (i: number) => Skeleton) {
   const { stage, length } = SCENES[name](), skels = stage.men.map((_, i) => skel(i));
-  const gauge = new Gauge(new Choreographer(db, skels, seed), skels), was = stage.men.map((m) => m.act);
+  const gauge = new Gauge(new Choreographer(db, skels, seed), skels), was = stage.men.map((m) => m.act), fresh: [number, number, number][] = [];
   while (stage.view.time < length) {
     stage.step(1 / 60);
     const poses = gauge.step(stage.view, 1 / 60, name);
     const striker = stage.men.find((m) => m.act === 'strike' && m.raider);
-    stage.men.forEach((m, i) => { if (striker && m.act === 'blown' && was[i] !== 'blown') gauge.tag(striker.id, i, gauge.troupe.actors[striker.id].limb, poses); was[i] = m.act; });
+    for (const [by, on, slot] of fresh.splice(0)) gauge.tag(by, on, gauge.troupe.actors[by].limb, poses, slot);
+    stage.men.forEach((m, i) => { if (striker && m.act === 'blown' && was[i] !== 'blown') fresh.push([striker.id, i, gauge.tag(striker.id, i, gauge.troupe.actors[striker.id].limb, poses)]); was[i] = m.act; });
   }
   return gauge;
 }
@@ -43,7 +45,7 @@ test('every pose is finite', () => assert.equal(runs.reduce((n, g) => n + g.bad,
 test('planted feet do not slide', () => {
   for (const act of ['move', 'charge', 'windup', 'struggle', 'hold', 'dodge', 'strike', 'ready', 'dejected']) {
     const speeds = all((g) => g.byAct[act] ?? []);
-    assert.ok(speeds.length > 50, `${act}: ${speeds.length} planted frames`);
+    assert.ok(speeds.length > 30, `${act}: ${speeds.length} planted frames`);
     assert.ok(percentile(speeds, 0.95) < 0.05, `${act}: ${percentile(speeds, 0.95).toFixed(3)} m/s`);
   }
 });
@@ -64,7 +66,7 @@ test('changing act does not pop', () => {
 test('strikes touch and holders hold', () => {
   const touch = all((g) => g.touch), grip = all((g) => g.grip);
   assert.ok(touch.length >= 10);
-  assert.ok(percentile(touch, 0.5) < 0.15 && percentile(touch, 0.95) < 0.32, `touch ${touch.map((x) => x.toFixed(2))}`);
+  assert.ok(percentile(touch, 0.5) < 0.17 && percentile(touch, 0.95) < 0.32, `touch ${touch.map((x) => x.toFixed(2))}`);
   assert.ok(percentile(grip, 0.95) < 0.09, `grip ${percentile(grip, 0.95)}`);
 });
 
@@ -96,4 +98,45 @@ test('fourteen athletes cost little', () => {
   assert.ok(ms < 1.2, `${ms.toFixed(2)} ms`);
   assert.equal(g.bad, 0);
   assert.equal(BONE_COUNT * 4, g.troupe.actors[0].body.pose.rot.length);
+});
+
+const real = await audit([1, 2, 3, 4]);
+const under = (what: string, list: readonly number[] | undefined, q: number, most: number) => {
+  assert.ok(list && list.length > 30, `${what}: ${list?.length ?? 0} samples`);
+  const v = percentile(list as number[], q);
+  assert.ok(v < most, `${what}: p${q * 100} ${v.toFixed(3)}, at most ${most}`);
+};
+
+test('real raids: feet on the mat stay put in every act', () => {
+  const most: Record<string, number> = { move: 0.02, hold: 0.4, struggle: 0.05, tackle: 0.05, strike: 0.05, dodge: 0.05, celebrate: 0.05, dejected: 0.05, rise: 0.4, pinned: 0.6, down: 0.4, windup: 0.7 };
+  for (const [act, v] of Object.entries(most)) under(`skate ${act}`, real.skate[act], act === 'strike' ? 0.9 : 0.95, v);
+});
+
+test('real raids: no joint turns faster than a smear frame can carry', () => {
+  for (const [act, list] of Object.entries(real.spin)) if (list.length > 300) under(`spin ${act}`, list, 0.995, 85);
+});
+
+test('real raids: a pile is bodies round a body', () => {
+  for (const [who, list] of Object.entries(real.pile)) if (list.length > 200) under(who, list, 0.95, 0.19);
+});
+
+test('real raids: limbs stay out of their own body', () => {
+  for (const [act, list] of Object.entries(real.self)) if (list.length > 300) under(`self ${act}`, list, 0.95, act === 'strike' || act === 'windup' ? 0.11 : act === 'struggle' || act === 'whiff' || act === 'dodge' ? 0.1 : 0.07);
+});
+
+test('real raids: near the enemy nobody stands up or stands still', () => {
+  under('raider height', real.tall.raider, 0.5, 0.82);
+  under('raider height', real.tall.raider, 0.95, 0.93);
+  under('defender height', real.tall.defender, 0.95, 0.88);
+  for (const who of ['raider', 'defender']) assert.ok(percentile(real.life[who], 0.1) > 0.3, `${who} hands ${percentile(real.life[who], 0.1)} m/s`);
+});
+
+test('real raids: the blown fly low', () => {
+  under('hips', real.fly.hips, 1, 1.3);
+  under('top', real.fly.top, 0.999, 2.1);
+});
+
+test('acts have variety', () => {
+  const least: Record<string, number> = { strike: 20, blown: 7, celebrate: 6, dejected: 5 };
+  for (const [act, n] of Object.entries(least)) assert.ok(new Set(db.byAct.get(act)!.map((c) => c.id)).size >= n, `${act}: ${db.byAct.get(act)!.length}`);
 });

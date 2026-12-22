@@ -37,6 +37,10 @@ const SHOTS = {
   shock: { ...face(4, { act: 'blown', yaw: -0.4 }), eye: [0, 1.84, 1.35], at: [0, 1.79, 0] },
   strain: { ...face(2, { act: 'hold', yaw: -0.4 }), eye: [0, 1.82, 1.35], at: [0, 1.77, 0] },
   pit: one(4, 0, 'overhead', 'celebrate', {}, { eye: [0, 1.4, 2.2], at: [0, 1.5, 0], fov: 24 }),
+  chase: one(0, 0, 'guard', 'ready', { yaw: 3.0 }, { eye: [0.3, 1.9, 2.4], at: [0, 1.35, 0], fov: 32 }),
+  rear: one(0, 0, 'hero', 'ready', { yaw: 3.0 }, { eye: [0.3, 1.7, 2.4], at: [0, 1.4, 0], fov: 22 }),
+  pits: one(4, 0, 'overhead', 'celebrate', {}, { eye: [-1.6, 1.45, 0.5], at: [-0.1, 1.55, 0], fov: 24 }),
+  pitb: one(4, 0, 'overhead', 'celebrate', {}, { eye: [-1.2, 1.5, -1.4], at: [-0.1, 1.5, 0], fov: 24 }),
   crotch: one(0, 0, 'hero', 'ready', { yaw: 0 }, { eye: [0, 0.9, 1.6], at: [0, 0.88, 0], fov: 20 }),
   ink: { ...one(0, 0, 'lunge', 'strike', { yaw: 1.0, view: { raider: true } }), ink: 1 },
   game: {

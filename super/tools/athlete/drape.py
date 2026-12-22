@@ -13,7 +13,8 @@ def pose(t):
     return dict(upperArmL=(0,-14*t,-66*t),upperArmR=(0,14*t,66*t),foreArmL=(0,-22*t,0),foreArmR=(0,22*t,0),thighL=(-16*t,0,9*t),thighR=(-16*t,0,-9*t),calfL=(18*t,0,0),calfR=(18*t,0,0),chest=(3*t,0,0))
 def drape(name,m,off,body,pin,shr,frames=95,mass=.18,bend=.6):
     bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; sc.frame_end=frames; sc.frame_start=1; sc.render.fps=24
-    Xs=relax(XR,10); Y=smooth_surface(m,Xs,8); N=vnorm(Y,m.F); Y=Y+N*off(Y,N)[:,None]
+    Xs=relax(XR,10); Y=smooth_surface(m,Xs,8); N=vnorm(Y,m.F); Y=Y+N*off(Y,N)[:,None]; A=lap(m.F,len(Y)); be=np.unique(bedges(m.F)); w=ss(1.24,1.12,Y[:,1])*(name=='jersey'); w[be]=0
+    for _ in range(40): Y=Y+.5*w[:,None]*(A@Y-Y)
     Y=pushout(Y,m.F,body,F0,.004)
     T=[0,.25,.5,.75,1.]; Bp=[lbs(body,WS,JR,pose(t)) for t in T[1:]]
     f_jersey(XR); import kit; ga=kit._arm[1]; b=mesh('body',body,F0[(body[F0][:,:,1]>.45).any(1)&(ga[F0]<.8).any(1)]); keys(b,Bp,[14,26,38,50])
@@ -42,8 +43,8 @@ if __name__=='__main__':
     body=XR.copy(); only=sys.argv[1:]
     S=pattern(f_shorts,side_s,12,2); print('shorts',S.C.shape,len(S.F))
     top=j('hips')[1]
-    def offs(Y,N): t=ss(j('thighL')[1]+.03,j('thighL')[1]-.22,Y[:,1]); return .006+.020*t*(1-.7*ss(-.2,-.8,N[:,0]*np.sign(Y[:,0])))
+    def offs(Y,N): t=ss(j('thighL')[1]+.03,j('thighL')[1]-.22,Y[:,1]); return .006+.028*t*(1-.7*ss(-.2,-.8,N[:,0]*np.sign(Y[:,0])))
     if not only or 'shorts' in only: drape('shorts',S,offs,body,lambda Y:ss(top+.05,top+.08,Y[:,1]),-.05,bend=.8)
     N=vnorm(relax(XR,8),F0); body2=XR+N*(.0045*ss(top+.09,top+.07,XR[:,1]))[:,None]
     J_=pattern(f_jersey,side_j,10,1); print('jersey',J_.C.shape,len(J_.F))
-    drape('jersey',J_,lambda Y,N:.0045+.006*ss(1.25,1.0,Y[:,1]),body2,lambda Y:.9*ss(j('neck')[1]-.06,j('neck')[1]-.02,Y[:,1]),.004,bend=.9,mass=.25)
+    drape('jersey',J_,lambda Y,N:.006+.026*ss(1.36,1.05,Y[:,1]),body2,lambda Y:.9*ss(j('neck')[1]-.06,j('neck')[1]-.02,Y[:,1]),-.012,bend=1.2,mass=.25)

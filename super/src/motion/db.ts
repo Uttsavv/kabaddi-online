@@ -31,7 +31,7 @@ export interface Clip {
 export const DIMS = 26;
 const HORIZON = [6, 12, 20] as const;
 const BLOCK = 16;
-export const GROUPS = ['run', 'court', 'guard', 'stance', 'PendulumHands', 'OnToesCrouched', 'sad'] as const;
+export const GROUPS = ['run', 'court', 'guard', 'stance', 'PendulumHands', 'OnToesCrouched', 'sad', 'prowl', 'spar'] as const;
 
 export interface Match { frame: number; mirror: number; cost: number }
 
@@ -52,6 +52,8 @@ export class MotionDb {
   private readonly rows: number;
   private readonly rowFrame: Uint32Array;
   private readonly rowGroup: Uint8Array;
+  /** The group all rows of a block share, or 255. */
+  private readonly blockGroup: Uint8Array;
   private readonly lo: Float32Array;
   private readonly hi: Float32Array;
 
@@ -175,6 +177,7 @@ export class MotionDb {
     }
     const blocks = Math.ceil(this.rows / BLOCK);
     this.lo = new Float32Array(blocks * DIMS).fill(Infinity);
+    this.blockGroup = Uint8Array.from({ length: blocks }, (_, b) => { const g = this.rowGroup.subarray(b * BLOCK, (b + 1) * BLOCK); return g.every((x) => x === g[0]) ? g[0] : 255; });
     this.hi = new Float32Array(blocks * DIMS).fill(-Infinity);
     for (let r = 0; r < this.rows; r++) {
       const b = Math.floor(r / BLOCK) * DIMS;
@@ -215,10 +218,12 @@ export class MotionDb {
   /** Nearest captured moment to a scaled query. `bias` is added per group; infinity excludes one. */
   search(query: Float32Array, bias: Float32Array, out: Match, limit: number) {
     const { features, rows, rowGroup, lo, hi } = this;
-    let best = limit, at = -1;
+    let best = limit, at = -1, least = Infinity;
+    for (let g = 0; g < bias.length; g++) least = Math.min(least, bias[g]);
     for (let b = 0, r0 = 0; r0 < rows; b += DIMS, r0 += BLOCK) {
-      let c = 0;
-      for (let d = 0; d < DIMS; d++) {
+      const g = this.blockGroup[b / DIMS];
+      let c = g < 255 ? bias[g] : least;
+      for (let d = 0; d < DIMS && c < best; d++) {
         const q = query[d], l = lo[b + d], h = hi[b + d];
         const e = q < l ? l - q : q > h ? q - h : 0;
         c += e * e;

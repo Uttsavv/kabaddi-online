@@ -88,9 +88,8 @@ export class Controls {
   private nearest(x: number, y: number): Button {
     let best: Button = 'attack', score = Infinity;
     for (const b of BUTTONS) {
-      const p = this.pads[b];
-      if (b === 'awaken' && !p.classList.contains('ready')) continue;
-      const r = p.offsetWidth / 2, d = Math.hypot(x - p.offsetLeft - r, y - p.offsetTop - r) - r;
+      if (b === 'awaken' && !this.pads.awaken.classList.contains('ready')) continue;
+      const d = this.outside(b, x, y);
       if (d < score) { score = d; best = b; }
     }
     return best;
@@ -98,7 +97,7 @@ export class Controls {
 
   private readonly move = (e: PointerEvent): void => {
     const s = this.stick;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s || s.id !== e.pointerId) { this.roll(e); return; }
     const [x, y] = this.place(e);
     let dx = x - s.x, dy = y - s.y;
     const d = Math.hypot(dx, dy);
@@ -112,6 +111,22 @@ export class Controls {
     this.right = dx / REACH;
     this.up = -dy / REACH;
   };
+
+  /** A thumb rolled from one button onto another presses it, so a charge can turn into an evade without lifting. */
+  private roll(e: PointerEvent): void {
+    const from = this.fingers.get(e.pointerId);
+    if (!from || e.pointerType === 'mouse') return;
+    const [x, y] = this.place(e), to = this.nearest(x, y);
+    if (to === from || this.outside(to, x, y) > 0 || this.outside(from, x, y) < 0) return;
+    this.fingers.set(e.pointerId, to);
+    this.tapped.add(to);
+  }
+
+  /** Distance from a button's rim, negative inside it. */
+  private outside(b: Button, x: number, y: number): number {
+    const p = this.pads[b], r = p.offsetWidth / 2;
+    return Math.hypot(x - p.offsetLeft - r, y - p.offsetTop - r) - r;
+  }
 
   private readonly release = (e: PointerEvent): void => {
     if (e.pointerType === 'mouse') {

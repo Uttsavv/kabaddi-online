@@ -80,6 +80,11 @@ class Game {
     this.sim = await loadSim(new Uint8Array(wasm));
     this.athletes = ROSTER.flatMap((team, side) => team.map(([build, number, name]) => new Athlete(kit, { build, number, name, team: side as 0 | 1 })));
     this.athletes.forEach((a, i) => this.stage.addAthlete(a.object, i < 7 ? 0 : 1));
+    await this.stage.warm();
+    this.stage.onRestore = async () => {
+      const fresh = await loadAthletes('assets/athletes', q);
+      for (const a of this.athletes) a.restore(fresh);
+    };
     this.start('demo');
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -137,16 +142,16 @@ class Game {
     const real = ticks * TICK, poses = this.troupe.update(v, dilated);
     stage.update(v, this.happened, poses, real);
     for (const e of this.happened) if (e.kind === 'tag') this.flash[e.target] = 1;
-    const hero = v.players[v.raider];
-    this.gaze.set(hero.x, hero.y + 1.45, hero.z);
     this.athletes.forEach((a, i) => {
       const p = v.players[i];
-      a.lookAt(p.raider || p.act === 'bench' ? null : this.gaze);
-      this.flash[i] = Math.max(0, this.flash[i] - real * 7);
+      const { gaze, gazing } = this.troupe.actors[i];
+      a.lookAt(gazing ? this.gaze.fromArray(gaze) : null);
+      this.flash[i] = Math.max(0, this.flash[i] - real * 15);
       a.uniforms.uFlash.value.w = this.flash[i];
       a.apply(poses[i], p, dilated, stage.camera);
     });
-    this.sound.update(v, this.happened, stage.heartbeat, real);
+    const eye = stage.camera.matrixWorld.elements;
+    this.sound.update(v, this.happened, stage.heartbeat, real, Math.atan2(-eye[10], -eye[8]));
     if (this.mode !== 'demo') this.hud.update(v, this.happened, raid.controlled, stage.camera, this.width, this.height, real);
     this.finish(real);
     if (draw) stage.render();

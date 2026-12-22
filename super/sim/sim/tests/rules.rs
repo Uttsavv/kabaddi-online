@@ -9,7 +9,7 @@ const STILL: [Option<Input>; PLAYERS] = [Some(Input { stick: V2::ZERO, attack: f
 const ROBOTS: [Option<Input>; PLAYERS] = [None; PLAYERS];
 
 fn config(seed: u32, mode: Mode, defenders: u8) -> Config {
-    Config { seed, difficulty: Difficulty::Normal, skill: Skill::Expert, mode, defenders, raider_slot: 0 }
+    Config { seed, difficulty: Difficulty::Normal, skill: Skill::Expert, mode, defenders, raider_slot: 0, raids: 0 }
 }
 
 /// A raid under way where nobody moves unless told to.
@@ -119,7 +119,8 @@ fn lobbies_open_on_contact() {
     let mut s = quiet(Mode::Raid, 7);
     cross(&mut s);
     put(&mut s, 0, v2(1.0, 4.4));
-    s.step(&STILL);
+    s.w.p[0].lean = 1.0;
+    s.step(&hold(0, v2(0.0, 1.0), false));
     assert_eq!((s.phase, s.outcome), (Phase::Result, Outcome::Out));
 
     let mut s = quiet(Mode::Raid, 7);
@@ -129,7 +130,8 @@ fn lobbies_open_on_contact() {
     s.step(&STILL);
     assert_eq!(s.phase, Phase::Raid);
     put(&mut s, 0, v2(1.0, 5.1));
-    s.step(&STILL);
+    s.w.p[0].lean = 1.0;
+    s.step(&hold(0, v2(0.0, 1.0), false));
     assert_eq!(s.outcome, Outcome::Out);
 }
 
@@ -242,11 +244,13 @@ fn only_a_late_dodge_is_a_phantom() {
         cross(&mut s);
         put(&mut s, 0, v2(3.0, 0.0));
         wind_up(&mut s, 9, v2(4.3, 0.0));
+        s.w.p[9].open_coil = false;
+        s.w.p[9].act_span = 0.36;
         run(&mut s, &STILL, wait);
         let mut events = run(&mut s, &press(0, false, true), 1);
         assert_eq!(has(&events, EventKind::Phantom), expect, "after {wait} ticks");
         events = run(&mut s, &STILL, 30);
-        assert_eq!(has(&events, EventKind::Grab), !expect, "a dodge wasted early is punished");
+        assert!(!has(&events, EventKind::Grab), "after {wait} ticks");
         assert_eq!(s.flow < 0.3 && s.pace > 0.7, expect);
     }
 }
@@ -329,6 +333,300 @@ fn matches_finish_with_both_sides_scoring() {
     }
     assert_eq!(s.raid_no, T.raids);
     assert!(s.score[0] > 5 && s.score[1] > 5);
+}
+
+/// Holds one player's stick and buttons.
+fn hold(who: usize, stick: V2, attack: bool) -> [Option<Input>; PLAYERS] {
+    let mut inputs = STILL;
+    inputs[who] = Some(Input { stick, attack, ..Input::default() });
+    inputs
+}
+
+#[test]
+fn no_dash_or_dodge_carries_him_over_a_line() {
+    for (from, way) in [(v2(2.0, 2.5), v2(0.3, 1.0)), (v2(2.0, -2.5), v2(0.0, -1.0)), (v2(4.0, 0.0), v2(1.0, 0.0)), (v2(4.5, 2.6), v2(0.7, 0.7))] {
+        for evade in [false, true] {
+            let mut s = quiet(Mode::Raid, 1);
+            cross(&mut s);
+            put(&mut s, 0, from);
+            put(&mut s, 10, v2(5.0, -3.4 * way.z.signum()));
+            let mut charge = hold(0, way, !evade);
+            run(&mut s, &charge, 40);
+            for t in 0..60 {
+                let r = charge[0].as_mut().unwrap();
+                r.attack = false;
+                r.evade = evade && t % 20 < 3;
+                r.stick = if t < 25 { way } else { V2::ZERO };
+                s.step(&charge);
+                assert_eq!(s.phase, Phase::Raid, "from {from:?} toward {way:?}, evade {evade}, tick {t}");
+                assert!(s.r().pos.z.abs() <= s.side_line() && s.r().pos.x <= T.court.half_length);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dash_slides_along_the_sideline() {
+    let mut s = quiet(Mode::Raid, 1);
+    cross(&mut s);
+    put(&mut s, 0, v2(1.0, 2.6));
+    put(&mut s, 10, v2(6.0, -3.4));
+    run(&mut s, &hold(0, V2::ZERO, true), 60);
+    put(&mut s, 0, v2(1.0, 2.6));
+    run(&mut s, &hold(0, v2(0.7, 0.7), false), 25);
+    assert!(s.r().pos.x > 3.2, "only got to {:?}", s.r().pos);
+}
+
+#[test]
+fn a_long_deliberate_push_does_step_out() {
+    let mut s = quiet(Mode::Raid, 1);
+    cross(&mut s);
+    put(&mut s, 0, v2(2.0, 3.8));
+    put(&mut s, 10, v2(6.0, -3.4));
+    let push = hold(0, v2(0.0, 1.0), false);
+    run(&mut s, &push, 30);
+    assert_eq!(s.phase, Phase::Raid, "half a second is not deliberate");
+    run(&mut s, &push, 60);
+    assert_eq!(s.outcome, Outcome::Out);
+}
+
+#[test]
+fn a_block_from_inside_shoves_him_out_near_the_edge_only() {
+    for (z, expect) in [(4.4, true), (0.5, false)] {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        touch(&mut s, 1);
+        put(&mut s, 0, v2(3.0, z));
+        put(&mut s, 9, v2(3.0, z - 1.2));
+        s.w.p[9].yaw = std::f32::consts::FRAC_PI_2;
+        s.step(&press(9, true, false));
+        s.w.p[9].tackle = TackleKind::Block;
+        let mut events = vec![];
+        for _ in 0..60 {
+            s.step(&STILL);
+            if s.p[9].act == Act::Windup {
+                s.w.p[9].tackle = TackleKind::Block;
+            }
+            events.extend_from_slice(&s.events[..s.event_count]);
+        }
+        assert!(has(&events, EventKind::Grab));
+        assert_eq!(s.phase == Phase::Result && s.outcome == Outcome::Out, expect, "at z {z}");
+    }
+}
+
+#[test]
+fn a_thumb_just_after_contact_still_slips_the_grip() {
+    for (late, expect) in [(1, true), (T.clasp_ticks as usize + 8, false)] {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(3.0, 0.0));
+        wind_up(&mut s, 9, v2(4.2, 0.0));
+        while s.p[9].clasp == 0 {
+            s.step(&STILL);
+            assert_eq!(s.phase, Phase::Raid);
+        }
+        run(&mut s, &STILL, late - 1);
+        run(&mut s, &press(0, false, true), 1);
+        let grabbed = s.r().act == Act::Struggle;
+        assert_eq!(!grabbed, expect, "{late} ticks after contact");
+    }
+}
+
+#[test]
+fn a_late_release_is_still_a_touch() {
+    let mut s = quiet(Mode::Raid, 1);
+    cross(&mut s);
+    put(&mut s, 0, v2(2.0, 0.0));
+    put(&mut s, 10, v2(3.6, 0.3));
+    let mut events = run(&mut s, &press(0, true, false), 14);
+    events.extend(run(&mut s, &STILL, 12));
+    let tag = events.iter().find(|e| e.kind == EventKind::Tag).expect("touches");
+    assert!(tag.power < 0.5, "a slow thumb gets a touch, not a dash");
+}
+
+#[test]
+fn a_press_during_a_hit_stop_is_not_lost() {
+    let mut s = quiet(Mode::Raid, 1);
+    cross(&mut s);
+    put(&mut s, 0, v2(2.0, 0.0));
+    s.w.stop = 14;
+    run(&mut s, &press(0, false, true), 2);
+    let events = run(&mut s, &STILL, 3);
+    assert!(has(&events, EventKind::Dodge) || s.r().act == Act::Dodge);
+    s.w.p[0].go(Act::Awaken);
+    s.w.p[0].act_span = 0.05;
+    s.w.stop = 14;
+    run(&mut s, &press(0, false, true), 2);
+    let events = run(&mut s, &STILL, 22);
+    assert!(has(&events, EventKind::Dodge));
+}
+
+#[test]
+fn charging_keeps_him_running() {
+    let mut s = quiet(Mode::Raid, 1);
+    cross(&mut s);
+    put(&mut s, 0, v2(1.0, 0.0));
+    put(&mut s, 10, v2(6.0, 3.4));
+    let go = hold(0, v2(1.0, 0.0), true);
+    run(&mut s, &go, 15);
+    for _ in 0..25 {
+        s.step(&go);
+        assert!(s.r().vel.len() > 3.0, "{:?} at {:?}", s.r().act, s.r().vel);
+    }
+}
+
+#[test]
+fn power_ups_change_the_clock() {
+    let burnt = |ready: &dyn Fn(&mut Sim), inputs: [Option<Input>; PLAYERS]| {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        s.w.breath = 10.0;
+        ready(&mut s);
+        run(&mut s, &inputs, 60);
+        (10.0 - s.breath, s.flow, s.pace)
+    };
+    let (calm, flow, _) = burnt(&|_| (), STILL);
+    assert!((calm - 1.0).abs() < 0.05 && flow == 1.0);
+    let (charging, flow, pace) = burnt(&|_| (), press(0, true, false));
+    assert!(charging > calm * 1.6 && flow < 0.85 && pace == 1.0);
+    let (awake, flow, pace) = burnt(&|s| s.w.p[0].awake_t = 6.0, STILL);
+    assert!(awake < calm * 0.6 && flow < 0.9 && pace == 1.0);
+    let (rallied, ..) = burnt(&|s| s.w.rally_t = 6.0, STILL);
+    assert!(rallied > calm * 1.4);
+}
+
+#[test]
+fn the_last_three_rise_once() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(3.0, 0.0));
+    touch(&mut s, 4);
+    s.step(&STILL);
+    assert!(s.stood && s.last_stand());
+    run(&mut s, &STILL, 2);
+    assert!(s.flow < 0.6);
+    run(&mut s, &STILL, 60);
+    assert_eq!(s.flow, 1.0);
+}
+
+#[test]
+fn a_persons_tackle_is_a_snatch_or_a_dive() {
+    for (held, from, expect) in [(2, 1.7, true), (2, 3.6, false), (48, 3.6, true)] {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(2.0, 0.0));
+        put(&mut s, 9, v2(2.0 + from, 0.0));
+        put(&mut s, 10, v2(5.0, -2.0));
+        let mut events = run(&mut s, &press(9, true, false), held);
+        events.extend(run(&mut s, &STILL, 40));
+        assert_eq!(has(&events, EventKind::Grab), expect, "held {held} ticks from {from} m");
+    }
+}
+
+#[test]
+fn a_feint_shows_a_tackle_that_never_comes() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(2.0, 0.0));
+    put(&mut s, 9, v2(3.6, 0.0));
+    let mut events = run(&mut s, &press(9, false, true), 1);
+    events.extend(run(&mut s, &STILL, 40));
+    assert!(has(&events, EventKind::Telegraph));
+    assert!(!has(&events, EventKind::Grab) && !has(&events, EventKind::TackleMiss));
+}
+
+#[test]
+fn a_full_team_meter_rallies_the_defence() {
+    let mut s = quiet(Mode::Match, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(3.0, 0.0));
+    s.w.meter[1] = 1.0;
+    let mut inputs = STILL;
+    inputs[9] = Some(Input { awaken: true, ..Input::default() });
+    let events = run(&mut s, &inputs, 2);
+    assert!(events.iter().any(|e| e.kind == EventKind::Awaken && e.actor == 9));
+    assert!(s.meter[1] < 0.1 && s.fired_up());
+}
+
+#[test]
+fn the_seat_moves_on_only_when_its_man_is_done() {
+    let mut s = quiet(Mode::Match, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(3.0, 1.0));
+    put(&mut s, 12, v2(3.5, 2.4));
+    assert_eq!(s.best_placed(1, 8), 8);
+    s.w.p[8].spent = true;
+    assert_eq!(s.best_placed(1, 8), 12);
+    assert_eq!(s.best_placed(0, 3), 0);
+}
+
+#[test]
+fn men_join_the_person_they_play_for() {
+    let mut joined = 0;
+    for seed in 0..30 {
+        let mut s = Sim::new(config(seed, Mode::Raid, 7));
+        let mut inputs = ROBOTS;
+        inputs[0] = Some(Input::default());
+        inputs[9] = Some(Input::default());
+        while s.phase == Phase::Intro {
+            s.step(&inputs);
+        }
+        put(&mut s, 0, v2(3.4, 0.0));
+        run(&mut s, &inputs, 25);
+        put(&mut s, 9, v2(5.2, 0.6));
+        inputs[9] = Some(Input { attack: true, ..Input::default() });
+        run(&mut s, &inputs, 45);
+        inputs[9] = Some(Input::default());
+        let events = run(&mut s, &inputs, 60);
+        joined += events.iter().any(|e| matches!(e.kind, EventKind::Telegraph | EventKind::Grab) && e.actor != 9) as u32;
+    }
+    assert!(joined >= 24, "{joined} of 30");
+}
+
+#[test]
+fn danger_breathes() {
+    let (mut low, mut high, mut all) = (0, 0, 0);
+    for seed in 0..60 {
+        let mut s = Sim::new(config(seed, Mode::Raid, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase == Phase::Raid && s.r().act != Act::Struggle {
+                all += 1;
+                low += (s.danger < 0.25) as u32;
+                high += (s.danger > 0.6) as u32;
+            }
+        }
+    }
+    let share = |n: u32| n as f32 / all as f32;
+    assert!((0.4..0.85).contains(&share(low)) && (0.05..0.3).contains(&share(high)), "low {} high {}", share(low), share(high));
+}
+
+#[test]
+fn nobody_lets_him_loiter() {
+    for seed in 0..40 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::Easy, ..config(seed, Mode::Raid, 7) });
+        let mut inputs = ROBOTS;
+        inputs[0] = Some(Input::default());
+        while s.phase == Phase::Intro {
+            s.step(&inputs);
+        }
+        put(&mut s, 0, v2(3.0, 0.0));
+        let events = run(&mut s, &inputs, 150);
+        assert!(has(&events, EventKind::Telegraph), "seed {seed}");
+    }
+}
+
+#[test]
+fn a_short_match_is_as_long_as_asked() {
+    let mut s = Sim::new(Config { raids: 6, ..config(5, Mode::Match, 7) });
+    let mut sides = vec![s.raiding];
+    while s.phase != Phase::Over {
+        s.step(&ROBOTS);
+        if s.raid_no as usize > sides.len() {
+            sides.push(s.raiding);
+        }
+    }
+    assert_eq!(sides, [0, 1, 0, 1, 0, 1]);
 }
 
 #[test]

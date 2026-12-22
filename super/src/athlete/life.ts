@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Act, PlayerView, Pose } from '../contract.ts';
-import { HEAD, CHEST, worldRotations } from './palette.ts';
+import { HEAD, CHEST, HIPS, JOINTS, worldRotations } from './palette.ts';
 
 /** Focus, strain, roar and shock for each act. */
 const FACE: Record<Act, readonly [number, number, number, number]> = {
@@ -10,7 +10,9 @@ const FACE: Record<Act, readonly [number, number, number, number]> = {
   pinned: [0, 0.9, 0.1, 0], awaken: [0.35, 0.2, 1, 0], celebrate: [0, 0, 1, 0], dejected: [0, 0.3, 0, 0], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0],
 };
 const UP = new THREE.Vector3(0, 1, 0);
-const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion();
+const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion();
+const V = new THREE.Vector3();
+const sat = (x: number): number => Math.min(1, Math.max(0, x));
 const ease = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 
 class Spring {
@@ -68,6 +70,8 @@ export class Life {
   readonly hair = new Spring(520, 13, 0.55, 0.05);
   readonly hem = new Spring(260, 9, 0.7, 0.07);
   readonly tail = new THREE.Vector3();
+  /** Forward crunch, arms raised, twist to the left and twist to the right, each 0 to 1. */
+  readonly folds = new THREE.Vector4();
   readonly target = new THREE.Vector3();
   gazing = false;
   speed = 0;
@@ -108,6 +112,8 @@ export class Life {
     }
     Q.fromArray(worldRotations as Float32Array, HEAD * 4);
     this.expression(v, dt);
+    this.wrinkle(pose.world, dt);
+    Q.fromArray(worldRotations as Float32Array, HEAD * 4);
     this.eyes(pose, v, dt);
     A.set(0, -0.93, -0.36).applyQuaternion(Q);
     B.copy(this.head.speed).multiplyScalar(-0.42).addScaledVector(UP, -1);
@@ -115,6 +121,23 @@ export class Life {
     B.addScaledVector(this.head.accel, -0.02).addScaledVector(A, 0.45).normalize();
     this.tailDir.lerp(B, ease(11, dt)).normalize();
     this.tail.copy(this.tailDir).sub(A);
+  }
+
+  private wrinkle(world: Float32Array, dt: number): void {
+    Q.fromArray(worldRotations as Float32Array, HIPS * 4).conjugate();
+    R.fromArray(worldRotations as Float32Array, CHEST * 4);
+    A.set(0, 1, 0).applyQuaternion(R);
+    let lift = 0;
+    for (const [shoulder, elbow] of JOINTS.arms) lift += sat(0.45 + 1.1 * B.fromArray(world, elbow * 3).sub(V.fromArray(world, shoulder * 3)).normalize().dot(A)) * 0.5;
+    let knees = 0;
+    for (const [hip, knee] of JOINTS.legs) knees = Math.max(knees, B.fromArray(world, knee * 3).sub(V.fromArray(world, hip * 3)).normalize().applyQuaternion(Q).z);
+    A.applyQuaternion(Q);
+    B.set(0, 0, 1).applyQuaternion(R).applyQuaternion(Q);
+    const bend = Math.atan2(A.z, A.y), twist = Math.atan2(B.x, B.z), k = ease(16, dt), f = this.folds;
+    f.x += (sat(0.12 + 1.5 * bend + 0.55 * Math.max(0, knees)) - f.x) * k;
+    f.y += (sat(lift) - f.y) * k;
+    f.z += (sat(1.7 * twist) - f.z) * k;
+    f.w += (sat(-1.7 * twist) - f.w) * k;
   }
 
   private expression(v: PlayerView, dt: number): void {

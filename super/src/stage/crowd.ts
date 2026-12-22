@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEAM, hash, type Shared, type StageTextures, uniform } from './shared';
+import { ALPHA, TEAM, hash, type Shared, type StageTextures, uniform } from './shared';
 
 export class Crowd {
   readonly mesh: THREE.Mesh;
@@ -88,7 +88,7 @@ export class Crowd {
           vec3 c = alb * lum * vLight * 1.7 + vLight * pow(lum, 5.0) * 0.05;
           c = mix(c, vHaze, vHazeK);
           c += vec3(0.85, 0.93, 1.0) * step(0.5, prop) * vPhone;
-          gl_FragColor = vec4(c, 0.0);
+          gl_FragColor = vec4(c, ${ALPHA.stands.toFixed(2)});
         }`,
     });
     this.mesh = new THREE.Mesh(g, mat);

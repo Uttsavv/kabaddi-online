@@ -101,7 +101,9 @@ export class Gauge {
     return 2 * Math.atan2(pose.rot[o + axis] * (w < 0 ? -1 : 1), Math.abs(w));
   }
 
-  tag(actor: number, target: number, limb: Limb, poses: readonly Pose[]) {
-    this.touch.push(gap(poses[actor], limb.startsWith('foot') ? (limb.replace('foot', 'toe') as Bone) : limb, poses[target]));
+  /** Call on the frame of a blow and on the next: the hit stop holds the picture on the second. Returns the slot to pass then. */
+  tag(actor: number, target: number, limb: Limb, poses: readonly Pose[], slot = this.touch.length) {
+    this.touch[slot] = Math.min(this.touch[slot] ?? Infinity, gap(poses[actor], limb.startsWith('foot') ? (limb.replace('foot', 'toe') as Bone) : limb, poses[target]));
+    return slot;
   }
 }
