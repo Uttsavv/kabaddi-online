@@ -961,7 +961,7 @@ export class Actor {
       this.flesh.press(others[i].flesh, out2, 0.015);
     }
     this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.36); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.36);
-    const l = len2(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.42;
+    const l = len2(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.48;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }
 
@@ -1001,7 +1001,7 @@ export class Actor {
     const b = this.body, at = this.troupe[mate], dx = at.x - this.x, dz = at.z - this.z, l = len2(dx, dz) || 1, e = dx * Math.cos(this.facing) - dz * Math.sin(this.facing) > 0 ? 0 : 1, a = J.upperArmL + e * 4, h = (a + 2) * 3;
     const sx = x - b.p[a * 3], sy = y - b.p[a * 3 + 1], sz = z - b.p[a * 3 + 2], short = len3(sx, sy, sz) - b.arm * 0.97;
     if (short > 0) {
-      const o = J.spine1 * 3, lx = b.p[a * 3] - b.p[o], ly = b.p[a * 3 + 1] - b.p[o + 1], lz = b.p[a * 3 + 2] - b.p[o + 2], k = (Math.min(short * 1.3, 0.32) * w) / len3(sx, sy, sz);
+      const o = J.spine1 * 3, lx = b.p[a * 3] - b.p[o], ly = b.p[a * 3 + 1] - b.p[o + 1], lz = b.p[a * 3 + 2] - b.p[o + 2], k = (Math.min(short * 1.3, 0.4) * w) / len3(sx, sy, sz);
       qbetween(q0, 0, lx, ly, lz, lx + sx * k, ly + sy * k, lz + sz * k);
       b.swing(J.spine1, J.thighL, q0);
     }

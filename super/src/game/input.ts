@@ -11,12 +11,6 @@ const MOVES: Record<string, readonly [right: number, up: number]> = {
 const PAD: Record<Action, readonly number[]> = { touch: [0, 2, 7], dodge: [1, 5], swap: [3, 4] };
 const FACES = { xbox: ['A', 'B', 'Y'], sony: ['\u2715', '\u25CB', '\u25B3'] } as const;
 const DEAD = 0.12, REACH = 46;
-/** Radians the view turns for a point of mouse or thumb, and in a second at the end of a pad's stick or with a free pointer against the edge. */
-const LOOK = { mouse: 0.0026, thumb: 0.0062, pad: 3.4, edge: 2.6, down: 0.75 } as const;
-/** A thumb that lifts this soon, having gone no further than this, was a tap. */
-const TAP = { ms: 220, points: 12 } as const;
-/** Points around a button that still belong to it. */
-const RIM = 16;
 
 /** Reads touch, mouse, keys and gamepad into one stick and three buttons, the third only for a defender, in the layout's own space so a turned layout still steers true. */
 export class Controls {
@@ -30,18 +24,6 @@ export class Controls {
   private faces: readonly [string, string, string] = FACES.xbox;
   private right = 0;
   private up = 0;
-  /** Share of the usual speed the view turns at. */
-  sense = 1;
-  /** The pointer was let go in the middle of play. */
-  onFree: () => void = () => {};
-  private playing = false;
-  private lookX = 0;
-  private lookY = 0;
-  private edge = 0;
-  private heading = 0;
-  private readonly lookers = new Map<number, { x: number; y: number; far: number; at: number; free: boolean }>();
-  /** Which way the stick pushed, on the screen, when the view began to swing by itself. */
-  private kept: number | null = null;
   private stick: { id: number; x: number; y: number } | null = null;
   private readonly fingers = new Map<number, Action>();
   private readonly keys = new Set<string>();
@@ -76,7 +58,6 @@ export class Controls {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.clear());
-    document.addEventListener('pointerlockchange', () => { if (this.playing && !document.pointerLockElement) this.onFree(); });
     this.tell();
   }
 
@@ -105,30 +86,7 @@ export class Controls {
     this.changed(this.caps);
   }
 
-  /** Play has the pointer, a menu does not. Where a page may not hold it, the pointer turns the view as it moves and goes on turning it at the edge. */
-  play(on: boolean): void {
-    this.playing = on;
-    if (!on) { if (document.pointerLockElement) document.exitPointerLock(); }
-    else this.seize();
-  }
-
-  private seize(): void {
-    if (this.device === 'touch' || document.pointerLockElement) return;
-    try { (this.field.requestPointerLock() as unknown as Promise<void> | undefined)?.catch(() => undefined); } catch { return; }
-  }
-
-  /** How far to turn the view since the last frame, in radians. */
-  look(dt: number): readonly [right: number, down: number] {
-    const pad = this.pad(), bend = (v: number): number => (Math.abs(v) < DEAD ? 0 : v * Math.abs(v)), k = LOOK.pad * dt;
-    const right = (this.lookX + bend(pad?.axes[2] ?? 0) * k + this.edge * LOOK.edge * dt) * this.sense, down = (this.lookY + bend(pad?.axes[3] ?? 0) * k * 0.6) * this.sense * LOOK.down;
-    this.lookX = this.lookY = 0;
-    return [right, down];
-  }
-
   clear(): void {
-    this.lookers.clear();
-    this.kept = null;
-    this.lookX = this.lookY = this.edge = 0;
     this.keys.clear();
     this.fingers.clear();
     this.tapped.clear();
@@ -151,7 +109,6 @@ export class Controls {
 
   private readonly down = (e: PointerEvent): void => {
     if (e.pointerType === 'mouse') {
-      this.seize();
       const right = e.button === 2, act: Action = right ? 'dodge' : 'touch';
       this.fingers.set(right ? -2 : -1, act);
       this.tapped.add(act);
@@ -169,29 +126,14 @@ export class Controls {
     }
     let act: Action = 'touch';
     for (const a of ACTIONS) if ((a !== 'swap' || this.guarding) && this.outside(a, x, y) < this.outside(act, x, y)) act = a;
-    const free = this.outside(act, x, y) > RIM;
-    this.lookers.set(e.pointerId, { x, y, far: 0, at: e.timeStamp, free });
-    if (free) return;
     this.fingers.set(e.pointerId, act);
     this.tapped.add(act);
   };
 
   private readonly move = (e: PointerEvent): void => {
-    if (e.pointerType === 'mouse') {
-      this.lookX += e.movementX * LOOK.mouse;
-      this.lookY += e.movementY * LOOK.mouse;
-      const at = e.clientX / innerWidth;
-      this.edge = document.pointerLockElement ? 0 : at > 0.94 ? (at - 0.94) / 0.06 : at < 0.06 ? (at - 0.06) / 0.06 : 0;
-      return;
-    }
-    const s = this.stick, [x, y] = this.place(e), l = this.lookers.get(e.pointerId);
-    if (l) {
-      this.lookX += (x - l.x) * LOOK.thumb;
-      this.lookY += (y - l.y) * LOOK.thumb;
-      l.far += Math.hypot(x - l.x, y - l.y);
-      l.x = x; l.y = y;
-    }
+    const s = this.stick;
     if (!s || s.id !== e.pointerId) return;
+    const [x, y] = this.place(e);
     let dx = x - s.x, dy = y - s.y;
     const d = Math.hypot(dx, dy);
     if (d > REACH) {
@@ -205,7 +147,7 @@ export class Controls {
     this.up = -dy / REACH;
   };
 
-  /** Distance from a button's rim. Anywhere else on the right turns the view, and a tap there touches. */
+  /** Distance from a button's rim. Every point on the right belongs to the nearest one, so a thumb never misses. */
   private outside(act: Action, x: number, y: number): number {
     const p = this.pads[act], r = p.offsetWidth / 2;
     return Math.hypot(x - p.offsetLeft - r, y - p.offsetTop - r) - r;
@@ -221,9 +163,6 @@ export class Controls {
       this.right = this.up = 0;
       this.rest();
     }
-    const l = this.lookers.get(e.pointerId);
-    if (l?.free && e.type === 'pointerup' && l.far < TAP.points && e.timeStamp - l.at < TAP.ms) this.tapped.add('touch');
-    this.lookers.delete(e.pointerId);
     this.fingers.delete(e.pointerId);
   };
 
@@ -238,8 +177,8 @@ export class Controls {
     return !!p && (p.buttons[0]?.pressed || p.buttons[9]?.pressed) === true;
   }
 
-  /** `yaw` is the camera's heading, which the stick is read against. While the view is `swinging` by itself, a stick held through it goes on meaning what it meant. */
-  read(yaw: number, swinging = false): Input {
+  /** `yaw` is the camera's heading, which the stick is read against. */
+  read(yaw: number): Input {
     let { right, up } = this;
     this.held.clear();
     for (const act of this.fingers.values()) this.held.add(act);
@@ -262,12 +201,7 @@ export class Controls {
     }
     const length = Math.hypot(right, up);
     const push = length < DEAD ? 0 : Math.min(1, (length - DEAD) / (0.8 - DEAD)) / length;
-    const way = Math.atan2(right, up), last = this.kept;
-    if (!push || (last !== null && Math.abs(Math.atan2(Math.sin(way - last), Math.cos(way - last))) > 0.6)) this.kept = null;
-    else if (last === null && swinging) this.kept = way;
-    if (this.kept === null) this.heading = yaw;
-    const i = this.input, c = Math.cos(this.heading), s = Math.sin(this.heading);
-    i.aim = yaw;
+    const i = this.input, c = Math.cos(yaw), s = Math.sin(yaw);
     this.moveKeys.forEach((k, n) => k.classList.toggle('down', [up > DEAD, right < -DEAD, up < -DEAD, right > DEAD][n]));
     right *= push; up *= push;
     i.moveX = c * up - s * right;

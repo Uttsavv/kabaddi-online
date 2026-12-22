@@ -90,6 +90,8 @@ pub struct Tune {
     /// How much faster than that a person prowls, and how fast he comes in while nobody is near.
     pub quick: f32,
     pub stride: f32,
+    /// Metres inside which the nearest man holds his chest.
+    pub focus: f32,
     pub sprint: Gait,
     /// How long the stick must point home before he turns his back and runs.
     pub turn_home: f32,
@@ -237,8 +239,9 @@ pub const GAME: Tune = Tune {
     lean_time: 0.75,
 
     prowl: Gait { forward: 2.7, side: 2.5, back: 2.6, accel: 22.0, brake: 30.0, turn: 9.0, ease: 60.0 },
-    quick: 1.14,
-    stride: 3.6,
+    quick: 1.08,
+    stride: 3.5,
+    focus: 3.2,
     sprint: Gait { forward: 6.2, side: 5.4, back: 3.6, accel: 19.0, brake: 26.0, turn: 11.0, ease: 20.0 },
     turn_home: 0.13,
     defend: Gait { forward: 5.0, side: 3.7, back: 3.1, accel: 15.0, brake: 22.0, turn: 8.0, ease: 8.0 },
@@ -347,17 +350,17 @@ pub const GAME: Tune = Tune {
     levels: [
         Level {
             reaction_ticks: 17,
-            windup: 0.58,
+            windup: 0.7,
             lead: 0.55,
             aim_error: 0.12,
-            bite: 1.5,
+            bite: 1.6,
             slip: 0.9,
             punish: 0.9,
             together: 0.45,
             join_delay: 0.9,
             guards: 2,
             run: 4.8,
-            rest: 1.7,
+            rest: 1.9,
             still: 2.6,
             side: 1.3,
             deep: 0.6,
@@ -365,7 +368,7 @@ pub const GAME: Tune = Tune {
             wait: 6.6,
             rush: 0.42,
             perfect: 0.2,
-            grip: 0.88,
+            grip: 0.86,
         },
         Level {
             reaction_ticks: 13,

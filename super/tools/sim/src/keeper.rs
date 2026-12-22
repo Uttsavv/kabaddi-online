@@ -148,7 +148,6 @@ impl Keeper {
         (
             self.seat as usize,
             Input {
-                aim: V2::ZERO,
                 stick,
                 touch: self.touch_for > 0,
                 dodge: self.dodge_for > 0,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BONES, ROLES } from '../../../src/contract.ts';
+import { BONES } from '../../../src/contract.ts';
 import type { Act, Bone, PlayerView, Pose, Skeleton } from '../../../src/contract.ts';
 
 type Turn = readonly [x: number, y: number, z: number];
@@ -39,9 +39,6 @@ export const STANCES: Record<string, Stance> = {
     hips: [16, -10, 0], chest: [4, 24, 0], neck: [-8, -8, 0], head: [-8, -6, 0], thighL: [-84, 2, 0], calfL: [92, 0, 0], footL: [-6, 0, 0], thighR: [22, 0, 0], calfR: [34, 0, 0], footR: [22, 0, 0], toeR: [-30, 0, 0],
     upperArmL: [0, 42, -58], foreArmL: [0, -92, 0], upperArmR: [0, 58, 54], foreArmR: [0, 96, 0],
   },
-  lineup: {
-    ...relaxed, upperArmL: [0, -10, -64], upperArmR: [0, 10, 64], foreArmL: [0, -18, 0], foreArmR: [0, 18, 0], thighL: [0, 8, 3], thighR: [0, -8, -3], footL: [0, 6, -3], footR: [0, -6, 3],
-  },
   back: { ...relaxed, thighL: [0, 10, 10], thighR: [0, -10, -10], upperArmL: [0, 0, -52], upperArmR: [0, 0, 52], foreArmL: [0, -40, 0], foreArmR: [0, 40, 0] },
 };
 
@@ -80,6 +77,6 @@ export function setPose(pose: Pose, skeleton: Skeleton, stance: Stance, x: numbe
 export const emptyPose = (): Pose => ({ rot: new Float32Array(BONES.length * 4), hips: new Float32Array(3), world: new Float32Array(BONES.length * 3) });
 
 export const player = (id: number, side: 0 | 1, act: Act, over: Partial<PlayerView> = {}): PlayerView => ({
-  id, side, slot: id % 7, role: ROLES[id % 7], link: -1, raider: false, human: false, onMat: true, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act, actTime: 0, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1,
-  limb: 'handR', tackle: 'waist', aura: 0, intent: 0, stamina: 1, ...over,
+  id, side, slot: id, raider: false, human: false, onMat: true, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act, actTime: 0, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1,
+  limb: 'handR', tackle: 'waist', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, ...over,
 });

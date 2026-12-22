@@ -26,24 +26,14 @@ export const RIG = {
 
 /** The view of somebody who plays: low behind his own man, over the right shoulder, and he turns it himself. */
 export const CHASE = {
-  /** Metres behind the shoulder, the height of the shoulder, and how far right of it the lens stands. */
-  back: 3.2, height: 1.5, shoulder: 0.62,
-  /** The same while he defends: further aside and higher, or his own back would hide the raider. */
-  guard: { back: 3.7, height: 1.75, shoulder: 1.05 },
-  /** The same while hands are on him, when who holds him matters more than where he looks. */
-  held: { back: 3.7, shoulder: 0.15, tilt: 0.12, round: 0.6, tight: 0.8 },
-  /** What a clean dodge or a jump does to it: down by the mat, close, wide and tilted, looking up at him. */
-  soar: { back: -0.7, height: -0.75, tilt: -0.2, wide: 1.2, roll: 0.09, rest: 6 },
+  /** Metres behind his man and how far right of him the lens stands, and the radians it looks down: raiding, and defending, where it stands wider to see the raider too. */
+  raid: { back: 5, shoulder: 0.35, tilt: 0.24 },
+  guard: { back: 5.2, shoulder: 0.9, tilt: 0.32 },
+  height: 1.35,
   /** Half the width of the picture over its distance. */
   spread: 0.86,
-  /** Radians the view looks down by itself, and how far it can be tipped. */
-  tilt: 0.17, tip: [-0.12, 0.75],
-  /** Seconds without a hand on the view before it helps: raiding, and defending, where it stays on the raider. */
-  patience: [1.6, 0.5],
-  /** How fast it helps, per second: towards the men near him, home when he runs, and onto the raider. */
-  help: { near: 1.3, home: 5, raider: 5 },
-  /** Radians a second it never turns faster than by itself. */
-  fastest: 4.2,
+  /** How fast it follows him, per second. Slow enough that his small steps do not reach it. */
+  quick: 7,
   /** Metres from the lens inside which a body in the way is all but gone. */
   clear: 1.5,
 } as const;
@@ -79,8 +69,6 @@ class Spring {
 }
 
 const UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4();
-const AXIS = new THREE.Vector3(0, 0, 1);
-const ROLL = new THREE.Quaternion();
 interface Lens { far: number; cos: number; sin: number }
 const lens = ({ height, back }: { height: number; back: number }): Lens => { const far = Math.hypot(back, height - RIG.aim); return { far, cos: back / far, sin: (height - RIG.aim) / far }; };
 const RAID = lens(RIG);
@@ -127,44 +115,23 @@ export class Director {
   private raiderWon = false;
   private earned = false;
   private clean = false;
-  private soar = 0;
-  private soarSide = 1;
-  private soarRest: number = CHASE.soar.rest;
-  private readonly tight = new Spring(1);
   /** False while one raid runs straight into the next: only an earned moment gets a composed shot. */
   portraits = true;
   /** Somebody plays, so the view is from behind his man. */
   private chasing = false;
   private guarding = false;
-  private readonly pivot = [new Spring(0), new Spring(0), new Spring(0)] as const;
-  private readonly boom = new Spring(CHASE.back);
-  private readonly over = new Spring(CHASE.shoulder);
-  private readonly swing = new Spring(0);
-  private tilt: number = CHASE.tilt;
-  private onto = -1;
-  /** Seconds since he last turned the view, and how long he has been running for home. */
-  private idle = 60;
-  private homeFor = 0;
-  /** The view is turning by itself faster than a thumb could follow, so a stick already held keeps its meaning. */
-  swinging = false;
+  private readonly pivot = [new Spring(0), new Spring(0)] as const;
+  private readonly boom = new Spring(CHASE.raid.back);
 
   get staged(): ShotKind | null { return this.shot?.kind ?? null; }
   /** Id of the man a composed shot is about, or -1. */
   get star(): number { return this.shot?.subject ?? -1; }
 
-  /** Turns the view by hand, in radians: right and down. */
-  turn(right: number, down: number): void {
-    if (!right && !down) return;
-    this.yaw = wrap(this.yaw + right);
-    this.tilt = clamp(this.tilt + down, CHASE.tip[0], CHASE.tip[1]);
-    this.swing.v = this.idle = 0;
-  }
-
   reset(): void {
     this.started = this.clean = this.earned = false;
     this.shot = null;
     this.sinceEnd = -1;
-    this.focus = this.hush = this.soar = 0;
+    this.focus = this.hush = 0;
     this.pace = 1;
     this.veil.fill(0);
   }
@@ -182,8 +149,6 @@ export class Director {
       this.chasing = mine(raid) !== null;
       this.guarding = mine(raid)?.side === 1 - raid.raidingSide;
       this.yaw = (headingOf(raid) > 0) === this.guarding ? Math.PI : 0;
-      this.tilt = CHASE.tilt;
-      this.homeFor = 0;
     }
     for (const e of events) {
       if (e.kind === 'perfect') this.clean = true;
@@ -195,14 +160,14 @@ export class Director {
     if (earned) this.earned = true;
     if (raid.flow > 0.8) this.clean = false;
     this.hush = damp(this.hush, this.clean ? 1 : 0, this.clean ? 18 : 7, dt);
-    if (this.chasing) this.chase(raid, r, mine(raid) ?? r, dt, fresh); else this.rig(raid, r, dt, fresh);
+    if (this.chasing) this.chase(r, mine(raid) ?? r, dt, fresh); else this.rig(raid, r, dt, fresh);
     if (this.sinceEnd >= 0 && raid.phase !== 'raid') {
       this.sinceEnd += dt;
       this.stage(raid, r, dt);
     }
     this.thin(raid, r, dt);
     M.lookAt(this.position, this.look, UP);
-    this.quaternion.setFromRotationMatrix(M).multiply(ROLL.setFromAxisAngle(AXIS, this.soar * this.soarSide * CHASE.soar.roll));
+    this.quaternion.setFromRotationMatrix(M);
   }
 
   private rig(raid: RaidView, r: PlayerView, dt: number, fresh: boolean): void {
@@ -230,71 +195,25 @@ export class Director {
     this.pace = 1;
   }
 
-  private chase(raid: RaidView, r: PlayerView, me: PlayerView, dt: number, fresh: boolean): void {
-    const held = r.act === 'struggle' || r.act === 'pinned', gripped = held && (me === r || me.act === 'hold');
-    const [px, py, pz] = this.pivot, at = me === r ? CHASE : CHASE.guard, y = at.height * (low(me) ? 0.6 : 1) + me.y * 0.55;
-    if (fresh) { px.set(me.x); py.set(y); pz.set(me.z); this.boom.set(at.back); this.over.set(at.shoulder); }
-    const quick = me.id === this.onto || fresh ? 22 : 9;
-    if (Math.hypot(me.x - px.x, me.z - pz.x) < 0.12) this.onto = me.id;
-    if (fresh) this.onto = me.id;
-    // Leading by the spring's own lag keeps a man at full tilt where he stands in the picture.
-    px.to(me.x + (me.vx * 1.4) / quick, quick, dt); py.to(y, 12, dt); pz.to(me.z + (me.vz * 1.4) / quick, quick, dt);
-    this.idle += dt;
-    this.help(raid, r, me, held, dt);
-    const flies = me === r && (me.act === 'leap' || (this.clean && (this.soarRest > CHASE.soar.rest || this.soar > 0.5)));
-    this.soarRest = flies ? 0 : this.soarRest + dt;
-    if (flies && this.soar < 0.05) this.soarSide = me.vx * Math.sin(this.yaw) - me.vz * Math.cos(this.yaw) > 0 ? 1 : -1;
-    this.soar = damp(this.soar, flies ? 1 : 0, flies ? 10 : 4.5, dt);
-    const { soar } = CHASE, up = this.soar;
-    const d = soar.back * up + this.boom.to(gripped ? CHASE.held.back : at.back, 4, dt), o = this.over.to(gripped ? CHASE.held.shoulder : at.shoulder, 4, dt);
-    const tilt = clamp(this.tilt + (gripped ? CHASE.held.tilt - CHASE.tilt : 0) + soar.tilt * up, CHASE.tip[0] + soar.tilt * up, CHASE.tip[1]);
-    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), flat = Math.cos(tilt);
-    this.look.set(px.x - s * o, py.x + soar.height * up, pz.x + c * o);
-    this.position.set(this.look.x - c * flat * d, Math.max(ROOM.floor, this.look.y + Math.sin(tilt) * d), this.look.z - s * flat * d);
-    this.position.x = clamp(this.position.x, -ROOM.x, ROOM.x);
-    this.position.z = clamp(this.position.z, -ROOM.z, ROOM.z);
-    this.look.x += c * 2; this.look.z += s * 2; this.look.y -= Math.tan(tilt) * 2 - 0.3 * up;
-    this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(clamp(CHASE.spread / this.aspect, 0.38, 0.75) * (1 + (soar.wide - 1) * up) * this.tight.to(held ? CHASE.held.tight : 1, 5, dt)));
+  /** Stands behind the middle of what matters and slides with it, never turning. */
+  private chase(r: PlayerView, me: PlayerView, dt: number, fresh: boolean): void {
+    const [px, pz] = this.pivot, at = me === r ? CHASE.raid : CHASE.guard, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    let x = me.x, z = me.z, back = at.back;
+    if (me !== r) {
+      // Both men stay in the picture: from behind whichever of the two is nearer the lens, further off the wider apart they are.
+      const gx = r.x - me.x, gz = r.z - me.z, behind = Math.min(0, gx * c + gz * s), side = gz * c - gx * s;
+      x += c * behind - s * side * 0.5; z += s * behind + c * side * 0.5;
+      back += Math.max(0, Math.abs(side) - 3) * 0.45;
+    }
+    if (fresh) { px.set(x); pz.set(z); this.boom.set(back); }
+    px.to(x, CHASE.quick, dt); pz.to(z, CHASE.quick, dt);
+    const d = this.boom.to(back, 2.5, dt), flat = Math.cos(at.tilt) * d;
+    this.look.set(px.x - s * at.shoulder, CHASE.height, pz.x + c * at.shoulder);
+    this.position.set(clamp(this.look.x - c * flat, -ROOM.x, ROOM.x), Math.max(ROOM.floor, this.look.y + Math.sin(at.tilt) * d), clamp(this.look.z - s * flat, -ROOM.z, ROOM.z));
+    this.look.x += c * 2; this.look.z += s * 2; this.look.y -= Math.tan(at.tilt) * 2;
+    this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(clamp(CHASE.spread / this.aspect, 0.38, 0.75)));
     this.focus = 0;
     this.pace = 1;
-  }
-
-  /** Points the view where it is needed once he has left it alone: at the raider, at the men near him, or home. */
-  private help(raid: RaidView, r: PlayerView, me: PlayerView, held: boolean, dt: number): void {
-    const home = headingOf(raid) > 0 ? Math.PI : 0, up = wrap(home + Math.PI), fast = Math.hypot(me.vx, me.vz);
-    let want = this.yaw, rate = 0;
-    if (me !== r) {
-      if (Math.hypot(r.x - me.x, r.z - me.z) > 0.8) { want = Math.atan2(r.z - me.z, r.x - me.x); rate = CHASE.help.raider; }
-    } else if (held) { want = home + this.round(raid, r, home); rate = CHASE.help.near; }
-    else {
-      const runs = fast > 1.2 && (raid.tags > 0 || raid.bonusTaken) && Math.abs(wrap(Math.atan2(me.vz, me.vx) - home)) < 1.1 && me.x * Math.cos(home) < -0.3;
-      this.homeFor = runs ? this.homeFor + dt : Math.max(0, this.homeFor - 2 * dt);
-      if (this.homeFor > 0.3) { want = home; rate = CHASE.help.home; }
-      else if (!runs) {
-        let x = Math.cos(up) * 1.2, z = 0;
-        for (const p of raid.players) {
-          if (!defender(raid, p)) continue;
-          const dx = p.x - me.x, dz = p.z - me.z, far = Math.max(0.6, Math.hypot(dx, dz)), w = (p.act === 'windup' ? 3 : 1) / (far * far);
-          x += (dx / far) * w; z += (dz / far) * w;
-        }
-        want = up + clamp(wrap(Math.atan2(z, x) - up), -0.8, 0.8);
-        rate = CHASE.help.near;
-      }
-    }
-    if (held ? this.idle < 0.4 : this.idle < CHASE.patience[me === r ? 0 : 1]) rate = 0;
-    const off = wrap(want - this.yaw);
-    this.swinging = rate === CHASE.help.home && Math.abs(off) > 0.15;
-    if (!rate) { this.swing.v = 0; return; }
-    this.swing.x = 0;
-    this.yaw = wrap(this.yaw + clamp(this.swing.to(off, rate, dt), -CHASE.fastest * dt, CHASE.fastest * dt));
-    this.tilt += (CHASE.tilt - this.tilt) * (1 - Math.exp(-dt));
-  }
-
-  /** To which side of the way home the view goes round a held man: the one with fewer backs in the way. */
-  private round(raid: RaidView, r: PlayerView, home: number): number {
-    let side = 0;
-    for (const p of raid.players) if (p.act === 'hold') side += (p.x - r.x) * Math.sin(home) - (p.z - r.z) * Math.cos(home);
-    return (side > 0 ? -1 : 1) * CHASE.held.round;
   }
 
   /** Metres a tall screen looks further down, so what it gains is mat and not seats. */

@@ -82,10 +82,10 @@ impl World {
         }
         let r = self.r();
         // A person touches the man he looks at.
-        let (aim, pull) = if r.aim == V2::ZERO { (r.wish.norm_or(V2::ZERO), 0.35) } else { (r.aim, 0.9) };
+        let wish = r.wish.norm_or(V2::ZERO);
         let score = |i: usize| {
             let gap = self.p[i].pos - r.pos;
-            gap.len() - gap.norm_or(V2::ZERO).dot(aim) * pull - if self.p[i].act == Act::Stagger { 0.6 } else { 0.0 }
+            gap.len() - gap.norm_or(V2::ZERO).dot(wish) * 0.35 - if self.p[i].act == Act::Stagger { 0.6 } else { 0.0 }
         };
         self.defenders().filter(|&i| self.opening(i) > 0.0 && (self.p[i].pos - r.pos).len() < T.touch_range).min_by(|&a, &b| score(a).total_cmp(&score(b)))
     }
@@ -202,25 +202,17 @@ impl Sim {
         let guided = self.guided();
         let push = stick.len();
         let homeward = push > 0.5 && stick.x < -0.4 * push;
-        let looks = self.r().aim;
         let prowl = if self.r().human {
             let Gait { forward, side, back, .. } = T.prowl;
             Gait { forward: lerp(forward * T.quick, T.stride, ramp(self.nearest(), 2.8, 4.6)), side: side * T.quick, back: back * T.quick, ..T.prowl }
         } else {
             T.prowl
         };
-        let ahead = if looks == V2::ZERO { self.eyes() } else { looks.yaw() };
+        let ahead = if self.r().human && !guided { self.chest(stick) } else { self.eyes() };
         let r = self.rm();
         r.home_t = if homeward { r.home_t + dt } else { 0.0 };
         // A short pull back is a step back with his eyes on them; holding it turns him round. Once he runs he may bend his run either way.
-        // Somebody who says where he looks runs when he goes where he looks, and backs away with his eyes on them when he does not.
-        r.running = if looks != V2::ZERO {
-            homeward && stick.dot(looks) > 0.5 * push
-        } else if r.running {
-            push > 0.5 && stick.x < 0.35 * push
-        } else {
-            r.home_t > T.turn_home
-        };
+        r.running = if r.running { push > 0.5 && stick.x < 0.35 * push } else { r.home_t > T.turn_home };
         let (gait, face) = if r.running { (T.sprint, stick.yaw()) } else { (prowl, ahead) };
         locomote(r, stick, face, &gait, 9.0, dt);
         let mut lean = 0.0f32;
@@ -244,6 +236,28 @@ impl Sim {
     fn nearest(&self) -> f32 {
         let at = self.r().pos;
         self.defenders().filter(|&i| self.p[i].active()).map(|i| (self.p[i].pos - at).len()).fold(9.0, f32::min)
+    }
+
+    /// Where a person's raider turns his chest: the way he goes, kept partly on the man nearest him while he shuffles about.
+    fn chest(&self, stick: V2) -> f32 {
+        let r = self.r();
+        let near = self.defenders().filter(|&i| self.p[i].active()).map(|i| self.p[i].pos - r.pos).min_by(|a, b| a.len().total_cmp(&b.len()));
+        let push = stick.len();
+        let Some(gap) = near.filter(|g| g.len() < T.focus) else {
+            return if push > 0.15 { stick.yaw() } else { r.yaw };
+        };
+        let on = gap.yaw();
+        if push < 0.15 {
+            return on;
+        }
+        let off = wrap(stick.yaw() - on);
+        if off.abs() < 2.0 {
+            wrap(on + off * 0.65)
+        } else if push > 0.72 {
+            stick.yaw()
+        } else {
+            on
+        }
     }
 
     /// Where a prowling raider looks: up the court, and at the men nearest him.

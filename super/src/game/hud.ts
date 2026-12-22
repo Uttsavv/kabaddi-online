@@ -96,7 +96,7 @@ export class Hud {
     writer.say('touch-cap', '{touch}');
     writer.say('dodge-cap', '{dodge}');
     writer.say('swap-cap', '{swap}');
-    writer.say('free-how', 'Push {ahead} to the line and tap {touch}');
+    writer.say('free-how', 'Hold {back} and tap {touch}');
   }
 
   /** `match` is a whole match, `session` the last five raids, neither a lesson. */

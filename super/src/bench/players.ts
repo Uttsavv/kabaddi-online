@@ -21,7 +21,7 @@ const SPOT = [-1.6, 0] as const;
 export const CROWDS = [['one', 'One'], ['team', 'Team'], ['all', 'All 14']] as const;
 export const SHOTS = [['body', 'Body'], ['face', 'Face'], ['kit', 'Kit'], ['back', 'Back'], ['shoes', 'Shoes']] as const;
 /** How a man looks when he is spent, or has just earned something. The same three numbers the game drives. */
-export const STATES = [['aura', 'Aura', 0], ['sweat', 'Sweat', 0.25], ['flush', 'Flush', 0]] as const;
+export const STATES = [['aura', 'Aura', 0], ['sweat', 'Sweat', 0.25]] as const;
 export const POSES = [['ready', 'Ready'], ['guard', 'Guard'], ['bench', 'Relaxed'], ['rest', 'T-pose']] as const;
 type Of<T extends readonly (readonly [string, string])[]> = T[number][0];
 
@@ -44,7 +44,7 @@ export class Players implements Tab {
   private slot = HERO;
   private crowd: Of<typeof CROWDS> = 'one';
   private shot: Of<typeof SHOTS> = 'body';
-  private readonly state: Record<(typeof STATES)[number][0], number> = { aura: 0, sweat: 0.25, flush: 0 };
+  private readonly state: Record<(typeof STATES)[number][0], number> = { aura: 0, sweat: 0.25 };
   private posture: Of<typeof POSES> = 'ready';
   private kit: Side = 0;
   private swapped = false;
@@ -72,7 +72,7 @@ export class Players implements Tab {
       section('Look', this.crowds.el, this.shots.el, this.kits.el, choice('Pose', POSES, 'ready', (v) => { this.posture = v; this.stand(false); }).el, turn.el),
       section('Compare', versus.el, h('p', { class: 'note' }, 'The same player from the game before this one, in the same pose under the same lights.')),
       section('State', ...this.states.map((c) => c.el), h('div', { class: 'pair' }, button('Fresh', () => this.feel([0, 0.12, 0])), button('Spent', () => this.feel([0, 1, 1])), button('Earned it', () => this.feel([1, 0.6, 0.3]))),
-        h('p', { class: 'note' }, 'Sweat and flush rise as stamina falls. Aura only comes with a super raid, a super tackle or an all out.')),
+        h('p', { class: 'note' }, 'Sweat rises as stamina falls. Aura only comes with a super raid, a super tackle or an all out.')),
       section('Model', choice<Quality>('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], bench.quality, (q) => bench.setQuality(q)).el,
         toggle('Wireframe', false, (v) => { this.wire = v; this.world?.wire(v); }).el, toggle('Skeleton', false, (v) => { this.bones = v; }).el));
     this.over = h('div', { class: 'over' }, this.card, ...this.pins);
@@ -83,7 +83,7 @@ export class Players implements Tab {
     this.wear();
   }
 
-  private wear(): void { if (this.world) Object.assign(this.world, { sweat: this.state.sweat, flush: this.state.flush }); }
+  private wear(): void { if (this.world) Object.assign(this.world, { sweat: this.state.sweat }); }
 
   about(): string { return this.crowd === 'one' ? `${ROSTER[this.slot].full}, ${this.shot}` : `Line-up: ${this.crowd}`; }
 
@@ -101,7 +101,7 @@ export class Players implements Tab {
     const w = this.world;
     if (!w) return;
     w.undress();
-    w.sweat = w.flush = null;
+    w.sweat = null;
     w.wire(false);
     w.camera.orbit.autoRotate = false;
     if (this.old) this.old.root.visible = false;

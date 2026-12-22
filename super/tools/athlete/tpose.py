@@ -2,12 +2,10 @@ import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from mh import *; from bones import *
 def skel(P,I=None):
     m=model(3,False); _,s=m(torch.zeros(1,45) if I is None else I,P,None); return s[:,:,:3]/100
-def solve(P0,iters=500,keep=()):
+def solve(P0,iters=500):
     """pose params (keeps scale entries of P0) giving a contract T-pose"""
-    names=[n for n in PN[3:68]]; free=torch.tensor([PI[n] for n in PN[30:68] if 'flexible' not in n]+[PI['root_rx']]+[PI[n] for n in('spine_bend0','spine_bend1') if n not in keep])
-    base=P0.clone(); base[0,:130]=0
-    for n in keep: base[0,PI[n]]=P0[0,PI[n]]
-    x=torch.zeros(len(free),requires_grad=True); opt=torch.optim.Adam([x],lr=.03)
+    names=[n for n in PN[3:68]]; free=torch.tensor([PI[n] for n in PN[30:68] if 'flexible' not in n]+[PI['root_rx']]+[PI[n] for n in('spine_bend0','spine_bend1')])
+    base=P0.clone(); base[0,:130]=0; x=torch.zeros(len(free),requires_grad=True); opt=torch.optim.Adam([x],lr=.03)
     J=JI
     def dirn(s,a,b): d=s[:,J[b]]-s[:,J[a]]; return d/d.norm(dim=-1,keepdim=True)
     for it in range(iters):
