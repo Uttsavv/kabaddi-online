@@ -18,3 +18,15 @@ jobs:
       - run: npm run check:assets
       - run: npm run smoke
       - run: npm run perf
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: engine-${{ hashFiles('engine/Cargo.lock', 'engine/rust-toolchain.toml') }}
+      - run: npm run test:engine
+      - run: docker build -f engine/Dockerfile .

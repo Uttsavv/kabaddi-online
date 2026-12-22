@@ -6,3 +6,4 @@ shots/lab/
 out/
 
 __pycache__/
+target/

@@ -6,7 +6,8 @@ Everything runs as a single HTML file, with no server and no install for players
 
 | Folder | What it is | Play |
 |---|---|---|
-| [`raid/`](raid/) | **Kabaddi Raid**, the main 3D game. Raid with an over-the-shoulder camera and defend by steering a chain of linked defenders. PKL rules, player stats, three looks (Spike, Prime Time, Neon), phone and desktop controls, and a dev panel. | `raid/index.html` |
+| [`game/`](game/), [`engine/`](engine/) | **Kabaddi Online**, the full game: quick matches, a twelve match career, raid rush, lessons, and online rooms with friends on either side. The rules, robots and tackles are one Rust engine that runs in the page and on the server. | `game/index.html` |
+| [`raid/`](raid/) | **Kabaddi Raid**, the earlier 3D game. Raid with an over-the-shoulder camera and defend by steering a chain of linked defenders. PKL rules, player stats, three looks (Spike, Prime Time, Neon), phone and desktop controls, and a dev panel. | `raid/index.html` |
 | [`workbench/`](workbench/) | **Kabaddi Studio workbench**, the newest tool: tabs for animations, players and body versions, arenas, sounds, tuning, the design system and the real-match video library (358 timestamped clips). | `workbench/index.html` |
 | [`raidlab/`](raidlab/) | **Raid Lab**, a phone-first prototype of a single raid: you against four defenders, tag one and race back to the midline. Uses the studio's baked move clips. | `raidlab/index.html` |
 | [`studio/`](studio/) | **Animation studio**, a workbench that shows every raid move, hold and celebration on the rigged athletes. Scrub, slow down, blend and compare clips, check foot sliding, and bake all moves to `studio/clips/kabaddi_moves.glb`. | `studio/index.html` |
@@ -14,7 +15,7 @@ Everything runs as a single HTML file, with no server and no install for players
 | root `*.html` | Five retro 2D prototypes (1v1 duel, 7v7 team, breath-hold raid, rope-physics chain, raider cam) with a hub page. | `index.html` |
 | [`design/`](design/) | Design system: tokens, components CSS, logos, HUD icons and component previews. See [`design/README.md`](design/README.md). | `design/previews/` |
 | [`data/moves/`](data/moves/) | `kabaddi_moves.csv`, a table of kabaddi moves, and [its schema](data/moves/kabaddi_moves_SCHEMA.md). | |
-| [`audio/`](audio/) | Music candidates: menu, theme, raid loop, stinger and victory tracks in variants A to D (MP3, about 12 MB in all). Not wired into the builds yet. | |
+| [`audio/`](audio/) | Music candidates: menu, theme, raid loop, stinger and victory tracks in variants A to D (MP3, about 12 MB in all). Four of them play in `game/`. | |
 | [`reference/`](reference/), [`research/`](research/) | Notes on Pro Kabaddi movement and on what other sports games teach about kabaddi. Design notes for the main game are in [`raid/DESIGN.md`](raid/DESIGN.md) and [`raid/NOTES.md`](raid/NOTES.md). | |
 
 ## Play
@@ -27,13 +28,21 @@ npm run serve        # then open http://localhost:3000/raid/ or /workbench/
 
 Controls are explained on each game's start screen. In short, for the main game: WASD or the left stick moves, the mouse or a right-thumb drag looks, J / click tags, K / right-click does a toe touch or hold, Space ducks under or switches chain, Shift sprints. F5 or the ` key opens the dev panel.
 
+## Play online
+
+```sh
+npm run serve:game        # the page and the game server together, on http://localhost:8080
+```
+
+`engine/Dockerfile` packs the same thing for any host that runs containers. Settings: `PORT`, `GAME_PAGE`, `ORIGINS` (sites allowed to connect) and `PROXIED` (set it behind a proxy). A page hosted elsewhere finds the server through `<meta name="game-server">`.
+
 ## Build
 
 Needs Node 22 or newer.
 
 ```sh
 npm install
-npm run build              # all five 3D builds; or build:raid, build:raidlab, build:studio, build:workbench, build:3d
+npm run build              # every 3D build; or build:game, build:raid, build:raidlab, build:studio, build:workbench, build:3d
 npm run check              # lint, tests and the asset validator (CI runs this)
 ```
 
@@ -70,6 +79,7 @@ What the validator can't judge: team kit colours are tinted onto the body's base
 | `studio/mocap/kabaddi_mocap.glb` (`MC_*` clips) | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) | Free to use, including commercially; CMU asks for a credit line |
 | `workbench/src/videos_db.json` | Links and timestamps to YouTube videos (no video is stored here) | The videos belong to their channels |
 | `studio/clips/kabaddi_moves.glb` and `kabaddi_moves_rootmotion.json` | Made in this repo's studio (`studio/src/moves.js`) | Same as this repo |
+| Archivo (built into `game/index.html`) | [Omnibus-Type, via Fontsource](https://fontsource.org/fonts/archivo) | SIL Open Font License 1.1 |
 | three.js r187 (bundled into the built HTML files) | [mrdoob/three.js](https://github.com/mrdoob/three.js) | MIT |
 | `audio/*.mp3` | Generated with ElevenLabs (each file carries an ElevenLabs C2PA content credential) | Governed by the ElevenLabs terms of the account that made them. Paid plans allow commercial use; the free plan needs attribution and is non-commercial. Check the plan before shipping these publicly. |
 | esbuild (build only) | [evanw/esbuild](https://github.com/evanw/esbuild) | MIT |
