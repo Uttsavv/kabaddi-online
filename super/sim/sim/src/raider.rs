@@ -1,7 +1,7 @@
 use crate::kinds::*;
 use crate::math::*;
 use crate::step::{locomote, slide_to_rest};
-use crate::tune::{Evade, T};
+use crate::tune::{Evade, Gait, T};
 use crate::world::*;
 
 /// How close to a line his own feet will take him.
@@ -203,6 +203,12 @@ impl Sim {
         let push = stick.len();
         let homeward = push > 0.5 && stick.x < -0.4 * push;
         let looks = self.r().aim;
+        let prowl = if self.r().human {
+            let Gait { forward, side, back, .. } = T.prowl;
+            Gait { forward: lerp(forward * T.quick, T.stride, ramp(self.nearest(), 2.8, 4.6)), side: side * T.quick, back: back * T.quick, ..T.prowl }
+        } else {
+            T.prowl
+        };
         let ahead = if looks == V2::ZERO { self.eyes() } else { looks.yaw() };
         let r = self.rm();
         r.home_t = if homeward { r.home_t + dt } else { 0.0 };
@@ -215,8 +221,8 @@ impl Sim {
         } else {
             r.home_t > T.turn_home
         };
-        let (gait, face) = if r.running { (&T.sprint, stick.yaw()) } else { (&T.prowl, ahead) };
-        locomote(r, stick, face, gait, 9.0, dt);
+        let (gait, face) = if r.running { (T.sprint, stick.yaw()) } else { (prowl, ahead) };
+        locomote(r, stick, face, &gait, 9.0, dt);
         let mut lean = 0.0f32;
         if line - r.pos.z.abs() < WALL + 0.06 {
             lean = stick.z * r.pos.z.signum();
@@ -233,6 +239,11 @@ impl Sim {
         }
         r.vel.x = r.vel.x.min(limit(T.court.half_length - r.pos.x));
         self.glide(dt);
+    }
+
+    fn nearest(&self) -> f32 {
+        let at = self.r().pos;
+        self.defenders().filter(|&i| self.p[i].active()).map(|i| (self.p[i].pos - at).len()).fold(9.0, f32::min)
     }
 
     /// Where a prowling raider looks: up the court, and at the men nearest him.

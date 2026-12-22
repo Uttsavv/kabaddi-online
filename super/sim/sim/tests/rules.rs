@@ -317,7 +317,7 @@ fn he_faces_them_until_he_holds_the_stick_home() {
     run(&mut s, &hold(0, v2(0.0, 1.0)), 30);
     assert!(s.r().yaw.abs() < 0.7 && !s.r().running);
     let sideways = s.r().vel.len();
-    assert!((2.2..2.8).contains(&sideways), "{sideways}");
+    assert!((2.7..3.3).contains(&sideways), "{sideways}");
     run(&mut s, &hold(0, v2(-1.0, 0.0)), 5);
     assert!(s.r().yaw.abs() < 0.9 && s.r().vel.x < -1.0, "a short pull is a step back");
     run(&mut s, &hold(0, v2(-1.0, 0.0)), 25);

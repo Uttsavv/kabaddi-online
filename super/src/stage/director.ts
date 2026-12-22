@@ -205,7 +205,7 @@ export class Director {
     if (fresh) {
       this.x.set(x); this.z.set(z); this.away.set(raid.phase === 'intro' ? wide * 1.1 : wide); this.close.set(0);
     }
-    this.drift = fresh ? 0 : damp(this.drift, clamp(r.vx, -5.2, 5.2), 8, dt);
+    this.drift = fresh ? 0 : damp(this.drift, clamp(r.vx, -6.3, 6.3), 8, dt);
     this.x.to(x + this.drift * 0.3, 5, dt);
     this.z.to(z, 4, dt);
     this.away.to(held ? 0.8 + 0.2 * smooth(3.6, 2, depth) : wide, wide > this.away.x ? 4 : 1.6, dt);

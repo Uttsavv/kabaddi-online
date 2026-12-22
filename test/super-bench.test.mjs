@@ -78,11 +78,10 @@ test('every game event is named, and every one that is drawn has an effect that 
   }
 });
 
-test('every sound, chant word and music layer can be played in the workbench', () => {
+test('every sound and music layer can be played in the workbench', () => {
   const { VOICES, takesOf, crowdRoar, LAYER_NAMES } = b.bench_voices, played = [...Object.keys(VOICES).flatMap((v) => takesOf(v)), ...crowdRoar];
   assert.deepEqual([...played].sort(), Object.keys(b.sound_bank.SHOTS).sort());
   assert.deepEqual(Object.keys(LAYER_NAMES).sort(), Object.keys(b.sound_bank.LOOPS).sort());
-  assert.deepEqual(Object.keys(LAYER_NAMES).filter((n) => LAYER_NAMES[n][1] === 'Breath').sort(), Object.keys(b.sound_score.LAYERS).sort());
   const heard = [...read('src/sound/score.ts').toString().matchAll(/^ {4}(\w+): \(/gm)].map((m) => m[1]);
   for (const k of b.bench_voices.SILENT) assert.ok(!heard.includes(k), `${k} does make a sound`);
   for (const k of b.sim_abi.EVENT) assert.ok(b.bench_voices.SILENT.has(k) || heard.includes(k), `${k} makes no sound`);

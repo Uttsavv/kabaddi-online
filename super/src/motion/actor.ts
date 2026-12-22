@@ -13,7 +13,9 @@ import type { Role } from './pile.ts';
 import { clamp, damp, len2, len3, lerp, qaxis, qbetween, qdiv, qexp, qexpv, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
 
 const FPS = 30;
-const RUN = 5.2;
+const RUN = 6.3;
+/** How much better another take must fit before the one that is playing is cut short. */
+const STAY = 0.62;
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts whose arms may whip. */
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'feint', 'blown', 'tackle']);
@@ -479,7 +481,7 @@ export class Actor {
     if (inLoco && off > 1.4 + speed * 0.12) this.searchIn = Math.min(this.searchIn, 0.03);
     if (!inLoco || (this.searchIn <= 0 && budget.searches > 0) || this.time > this.clip.n - 4) {
       budget.searches--;
-      this.searchIn = 0.13 + this.rng.next() * 0.07;
+      this.searchIn = lerp(0.5, 0.2, smooth(speed, 0.3, 1.5)) + this.rng.next() * 0.12;
       const limit = Math.min(1, 5.3 / Math.max(0.1, speed));
       const boost = speed > 2.2 && Math.abs(Math.atan2(lvx, lvz)) > 0.9 ? 2.6 / speed : 1;
       const scale = Math.min(limit, boost < 1 ? boost * 1.15 : 1);
@@ -512,7 +514,7 @@ export class Actor {
         bias[7] = p.raider ? 0.6 - 2.6 * t : 0.6 - 1.2 * t; bias[8] = p.raider ? 0.6 - 1.5 * t : 1 - 0.9 * t; bias[3] += t * 1.2;
       }
       const stay = inLoco && this.time < this.clip.n - 6 ? db.cost(frame, this.mirror, query, bias) : Infinity;
-      db.search(query, bias, match, Math.min(1e9, stay * 0.86 - 0.12));
+      db.search(query, bias, match, Math.min(1e9, stay * STAY - 0.3));
       if (match.frame >= 0) {
         const next = db.clips[db.clipOf[match.frame]], t = match.frame - next.at;
         if (!(next === this.clip && match.mirror === this.mirror && Math.abs(t - this.time) < 5)) {
