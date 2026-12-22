@@ -5,17 +5,21 @@ import { clamp, damp, smooth, wrap } from './shared';
 /** The play view. It stands in the raider's own half, looks up the court and never turns. */
 export const RIG = {
   /** Metres above the mat, metres behind the point it looks at, and the height of that point. */
-  height: 7.0, back: 10.9, aim: 0.7,
+  height: 5.9, back: 10.6, aim: 0.8,
   /** Metres the look point sits ahead of the raider, before he reaches the defence and once he is among them. */
-  lead: [2.2, 0.2],
+  lead: [2.6, 1.2],
   /** Half the width of the picture over its distance, so every screen shape sees the same width of mat. */
   spread: 0.58,
   /** Share of his movement the lens makes with him, along the court and across it. */
-  followX: 0.88, followZ: 0.06,
+  followX: 0.88, followZ: 0.22,
   /** Metres of mat kept in frame behind him. */
   behind: 3,
+  /** Metres of mat kept in frame to each side of him once he is past the baulk line. */
+  room: 4,
   /** How far it may back away to keep everybody in. */
   widest: 1.35,
+  /** How far it may close in when the defence has closed in on him. */
+  nearest: 0.66,
 } as const;
 
 /** The walls of boards the lens must stay inside. */
@@ -145,8 +149,8 @@ export class Director {
     this.x.to(x + this.drift * 0.3, 5, dt);
     this.z.to(z, 4, dt);
     this.away.to(held ? 1 : wide, wide > this.away.x ? 4 : 1.6, dt);
-    const near = this.close.to(grip, held ? 2.6 : 4, dt), d = FAR * this.away.x * (1 - 0.36 * near);
-    this.look.set(this.x.x + (r.x - this.x.x) * near * 0.85, RIG.aim, this.z.x + (r.z - this.z.x) * near * 0.85);
+    const near = this.close.to(grip, held ? 2.6 : 4, dt), d = FAR * this.away.x * (1 - 0.3 * near);
+    this.look.set(this.x.x + (r.x - this.x.x) * near * 0.6 - f * near * smooth(3.6, 2, depth), RIG.aim, this.z.x + (r.z - this.z.x) * near * 0.85);
     this.position.set(this.look.x - f * COS * d, this.look.y + SIN * d, this.look.z);
     this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tall));
     this.focus = 0;
@@ -161,7 +165,7 @@ export class Director {
   /** How far back, as a share of the usual distance, the lens must stand for every man, both side lines beside the raider and the mat behind him. */
   private fit(raid: RaidView, x: number, z: number, f: number, tall: number): number {
     const side = tall * this.aspect;
-    let need = 1;
+    let need: number = RIG.nearest;
     const hold = (px: number, py: number, pz: number) => {
       const dx = (px - x) * f, dy = py - RIG.aim, along = dx * COS - dy * SIN, up = dx * SIN + dy * COS;
       const wide = Math.abs(pz - z) / (side * EDGE.side), high = up > 0 ? up / (tall * EDGE.top) : up / (tall * EDGE.bottom);
@@ -169,8 +173,8 @@ export class Director {
     };
     for (const p of raid.players) {
       if (p.raider) {
-        for (const s of [-1, 1]) hold(p.x, 0, s * COURT.halfWidth);
-        hold(p.x - f * RIG.behind * smooth(-3, 0, p.x * f), 0, p.z);
+        for (const s of [-1, 1]) hold(p.x, 0, Math.abs(p.x) < COURT.baulk ? s * COURT.halfWidth : clamp(s * COURT.halfWidth, p.z - RIG.room, p.z + RIG.room));
+        hold(p.x - f * Math.min(RIG.behind, Math.max(0, p.x * f) + 0.4), 0, p.z);
         hold(p.x, 1.9, p.z);
       } else if (p.onMat && p.side !== raid.raidingSide && p.act !== 'touched' && p.act !== 'bench') {
         hold(p.x, 0, p.z);
