@@ -170,15 +170,16 @@ test('what led up to a touch gives it its name', () => {
   assert.equal(named(tag({ limb: 'footR', dirX: -1 })), 'backKick');
   assert.equal(named({ kind: 'feint', actor: 3, x: 0, z: 0 }, tag()), 'feint');
   assert.equal(named({ kind: 'perfect', actor: 3, target: 9, x: 0, z: 0 }, tag()), 'counter');
-  assert.equal(named(tag(), tag()), 'double');
-  assert.equal(named(tag(), tag(), tag()), 'triple');
+  assert.equal(named(tag(), tag()), 'hand');
+  assert.equal(named(tag(), tag({ target: 9 })), 'double');
+  assert.equal(named(tag(), tag({ target: 9 }), tag({ target: 10 })), 'triple');
 });
 
 test('a run of different moves is worth more than the same ones apart, and a repeat is worth less', () => {
   const v = raiding(), dubki: GameEvent = { kind: 'dubki', actor: 3, x: 0, z: 0 }, perfect: GameEvent = { kind: 'perfect', actor: 3, target: 9, x: 0, z: 0 };
   const style = (gap: number, ...all: GameEvent[][]): number => { const r = new kit.Run(); for (const e of all) r.update(v, e, gap); return r.style; };
   assert.ok(style(0.5, [dubki, perfect], [tag()]) > style(6, [dubki, perfect], [tag()]));
-  assert.ok(style(6, [tag()], [tag()]) < 2 * style(6, [tag()]));
+  assert.ok(style(6, [tag()], [tag({ target: 9 })]) < 2 * style(6, [tag()]));
   assert.equal(kit.rankOf(0), 'C');
   assert.equal(kit.rankOf(1e4), 'S+');
 });

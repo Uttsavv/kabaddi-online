@@ -26,7 +26,7 @@ export const RIG = {
 
 /** The view from behind his own defence. Higher and further back than the raid's, so that he, the raider and the midline are all on the mat in front of it. */
 export const GUARD = {
-  height: 5.6, back: 7.4,
+  height: 4.7, back: 6.5,
   /** Metres from the midline of the point it looks at when he and the raider are in their usual places. */
   at: 4.8,
   /** Share of his movement and of the raider's that the lens makes with them, along the court and across it. */

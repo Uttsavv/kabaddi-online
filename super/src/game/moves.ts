@@ -41,12 +41,12 @@ export const ALL = Object.keys(MOVES) as Move[];
 export const tierOf = (m: Move): number => TIERS.indexOf(MOVES[m].tier);
 
 /** Style a raid needs for each letter, best first. */
-export const RANKS = [['S+', 700], ['S', 400], ['A', 200], ['B', 80], ['C', 0]] as const;
+export const RANKS = [['S+', 1000], ['S', 500], ['A', 220], ['B', 80], ['C', 0]] as const;
 export type Rank = (typeof RANKS)[number][0];
 export const rankOf = (style: number): Rank => RANKS.find(([, least]) => style >= least)![0];
 
-/** Seconds a run of moves stays alive, and seconds in which one move answers another. */
-const LINK = 4, ANSWER = 1.6, RUSH = 2.5;
+/** Seconds a run of moves stays alive, how many links go on raising what a move is worth, and seconds in which one move answers another. */
+const LINK = 4, LONGEST = 4, ANSWER = 1.6, RUSH = 2.5;
 const RUNNING = 3.6, BEHIND = -0.35, LAST = 0.08, SWIFT = 3;
 const HOLD: Record<Tackle, Move> = { ankle: 'ankle', thigh: 'thigh', waist: 'waist', block: 'block', dash: 'dash' };
 
@@ -62,6 +62,7 @@ export class Run {
   private clock = 0;
   private readonly at = { feint: -9, perfect: -9, dodge: -9 };
   private readonly tags: number[] = [];
+  private readonly out = new Set<number>();
   private dodging: Move = 'cut';
   private perfects = 0;
   private held = false;
@@ -98,6 +99,9 @@ export class Run {
         break;
       case 'tackleMiss': if (clock - at.dodge < ANSWER) { at.dodge = -9; this.add(this.dodging); } break;
       case 'tag': {
+        // A man already diving can be touched again before he is done; he only goes out once.
+        if (this.out.has(e.target)) break;
+        this.out.add(e.target);
         const behind = Math.cos(r.yaw) * e.dirX + Math.sin(r.yaw) * e.dirZ < BEHIND, foot = e.limb.startsWith('foot');
         this.tags.push(clock);
         const last = this.tags.at(-2) ?? -9, before = this.tags.at(-3) ?? -9;
@@ -129,7 +133,7 @@ export class Run {
     const again = this.found.some((f) => f.move === move);
     this.chain++;
     this.life = 1;
-    this.style += Math.round(STYLE[MOVES[move].tier] * (again ? 0.5 : 1) * (1 + 0.25 * (this.chain - 1)));
+    this.style += Math.round(STYLE[MOVES[move].tier] * (again ? 0.5 : 1) * (1 + 0.25 * Math.min(LONGEST, this.chain - 1)));
     this.found.push({ move, chain: this.chain });
   }
 }

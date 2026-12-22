@@ -20,6 +20,8 @@ const DUST = new THREE.Color(0.30, 0.29, 0.31);
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
+/** Seconds of play between two perfect dodges that turn the whole hall purple. The ones in between only light him. */
+const RARE = 6;
 /** Colour, height, half width and slant of the ink strokes behind a man who has earned them. */
 const STROKES = [[0, 1.05, 0.26, 0.42], [1, 1.2, 0.2, 0.36], [1, 0.85, 0.15, -0.3]] as const;
 /** What the simulation may add to the shared view: he goes out if the raider gets home. */
@@ -84,6 +86,8 @@ export class Effects {
   readonly inkAt = new THREE.Vector3();
   private phantomOn = false;
   private phantomFor = 0;
+  private phantomRest = RARE + 1;
+  private phantomDeep = 0;
   private inkT = 1;
   private inkSpan = 0;
   private inkFull = false;
@@ -180,7 +184,7 @@ export class Effects {
     switch (e.kind) {
       case 'strike': this.dust(e.x, e.z, 3, 1.4, 0.2, -ax, -az); break;
       case 'tag': {
-        const k = 0.55 + 0.45 * this.heat, { x, y, z, dirX: dx, dirZ: dz } = e;
+        const k = 0.5 + 0.2 * this.heat, { x, y, z, dirX: dx, dirZ: dz } = e;
         this.punch(false, c.main, x, y, z);
         p.emit(K.splat, INK, x, y, z, 0.95 * k, 0.17, 0, 0, 0, this.r(0, 6));
         p.emit(K.star, c.main, x, y, z, 0.85 * k, 0.16, 0, 0, 0, this.r(0, 6), 0.6, 0.8);
@@ -198,6 +202,8 @@ export class Effects {
       }
       case 'perfect':
         this.phantomOn = true;
+        this.phantomDeep = this.phantomRest > RARE ? 0.6 : 0.15;
+        this.phantomRest = 0;
         this.phantomFor = 0;
         this.ghosts.spawn(at, PHANTOM, 1.0, 1, true);
         this.ring(e.x, e.z, PHANTOM.main, 0.35, 7, 0.9, 1.3);
@@ -397,11 +403,12 @@ export class Effects {
     s.impact.value = this.ink ? 1 : 0;
 
     this.phantomFor += dt;
+    this.phantomRest += dt;
     if (this.phantomOn && this.phantomFor > 0.15 && raid.flow > 0.7) {
       this.phantomOn = false;
       for (const q of raid.players) if (q.raider && raid.phase === 'raid') this.snap(q);
     }
-    this.phantom = damp(this.phantom, this.phantomOn ? 0.55 + 0.45 * this.heat : 0, this.phantomOn ? 20 : 26, dt);
+    this.phantom = damp(this.phantom, this.phantomOn ? this.phantomDeep : 0, this.phantomOn ? 20 : 26, dt);
     s.phantom.value = this.phantom;
 
     let energy = 0;
