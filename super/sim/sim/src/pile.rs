@@ -21,7 +21,7 @@ impl Sim {
         let out = if r.pos.z < 0.0 { -1.0 } else { 1.0 };
         // Near a line a dash is a shove over it.
         let edge = matches!(p.tackle, TackleKind::Dash | TackleKind::Block) && room < T.shove_room && p.dir.z * out > 0.3;
-        let shove = if edge { v2(p.dir.x * 1.2, out * T.shove) } else { p.dir * (hold.speed * 0.25) };
+        let shove = if edge { v2(p.dir.x * 1.2, out * T.shove) } else { p.dir * (hold.speed * T.impact) };
         let e = Event { kind: EventKind::Grab, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos.lerp(r.pos, 0.6), y: hold.height, ..Event::default() };
         if first {
             self.grip = T.grip_start + T.sure_grip * sure;
@@ -92,7 +92,7 @@ impl Sim {
         }
         let level = T.level(self.config.difficulty);
         self.grip += (T.grip_rate[k] * hold / n as f32 * level.grip * base * (1.0 + 0.25 * self.held_t) - 0.1 * home * tired) * dt;
-        let goal = r.wish * (T.drag_speed[k] * drag * tired * (1.0 - 0.5 * sat(self.grip))) + v2(0.12 * n as f32, 0.0);
+        let goal = r.wish * (T.drag_speed[k] * drag * tired * (1.0 - 0.5 * sat(self.grip))) + v2(T.drive[k] * (0.4 + 0.6 * self.grip), 0.0);
         let r = &mut self.w.p[ri];
         r.stamina = (r.stamina - 0.08 * dt).max(0.0);
         r.act_t += dt;

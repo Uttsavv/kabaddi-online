@@ -16,6 +16,8 @@ const FPS = 30;
 const RUN = 6.3;
 /** How much better another take must fit before the one that is playing is cut short. */
 const STAY = 0.62;
+/** A jump in the speed of a held man, in m/s, that is a heave and not a drift. */
+const HEAVE = 0.5;
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts whose arms may whip. */
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'feint', 'blown', 'tackle']);
@@ -246,6 +248,10 @@ export class Actor {
       this.ax += ((p.vx - this.vx) / dt - this.ax) * k;
       this.az += ((p.vz - this.vz) / dt - this.az) * k;
       this.turn += (wrap(rootTheta - this.theta) / dt - this.turn) * damp(0.05, dt);
+    }
+    if (p.act === 'struggle' && this.act === 'struggle') {
+      const jx = p.vx - this.vx, jz = p.vz - this.vz, jerk = len2(jx, jz);
+      if (jerk > HEAVE) this.nerve.hit(jx / jerk, jz / jerk, 1.6, false);
     }
     this.vx = p.vx; this.vz = p.vz; this.theta = rootTheta;
 
@@ -598,7 +604,7 @@ export class Actor {
       case 'hold': case 'struggle': {
         const v = speed;
         this.stride += (clamp(v / 0.8, 0.7, 1.4) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
-        this.cycle(dt, clamp(0.65 + v * 0.6, 0.65, 1.7));
+        this.cycle(dt, clamp((p.act === 'struggle' ? 1 : 0.75) + v * 0.6, 0.75, 1.9));
         this.facing = this.theta;
         return;
       }
@@ -770,6 +776,7 @@ export class Actor {
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 : 0) - this.wrestleWeight) * damp(0.06, dt);
     if (this.wrestleWeight > 0.02) this.strain();
+    this.buckle(raid, p, dt);
 
     this.feet(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
@@ -951,10 +958,10 @@ export class Actor {
     if (p.onMat && (thrown || STANDING.has(p.act))) for (let i = 0; i < raid.players.length && i < others.length; i++) {
       const o = raid.players[i];
       if (i === this.index || !o.onMat || o.act === 'hold' || (thrown ? !o.raider : o.act === 'blown') || len2(o.x - p.x, o.z - p.z) > 1) continue;
-      this.flesh.press(others[i].flesh, out2, 0.03);
+      this.flesh.press(others[i].flesh, out2, 0.015);
     }
-    this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.32); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.32);
-    const l = len2(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.36;
+    this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.36); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.36);
+    const l = len2(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.42;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }
 
@@ -1075,6 +1082,23 @@ export class Actor {
     if (shake) for (let j = J.upperArmL as number; j <= J.upperArmR; j += 4) { qaxis(q0, 0, v0[2], v0[0], v0[1], shake * 1.7); b.swing(j, j + 3, q0); }
   }
 
+  private beaten = 0;
+  /** How far the feet have sunk with it, which the mat does not allow. */
+  private sunk = 0;
+
+  /** The tighter they have him, the lower he goes, and they go down with him. A heave brings him up again. */
+  private buckle(raid: RaidView, p: PlayerView, dt: number) {
+    const goal = p.act === 'struggle' ? 0.27 * smooth(1 - raid.struggle, 0.3, 1) : p.act === 'hold' && this.role !== 'ankle' ? 0.06 * smooth(1 - raid.struggle, 0.4, 1) : 0;
+    this.beaten += (goal - this.beaten) * damp(0.1, dt);
+    this.sunk = 0;
+    if (this.beaten < 0.004) return;
+    const b = this.body;
+    this.sunk = Math.min(this.beaten * b.scale, Math.max(0, b.p[1] - 0.42 * b.scale));
+    b.shift(0, JOINTS, 0, -this.sunk, 0);
+    qaxis(q0, 0, Math.cos(this.facing), 0, -Math.sin(this.facing), this.beaten * 0.9);
+    b.swing(J.spine1, J.thighL, q0);
+  }
+
   /** Turns the trunk toward the way out and heaves. */
   private strain() {
     const b = this.body, w = this.wrestleWeight;
@@ -1189,13 +1213,14 @@ export class Actor {
       const t = J.toeL + e * 4;
       clear = Math.min(clear, b.p[t * 3 + 1] - b.toe, b.p[(t - 1) * 3 + 1] - b.ankle);
     }
+    clear += this.sunk;
     const s0 = p.actSpan > 0 ? clamp(p.actTime / p.actSpan, 0, 1) : 1;
     const lift = Math.max(0, p.y * 0.68 - Math.max(0, clear)) * (LYING.has(p.act) ? 0 : 1);
     this.lift = p.act === 'blown' ? (this.clip.style === 'stumble' ? 0 : flight(s0, p.actSpan)) : LYING.has(p.act) ? p.y : lift;
     for (let e = 0; e < 2; e++) {
       const t = J.toeL + e * 4, o = e * 3;
       let x = b.p[t * 3] - this.x, z = b.p[t * 3 + 2] - this.z;
-      const y = Math.max(b.toe, b.p[t * 3 + 1]);
+      const y = Math.max(b.toe, b.p[t * 3 + 1] + this.sunk);
       const rx = x * c + z * s, rz = z * c - x * s;
       const along = (rx * ux + rz * uz) * (this.stride - 1);
       x = rx + ux * along; z = rz + uz * along;

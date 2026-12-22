@@ -131,10 +131,10 @@ export class Nerve {
     if (w < 0.02) return;
     const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.37 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * 0.018;
-      const poke = this.stab[e], out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.4 + 0.1 * live + poke * 0.24, wide = p.raider ? 0.3 - poke * 0.16 : 0.62 + 0.1 * live - poke * 0.2;
-      const drop = p.raider ? 0.5 + 0.12 * live - poke * 0.3 : 0.5 - 0.14 * live - poke * 0.12;
-      const x = b.p[a * 3] + (fx * out + lx * m * wide) * s, y = b.p[a * 3 + 1] - (drop + shake) * s, z = b.p[a * 3 + 2] + (fz * out + lz * m * wide) * s, k = w * (0.36 + 0.4 * poke);
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.52 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * (p.raider ? 0.034 : 0.058);
+      const poke = this.stab[e], out = p.raider ? 0.5 + 0.17 * live + poke * 0.36 : 0.4 + 0.15 * live + poke * 0.24, wide = p.raider ? 0.3 - poke * 0.16 : 0.62 + 0.15 * live - poke * 0.2;
+      const drop = p.raider ? 0.5 + 0.17 * live - poke * 0.3 : 0.5 - 0.14 * live - poke * 0.12;
+      const x = b.p[a * 3] + (fx * out + lx * m * wide) * s, y = b.p[a * 3 + 1] - (drop + shake) * s, z = b.p[a * 3 + 2] + (fz * out + lz * m * wide) * s, k = w * (0.42 + 0.36 * poke);
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx * m * 0.8 - fx * 0.3, -0.8, lz * m * 0.8 - fz * 0.3, 0.45 * w, 0.97);
       qrot(v, 0, b.g, (a + 2) * 4, m, 0, 0);
       qbetween(q, 0, v[0], v[1], v[2], fx + lx * m * 0.15, 0.55, fz + lz * m * 0.15);
