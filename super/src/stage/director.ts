@@ -13,8 +13,10 @@ export const RULES = {
 export const INTRO = 1.0;
 const SEATS = 16;
 const SWINGS = 13;
+/** Metres from home at which a held man is close enough for the line to decide it. */
+const LINE_AT = 1.1;
 
-export type ShotKind = 'opening' | 'awaken' | 'phantom' | 'hero';
+export type ShotKind = 'opening' | 'awaken' | 'phantom' | 'grapple' | 'line' | 'hero';
 interface Shot {
   kind: ShotKind;
   t: number;
@@ -30,7 +32,11 @@ interface Shot {
 
 const SPANS: Record<ShotKind, readonly [span: number, ease: number, leave: number, rank: number]> = {
   opening: [INTRO, 0, 0, 1],
-  phantom: [0.95, 0.22, 0.4, 2],
+  phantom: [0.6, 0.2, 0.2, 2],
+  /** Down among the arms: he strains towards the lens, and the line runs across the frame between. */
+  grapple: [1e9, 0.3, 0, 2],
+  /** Along the midline itself, for an arm that may or may not get over it. */
+  line: [1e9, 0, 0, 3],
   awaken: [0.62, 0, 0, 3],
   hero: [1e9, 0, 0, 4],
 };
@@ -108,6 +114,10 @@ export class Director {
   private turning = 0;
   private endAt = -1;
   private escaped = false;
+  /** Seconds the result stays with the struggle before it cuts to a face. */
+  private linger = 0.6;
+  private inPhantom = false;
+  private freed = 9;
 
   get yaw(): number {
     return wrap(this.base + this.swing);
@@ -130,6 +140,8 @@ export class Director {
     this.shot = null;
     this.home = 0;
     this.endAt = -1;
+    this.inPhantom = false;
+    this.freed = 9;
     this.trauma = 0;
     this.age = 0;
     this.focus = 0;
@@ -143,14 +155,21 @@ export class Director {
     const [span, ease, leave, rank] = SPANS[kind];
     if (this.shot && (this.shot.kind === kind || SPANS[this.shot.kind][3] > rank)) return;
     const side = this.openSide(raid, subject);
-    this.shot = { kind, t: 0, span, ease, leave, subject: subject.id, side, yaw: 0, from: { ...this.was } };
+    // An eased shot grows out of the play view, so one that takes over from another shot has to cut.
+    const over = this.shot !== null && this.shot.kind !== 'opening';
+    this.shot = { kind, t: over ? ease : 0, span: span + (over ? ease : 0), ease: over ? 0 : ease, leave, subject: subject.id, side, yaw: 0, from: { ...this.was } };
     if (kind === 'opening') {
       const cost = (z: number) => this.crowding(raid, subject, -this.attack * 0.94, z * this.attack * 0.35, 3.8, 0);
       this.shot.side = cost(1) <= cost(-1) ? 1 : -1;
     }
     if (kind === 'hero') this.shot.yaw = this.stand(raid, subject, 3.7, null);
     if (kind === 'awaken') this.shot.yaw = this.stand(raid, subject, 2.4, null);
-    if (ease === 0) this.cut = true;
+    if (kind === 'grapple') this.shot.yaw = this.brace(raid, subject, null);
+    if (kind === 'line') {
+      const cost = (z: number) => this.crowding(raid, subject, 0, z, 2.6, 0) + 0.12 * Math.max(0, subject.z * z);
+      this.shot.side = cost(1) <= cost(-1) ? 1 : -1;
+    }
+    if (ease === 0 || over) this.cut = true;
   }
 
   private onEvent(e: GameEvent, raid: RaidView, r: PlayerView): void {
@@ -172,6 +191,7 @@ export class Director {
         break;
       }
       case 'phantom':
+        this.inPhantom = true;
         this.play('phantom', r, raid);
         this.kickLens.v -= 70;
         break;
@@ -185,6 +205,7 @@ export class Director {
         break;
       case 'burst':
       case 'breakFree':
+        this.freed = 0;
         this.jolt(0.7);
         this.kickLens.v += 170;
         this.kickDist.v += 4;
@@ -195,6 +216,7 @@ export class Director {
       case 'raidEnd':
         this.endAt = this.age;
         this.escaped = e.result === 'escape' || e.result === 'empty';
+        this.linger = this.shot?.kind === 'grapple' || this.shot?.kind === 'line' ? 0.95 : 0.6;
         break;
       default:
     }
@@ -233,6 +255,9 @@ export class Director {
       const a = (i / 32) * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a), turn = Math.abs(wrap(a - front));
       let score = -2 * Math.max(0, turn - 0.6) - 0.3 * Math.max(0, 0.35 - turn) - 1.8 * this.crowding(raid, s, cx, cz, d, 0, 2.3);
       if (keep !== null) score -= 0.9 * Math.abs(wrap(a - keep));
+      // A portrait against a board a metre behind him is a picture of the board.
+      const wallX = cx > 0 ? (s.x + 10.5) / cx : cx < 0 ? (s.x - 10.5) / cx : 99, wallZ = cz > 0 ? (s.z + 8) / cz : cz < 0 ? (s.z - 8) / cz : 99;
+      score -= 0.35 * Math.max(0, 4.5 - Math.min(wallX, wallZ));
       let mates = 0;
       for (const p of raid.players) {
         if (p.id === s.id || p.side !== s.side) continue;
@@ -241,6 +266,32 @@ export class Director {
       }
       score += 0.32 * Math.min(4, mates);
       if (score > top) { top = score; best = a; }
+    }
+    return best;
+  }
+
+  /** Bearing for a struggle: from the home side and off to one side, so his face, the arms on him and the line all show. */
+  private brace(raid: RaidView, s: PlayerView, keep: number | null): number {
+    const home = this.base + Math.PI;
+    let best = home, top = -Infinity;
+    for (let i = -8; i <= 8; i++) {
+      const off = i * 0.14, a = home + off;
+      let score = -1.1 * Math.abs(Math.abs(off) - 0.62) - 1.5 * this.crowding(raid, s, Math.cos(a), Math.sin(a), 2.8, 0, 1.2);
+      if (keep !== null) score -= 1.4 * Math.abs(wrap(a - keep));
+      if (score > top) { top = score; best = a; }
+    }
+    return best;
+  }
+
+  /** The man to end on: somebody up and celebrating, near the mat and near what happened. */
+  private star(raid: RaidView, r: PlayerView): PlayerView {
+    let best = r, top = -Infinity;
+    for (const p of raid.players) {
+      if (!p.onMat || (p.side === r.side) !== this.escaped) continue;
+      const reach = Math.abs(p.x + p.vx * 0.4), wide = Math.abs(p.z + p.vz * 0.4);
+      const score = (p === r ? 2.4 : 0) + (p.act === 'celebrate' ? 3 : 0) - (stature(p) < 1.2 || p.act === 'struggle' || p.act === 'hold' ? 4 : 0)
+        - 0.3 * Math.hypot(p.x - r.x, p.z - r.z) - 1.5 * Math.max(0, reach - 7.6) - 1.5 * Math.max(0, wide - 5.6);
+      if (score > top) { top = score; best = p; }
     }
     return best;
   }
@@ -257,24 +308,44 @@ export class Director {
     if (!this.started) this.begin(raid, r);
     for (const e of events) this.onEvent(e, raid, r);
     this.rig(raid, r, dt);
-    if (this.endAt >= 0 && this.age - this.endAt > 0.6 && raid.phase !== 'raid') {
-      let star: PlayerView = r;
-      if (!this.escaped) for (const p of raid.players) if (p.side !== r.side && p.onMat && (p.act === 'hold' || (p.act === 'celebrate' && star.act !== 'hold'))) star = p;
-      if (Math.abs(star.x + star.vx * 0.4) > 8) {
-        let near = Infinity;
-        for (const p of raid.players) {
-          const off = Math.abs(p.x) + (p.act === 'celebrate' ? 0 : 4);
-          if (p !== star && p.onMat && p.act !== 'down' && off < near) { near = off; star = p; }
-        }
-      }
-      this.play('hero', star, raid);
-    }
+    this.follow(raid, r, dt);
+    if (this.endAt >= 0 && this.age - this.endAt > this.linger && raid.phase !== 'raid') this.play('hero', this.star(raid, r), raid);
     this.stage(raid, r, dt);
     this.position.x = clamp(this.position.x, -RULES.boundX, RULES.boundX);
     this.position.z = clamp(this.position.z, -RULES.boundZ, RULES.boundZ);
     this.position.y = Math.max(RULES.minHeight, this.position.y);
     this.dissolve(raid, r, dt);
     this.aim(dt);
+  }
+
+  /** The struggle's own shots, and the kick back to full speed. */
+  private follow(raid: RaidView, r: PlayerView, dt: number): void {
+    const held = r.act === 'struggle' || r.act === 'pinned', depth = r.x * this.attack, live = raid.phase === 'raid';
+    this.freed += dt;
+    if (this.inPhantom && raid.flow > 0.7) {
+      this.inPhantom = false;
+      this.kickLens.v += 210;
+      this.kickDist.v -= 6;
+      this.jolt(0.5);
+    }
+    if (live && held && depth > 0.2 && depth < LINE_AT) this.play('line', r, raid);
+    else if (live && held) this.play('grapple', r, raid);
+    const s = this.shot;
+    if (!s || !live || (s.kind !== 'grapple' && s.kind !== 'line')) return;
+    // Torn free: the lens stays for the arms flying off him, then runs with him.
+    if (held && s.kind === 'line' && depth > LINE_AT + 0.6) {
+      this.shot = null;
+      this.play('grapple', r, raid);
+      this.shot!.ease = 0;
+      this.cut = true;
+    } else if (!held && s.span > 1e8) {
+      s.leave = 0.3;
+      s.span = s.t + (this.freed < 0.1 ? 0.62 : 0.3);
+    } else if (held && s.kind === 'grapple' && s.span < 1e8) {
+      s.span = 1e9;
+      s.leave = 0;
+      this.cut = true;
+    }
   }
 
   private begin(raid: RaidView, r: PlayerView): void {
@@ -327,7 +398,7 @@ export class Director {
     if (slack > 0.9) { this.fx.x = r.x + (gx * 0.9) / slack; this.fz.x = r.z + (gz * 0.9) / slack; }
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
-    const away = held ? clamp(depth + 1.5, 3.0, 4.4) : clamp(depth + 2.4, 3.9, 5.9) - 0.5 * brink;
+    const away = held ? clamp(depth + 1.5, 3.0, 4.4) : clamp(depth + 2.25, 3.8, 5.4) - 0.5 * brink;
     const pack = 2.9 + 0.2 * clamp(close, 0, 1) + this.rush * 0.2 + 1.0 * behind - charge * 0.5 + (r.awake ? 0.2 : 0);
     this.dist.to(pack + (away - pack) * home, 4.5 + 2 * home, dt);
     this.height.to(1.62 + 0.3 * behind - charge * 0.35 + ((held ? 1.15 : 1.6) - 1.62 - 0.3 * behind) * home - 0.75 * brink, 4.5, dt);
@@ -399,7 +470,7 @@ export class Director {
 
   private stage(raid: RaidView, r: PlayerView, dt: number): void {
     const s = this.shot;
-    this.focus = damp(this.focus, s?.kind === 'hero' || s?.kind === 'awaken' ? 1 : s?.kind === 'opening' ? 0.5 : 0, this.cut ? 1e3 : 6, dt);
+    this.focus = damp(this.focus, s?.kind === 'hero' || s?.kind === 'awaken' ? 1 : s?.kind === 'line' ? 0.8 : s?.kind === 'opening' || s?.kind === 'grapple' ? 0.5 : 0, this.cut ? 1e3 : 6, dt);
     if (!s) return;
     s.t += dt;
     if (s.t >= s.span || (s.kind === 'opening' && raid.phase !== 'intro' && s.t > s.span * 0.9)) {
@@ -431,6 +502,24 @@ export class Director {
         w = smooth(s.span, s.span - s.leave, s.t);
         break;
       }
+      case 'grapple': {
+        s.yaw = wrap(s.yaw + clamp(wrap(this.brace(raid, subject, s.yaw) - s.yaw), -0.5, 0.5) * (1 - Math.exp(-3 * dt)));
+        const depth = subject.x * this.attack, tight = smooth(0.35, 1, raid.struggle), low = stature(subject) < 1.2 ? 1 : 0;
+        const a = s.yaw, d = 2.95 + 0.12 * Math.min(4, this.holders(raid)) - 0.45 * tight, lead = clamp(depth, 0, 1) * 0.3;
+        p.set(subject.x + Math.cos(a) * d, 0.62 - 0.16 * tight, subject.z + Math.sin(a) * d);
+        l.set(subject.x - this.attack * lead, 0.86 - 0.34 * low + up, subject.z);
+        fov = 45 - 4 * tight; roll = s.side * (0.03 + 0.05 * tight);
+        w = s.leave > 0 ? smooth(s.span, s.span - s.leave, s.t) : 1;
+        break;
+      }
+      case 'line': {
+        const creep = smooth(0, 1.6, s.t), d = 2.55 - 0.3 * creep, mid = subject.x * 0.62;
+        p.set(mid - this.attack * 0.55, 0.36 + 0.08 * creep, subject.z + s.side * d);
+        l.set(mid - this.attack * 0.12, 0.6 + up, subject.z);
+        fov = 50; roll = -s.side * this.attack * 0.05;
+        w = s.leave > 0 ? smooth(s.span, s.span - s.leave, s.t) : 1;
+        break;
+      }
       case 'awaken': {
         const a = s.yaw - s.side * 0.2 * k, d = 2.7 - 0.45 * smooth(0, 1, k);
         p.set(subject.x + Math.cos(a) * d, 0.45 + 0.1 * k, subject.z + Math.sin(a) * d);
@@ -448,7 +537,7 @@ export class Director {
         }
         this.lean = this.cut ? clamp(lean, -0.7, 0.7) : damp(this.lean, clamp(lean, -0.7, 0.7), 2, dt);
         p.set(subject.x + Math.cos(a) * d, 0.5 + 0.12 * smooth(0, 3, s.t), subject.z + Math.sin(a) * d);
-        l.set(subject.x - Math.sin(a) * this.lean, 1.22 * low + up, subject.z + Math.cos(a) * this.lean);
+        l.set(subject.x - Math.sin(a) * this.lean, 1.3 * low + up, subject.z + Math.cos(a) * this.lean);
         fov = 45; roll = s.side * 0.025;
         break;
       }
@@ -461,13 +550,19 @@ export class Director {
     if (s.kind === 'phantom') this.hold(r);
   }
 
+  private holders(raid: RaidView): number {
+    let n = 0;
+    for (const p of raid.players) if (p.act === 'hold') n++;
+    return n;
+  }
+
   /** Works out who stands between the lens and the man it follows, or in the lens itself. */
   private dissolve(raid: RaidView, r: PlayerView, dt: number): void {
     const p = this.position, P = raid.players;
     let s = r;
     if (this.shot) for (const q of P) if (q.id === this.shot.subject) s = q;
     const dx = s.x - p.x, dz = s.z - p.z, run = Math.max(0.1, Math.hypot(dx, dz)), ux = dx / run, uz = dz / run;
-    const chest = (stature(s) > 1.2 ? 1.25 : 0.4) + s.y, play = this.shot?.kind !== 'hero';
+    const chest = (stature(s) > 1.2 ? 1.25 : 0.4) + s.y, down = this.shot?.kind === 'grapple' || this.shot?.kind === 'line', play = this.shot?.kind !== 'hero' && this.shot?.kind !== 'line' && this.shot?.kind !== 'grapple';
     for (let i = 0; i < P.length && i < SEATS; i++) {
       const q = P[i]!;
       if (q === s) { this.veil[i] = 0; continue; }
@@ -475,6 +570,12 @@ export class Director {
       const away = Math.hypot(ex, ez, over), along = ex * ux + ez * uz, across = Math.abs(ex * uz - ez * ux);
       const ray = p.y + (chest - p.y) * (along / run);
       const inWay = along > 0.1 && along < run - 0.3 && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
+      if (down && q.act === 'hold') {
+        // The arms on him are the picture, so only a body in the lens itself gives way.
+        this.blocked[i] = 0;
+        this.veil[i] = smooth(1.3, RULES.clearance, away);
+        continue;
+      }
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
       const front = !play && along < run - 1.1 ? smooth(2.1, 1.4, across) : 0;
       this.veil[i] = Math.max(front, play && q.side === s.side ? smooth(2.7, 1.8, away) : smooth(play ? 1.45 : 1.7, RULES.clearance, away), this.blocked[i]! * (play ? 0.86 : 1));

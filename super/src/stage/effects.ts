@@ -38,7 +38,6 @@ const K = {
   splat: look({ cell: CELL.splat, grow: 1.5, add: 0, opacity: 0.94, real: 1, behind: 0.9 }),
   star: look({ cell: CELL.star, grow: 1.35, bright: 2.2, heat: 0.4, real: 1, behind: 0.75 }),
   spark: look({ cell: CELL.star, grow: 1.5, bright: 5, heat: 1, real: 1 }),
-  halo: look({ cell: CELL.glow, grow: 1.2, bright: 0.45, fade: FADE.soft, real: 1, behind: 1 }),
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
   arc: look({ cell: CELL.arc, face: FACE.ground, grow: 1.6, bright: 1.6, heat: 0.4 }),
@@ -195,10 +194,9 @@ export class Effects {
         const k = 0.45 + 0.55 * e.power, { x, y, z, dirX: dx, dirZ: dz } = e, big = e.power >= FULL;
         this.punch(big, c.main, x, y, z);
         p.emit(K.splat, INK, x, y, z, 1.25 * k, 0.17, 0, 0, 0, this.r(0, 6));
-        p.emit(K.star, c.main, x, y, z, 1.5 * k, 0.22, 0, 0, 0, this.r(0, 6), 0.6, 1.7);
-        p.emit(K.halo, c.main, x, y, z, 1.5 * k, 0.2, 0, 0, 0, 0, 0, 0.3);
-        p.emit(K.ringUp, c.main, x, y, z, 0.24, 0.26, 0, 0, 0, this.r(0, 6), 1.5);
-        p.emit(K.spark, WHITE, x, y, z, 0.13 + 0.09 * k, 0.12, 0, 0, 0, this.r(0, 6));
+        p.emit(K.star, c.main, x, y, z, 1.15 * k, 0.16, 0, 0, 0, this.r(0, 6), 0.6, 0.9);
+        p.emit(K.ringUp, c.main, x, y, z, 0.24, 0.24, 0, 0, 0, this.r(0, 6), 0.8);
+        p.emit(K.spark, WHITE, x, y, z, 0.06 + 0.05 * k, 0.07, 0, 0, 0, this.r(0, 6), 0, 0.6);
         for (let i = -1; i < 2; i++) p.emit(K.brushBack, i ? c.main : c.hot, x + dx * 0.25, y + i * 0.2, z + dz * 0.25, 0.2 * k * this.r(0.8, 1.3), 0.42, dx * 5, i * 1.6 + 0.5, dz * 5);
         this.ring(x, z, c.main, 0.4, 5.6 * k, 0.45, 0.8);
         if (big) this.ring(x, z, c.hot, 0.22, 3.6 * k, 0.26, 0.8, 0.03);
@@ -206,8 +204,8 @@ export class Effects {
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.11, 0.65);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.shock(x, y, z, 0.42, 0.75, 0.5 + 0.8 * e.power);
-        this.light(c.hot, k, x, y, z);
-        this.flash = Math.max(this.flash, 0.55 * k);
+        this.light(c.hot, 0.55 * k, x, y, z);
+        this.flash = Math.max(this.flash, 0.22 * k);
         this.rip = Math.max(this.rip, big ? 1 : 0.3);
         this.excite = Math.min(1.1, this.excite + 0.3 + 0.1 * e.combo);
         break;
@@ -244,7 +242,7 @@ export class Effects {
         if (!t || !actor) break;
         const dx = t.x - e.x, dz = t.z - e.z, d = Math.hypot(dx, dz) || 1;
         this.streak(K.streakSoft, e.x, e.z, dx / d, dz / d, Math.min(d, 2.6), 0.22, c.main, 0.42, 1.4);
-        if (world) p.emit(K.spark, c.hot, world[JOINT.head]!, world[JOINT.head + 1]! + 0.09, world[JOINT.head + 2]!, 0.17, 0.2, 0, 0, 0, 0.6, 3);
+        if (world) p.emit(K.spark, c.hot, world[JOINT.head]!, world[JOINT.head + 1]! + 0.09, world[JOINT.head + 2]!, 0.1, 0.18, 0, 0, 0, 0.6, 0.7);
         break;
       }
       case 'tackleMiss':
@@ -255,14 +253,13 @@ export class Effects {
         const { x, y, z } = e;
         this.punch(false, c.main, x, y, z);
         p.emit(K.splat, INK, x, y, z, 0.8, 0.3, 0, 0, 0, this.r(0, 6));
-        p.emit(K.star, c.main, x, y, z, 0.9, 0.24, 0, 0, 0, this.r(0, 6), 0, 2.2);
-        p.emit(K.spark, WHITE, x, y, z, 0.15, 0.1, 0, 0, 0, this.r(0, 6));
-        this.ring(x, z, c.main, 0.4, 3.8, 0.45, 2.2);
+        p.emit(K.star, c.main, x, y, z, 0.8, 0.16, 0, 0, 0, this.r(0, 6), 0, 0.9);
+        this.ring(x, z, c.main, 0.4, 3.8, 0.45, 1.2);
         this.spray(K.needle, c.hot, x, y, z, ax, az, 10, 5.5, 0.05, 0.45);
         this.dust(x, z, 7, 2, 0.3);
         this.shock(x, y, z, 0.35, 0.5, 0.7);
-        this.light(c.hot, 0.6, x, y, z);
-        this.flash = Math.max(this.flash, 0.25);
+        this.light(c.hot, 0.35, x, y, z);
+        this.flash = Math.max(this.flash, 0.1);
         this.excite = Math.min(1.1, this.excite + 0.25);
         break;
       }
@@ -272,8 +269,7 @@ export class Effects {
         this.punch(true, c.main, x, 0.9, z, true);
         for (let i = 0; i < 3; i++) this.ring(x, z, i === 1 ? c.hot : c.main, 0.4, 5 + i * 1.6, 0.4 + i * 0.1, 1.0 - i * 0.25, i * 0.05);
         this.crack(x, z, 2.3, 2.4, c.main, 3.2);
-        p.emit(K.star, c.main, x, 0.9, z, 1.6, 0.28, 0, 0, 0, this.r(0, 6), 0, 2.4);
-        p.emit(K.halo, c.main, x, 0.9, z, 2.3, 0.45);
+        p.emit(K.star, c.main, x, 0.9, z, 1.5, 0.18, 0, 0, 0, this.r(0, 6), 0, 0.7);
         for (let i = 0; i < 10; i++) {
           const a = (i / 10) * 6.283 + this.r(-0.2, 0.2), dx = Math.cos(a), dz = Math.sin(a);
           p.emit(K.brushBack, i % 3 ? c.main : c.hot, x + dx * 0.5, this.r(0.4, 1.4), z + dz * 0.5, this.r(0.14, 0.24), 0.45, dx * 7, 0.12, dz * 7, 0, 0, 1.8);
@@ -282,8 +278,8 @@ export class Effects {
         for (let i = 0; i < 4; i++) this.spray(K.needle, c.hot, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 9, 10, 0.06, 0.55);
         this.dust(x, z, 13, 5, 0.42);
         this.shock(x, 0.9, z, 0.6, 1.2, 1.5);
-        this.light(c.hot, 1, x, 0.9, z);
-        this.flash = 0.8;
+        this.light(c.hot, 0.6, x, 0.9, z);
+        this.flash = 0.35;
         this.rip = 1;
         this.excite = 1.1;
         break;
@@ -308,8 +304,8 @@ export class Effects {
         }
         this.dust(x, z, 11, 4.2, 0.4);
         this.shock(x, 1, z, 0.7, 1.3, 1.4);
-        this.light(c.hot, 0.8, x, 0.6, z);
-        this.flash = 0.8;
+        this.light(c.hot, 0.7, x, 0.6, z);
+        this.flash = 0.5;
         this.rip = 0.7;
         this.excite = 1.1;
         break;
@@ -331,6 +327,17 @@ export class Effects {
         break;
       }
     }
+  }
+
+  /** The world comes back all at once: air slams outward and the colour with it. */
+  private snap(p: PlayerView): void {
+    const c = ramp(p.side), v = Math.hypot(p.vx, p.vz) || 1, dx = p.vx / v, dz = p.vz / v;
+    this.shock(p.x, 0.9, p.z, 0.3, 1.5, 1.6);
+    this.ring(p.x, p.z, c.hot, 0.4, 7, 0.3, 1.6);
+    this.streak(K.streak, p.x, p.z, dx, dz, 3.2, 0.3, c.main, 0.35, 1.2);
+    this.dust(p.x, p.z, 8, 4, 0.3, -dx * 2, -dz * 2);
+    this.flash = Math.max(this.flash, 0.2);
+    this.rip = 1;
   }
 
   private lineRipple(x: number, z: number, main: THREE.Color, hot: THREE.Color, bright: number): void {
@@ -431,8 +438,11 @@ export class Effects {
     s.impact.value = this.ink ? 1 : 0;
 
     this.phantomFor += dt;
-    if (this.phantomOn && this.phantomFor > 0.15 && raid.flow > 0.7) this.phantomOn = false;
-    this.phantom = damp(this.phantom, this.phantomOn ? 1 : 0, this.phantomOn ? 16 : 6, dt);
+    if (this.phantomOn && this.phantomFor > 0.15 && raid.flow > 0.7) {
+      this.phantomOn = false;
+      for (const q of raid.players) if (q.raider && raid.phase === 'raid') this.snap(q);
+    }
+    this.phantom = damp(this.phantom, this.phantomOn ? 1 : 0, this.phantomOn ? 20 : 26, dt);
     s.phantom.value = this.phantom;
 
     let energy = 0;

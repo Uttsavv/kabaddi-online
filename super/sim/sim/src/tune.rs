@@ -61,12 +61,14 @@ pub struct Level {
     /// How far those men slide into his path, 0 to 1.
     pub cutoff: f32,
     pub phantom_window: f32,
-    /// Chance that a set man slips a touch thrown from full reach.
+    /// Chance that a set man who sees it slips a touch thrown from full reach.
     pub slip: f32,
     /// Chance that somebody near jumps on a touch that finds nobody.
     pub pounce: f32,
     /// Nerve he needs to close his arms on a raider who runs straight into him.
     pub brace: f32,
+    /// How hard their arms close.
+    pub grip: f32,
 }
 
 pub struct Person {
@@ -140,6 +142,7 @@ pub struct Tune {
     pub stamina_regen: f32,
 
     pub phantom_ticks: u16,
+    pub phantom_rest: f32,
     pub phantom_flow: f32,
     pub phantom_raider: f32,
     pub phantom_safe: f32,
@@ -243,14 +246,26 @@ pub struct Tune {
     pub stand_off: f32,
     pub spacing: f32,
     pub charge_fear: f32,
-    /// How much each dash they have seen teaches them to step out of the next.
-    pub dash_wise: f32,
+    /// Chance that a man off a dash's aim, then the one it is aimed at, steps out of its way, and what each dash they have seen adds.
+    pub dash_wise: [f32; 3],
+    /// Raid seconds at which the pressure starts to rise and is full.
+    pub build: [f32; 2],
+    /// What is left of a man's guard while he is stepping in.
+    pub lured: f32,
+    /// The same while he winds up a tackle.
+    pub winding: f32,
+    /// How far, and for how long, a circling man steps in to bait a touch.
+    pub jab: f32,
+    pub jab_time: f32,
+    /// How much closer the arc stands at full pressure.
+    pub tighten: f32,
     pub sight: f32,
     pub close_time: f32,
     pub shallow: f32,
-    pub opening: f32,
     /// Every touch makes the rest come sooner and closer together.
     pub anger: f32,
+    /// And every touch makes the rest harder to touch.
+    pub wiser: f32,
     pub rash: f32,
     pub probe_feint: f32,
 
@@ -258,7 +273,22 @@ pub struct Tune {
     pub people: [Person; 7],
 }
 
-pub const T: Tune = Tune {
+#[cfg(not(feature = "lab"))]
+pub const T: Tune = GAME;
+#[cfg(feature = "lab")]
+pub use crate::lab::T;
+
+#[cfg(not(feature = "lab"))]
+static SHARED: Tune = GAME;
+#[cfg(feature = "lab")]
+use crate::lab::T as SHARED;
+
+/// For callers that keep a reference.
+pub fn shared() -> &'static Tune {
+    &SHARED
+}
+
+pub const GAME: Tune = Tune {
     court: Court { half_length: 6.5, half_width: 5.0, lobby: 1.0, baulk: 3.75, bonus: 4.75 },
     body: 0.34,
     brush_speed: 3.5,
@@ -296,7 +326,7 @@ pub const T: Tune = Tune {
     charge_speed: 0.62,
     late_tap: 0.3,
     charge_armour: 0.45,
-    dash_min: 2.6,
+    dash_min: 1.8,
     dash_max: 6.0,
     dash_speed: 17.0,
     dash_width: 0.7,
@@ -314,11 +344,12 @@ pub const T: Tune = Tune {
     evade_stamina: 0.26,
     stamina_regen: 0.27,
 
-    phantom_ticks: 54,
-    phantom_flow: 0.25,
+    phantom_ticks: 28,
+    phantom_rest: 10.0,
+    phantom_flow: 0.2,
     phantom_raider: 0.82,
     phantom_safe: 0.4,
-    primed: 1.8,
+    primed: 1.0,
 
     stop_tap: 4,
     stop_dash: 6,
@@ -379,12 +410,12 @@ pub const T: Tune = Tune {
     dive_steer: 2.4,
     dive_cone: 1.1,
     sham: 0.2,
-    grip_start: 0.36,
+    grip_start: 0.3,
     grip_join: 0.1,
     grip_rate: 0.365,
     grip_ramp: 0.3,
     pull: 0.24,
-    heave: 0.18,
+    heave: 0.13,
     heave_beat: 0.3,
     heave_width: 0.14,
     heave_kick: 0.9,
@@ -416,18 +447,24 @@ pub const T: Tune = Tune {
     near_radius: 3.35,
     far_radius: 4.3,
     row_gap: 1.3,
-    creep_radius: 1.9,
+    creep_radius: 2.0,
     stand_off: 4.2,
     spacing: 1.6,
     charge_fear: 2.0,
-    dash_wise: 0.5,
+    dash_wise: [0.85, 0.5, 0.35],
+    build: [4.5, 17.0],
+    lured: 0.3,
+    winding: 0.6,
+    jab: 0.95,
+    jab_time: 0.42,
+    tighten: 0.55,
     sight: 1.12,
     close_time: 1.25,
     shallow: 2.2,
-    opening: 7.0,
     anger: 0.55,
-    rash: 1.4,
-    probe_feint: 0.65,
+    wiser: 0.3,
+    rash: 6.0,
+    probe_feint: 0.95,
 
     levels: [
         Level {
@@ -439,16 +476,17 @@ pub const T: Tune = Tune {
             lead: 0.35,
             feint: 0.2,
             evade: 0.5,
-            join_delay: 0.75,
+            join_delay: 1.1,
             heat: 0.36,
             nerve: 0.55,
-            lull: 1.5,
+            lull: 3.0,
             guards: 2,
             cutoff: 0.55,
-            phantom_window: 0.26,
-            slip: 0.55,
+            phantom_window: 0.12,
+            slip: 0.78,
             pounce: 0.45,
             brace: 0.6,
+            grip: 0.7,
         },
         Level {
             reaction_ticks: 14,
@@ -459,36 +497,38 @@ pub const T: Tune = Tune {
             lead: 0.92,
             feint: 0.45,
             evade: 0.75,
-            join_delay: 0.32,
-            heat: 0.42,
+            join_delay: 0.65,
+            heat: 0.37,
             nerve: 0.75,
-            lull: 1.2,
+            lull: 2.6,
             guards: 3,
             cutoff: 0.8,
-            phantom_window: 0.21,
-            slip: 0.7,
+            phantom_window: 0.09,
+            slip: 0.88,
             pounce: 0.6,
             brace: 0.3,
+            grip: 0.75,
         },
         Level {
             reaction_ticks: 10,
-            windup: 0.33,
+            windup: 0.27,
             coordination: 0.95,
-            gap: [2.4, 4.6],
+            gap: [1.5, 3.2],
             aim_error: 0.05,
-            lead: 1.0,
+            lead: 0.65,
             feint: 0.5,
-            evade: 0.95,
-            join_delay: 0.18,
-            heat: 0.45,
+            evade: 0.4,
+            join_delay: 0.42,
+            heat: 0.6,
             nerve: 0.95,
-            lull: 0.9,
-            guards: 3,
-            cutoff: 0.92,
-            phantom_window: 0.18,
-            slip: 0.8,
+            lull: 1.6,
+            guards: 4,
+            cutoff: 1.0,
+            phantom_window: 0.04,
+            slip: 1.0,
             pounce: 0.8,
             brace: 0.15,
+            grip: 0.95,
         },
     ],
     people: [

@@ -23,9 +23,3 @@ def solvepose(d,J):
 def lbs(X,W,J,d):
     G,p=solvepose(d,J); R,t=skinbones(G,p); JS=np.concatenate([J,np.stack([J[BI[h[3]]] for h in HELP])]); A=R[0]; b=t[0]-np.einsum('bij,bj->bi',A,JS)
     return np.einsum('nb,bij,nj->ni',W,A,X)+W@b
-if __name__=='__main__':
-    B=np.load('out/b_raider.npz'); X=B['x']; J=np.stack([B['J'][JI[SRC[b]]] for b in BN]); Ws=smoothW(W,F)
-    reset(); m=mat_clay(); lights()
-    for k,(n,d) in enumerate(POSES.items()):
-        Y=lbs(X,Ws,J,d); Y[:,1]-=Y[:,1].min(); add(Y-[0,0,np.median(Y[:,2])],F,m,(k*1.25,0,0),math.radians(-35)); add(Y-[0,0,np.median(Y[:,2])],F,m,(k*1.25,0,-2.0),math.radians(145))
-    render('out/poses.png',2000,1300,(2.4,.05),6.4,16)

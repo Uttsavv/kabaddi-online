@@ -1,9 +1,12 @@
 #![no_std]
-#![forbid(unsafe_code)]
+#![cfg_attr(not(feature = "lab"), forbid(unsafe_code))]
+#![cfg_attr(feature = "lab", deny(unsafe_code))]
 
 pub mod abi;
 mod defender;
 pub mod kinds;
+#[cfg(feature = "lab")]
+pub mod lab;
 pub mod math;
 mod pile;
 mod pilot;

@@ -2,7 +2,7 @@ use crate::defender::hop;
 use crate::kinds::*;
 use crate::math::*;
 use crate::step::{locomote, slide_to_rest};
-use crate::tune::{Evade, T, TICK};
+use crate::tune::{Evade, T, TICK, shared};
 use crate::world::*;
 
 /// How close to a line his own feet will take him.
@@ -88,6 +88,62 @@ impl World {
             }
         }
         best
+    }
+
+    /// How likely a plain touch is to find man `i`, 0 to 1. A set man who sees it slips away; one who steps in, runs, tires or turns does not.
+    pub fn opening(&self, i: usize) -> f32 {
+        let d = &self.p[i];
+        let r = self.r();
+        if !d.active() || matches!(d.act, Act::Hold | Act::Blown | Act::Down | Act::Rise) || self.committed(i) {
+            return 0.0;
+        }
+        let gap = r.pos - d.pos;
+        let sees = d.facing().dot(gap.norm_or(d.facing())) > 0.3;
+        if d.human || !matches!(d.act, Act::Move | Act::Windup) || !sees || d.stamina < 0.3 || self.phantom > 0 {
+            return if d.act == Act::Dodge && d.safe_t > 0.0 { 0.0 } else { 1.0 };
+        }
+        let level = T.level(self.config.difficulty);
+        let far = lerp(0.7, 1.0, ramp(gap.len(), 0.8, 1.5));
+        // Nobody is surprised by a hand from a man still standing on the midline.
+        let wary = lerp(1.3, 1.0, ramp(r.pos.x, 1.2, 2.4).min(self.squad.press * 1.5));
+        let coming = d.brain.jab > 0.0 || matches!(d.brain.plan, Plan::Close | Plan::Feint) && d.brain.delay <= 0.0;
+        let lured = if d.act == Act::Windup {
+            T.winding
+        } else if coming {
+            T.lured
+        } else {
+            1.0
+        };
+        let running = lerp(1.0, 0.5, ramp(d.vel.len(), 3.6, 5.2));
+        1.0 - sat(level.slip * (1.0 + T.wiser * self.tags as f32) * far * wary * lured * running * (0.6 + 0.4 * d.brain.nerve))
+    }
+
+    fn aim(&self) -> V2 {
+        let r = self.r();
+        if r.wish.len() > 0.3 { r.wish.norm_or(r.facing()) } else { r.facing() }
+    }
+
+    fn tap_range(&self) -> f32 {
+        T.tap_range * if self.awake() { T.awake_range } else { lerp(T.tap_tired, 1.0, ramp(self.r().stamina, 0.0, 0.3)) }
+    }
+
+    /// Whom a tap thrown now would go for, or -1.
+    pub(crate) fn mark(&self) -> i8 {
+        let r = self.r();
+        if self.phase != Phase::Raid || matches!(r.act, Act::Struggle | Act::Pinned | Act::Awaken | Act::Burst) {
+            return NOBODY;
+        }
+        self.touchable().map_or(NOBODY, |t| t as i8)
+    }
+
+    fn touchable(&self) -> Option<usize> {
+        self.pick(self.aim(), self.tap_range(), if self.r().wish.len() > 0.3 { 1.9 } else { PI }, 0)
+    }
+
+    /// Past the point where a plain touch can stop his tackle.
+    pub(crate) fn committed(&self, i: usize) -> bool {
+        let d = &self.p[i];
+        d.act == Act::Tackle || d.act == Act::Windup && !d.sham && d.act_span > 0.0 && d.act_t > d.act_span * T.set_late
     }
 
     pub(crate) fn immune(&self, kind: TackleKind) -> bool {
@@ -282,11 +338,6 @@ impl Sim {
         false
     }
 
-    fn aim(&self) -> V2 {
-        let r = self.r();
-        if r.wish.len() > 0.3 { r.wish.norm_or(r.facing()) } else { r.facing() }
-    }
-
     pub(crate) fn limb_for(&self, t: usize) -> Limb {
         let r = self.r();
         let d = &self.p[t];
@@ -348,7 +399,6 @@ impl Sim {
             if r.act_t >= r.act_hit {
                 if r.primed_t > 0.0 || r.awake_t > 0.0 && input.attack && r.held_ticks >= T.hold_ticks {
                     r.charge = 1.0;
-                    r.primed_t = 0.0;
                     self.launch_dash();
                 } else if !input.attack {
                     self.launch_tap();
@@ -388,9 +438,7 @@ impl Sim {
 
     fn launch_tap(&mut self) {
         let aim = self.aim();
-        let steering = self.r().wish.len() > 0.3;
-        let range = self.tap_range();
-        let target = self.pick(aim, range, if steering { 1.9 } else { PI }, 0);
+        let target = self.touchable();
         let mut dir = aim;
         let mut run = 0.7;
         if let Some(t) = target {
@@ -418,28 +466,16 @@ impl Sim {
 
     /// A set man who sees a long touch coming can hop out of it. It costs him wind, so pressing the same man breaks him.
     fn maybe_slip(&mut self, t: usize) {
-        let level = T.level(self.config.difficulty);
         let from = self.r().pos;
-        let d = self.p[t];
-        let gap = from - d.pos;
-        let sees = d.facing().dot(gap.norm_or(d.facing())) > 0.3;
-        if d.human || d.act != Act::Move || !sees || d.stamina < 0.45 || self.phantom > 0 {
-            return;
-        }
-        let far = lerp(0.45, 1.0, ramp(gap.len(), 0.9, 1.7));
-        // Nobody is surprised by a hand from a man still standing on the midline.
-        let wary = lerp(1.5, 1.0, ramp(from.x, 1.2, 2.4));
-        if self.rng.chance(level.slip * far * wary * (0.6 + 0.4 * d.brain.nerve)) {
+        let open = self.opening(t);
+        if matches!(self.p[t].act, Act::Move | Act::Windup) && open < 1.0 && self.rng.chance(1.0 - open) {
             hop(&mut self.p[t], from);
         }
     }
 
-    fn tap_range(&self) -> f32 {
-        T.tap_range * if self.awake() { T.awake_range } else { lerp(T.tap_tired, 1.0, ramp(self.r().stamina, 0.0, 0.3)) }
-    }
-
     fn launch_dash(&mut self) {
         let charge = self.r().charge;
+        let shock = core::mem::replace(&mut self.rm().primed_t, 0.0) > 0.0 || self.awake();
         let mut aim = self.aim();
         let home = aim.x < -0.6;
         let reach = lerp(T.dash_min, T.dash_max, charge) * if self.awake() { T.awake_range } else { 1.0 };
@@ -464,15 +500,17 @@ impl Sim {
         r.launched = true;
         r.start(Act::Strike, reach / T.dash_speed + T.dash_recover_miss, 0.0);
         r.vel = aim * T.dash_speed;
-        self.scatter(aim, reach);
+        if !shock {
+            self.scatter(aim, reach, target);
+        }
         self.strike_note();
     }
 
-    /// The first dash of a raid is a shock. After that they know the wind-up and step off its line.
-    fn scatter(&mut self, aim: V2, reach: f32) {
+    /// They see a charge build and step off its line, all but the man it is aimed at. Only a phantom or an awakened dash takes them cold.
+    fn scatter(&mut self, aim: V2, reach: f32, target: Option<usize>) {
         let from = self.r().pos;
         let level = T.level(self.config.difficulty);
-        let wise = (0.12 + T.dash_wise * self.dashes as f32).min(0.95);
+        let learnt = T.dash_wise[2] * self.dashes as f32;
         self.dashes = self.dashes.saturating_add(1);
         self.alarmed = false;
         for i in self.defenders() {
@@ -481,10 +519,14 @@ impl Sim {
             let along = gap.dot(aim);
             let across = (gap - aim * along).dot(aim.right());
             let seen = d.facing().dot(-gap) > 0.0;
-            if d.human || d.act != Act::Move || !seen || along < 1.2 || along > reach + 1.0 || across.abs() > 1.2 || self.phantom > 0 {
+            if d.human || d.act != Act::Move || !seen || along < 0.6 || along > reach + 1.0 || across.abs() > 1.2 || self.phantom > 0 {
                 continue;
             }
-            if self.rng.chance(level.slip * wise) {
+            // A half-built dash is only a long touch, and a set man treats it as one.
+            let half = self.r().charge < T.charge_armour;
+            let wise = if half { 1.0 } else { T.dash_wise[(target == Some(i)) as usize] + learnt };
+            let odds = (level.slip * wise * (1.0 + T.wiser * self.tags as f32)).min(0.97);
+            if self.rng.chance(odds) {
                 let p = &mut self.p[i];
                 hop(p, from);
                 p.dir = aim.right() * if across < 0.0 { -1.0 } else { 1.0 };
@@ -552,8 +594,7 @@ impl Sim {
             };
             let slipped = d.act == Act::Dodge && d.safe_t > 0.0;
             // A committed tackle beats a touch, but never a charged strike.
-            let set = d.act == Act::Windup && !d.sham && d.act_span > 0.0 && d.act_t > d.act_span * T.set_late;
-            let beaten = (d.act == Act::Tackle || set) && !pierce;
+            let beaten = self.committed(i) && !pierce;
             if near && !slipped && !beaten {
                 self.rm().hits |= 1 << (i % TEAM);
                 let limb = if dash { self.limb_for(i) } else { at.limb };
@@ -679,7 +720,7 @@ impl Sim {
         }
         let fresh = r.stamina >= T.evade_stamina * 0.9;
         let shape = evade_shape(kind);
-        let phantom = threat.is_some_and(|t| t.eta <= T.level(self.config.difficulty).phantom_window) && fresh && self.phantom == 0;
+        let phantom = threat.is_some_and(|t| t.eta <= T.level(self.config.difficulty).phantom_window) && fresh && self.phantom == 0 && self.phantom_rest == 0.0;
         let r = self.rm();
         r.buf_evade = 0;
         r.lean = -T.lean_grace;
@@ -708,6 +749,7 @@ impl Sim {
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_phantom);
         self.phantom = T.phantom_ticks;
+        self.phantom_rest = T.phantom_rest;
         self.slow = 0;
         self.hit_stop(T.stop_phantom);
         let r = self.rm();
@@ -814,6 +856,6 @@ impl Sim {
 }
 
 fn evade_shape(k: EvadeKind) -> &'static Evade {
-    static S: [Evade; 4] = [T.step, T.spin, T.leap, T.slide];
-    &S[k as usize]
+    let t = shared();
+    [&t.step, &t.spin, &t.leap, &t.slide][k as usize]
 }

@@ -354,6 +354,7 @@ export class Stage {
       const b = athletes[i]!, shown = nearer < this.tier.reflected && b.veil.value < 0.5;
       for (const m of b.meshes) {
         m.renderOrder = nearer - 60;
+        m.castShadow = b.lead || nearer < this.tier.casters;
         if (shown) m.layers.enable(1);
         else m.layers.disable(1);
       }
@@ -390,8 +391,8 @@ export class Stage {
     this.key.intensity = 3.1 * dim * (1 - 0.25 * ph);
     this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(fx, 0.55, fz), 1.15);
     this.energy.color.copy(s.energyColor.value).lerp(MIX.setRGB(1, 0.85, 0.7), 0.25);
-    this.energy.intensity = s.energy.value * 6;
-    const d = this.director, fill = d.staged === 'hero' ? d.focus : 0;
+    this.energy.intensity = s.energy.value * (s.hitFlash.value > 0.05 ? 3.5 : 6);
+    const d = this.director, fill = d.staged === 'hero' ? d.focus : d.staged === 'grapple' || d.staged === 'line' ? 0.55 : 0;
     if (fill > 0.01) {
       this.energy.position.lerpVectors(d.look, d.position, 0.55).setY(2.1);
       this.energy.color.setRGB(1, 0.86, 0.72);

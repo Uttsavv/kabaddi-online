@@ -94,3 +94,33 @@ pub unsafe extern "C" fn load(s: *mut Session, len: usize) -> bool {
 pub unsafe extern "C" fn hash(s: *const Session) -> u32 {
     unsafe { (*s).sim.hash() }
 }
+
+#[cfg(feature = "lab")]
+mod knobs {
+    use super_sim::lab;
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn knob_count() -> usize {
+        lab::NAMES.len()
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn knob_name_at(knob: usize) -> *const u8 {
+        lab::NAMES[knob].as_ptr()
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn knob_name_length(knob: usize) -> usize {
+        lab::NAMES[knob].len()
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn knob_get(knob: usize) -> f32 {
+        lab::get(knob)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn knob_set(knob: usize, value: f32) {
+        lab::set(knob, value);
+    }
+}

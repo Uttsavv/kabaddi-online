@@ -67,7 +67,11 @@ pub fn table(n: u32) {
         .zip(Difficulty::NAMES)
         .filter(|l| only.as_deref().is_none_or(|o| o == *l.1))
     {
-        for (k, name) in Style::ALL.iter().zip(Style::NAMES) {
+        for (k, name) in Style::ALL
+            .iter()
+            .zip(Style::NAMES)
+            .filter(|s| std::env::var("STYLE").map_or(true, |o| o.contains(*s.1)))
+        {
             let pool = Pool(
                 (0..n)
                     .map(|i| {

@@ -1,3 +1,4 @@
+import { COURT } from '../contract.ts';
 import type { Act, Limb, PlayerView, RaidView, Skeleton } from '../contract.ts';
 import { Body } from './body.ts';
 import type { Hand } from './body.ts';
@@ -14,6 +15,8 @@ const FPS = 30;
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts whose arms may whip. */
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
+/** What the simulation adds to the shared view. Absent in scripted scenes. */
+type Mood = RaidView & { readonly lean?: number; readonly rally?: number };
 const STANDING: ReadonlySet<Act> = new Set(['move', 'charge', 'windup', 'celebrate', 'dejected', 'ready']);
 
 const q0 = new Float64Array(4);
@@ -737,6 +740,7 @@ export class Actor {
     }
     this.nerve.body(b, p, this.theta, dt);
     this.breathe(p, dt);
+    this.spirit(raid, p, dt);
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 : 0) - this.wrestleWeight) * damp(0.06, dt);
     if (this.wrestleWeight > 0.02) this.strain();
@@ -886,7 +890,7 @@ export class Actor {
     this.press[0] = this.press[0] * 0.985 + out2[0] * 0.35; this.press[1] = this.press[1] * 0.985 + out2[1] * 0.35;
     const l = Math.hypot(this.press[0], this.press[1]);
     if (l > 0.45) { this.press[0] *= 0.45 / l; this.press[1] *= 0.45 / l; }
-    const x = out2[0] * 0.4, z = out2[1] * 0.4;
+    const x = out2[0] * 0.75, z = out2[1] * 0.75;
     b.shift(0, JOINTS, x, 0, z);
     this.carryFeet(x, z);
   }
@@ -903,6 +907,33 @@ export class Actor {
     this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.2); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.2);
     const l = Math.hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.2;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
+  }
+
+  private teeter = 0;
+  private lift_ = 0;
+
+  /** A raider on the brink of a line sways over it with his arms out for balance; a team that has just caught fire bounces with its chest up. */
+  private spirit(raid: Mood, p: PlayerView, dt: number) {
+    const b = this.body, foot = STANDING.has(p.act);
+    this.teeter += ((p.raider && foot ? raid.lean ?? 0 : 0) - this.teeter) * damp(0.05, dt);
+    this.lift_ += ((!p.raider && p.side !== raid.raidingSide && foot && (raid.rally ?? 0) > 0 ? 1 : 0) - this.lift_) * damp(0.12, dt);
+    const t = this.teeter, u = this.lift_;
+    if (t > 0.02) {
+      const end = Math.abs(p.x) > COURT.halfLength - 0.8, ox = end ? Math.sign(p.x) : 0, oz = end ? 0 : Math.sign(p.z), wave = this.clock * 13;
+      qaxis(q0, 0, oz, 0, -ox, t * (0.3 + 0.12 * Math.sin(wave * 0.6)));
+      b.swing(J.spine1, J.thighL, q0);
+      for (let e = 0; e < 2; e++) {
+        const m = e === 0 ? 1 : -1;
+        qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), m * t * (0.75 + 0.35 * Math.sin(wave + e * 2.1)));
+        b.swing(J.upperArmL + e * 4, J.upperArmL + e * 4 + 3, q0);
+      }
+    }
+    if (u > 0.02) {
+      qrot(v0, 0, b.g, J.chest * 4, 1, 0, 0);
+      qaxis(q0, 0, v0[0], v0[1], v0[2], -0.16 * u);
+      b.swing(J.spine2, J.thighL, q0);
+      b.shift(0, J.thighL, 0, 0.025 * u * Math.abs(Math.sin(this.clock * 8 + this.seed * 5)), 0);
+    }
   }
 
   private breathe(p: PlayerView, dt: number) {
@@ -1277,7 +1308,7 @@ export class Actor {
       qexp(q0, 0, v0[0] * f, v0[1] * f, v0[2] * f);
       b.swing(J.spine1, J.thighL, q0);
     }
-    const reach = prone ? b.arm * 0.86 : b.arm * 0.5;
+    const reach = prone ? b.arm * 0.86 : b.arm * 0.64;
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
     const lim = prone ? 0.5 : 0.2;

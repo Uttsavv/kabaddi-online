@@ -129,7 +129,7 @@ test('camera obeys its rules through random crowded raids', () => {
 const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
 
 test('in real raids the raider is always in view, and so are the line and the chasers on the way home', () => {
-  const tally = { home: 0, line: 0, chasers: 0, near: 0 };
+  const tally = { home: 0, line: 0, chasers: 0, near: 0 }, struggle: number[] = [], grips = { all: 0, seen: 0 }, faces = { all: 0, seen: 0 };
   for (let seed = 1; seed <= 24; seed++) {
     const raid = new kit.Raid(sim, { seed, difficulty: (['easy', 'normal', 'hard'] as const)[seed % 3]!, humanSide: -1, humanSlot: 0, mode: 'raid', defenders: 7 });
     const d = new kit.Director(), v = raid.view;
@@ -140,13 +140,23 @@ test('in real raids the raider is always in view, and so are the line and the ch
       const before = d.controlYaw;
       d.update(v, raid.events, DT);
       last = check(d, v, last, DT);
+      if (d.staged === 'hero') {
+        // Whoever fills the last shot stands in it from the chest up.
+        const up = v.players.filter((p) => p.onMat && p.act !== 'down' && p.act !== 'pinned' && Math.hypot(p.x - d.position.x, p.z - d.position.z) < 4.6);
+        faces.all++;
+        if (up.some((p) => inFrame(seen(d, p.x, p.y + 1.65, p.z), 0.95) && inFrame(seen(d, p.x, p.y + 1.1, p.z), 0.95))) faces.seen++;
+      }
       if (v.phase !== 'raid') continue;
       const r = v.players[v.raider]!, moving = Math.hypot(r.vx, r.vz) > 1;
       if (moving) yaw = Math.max(yaw, Math.abs(kit.wrap(d.controlYaw - before)));
       if (d.staged === 'awaken') continue;
       for (const y of [0.1, 1.2, 1.7]) assert.ok(inFrame(seen(d, r.x, r.y + y, r.z), 1.02), `seed ${seed} tick ${v.tick} ${d.staged}: raider off screen at ${y}: ${seen(d, r.x, r.y + y, r.z)}`);
+      if (r.act === 'struggle' && r.actTime > 0.5) {
+        struggle.push((seen(d, r.x, 1.75, r.z)![1] - seen(d, r.x, 0, r.z)![1]) / 2);
+        for (const p of v.players) if (p.act === 'hold') { grips.all++; if (inFrame(seen(d, p.x, 0.8, p.z))) grips.seen++; }
+      }
       const attack = v.raidingSide ? -1 : 1, depth = r.x * attack;
-      if (d.homeward > 0.95 && r.vx * attack < -2 && depth < 3.4) {
+      if (d.staged !== 'grapple' && d.staged !== 'line' && d.homeward > 0.95 && r.vx * attack < -2 && depth < 3.4) {
         tally.home++;
         if ([-3, -1.5, 0, 1.5, 3].some((z) => inFrame(seen(d, 0, 0, r.z + z)))) tally.line++;
         const chase = v.players.filter((p) => p.side !== r.side && p.onMat && !p.spent && Math.hypot(p.x - r.x, p.z - r.z) < 4 && p.x * attack > depth);
@@ -157,6 +167,10 @@ test('in real raids the raider is always in view, and so are the line and the ch
     assert.ok(yaw < 0.09, `stick frame turned ${yaw} in a tick`);
     raid.dispose();
   }
+  struggle.sort((a, b) => a - b);
+  assert.ok(struggle.length > 200 && struggle[struggle.length >> 4]! > 0.45, `a held raider fills ${struggle[struggle.length >> 4]} of the frame`);
+  assert.ok(grips.seen / grips.all > 0.95, `holders in view ${grips.seen / grips.all}`);
+  assert.ok(faces.all > 500 && faces.seen / faces.all > 0.95, `endings on somebody ${faces.seen / faces.all}`);
   assert.ok(tally.home > 200, `only ${tally.home} ticks of running home`);
   assert.ok(tally.line / tally.home > 0.85, `line in view ${tally.line / tally.home}`);
   assert.ok(tally.chasers / Math.max(1, tally.near) > 0.85, `chasers in view ${tally.chasers / tally.near}`);

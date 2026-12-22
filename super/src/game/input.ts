@@ -4,7 +4,7 @@ type Button = 'attack' | 'evade' | 'awaken';
 const BUTTONS: readonly Button[] = ['attack', 'evade', 'awaken'];
 const KEYS: Record<string, Button> = { KeyJ: 'attack', KeyK: 'evade', Space: 'evade', KeyL: 'awaken', KeyQ: 'awaken', KeyE: 'awaken' };
 const PAD: readonly (readonly [Button, readonly number[]])[] = [['attack', [2, 7]], ['evade', [0, 1]], ['awaken', [3, 6]]];
-const DEAD = 0.18, REACH = 46;
+const DEAD = 0.12, REACH = 46;
 
 const el = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id);
@@ -53,7 +53,14 @@ export class Controls {
     this.tapped.clear();
     this.stick = null;
     this.right = this.up = 0;
+    this.rest();
+  }
+
+  /** The stick waits, faint, where a thumb usually lands. */
+  private rest(): void {
     this.base.classList.remove('on');
+    this.base.style.translate = '';
+    this.knob.style.translate = '0 0';
   }
 
   /** Page point to layout point. */
@@ -136,7 +143,7 @@ export class Controls {
     if (this.stick?.id === e.pointerId) {
       this.stick = null;
       this.right = this.up = 0;
-      this.base.classList.remove('on');
+      this.rest();
     }
     this.fingers.delete(e.pointerId);
   };
@@ -156,7 +163,7 @@ export class Controls {
       for (const [b, ids] of PAD) if (ids.some((i) => pad.buttons[i]?.pressed)) this.held.add(b);
     }
     const length = Math.hypot(right, up);
-    const push = length < DEAD ? 0 : Math.min(1, (length - DEAD) / (0.85 - DEAD)) / length;
+    const push = length < DEAD ? 0 : Math.min(1, (length - DEAD) / (0.8 - DEAD)) / length;
     right *= push; up *= push;
     const i = this.input, c = Math.cos(yaw), s = Math.sin(yaw);
     i.moveX = c * up - s * right;

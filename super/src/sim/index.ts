@@ -30,6 +30,8 @@ export interface SimPlayer extends PlayerView {
   spent: boolean;
   /** Seconds left in which the next strike comes out fully charged. */
   primed: number;
+  /** 0 to 1, the chance that a plain touch thrown at him now lands. Below 1 only for a robot who sees it coming. */
+  open: number;
 }
 
 export interface SimView extends RaidView {
@@ -48,6 +50,10 @@ export interface SimView extends RaidView {
   rally: number;
   /** Raids in this match, both sides counted. */
   raids: number;
+  /** Whom a touch thrown now would go for, or -1 with nobody in reach. */
+  mark: number;
+  /** 0 to 1 as the bag tightens over a raid. */
+  press: number;
   players: readonly SimPlayer[];
 }
 
@@ -98,7 +104,7 @@ function blankPlayer(): SimPlayer {
   return {
     id: 0, side: 0, slot: 0, raider: false, human: false, onMat: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act: 'ready', actTime: 0, actSpan: 0,
     actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, evade: 'step',
-    temper: 'ghost', touched: false, spent: false, primed: 0,
+    temper: 'ghost', touched: false, spent: false, primed: 0, open: 0,
   };
 }
 
@@ -106,7 +112,7 @@ function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false,
     bonusTaken: false, tags: 0, chain: 0, struggle: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false,
-    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, players: Array.from({ length: TEAM * 2 }, blankPlayer),
+    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, mark: -1, press: 0, players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
 
@@ -275,6 +281,8 @@ export class Raid {
     v.lean = d[H.lean];
     v.rally = d[H.rally];
     v.raids = d[H.raids];
+    v.mark = d[H.mark];
+    v.press = d[H.press];
     for (let i = 0; i < v.players.length; i++) readPlayer(v.players[i], d, PLAYERS_AT + i * PLAYER_STRIDE);
     this.readEvents(d);
     this.takeSeat();
@@ -342,4 +350,5 @@ function readPlayer(p: SimPlayer, d: Float32Array, at: number): void {
   p.touched = d[at + P.touched] !== 0;
   p.spent = d[at + P.spent] !== 0;
   p.primed = d[at + P.primed];
+  p.open = d[at + P.open];
 }

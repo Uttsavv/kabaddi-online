@@ -98,7 +98,7 @@ export class Post {
     this.scene = rt(samples, true);
     this.mirror = rt(0, true);
     this.far = rt(0, false);
-    this.glow = [rt(0, false), rt(0, false), rt(0, false), rt(0, false)];
+    this.glow = Array.from({ length: tier.bloom }, () => rt(0, false));
     const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) =>
       new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
     const src = () => uniform<THREE.Texture | null>(null);
@@ -260,7 +260,7 @@ export class Post {
           float run = (wall ? q.y - hit.y : (q.x - hit.x) * uAspect) * 0.5;
           float body = exp(-run * run * 5.5);
           float claw = texture2D(tNoise, vec2(run * 0.9 + 0.31, uTime * 0.10)).b, fray = texture2D(tNoise, vec2(run * 2.7, deep * 0.55 - uTime * 0.16)).r;
-          float edgeW = body * uThreat.z * (0.022 + (0.030 + 0.30 * pow(claw, 6.0)) * (0.62 + 0.5 * uBeat)) + (fray - 0.5) * 0.030 * body;
+          float edgeW = body * uThreat.z * (0.022 + (0.030 + (wall ? 0.30 : 0.13) * pow(claw, 6.0)) * (0.62 + 0.5 * uBeat)) + (fray - 0.5) * 0.030 * body;
           float ink = smoothstep(0.004, -0.004, deep - edgeW) * step(0.004, edgeW);
           float burn = exp(-abs(deep - edgeW) * mix(150.0, 85.0, uBeat)) * step(0.004, edgeW);
           float ember = exp(-max(0.0, deep - edgeW) * 26.0) * body * uThreat.z * (0.10 + 0.22 * uBeat);

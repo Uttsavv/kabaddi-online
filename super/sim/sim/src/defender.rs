@@ -375,7 +375,7 @@ impl Sim {
 pub(crate) fn hop(p: &mut Player, from: V2) {
     let fresh = p.stamina > 0.3;
     p.buf_evade = 0;
-    p.stamina = (p.stamina - 0.4).max(0.0);
+    p.stamina = (p.stamina - 0.3).max(0.0);
     let away = (p.pos - from).norm_or(v2(1.0, 0.0));
     p.dir = if p.wish.len() > 0.3 { p.wish.norm_or(away) } else { away };
     p.safe_t = if fresh { 0.16 } else { 0.0 };

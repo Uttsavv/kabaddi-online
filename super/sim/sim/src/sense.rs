@@ -37,6 +37,8 @@ impl World {
                 let closing = (r.vel - d.vel).dot(gap.norm_or(V2::ZERO));
                 (near * 0.14).max(ramp(dist, 2.4, 1.0) * ramp(closing, 3.0, 5.0) * 0.8)
             }
+            // The man at his back who has crept inside a lunge.
+            Act::Move if !d.human && !in_sight(r.yaw, gap) => (near * 0.14).max(ramp(dist, 3.0, 1.7) * 0.28),
             _ => near * 0.14,
         }
     }
@@ -49,7 +51,11 @@ impl World {
         match d.act {
             Act::Tackle => d.live,
             Act::Windup => !d.sham && d.brain.cancel_at == 0.0,
-            _ => d.brain.plan == Plan::Close && d.brain.delay <= 0.0 && !d.human && (d.pos - self.r().pos).len() < 2.3,
+            Act::Move if !d.human => {
+                let dist = (d.pos - self.r().pos).len();
+                dist < 2.3 && (d.brain.plan == Plan::Stalk || d.brain.plan == Plan::Close && d.brain.delay <= 0.0)
+            }
+            _ => false,
         }
     }
 }

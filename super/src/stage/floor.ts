@@ -12,6 +12,12 @@ export const MARKS = 14 * 3 + 40;
 const WHITE = new THREE.Color(1, 0.95, 0.85);
 const COLD = new THREE.Color(0.55, 0.62, 0.75);
 
+/** What the simulation adds to the shared view: whom a touch would go for, and how likely it is to land. */
+type Aim = RaidView & { readonly mark?: number };
+type Guard = PlayerView & { readonly open?: number };
+/** From here on a plain touch is worth throwing. */
+export const OPEN = 0.55;
+
 /** Everything painted on the mat, in one draw: contact shadows, the reach arc, footprints that glow as a defender coils, the dash lane and the way home. */
 export class Floor {
   readonly mesh: THREE.Mesh;
@@ -23,6 +29,7 @@ export class Floor {
   private readonly near = new Float32Array(16);
   private home = 0;
   private ring = 0;
+  private ripe = 0;
 
   constructor(private readonly shared: Shared) {
     this.buffer.setUsage(THREE.DynamicDrawUsage);
@@ -97,7 +104,7 @@ export class Floor {
     this.home = 0;
   }
 
-  update(raid: RaidView, events: readonly GameEvent[], poses: readonly Pose[], dt: number): void {
+  update(raid: Aim, events: readonly GameEvent[], poses: readonly Pose[], dt: number): void {
     for (const e of events) if (e.kind === 'tag') this.tagged.add(e.target);
     this.count = 0;
     const P = raid.players;
@@ -120,6 +127,7 @@ export class Floor {
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, w = poses[i]?.world, k = i & 15;
       if (p.side === r.side) continue;
+      if (p.id === raid.mark) pick = i;
       const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
       const open = live && !held && p.onMat && !this.tagged.has(p.id) && (p.act === 'move' || p.act === 'windup' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'stagger');
       this.near[k] = damp(this.near[k]!, open ? smooth(reach + 1.5, reach, d) * (d < reach ? 1 : 0.5) : 0, 14, dt);
@@ -127,7 +135,7 @@ export class Floor {
       if (n > 0.02) {
         const hot = d < reach;
         this.mark(KIND.reach, r.x + (dx / d) * reach, r.z + (dz / d) * reach, Math.atan2(dz, dx), 0.62, reach * (hot ? 0.62 : 0.46), reach, n, hot ? team.hot : team.main, hot ? 1.0 : 0.6);
-        if (hot && d < best) { best = d; pick = i; }
+        if (hot && raid.mark === undefined && d < best) { best = d; pick = i; }
       }
       if (!live || !w || !p.onMat) continue;
       const winding = p.act === 'windup', coil = winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
@@ -140,7 +148,14 @@ export class Floor {
         }
       }
     }
-    if (pick >= 0) this.mark(KIND.ring, P[pick]!.x, P[pick]!.z, 0, 0.5, 0.5, 0.05, this.near[pick & 15]!, team.hot, 1.1);
+    const aim = pick >= 0 && live && !held ? (P[pick] as Guard) : null, ripe = aim ? smooth(OPEN - 0.2, OPEN, aim.open ?? 1) : 0;
+    this.ripe = damp(this.ripe, ripe, ripe > this.ripe ? 30 : 10, dt);
+    if (aim) {
+      // A thin pale ring says he is in reach, a thick bright one says he is open.
+      const k = this.ripe, size = 0.66 - 0.06 * k * Math.sin(time * 16), dx = aim.x - r.x, dz = aim.z - r.z, d = Math.hypot(dx, dz) || 1, gap = d - 1.05;
+      this.mark(KIND.ring, aim.x, aim.z, 0, size, size, 0.03 + 0.09 * k, 0.75 + 0.25 * k, k > 0.5 ? team.hot : WHITE, 0.8 + 1.1 * k);
+      if (gap > 0.1) this.mark(KIND.lane, r.x + (dx / d) * (0.45 + gap / 2), r.z + (dz / d) * (0.45 + gap / 2), Math.atan2(dz, dx), gap / 2, 0.15, 3, 0.35 + 0.65 * k, k > 0.5 ? team.hot : WHITE, 0.6 + 0.7 * k);
+    }
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     this.mark(KIND.ring, r.x, r.z, 0, 0.5, 0.5, 0.035, this.ring * 0.4, team.main, 1);
     if (live && r.act === 'charge') {

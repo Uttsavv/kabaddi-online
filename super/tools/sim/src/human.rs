@@ -18,7 +18,7 @@ macro_rules! names {
 }
 
 names!(Style {
-    First = "first-timer", Casual = "casual", Good = "good",
+    First = "first-timer", Casual = "casual", Good = "good", Careful = "careful",
     Tapper = "tap spam", Dasher = "dash spam", Dodger = "evade spam", Hugger = "midline", Runner = "straight in", Edger = "sideline", Hoarder = "awaken hoard",
 });
 
@@ -81,11 +81,19 @@ const GOOD: Hands = Hands {
     lost: 0.02,
 };
 
+/// Takes his time: waits for an opening, touches one or two and goes home.
+const CAREFUL: Hands = Hands {
+    greed: [0.6, 2.4],
+    charges: 0.12,
+    ..CASUAL
+};
+
 impl Style {
     fn hands(self) -> &'static Hands {
         match self {
             Style::First => &FIRST,
             Style::Good | Style::Hoarder => &GOOD,
+            Style::Careful => &CAREFUL,
             // A spammer is an ordinary player with one idea.
             _ => &CASUAL,
         }
@@ -405,6 +413,9 @@ impl Human {
             self.tap();
             return way;
         }
+        if self.style == Style::Careful {
+            return self.probe(s, old, dist, &p);
+        }
         if dist < T.tap_range - 0.1 {
             self.tap();
         } else if dist < 5.2 && r.pos.x > 0.3 && self.rng.chance(h.charges * TICK) {
@@ -429,6 +440,27 @@ impl Human {
             self.evade_for = 6;
         }
         way
+    }
+
+    /// Works along the edge of their reach until somebody opens up, less patiently as his breath goes.
+    fn probe(&mut self, s: &Sim, old: &World, dist: f32, p: &Player) -> V2 {
+        let r = s.r();
+        let way = (p.pos - r.pos).norm_or(v2(1.0, 0.0));
+        let nerve = 0.85 - 0.03 * s.time;
+        if dist < T.tap_range - 0.1 && old.opening(p.id as usize) > nerve {
+            self.tap();
+            return way;
+        }
+        let looking = old.threat != V2::ZERO && self.rng.chance(0.4);
+        if looking {
+            return old.threat * 0.35 + v2(-0.35, 0.0);
+        }
+        self.wander += TICK * 2.0;
+        let near = 2.5 - 0.06 * s.time;
+        let push = ((dist - near) * 0.6).clamp(-0.8, 0.42 + 0.03 * s.time);
+        let sway = way.right() * (self.wander.sin() * 0.55);
+        let inside = v2(0.0, -r.pos.z * 0.12);
+        way * push + sway + inside
     }
 
     fn dash_spam(&mut self, s: &Sim, foes: &[(f32, Player)], homing: bool) -> V2 {

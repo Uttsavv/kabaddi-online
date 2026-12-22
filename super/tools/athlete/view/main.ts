@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { Act, PlayerView, Quality, Side } from '../../../src/contract.ts';
-import { Athlete, athleteGlobals, loadAthletes } from '../../../src/athlete/index.ts';
+import { Athlete, athleteGlobals, loadAthletes, ROSTER } from '../../../src/athlete/index.ts';
 import { startMatch } from './match.ts';
 import { emptyPose, player, setPose, STANCES } from './poses.ts';
 
 interface Figure {
   build: number;
-  team: Side;
+  team?: Side;
   stance: string;
   x?: number;
   z?: number;
@@ -28,9 +28,12 @@ interface Shot {
   ink?: number;
   stats?: boolean;
   dim?: number;
+  /** Even light, to judge likeness rather than mood. */
+  studio?: boolean;
+  /** Sets the five expressions by hand. */
+  face?: number[];
 }
 
-const NAMES = ['VIKRAM', 'ARJUN', 'BHEEMA', 'JAGGA', 'DEVRAJ', 'KARNA', 'SAMAR'], NUMBERS = [7, 11, 45, 3, 88, 21, 10];
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', /* glsl */`
 vec3 CustomToneMapping(vec3 x) {
   x *= 0.82;
@@ -74,7 +77,8 @@ key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.012;
 warm.position.set(-7, 5.5, -6);
 cool.position.set(8, 6, -7);
-scene.add(key, key.target, warm, cool, new THREE.HemisphereLight(0xbfd4ff, 0x5a3020, 0.18));
+const fill = new THREE.HemisphereLight(0xffffff, 0xb09a90, 0.18);
+scene.add(key, key.target, warm, cool, fill);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: new THREE.Color(0.1, 0.045, 0.028), roughness: 0.62 }));
 floor.receiveShadow = true;
 scene.add(floor);
@@ -95,15 +99,18 @@ async function shoot(shot: Shot): Promise<unknown> {
   const span = Math.max(1.6, ...shot.figures.map((f) => Math.hypot(f.x ?? 0, f.z ?? 0) + 1.3));
   Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 30 });
   key.shadow.camera.updateProjectionMatrix();
+  scene.environmentIntensity = shot.studio ? 1.5 : 0.42;
+  fill.intensity = shot.studio ? 1.6 : 0.18;
   athleteGlobals.uFlashAll.value.w = shot.flash ?? 0;
   athleteGlobals.uInk.value = shot.ink ?? 0;
   shown = shot.figures.map((f, i) => {
-    const a = new Athlete(kit, { build: f.build, team: f.team, number: NUMBERS[(f.build + i * 0) % 7], name: NAMES[f.build % 7] });
+    const a = new Athlete(kit, { ...ROSTER[f.build], team: f.team ?? ROSTER[f.build].team });
     const pose = emptyPose();
     setPose(pose, a.skeleton, STANCES[f.stance], f.x ?? 0, f.z ?? 0, f.yaw ?? 0, f.lift ?? 0);
-    const view = player(i, f.team, f.act ?? 'ready', f.view);
+    const view = player(i, f.team ?? ROSTER[f.build].team, f.act ?? 'ready', f.view);
     const n = Math.round((shot.settle ?? 0.6) * 30);
     for (let k = 0; k < n; k++) a.apply(pose, view, 1 / 30, camera);
+    if (shot.face) a.life.face.set(shot.face);
     scene.add(a.object);
     return a;
   });

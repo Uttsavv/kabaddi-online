@@ -14,8 +14,10 @@ import { correctiveRig, driveCorrectives } from '../../raid/src/correctives.js';
 // Another body on the same rig (bone names match), e.g. a newer model version.
 // A modular body (studio/athlete/kit.glb) has the kit as separate meshes: each one is a single region.
 const PART_REGION = { Body: 0, Jersey: 1, Shorts: 2 };
-export async function loadBody(b64) {
-  const g = await new GLTFLoader().parseAsync(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer, '');
+// A model is base64 inside the page, or a function that fetches it when the build keeps models beside the page.
+const bytesOf = (src) => (typeof src === 'function' ? src() : Uint8Array.from(atob(src), (c) => c.charCodeAt(0)).buffer);
+export async function loadBody(src) {
+  const g = await new GLTFLoader().parseAsync(await bytesOf(src), '');
   g.scene.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     if (/SuperHero/i.test(o.name)) paintRegions(o);
@@ -23,12 +25,11 @@ export async function loadBody(b64) {
   });
   return { scene: g.scene, clips: Object.fromEntries(g.animations.map((a) => [a.name, a])) };
 }
-export async function loadAthlete(b64, movesB64) {
-  const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
-  const g = await new GLTFLoader().parseAsync(bin, '');
+export async function loadAthlete(src, moves) {
+  const g = await new GLTFLoader().parseAsync(await bytesOf(src), '');
   const clips = {}; for (const a of g.animations) clips[a.name] = a;
-  if (movesB64) { // kabaddi-specific moves (same skeleton, bind by bone name)
-    const m = await new GLTFLoader().parseAsync(Uint8Array.from(atob(movesB64), (c) => c.charCodeAt(0)).buffer, '');
+  if (moves) { // kabaddi-specific moves (same skeleton, bind by bone name)
+    const m = await new GLTFLoader().parseAsync(await bytesOf(moves), '');
     for (const a of m.animations) clips[a.name] = a;
   }
   g.scene.traverse((o) => { if (o.isSkinnedMesh && /SuperHero/i.test(o.name)) paintRegions(o); });

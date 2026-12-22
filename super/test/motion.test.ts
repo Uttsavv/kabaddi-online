@@ -100,7 +100,7 @@ test('fourteen athletes cost little', () => {
   assert.equal(BONE_COUNT * 4, g.troupe.actors[0].body.pose.rot.length);
 });
 
-const real = await audit([1, 2, 3, 4]);
+const real = await audit(Array.from({ length: 16 }, (_, i) => i + 1));
 const under = (what: string, list: readonly number[] | undefined, q: number, most: number) => {
   assert.ok(list && list.length > 30, `${what}: ${list?.length ?? 0} samples`);
   const v = percentile(list as number[], q);
@@ -117,7 +117,7 @@ test('real raids: no joint turns faster than a smear frame can carry', () => {
 });
 
 test('real raids: a pile is bodies round a body', () => {
-  for (const [who, list] of Object.entries(real.pile)) if (list.length > 200) under(who, list, 0.95, 0.19);
+  for (const [who, list] of Object.entries(real.pile)) if (list.length > 200) under(who, list, 0.95, 0.15);
 });
 
 test('real raids: limbs stay out of their own body', () => {

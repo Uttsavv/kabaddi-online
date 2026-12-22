@@ -111,6 +111,7 @@ wire! {
         pub sort_t: f32,
         pub join_t: f32,
         pub quiet: f32,
+        pub press: f32,
     }
 
     pub struct Config {
@@ -134,6 +135,7 @@ wire! {
         pub slow: u16,
         pub slow_flow: f32,
         pub phantom: u16,
+        pub phantom_rest: f32,
         pub doubted: bool,
         pub phase: Phase,
         pub phase_t: f32,
@@ -185,7 +187,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0002;
+const VERSION: u32 = 0x5355_0003;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {

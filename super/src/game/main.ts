@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { GameEvent, Input, Quality } from '../contract.ts';
 import { Athlete, loadAthletes } from '../athlete/index.ts';
+import { ROSTER } from '../athlete/roster.ts';
 import { Choreographer, loadMotion } from '../motion/index.ts';
 import type { MotionDb } from '../motion/index.ts';
 import { loadSim, Raid } from '../sim/index.ts';
@@ -17,10 +18,6 @@ declare const PACK_SIZE: number;
 const TICK = 1 / 60;
 const REST: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
 const LADDER: readonly Difficulty[] = ['easy', 'easy', 'normal', 'normal', 'normal', 'hard'];
-const ROSTER = [
-  [[0, 7, 'VEER'], [1, 11, 'ARJUN'], [2, 45, 'BHEEMA'], [3, 3, 'JAGGA'], [4, 88, 'DEVRAJ'], [1, 21, 'KARNA'], [3, 10, 'SAMAR']],
-  [[2, 4, 'RUDRA'], [1, 9, 'KABIR'], [3, 14, 'BALLU'], [4, 77, 'NEEL'], [3, 6, 'TEJA'], [1, 19, 'IMRAN'], [2, 50, 'BHAIRAV']],
-] as const;
 
 const query = new URLSearchParams(location.search);
 const el = (id: string): HTMLElement => {
@@ -84,7 +81,7 @@ class Game {
     ]);
     this.motion = loadMotion(motion);
     this.sim = await loadSim(new Uint8Array(wasm));
-    this.athletes = ROSTER.flatMap((team, side) => team.map(([build, number, name]) => new Athlete(kit, { build, number, name, team: side as 0 | 1 })));
+    this.athletes = ROSTER.map((spec) => new Athlete(kit, spec));
     this.athletes.forEach((a, i) => this.stage.addAthlete(a.object, i < 7 ? 0 : 1));
     await this.stage.warm();
     this.stage.onRestore = async () => {
@@ -95,8 +92,10 @@ class Game {
     this.resize();
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { this.last = 0; if (document.hidden) this.sound.sleep(); });
-    el('play').addEventListener('click', () => this.play());
-    el('again').addEventListener('click', () => this.play());
+    for (const id of ['play', 'again']) {
+      el(id).addEventListener('pointerdown', () => { this.sound.wake(); this.sound.cue('tap'); });
+      el(id).addEventListener('click', () => this.play());
+    }
     addEventListener('keydown', (e) => { if (e.code === 'Enter' && this.mode !== 'play') this.play(); });
   }
 
@@ -149,7 +148,7 @@ class Game {
     }
     const real = ticks * TICK, poses = this.troupe.update(v, dilated);
     stage.update(v, this.happened, poses, real);
-    for (const e of this.happened) if (e.kind === 'tag') this.flash[e.target] = 1;
+    for (const e of this.happened) if (e.kind === 'tag') this.flash[e.target] = 0.3;
     this.athletes.forEach((a, i) => {
       const p = v.players[i];
       const { gaze, gazing } = this.troupe.actors[i];

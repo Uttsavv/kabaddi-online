@@ -1,15 +1,14 @@
 use crate::kinds::*;
 use crate::math::*;
 use crate::sense::in_sight;
-use crate::tune::{Level, T, TICK};
+use crate::tune::{Level, T, TICK, shared};
 use crate::world::*;
 
 const BUSY: [Plan; 3] = [Plan::Close, Plan::Feint, Plan::Commit];
 
 impl World {
     fn level(&self) -> &'static Level {
-        static LEVELS: [Level; 3] = T.levels;
-        &LEVELS[self.config.difficulty as usize]
+        shared().level(self.config.difficulty)
     }
 
     /// What a defender believes is true now: an old look, carried forward as well as his level allows.
@@ -77,6 +76,8 @@ impl Sim {
             return;
         }
         self.assign_arc(dt);
+        let build = 0.75 * ramp(self.time, T.build[0], T.build[1]) + 0.4 * self.tags.min(2) as f32 + 0.4 * (1.0 - ramp(self.breath, 3.0, 8.0));
+        self.squad.press = sat(build);
         let level = self.level();
         let g = self.reckon(level.reaction_ticks, level);
         let hard = self.config.difficulty as usize as f32 * 0.5;
@@ -115,8 +116,8 @@ impl Sim {
             + g.open * (0.8 + hard)
             + if fleeing { 1.2 + 1.6 * level.coordination } else { 0.0 }
             + 3.0 * idle;
-        let gain = gain * (1.0 + T.anger * self.tags as f32);
-        self.squad.heat += gain * dt * if self.awake() && !self.stood { 0.6 } else { 1.0 } * if led.is_some() { 0.45 } else { 1.0 };
+        let gain = gain * (1.0 + T.anger * self.tags as f32) * lerp(0.6, 1.25, self.squad.press);
+        self.squad.heat += gain * dt * if self.awake() && !self.stood { 0.6 } else { 1.0 } * if led.is_some() { 0.7 } else { 1.0 };
         let ripe = self.squad.heat > self.squad.trigger && (self.squad.cool == 0.0 || idle >= 1.0 || fleeing || g.open > 0.8 && hard > 0.4);
         // Nobody leaves the line to chase a man who is not really in yet.
         if ripe && (g.pos.x > 1.4 || g.pos.x > 0.35 && (self.tags > 0 || self.breath < 6.0)) {
@@ -140,13 +141,15 @@ impl Sim {
         let Some(lead) = lead else {
             return;
         };
-        let together = self.w.rng.chance((level.coordination + T.anger * 0.6 * self.w.tags as f32).min(0.97));
+        let press = self.squad.press;
+        let together = self.w.rng.chance((level.coordination * lerp(0.4, 1.1, press) + T.anger * 0.6 * self.w.tags as f32).min(0.97));
         let restless = self.squad.quiet >= level.lull * 0.9;
         let trick = level.feint * (0.6 + 0.8 * T.person(self.p[lead].temper).feint);
-        let early = self.time < T.opening && g.pos.x < T.court.baulk;
+        let early = press < 0.3;
         let shallow = (g.pos.x < T.shallow || early) && self.tags == 0 && g.open < 0.5;
         let easy = self.config.difficulty == Difficulty::Easy;
-        let bait = self.rng.chance(if shallow || restless && easy { T.probe_feint } else { trick }) && g.open < 0.5;
+        let show = if shallow || restless && easy { T.probe_feint } else { trick };
+        let bait = self.rng.chance(lerp(show.max(T.probe_feint), show, sat(press * 1.6))) && g.open < 0.5;
         let together = together && !shallow;
         self.send(lead, if bait { Plan::Feint } else { Plan::Close }, 0.0);
         if together {
@@ -226,7 +229,7 @@ impl Sim {
             return;
         }
         self.alarmed = true;
-        let odds = (level.pounce + T.dash_wise * self.dashes as f32).min(1.0);
+        let odds = (level.pounce + T.dash_wise[2] * self.dashes as f32).min(1.0);
         if !self.rng.chance(odds) {
             return;
         }
@@ -328,10 +331,10 @@ impl Sim {
             b.nerve = (b.nerve - scare * dt).max(0.0);
             b.sway += dt * (4.5 + (i % 4) as f32 * 0.7);
             b.jab_t -= dt;
-            if b.jab_t < -0.26 {
-                b.jab_t = w.rng.range(0.7, 2.4) * (1.6 - b.nerve * 0.6);
+            if b.jab_t < -T.jab_time {
+                b.jab_t = w.rng.range(1.6, 5.0) * (1.6 - b.nerve * 0.6) * lerp(1.5, 0.8, w.squad.press);
             }
-            b.jab = if b.jab_t < 0.0 { 1.0 } else { 0.0 };
+            b.jab = if b.jab_t < 0.0 && w.squad.press > 0.2 { 1.0 } else { 0.0 };
         }
         match self.p[i].brain.plan {
             Plan::Close | Plan::Feint => self.press_home(i, &g, level, dt),
@@ -377,7 +380,7 @@ impl Sim {
         }
         let fear = 1.0 - b.nerve;
         let mut radius = lerp(T.far_radius, T.near_radius, ramp(g.pos.x, 0.0, 2.6)) + person.radius + fear * 0.55;
-        radius += b.row + sin(b.sway) * 0.16 - b.jab * 0.6 * b.nerve;
+        radius += b.row + sin(b.sway) * 0.16 - b.jab * T.jab * b.nerve - T.tighten * self.squad.press;
         if g.act == Act::Charge && !hidden {
             radius += T.charge_fear * (0.35 + g.charge);
         }

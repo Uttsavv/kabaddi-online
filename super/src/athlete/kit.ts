@@ -1,33 +1,56 @@
 import * as THREE from 'three';
 import type { Quality } from '../contract.ts';
+import { ROSTER } from './roster.ts';
 
-export interface LodInfo {
+/** Byte offsets of one level of detail that every player shares: layout, skinning, faces and expressions. */
+export interface SharedLod {
   vertices: number;
   triangles: number;
+  /** The first vertices are the ones expressions move. */
   morphVertices: number;
-  vertexOffset: number;
-  indexOffset: number;
-  morphOffset: number;
+  /** Runs of triangles; `wear` lists the builds that have the piece, everybody when absent. */
+  parts: { name: string; first: number; count: number; wear?: number[] }[];
+  uv: number;
+  joint: number;
+  weight: number;
+  kind: number;
+  sign: number;
+  index: number;
+  morph: number;
+}
+/** What belongs to one player: where the shared vertices sit on him, and his own hair. */
+export interface OwnLod {
+  position: number;
+  /** Octahedral normal and tangent. */
+  frame: number;
+  hair: { vertices: number; triangles: number; position: number; frame: number; uv: number; source: number; flex: number; index: number };
 }
 export interface BuildInfo {
   name: string;
   height: number;
+  /** Size of the shared expressions on this head, and how far the lids travel to close. */
+  scale: number;
+  blink: number;
   rest: number[];
   /** Back centre and size, then chest centre and size, metres in rest space. */
   label: [number, number, number, number];
+  /** Centre and size of the number on the right leg of the shorts. */
+  shorts: [number, number, number];
   eyes: [number[], number[]];
   tint: [number, number, number];
   hair: [number, number, number];
   iris: [number, number, number];
+  shoe: [number, number, number];
   /** Resting eyelids, negative is wider open. */
   lids: number;
-  lods: [LodInfo, LodInfo];
+  lods: [OwnLod, OwnLod];
 }
 export interface Manifest {
   version: number;
   bones: string[];
   expressions: string[];
   glyphs: { chars: string; advance: number[]; columns: number; cell: [number, number] };
+  lods: [SharedLod, SharedLod];
   builds: BuildInfo[];
 }
 
@@ -43,7 +66,9 @@ export interface Build {
   lods: readonly [Lod, Lod];
 }
 export interface AthleteMaps {
-  /** Heads and kits. */
+  head: THREE.DataArrayTexture;
+  headSurface: THREE.DataArrayTexture;
+  /** The two kits. */
   color: THREE.DataArrayTexture;
   /** Body skin and gear. */
   small: THREE.DataArrayTexture;
@@ -63,19 +88,18 @@ export interface AthleteKit {
 export const POSITION_RANGE = 2.2;
 export const MORPH_RANGE = 0.12;
 export const MORPH_WIDTH = 256;
-export const SURFACE = { head: 0, body: 5, kit: 10, gear: 11, detail: 12, folds: 13 } as const;
-export const COLOR = { head: 0, kit: 5 } as const;
+export const SURFACE = { body: 0, kit: 1, gear: 2, detail: 3, folds: 4 } as const;
 
-const HEADS = ['raider', 'raider2', 'corner', 'cover', 'tall'];
-const COLOR_LAYERS = [...HEADS.map((b) => [`head_${b}_c`, `head_${b}_m`]), ['kit_ember_c', 'kit_m'], ['kit_volt_c', 'kit_m']];
-const SMALL_LAYERS = [['body_c', 'body_raider_m'], ['gear_c', 'gear_m']];
-const SURFACE_LAYERS = [
-  ...HEADS.map((b) => [`head_${b}_n`, `head_${b}_m`]), ...HEADS.map((b) => [`body_${b}_n`, `body_${b}_m`]), ['kit_n', 'kit_m'], ['gear_n', 'gear_m'], ['detail_n', 'detail_m'],
-  ['folds_a', 'folds_am'], ['folds_b', 'folds_bm'],
-];
-/** Edge length of each stack. Phones run the middle tier, where these come to about 47 MB with mipmaps. */
-export const SIZES: Record<Quality, { color: number; small: number; surface: number; hair: number }> = {
-  low: { color: 512, small: 256, surface: 256, hair: 512 }, medium: { color: 768, small: 512, surface: 448, hair: 1024 }, high: { color: 1024, small: 1024, surface: 1024, hair: 1024 },
+const HEADS = ROSTER.map((r) => r.id);
+const HEAD_LAYERS = HEADS.map((b) => [`head_${b}_c`, 'head_m']), HEAD_SURFACE_LAYERS = HEADS.map((b) => [`head_${b}_n`, 'head_m']);
+const COLOR_LAYERS = [['kit_ember_c', 'kit_m'], ['kit_volt_c', 'kit_m']];
+const SMALL_LAYERS = [['body_c', 'body_m'], ['gear_c', 'gear_m']];
+const SURFACE_LAYERS = [['body_n', 'body_m'], ['kit_n', 'kit_m'], ['gear_n', 'gear_m'], ['detail_n', 'detail_m'], ['folds_a', 'folds_am'], ['folds_b', 'folds_bm']];
+/** Edge length of each stack. Phones run the middle tier, where these come to about 58 MB with mipmaps. */
+export const SIZES: Record<Quality, { head: number; headSurface: number; color: number; small: number; surface: number; hair: number }> = {
+  low: { head: 384, headSurface: 192, color: 512, small: 256, surface: 256, hair: 512 },
+  medium: { head: 640, headSurface: 320, color: 1024, small: 512, surface: 512, hair: 512 },
+  high: { head: 1024, headSurface: 512, color: 1024, small: 1024, surface: 1024, hair: 1024 },
 };
 
 /** Stacks pictures into one array texture: rgb from the first of each pair, alpha from one channel of the second. */
@@ -142,29 +166,70 @@ function strands(size: number, image: ImageBitmap): THREE.DataTexture {
   return t;
 }
 
-export function readLod(bin: ArrayBuffer, l: LodInfo, expressions: number): Lod {
-  const n = l.vertices, g = new THREE.BufferGeometry();
-  let at = l.vertexOffset;
-  const add = (name: string, a: THREE.TypedArray, size: number, normalized: boolean): void => {
+/** Lays one player out in full: the shared body in his shape, then only the pieces he wears, with his hair between the parts that expressions move and the rest. */
+export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, level: 0 | 1): Lod {
+  const l = manifest.lods[level], info = manifest.builds[build], own = info.lods[level], { hair } = own;
+  const n = l.vertices, split = l.morphVertices, nh = hair.vertices, total = n + nh, g = new THREE.BufferGeometry();
+  const spot = (i: number): number => (i < split ? i : i + nh);
+  const add = <T extends THREE.TypedArray>(name: string, a: T, size: number, normalized: boolean): T => {
     g.setAttribute(name, new THREE.BufferAttribute(a, size, normalized));
-    at += a.byteLength;
+    return a;
   };
-  add('position', new Int16Array(bin, at, n * 4), 4, true);
-  add('normal', new Int8Array(bin, at, n * 4), 4, true);
-  add('aTangent', new Int8Array(bin, at, n * 4), 4, true);
-  add('uv', new Uint16Array(bin, at, n * 2), 2, true);
-  add('aJoint', new Uint8Array(bin, at, n * 4), 4, false);
-  add('aWeight', new Uint8Array(bin, at, n * 4), 4, true);
-  add('aKind', new Uint8Array(bin, at, n * 4), 4, false);
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, l.indexOffset, l.triangles * 3), 1));
+  const position = add('position', new Int16Array(total * 4), 4, true), normal = add('normal', new Int8Array(total * 4), 4, true), tangent = add('aTangent', new Int8Array(total * 4), 4, true);
+  const uv = add('uv', new Uint16Array(total * 2), 2, true), joint = add('aJoint', new Uint8Array(total * 4), 4, false), weight = add('aWeight', new Uint8Array(total * 4), 4, true), kind = add('aKind', new Uint8Array(total * 4), 4, false);
+  const weave = (to: THREE.TypedArray, from: THREE.TypedArray, size: number): void => {
+    to.set(from.subarray(0, split * size), 0);
+    to.set(from.subarray(split * size), (split + nh) * size);
+  };
+  weave(uv, new Uint16Array(bin, l.uv, n * 2), 2);
+  weave(joint, new Uint8Array(bin, l.joint, n * 4), 4);
+  weave(weight, new Uint8Array(bin, l.weight, n * 4), 4);
+  weave(kind, new Uint8Array(bin, l.kind, n * 4), 4);
+  uv.set(new Uint16Array(bin, hair.uv, nh * 2), split * 2);
+  const place = (at: Int16Array, frame: Int8Array, count: number, to: (i: number) => number): void => {
+    for (let i = 0; i < count; i++) {
+      const o = to(i) * 4;
+      for (let k = 0; k < 3; k++) position[o + k] = at[i * 3 + k];
+      for (let k = 0; k < 2; k++) {
+        let x = frame[i * 4 + k * 2] / 127, y = frame[i * 4 + k * 2 + 1] / 127;
+        const z = 1 - Math.abs(x) - Math.abs(y), t = Math.max(-z, 0);
+        x += x >= 0 ? -t : t;
+        y += y >= 0 ? -t : t;
+        const s = 127 / Math.hypot(x, y, z), out = k ? tangent : normal;
+        out[o] = Math.round(x * s);
+        out[o + 1] = Math.round(y * s);
+        out[o + 2] = Math.round(z * s);
+      }
+    }
+  };
+  place(new Int16Array(bin, own.position, n * 3), new Int8Array(bin, own.frame, n * 4), n, spot);
+  place(new Int16Array(bin, hair.position, nh * 3), new Int8Array(bin, hair.frame, nh * 4), nh, (i) => split + i);
+  const sign = new Int8Array(bin, l.sign, n);
+  for (let i = 0; i < n; i++) tangent[spot(i) * 4 + 3] = sign[i] * 127;
+  const root = new Uint16Array(bin, hair.source, nh), flex = new Uint8Array(bin, hair.flex, nh);
+  for (let i = 0; i < nh; i++) {
+    const o = (split + i) * 4;
+    joint.copyWithin(o, root[i] * 4, root[i] * 4 + 4);
+    weight.copyWithin(o, root[i] * 4, root[i] * 4 + 4);
+    tangent[o + 3] = 127;
+    kind.set([4, 4, flex[i], 0], o);
+  }
+  const worn = l.parts.filter((p) => !p.wear || p.wear.includes(build)), triangles = worn.reduce((s, p) => s + p.count, hair.triangles);
+  const faces = new Uint16Array(bin, l.index, l.triangles * 3), index = new Uint16Array(triangles * 3);
+  let at = 0;
+  for (const p of worn) for (let i = p.first * 3; i < (p.first + p.count) * 3; i++) index[at++] = spot(faces[i]);
+  for (const i of new Uint16Array(bin, hair.index, hair.triangles * 3)) index[at++] = split + i;
+  g.setIndex(new THREE.BufferAttribute(index, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
-  const count = l.morphVertices * expressions, height = Math.ceil(count / MORPH_WIDTH);
-  const from = new Int16Array(bin, l.morphOffset, count * 3), to = new Int16Array(MORPH_WIDTH * height * 4);
-  for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) to[i * 4 + k] = from[i * 3 + k];
-  const morphs = new THREE.DataTexture(to, MORPH_WIDTH, height, THREE.RGBAIntegerFormat, THREE.ShortType);
+  const moving = split + nh, count = manifest.expressions.length, from = new Int16Array(bin, l.morph, count * split * 3), to = new Int16Array(MORPH_WIDTH * Math.ceil((moving * count) / MORPH_WIDTH) * 4);
+  for (let e = 0; e < count; e++) {
+    const gain = info.scale * (manifest.expressions[e] === 'blink' ? info.blink : 1);
+    for (let i = 0; i < moving; i++) for (let k = 0; k < 3; k++) to[(e * moving + i) * 4 + k] = Math.round(from[(e * split + (i < split ? i : root[i - split])) * 3 + k] * gain);
+  }
+  const morphs = new THREE.DataTexture(to, MORPH_WIDTH, to.length / 4 / MORPH_WIDTH, THREE.RGBAIntegerFormat, THREE.ShortType);
   morphs.internalFormat = 'RGBA16I';
   morphs.needsUpdate = true;
-  return { geometry: g, morphs, morphCount: l.morphVertices, triangles: l.triangles };
+  return { geometry: g, morphs, morphCount: moving, triangles };
 }
 
 export async function loadAthletes(baseUrl: string, quality: Quality): Promise<AthleteKit> {
@@ -174,7 +239,7 @@ export async function loadAthletes(baseUrl: string, quality: Quality): Promise<A
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
     return r;
   };
-  const names = [...new Set([...COLOR_LAYERS, ...SMALL_LAYERS, ...SURFACE_LAYERS].flat()), 'hair', 'eye', 'glyphs'];
+  const names = [...new Set([...HEAD_LAYERS, ...HEAD_SURFACE_LAYERS, ...COLOR_LAYERS, ...SMALL_LAYERS, ...SURFACE_LAYERS].flat()), 'hair', 'eye', 'glyphs'];
   const images = new Map<string, ImageBitmap>();
   const picture = async (n: string): Promise<void> => {
     images.set(n, await createImageBitmap(await (await get(`${n}.webp`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
@@ -189,14 +254,13 @@ export async function loadAthletes(baseUrl: string, quality: Quality): Promise<A
   eye.anisotropy = 4;
   eye.needsUpdate = true;
   const maps: AthleteMaps = {
+    head: stack(size.head, HEAD_LAYERS, images, ao, true), headSurface: stack(size.headSurface, HEAD_SURFACE_LAYERS, images, () => 1, false),
     color: stack(size.color, COLOR_LAYERS, images, ao, true), small: stack(size.small, SMALL_LAYERS, images, ao, true),
     surface: stack(size.surface, SURFACE_LAYERS, images, (i) => (i >= SURFACE.detail ? 0 : 1), false), hair: strands(size.hair, images.get('hair')!), eye,
   };
   const glyphs = images.get('glyphs')!;
   for (const [n, i] of images) if (n !== 'glyphs' && n !== 'eye') i.close();
-  const builds = manifest.builds.map((info): Build => ({
-    info, rest: new Float32Array(info.rest), lods: [readLod(bin, info.lods[0], manifest.expressions.length), readLod(bin, info.lods[1], manifest.expressions.length)],
-  }));
+  const builds = manifest.builds.map((info, i): Build => ({ info, rest: new Float32Array(info.rest), lods: [readLod(bin, manifest, i, 0), readLod(bin, manifest, i, 1)] }));
   return {
     quality, manifest, builds, maps, glyphs,
     dispose() {

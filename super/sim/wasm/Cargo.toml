@@ -10,5 +10,8 @@ crate-type = ["cdylib"]
 [dependencies]
 super-sim = { path = "../sim" }
 
+[features]
+lab = ["super-sim/lab"]
+
 [lints]
 workspace = true

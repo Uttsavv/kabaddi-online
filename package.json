@@ -12,6 +12,8 @@
     "build:workbench": "cd workbench && node build.mjs",
     "build:3d": "cd 3d && node build.mjs",
     "build:game": "cd game && node build.mjs",
+    "build:super": "node super/build.mjs",
+    "build:bench": "node super/bench.mjs",
     "build:engine": "cd game && node build.mjs --engine",
     "build:athlete": "node studio/athlete/kit.mjs",
     "build:mhr": "node studio/athlete/mhr.mjs",

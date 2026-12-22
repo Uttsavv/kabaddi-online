@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COLOR, MORPH_RANGE, MORPH_WIDTH, POSITION_RANGE, SURFACE } from './kit.ts';
+import { MORPH_RANGE, MORPH_WIDTH, POSITION_RANGE, SURFACE } from './kit.ts';
 import type { AthleteMaps, BuildInfo } from './kit.ts';
 import { PALETTE } from './palette.ts';
 
@@ -22,8 +22,8 @@ export const athleteGlobals = {
 };
 
 const TEAM = [
-  { accent: [0.95, 0.17, 0.012], energy: [1.0, 0.24, 0.02], core: [1.0, 0.56, 0.1], print: [0.93, 0.9, 0.84], edge: [0.008, 0.006, 0.006] },
-  { accent: [0.0, 0.42, 0.78], energy: [0.02, 0.46, 1.0], core: [0.2, 0.86, 1.0], print: [0.92, 0.95, 1.0], edge: [0.004, 0.012, 0.05] },
+  { accent: [0.95, 0.17, 0.012], energy: [1.0, 0.24, 0.02], core: [1.0, 0.56, 0.1], print: [0.86, 0.84, 0.79], edge: [0.014, 0.016, 0.024], chest: [0.014, 0.016, 0.024], shorts: [0.86, 0.84, 0.79] },
+  { accent: [0.0, 0.42, 0.78], energy: [0.02, 0.46, 1.0], core: [0.2, 0.86, 1.0], print: [0.86, 0.87, 0.88], edge: [0.010, 0.022, 0.09], chest: [0.86, 0.87, 0.88], shorts: [0.014, 0.018, 0.032] },
 ] as const;
 
 export interface AthleteUniforms {
@@ -45,6 +45,8 @@ export interface AthleteUniforms {
   /** Forward crunch, arms raised, twist to the left, twist to the right. */
   uFolds: THREE.IUniform<THREE.Vector4>;
   uFlash: THREE.IUniform<THREE.Vector4>;
+  uHeadMap: THREE.IUniform<THREE.DataArrayTexture>;
+  uHeadSurfaceMap: THREE.IUniform<THREE.DataArrayTexture>;
   uColorMap: THREE.IUniform<THREE.DataArrayTexture>;
   uSmallMap: THREE.IUniform<THREE.DataArrayTexture>;
   uHairMap: THREE.IUniform<THREE.DataTexture>;
@@ -52,6 +54,7 @@ export interface AthleteUniforms {
   uSurfaceMap: THREE.IUniform<THREE.DataArrayTexture>;
   uLabelMap: THREE.IUniform<THREE.Texture>;
   uLabel: THREE.IUniform<THREE.Vector4>;
+  uShorts: THREE.IUniform<THREE.Vector3>;
   uBuild: THREE.IUniform<number>;
   uTeam: THREE.IUniform<number>;
   uSkinTint: THREE.IUniform<THREE.Color>;
@@ -60,17 +63,20 @@ export interface AthleteUniforms {
   uAccent: THREE.IUniform<THREE.Color>;
   uPrint: THREE.IUniform<THREE.Color>;
   uPrintEdge: THREE.IUniform<THREE.Color>;
+  uChestPrint: THREE.IUniform<THREE.Color>;
+  uShortsPrint: THREE.IUniform<THREE.Color>;
+  uShoe: THREE.IUniform<THREE.Color>;
 }
 
-export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: number, team: 0 | 1, { tint, hair, iris, label: frame }: Pick<BuildInfo, 'tint' | 'hair' | 'iris' | 'label'>): AthleteUniforms {
+export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: number, team: 0 | 1, { tint, hair, iris, shoe, shorts, label: frame }: Pick<BuildInfo, 'tint' | 'hair' | 'iris' | 'shoe' | 'shorts' | 'label'>): AthleteUniforms {
   const rgb = (c: readonly number[]): THREE.Color => new THREE.Color(c[0], c[1], c[2]);
   const t = TEAM[team];
   return {
     uBones: u(new Float32Array(PALETTE * 12)), uMorphs: u(null), uMorphCount: u(0), uFace: u(new Float32Array(5)),
     uHairSway: u(new THREE.Vector3()), uHemSway: u(new THREE.Vector3()), uTailSway: u(new THREE.Vector3()),
     uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uEnergy: u(new THREE.Vector4()), uEnergyColor: u(rgb(t.energy)), uEnergyCore: u(rgb(t.core)), uFolds: u(new THREE.Vector4()), uFlash: u(new THREE.Vector4(1, 1, 1, 0)),
-    uColorMap: u(maps.color), uSmallMap: u(maps.small), uSurfaceMap: u(maps.surface), uHairMap: u(maps.hair), uEyeMap: u(maps.eye), uLabelMap: u(label), uLabel: u(new THREE.Vector4().fromArray(frame)),
-    uBuild: u(build), uTeam: u(team), uSkinTint: u(rgb(tint)), uHairColor: u(rgb(hair)), uIris: u(rgb(iris)), uAccent: u(rgb(t.accent)), uPrint: u(rgb(t.print)), uPrintEdge: u(rgb(t.edge)),
+    uHeadMap: u(maps.head), uHeadSurfaceMap: u(maps.headSurface), uColorMap: u(maps.color), uSmallMap: u(maps.small), uSurfaceMap: u(maps.surface), uHairMap: u(maps.hair), uEyeMap: u(maps.eye), uLabelMap: u(label), uLabel: u(new THREE.Vector4().fromArray(frame)), uShorts: u(new THREE.Vector3().fromArray(shorts)),
+    uBuild: u(build), uTeam: u(team), uSkinTint: u(rgb(tint)), uHairColor: u(rgb(hair)), uIris: u(rgb(iris)), uAccent: u(rgb(t.accent)), uPrint: u(rgb(t.print)), uPrintEdge: u(rgb(t.edge)), uChestPrint: u(rgb(t.chest)), uShortsPrint: u(rgb(t.shorts)), uShoe: u(rgb(shoe)),
   };
 }
 
@@ -148,12 +154,12 @@ vTan = vec4(normalize((viewMatrix * vec4(turn(aTangent.xyz), 0.0)).xyz), aTangen
 `;
 
 const FRAGMENT_DECL = /* glsl */`
-uniform highp sampler2DArray uColorMap, uSmallMap, uSurfaceMap;
+uniform highp sampler2DArray uHeadMap, uHeadSurfaceMap, uColorMap, uSmallMap, uSurfaceMap;
 uniform sampler2D uLabelMap, uHairMap, uEyeMap;
 uniform vec4 uLabel, uLife, uEnergy, uFolds, uFlash, uFlashAll;
 uniform vec2 uGaze;
 uniform float uBuild, uTeam, uInk, uRimStrength;
-uniform vec3 uSkinTint, uHairColor, uIris, uAccent, uPrint, uPrintEdge, uEnergyColor, uEnergyCore, uInkColor, uPaperColor, uRimDirA, uRimDirB, uRimA, uRimB;
+uniform vec3 uShorts, uChestPrint, uShortsPrint, uShoe, uSkinTint, uHairColor, uIris, uAccent, uPrint, uPrintEdge, uEnergyColor, uEnergyCore, uInkColor, uPaperColor, uRimDirA, uRimDirB, uRimA, uRimB;
 flat varying vec4 vKind;
 varying float vInner;
 varying vec2 vSt;
@@ -193,7 +199,7 @@ if (isHair) {
   bool lash = vSt.y < 0.064;
   strandShade = h.r;
   float root = smoothstep(0.05, 0.5, vSt.y);
-  tex = vec4(lash ? vec3(0.006) : uHairColor * (0.35 + 1.45 * h.r) * mix(0.5, 1.25, root), 0.30 + 0.70 * root);
+  tex = vec4(lash ? vec3(0.006) : uHairColor * (0.35 + 1.45 * h.r) * mix(0.6, 1.05, root), 0.30 + 0.70 * root);
   surf.b = 0.5;
 } else if (isEye) {
   eyeAt = (vSt - vec2(0.1, 0.9)) / 0.092;
@@ -204,29 +210,30 @@ if (isHair) {
   tex.a = 1.0;
   surf.b = 0.08;
 } else {
-  tex = page == 0 ? textureGrad(uColorMap, vec3(st, uBuild), stx, sty) : page == 2 ? textureGrad(uColorMap, vec3(st, ${COLOR.kit}.0 + uTeam), stx, sty) : textureGrad(uSmallMap, vec3(st, page == 1 ? 0.0 : 1.0), stx, sty);
-  surf = textureGrad(uSurfaceMap, vec3(st, page == 0 ? uBuild : page == 1 ? ${SURFACE.body}.0 + uBuild : page == 2 ? ${SURFACE.kit}.0 : ${SURFACE.gear}.0), stx, sty);
+  tex = page == 0 ? textureGrad(uHeadMap, vec3(st, uBuild), stx, sty) : page == 2 ? textureGrad(uColorMap, vec3(st, uTeam), stx, sty) : textureGrad(uSmallMap, vec3(st, page == 1 ? 0.0 : 1.0), stx, sty);
+  surf = page == 0 ? textureGrad(uHeadSurfaceMap, vec3(st, uBuild), stx, sty) : textureGrad(uSurfaceMap, vec3(st, page == 1 ? ${SURFACE.body}.0 : page == 2 ? ${SURFACE.kit}.0 : ${SURFACE.gear}.0), stx, sty);
 }
 diffuseColor.rgb = tex.rgb;
 athleteAo = tex.a * (1.0 - 0.75 * vInner); athleteMask = surf.a; athleteRough = surf.b;
 furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4, 0.2))) : 0.0;
 if (isSkin) diffuseColor.rgb *= mix(uSkinTint, vec3(1.0), furry);
-if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, uAccent * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);
+if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, (vRest.y < 0.13 ? uShoe : uAccent) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);
 if (page == 2) {
-  bool back = vRest.z < -0.015;
-  float size = back ? uLabel.y : uLabel.w, flip = back ? -1.0 : 1.0;
-  vec2 at = 0.5 + vec2(flip * vRest.x, vRest.y - (back ? uLabel.x : uLabel.z)) / size;
-  if (abs(at.x - 0.5) < 0.499 && abs(at.y - 0.5) < 0.499 && abs(vRest.x) < 0.2) {
-    vec2 grow = vec2(back ? 0.6667 : 0.3333, 1.0), gx = vec2(flip, 1.0) * restX / size * grow, gy = vec2(flip, 1.0) * restY / size * grow;
-    vec2 lt = at * grow + vec2(back ? 0.0 : 0.6667, 0.0);
+  bool back = vRest.z < -0.015, leg = vRest.y < uShorts.y + uShorts.z;
+  float size = leg ? uShorts.z : back ? uLabel.y : uLabel.w, flip = back ? -1.0 : 1.0;
+  vec2 at = 0.5 + vec2(flip * (vRest.x - (leg ? uShorts.x : 0.0)), vRest.y - (leg ? uShorts.y : back ? uLabel.x : uLabel.z)) / size * vec2(back ? 1.0 : 2.0, 1.0);
+  if (abs(at.x - 0.5) < 0.499 && abs(at.y - 0.5) < 0.499 && !(leg && back)) {
+    vec2 grow = vec2(0.6667, 1.0), gx = vec2(flip, 1.0) * restX / size * grow, gy = vec2(flip, 1.0) * restY / size * grow;
+    vec2 lt = at * vec2(back ? 0.6667 : 0.3333, 1.0) + vec2(back ? 0.0 : 0.6667, 0.0);
     vec2 ink = textureGrad(uLabelMap, lt, gx, gy).rg;
     #ifdef NEAR
     vec2 texel = vec2(1.0 / 448.0, 1.0 / 300.0);
     float cover = max(ink.r, ink.g);
-    labelSlope = vec2(cover - max(textureGrad(uLabelMap, lt + vec2(texel.x, 0.0), gx, gy).r, textureGrad(uLabelMap, lt + vec2(texel.x, 0.0), gx, gy).g), cover - max(textureGrad(uLabelMap, lt + vec2(0.0, texel.y), gx, gy).r, textureGrad(uLabelMap, lt + vec2(0.0, texel.y), gx, gy).g)) * vec2(flip, 1.0);
+    vec2 right = textureGrad(uLabelMap, lt + vec2(texel.x, 0.0), gx, gy).rg, above = textureGrad(uLabelMap, lt + vec2(0.0, texel.y), gx, gy).rg;
+    labelSlope = vec2(cover - max(right.r, right.g), cover - max(above.r, above.g)) * vec2(flip, 1.0);
     #endif
-    diffuseColor.rgb = mix(diffuseColor.rgb, uPrintEdge, ink.g);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uPrint * (0.55 + 0.45 * athleteAo), ink.r);
+    if (back) diffuseColor.rgb = mix(diffuseColor.rgb, uPrintEdge, ink.g);
+    diffuseColor.rgb = mix(diffuseColor.rgb, (back ? uPrint : leg ? uShortsPrint : uChestPrint) * (0.55 + 0.45 * athleteAo), ink.r);
     athleteRough = mix(athleteRough, 0.55, max(ink.r, ink.g));
   }
 }
@@ -245,7 +252,7 @@ if (!isHair && !isEye) {
   vec2 n = (surf.rg * 2.0 - 1.0) * (isSkin ? (page == 0 ? 1.15 : 1.35) : 1.0);
   if (page == 2) {
     vec4 fa = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds}.0), stx, sty) * 2.0 - 1.0, fb = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds + 1}.0), stx, sty) * 2.0 - 1.0;
-    n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 1.5;
+    n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 0.8;
   }
   #ifdef NEAR
   float distanceFade = 1.0 - smoothstep(1.6, 5.0, vViewPosition.z);
@@ -314,7 +321,7 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
     float s1 = pow(max(0.0, 1.0 - th * th), 70.0), s2 = pow(max(0.0, 1.0 - th2 * th2), 14.0);
     float back = pow(saturate(dot(-V, L)), 3.0);
     o.directDiffuse += light.color * wrap * BRDF_Lambert(material.diffuseContribution);
-    o.directSpecular += light.color * wrap * wrap * athleteAo * (vSt.x > 0.75 ? 0.4 : 1.0) * smoothstep(0.08, 0.42, vSt.y) * (0.35 + strandShade) * (vec3(0.075) * s1 + material.diffuseContribution * (1.3 * s2 + 1.0 * back));
+    o.directSpecular += light.color * wrap * wrap * athleteAo * (vSt.x > 0.75 ? 0.4 : 1.0) * smoothstep(0.08, 0.42, vSt.y) * (0.35 + strandShade) * (vec3(0.035) * s1 + material.diffuseContribution * (0.8 * s2 + 0.8 * back));
     return;
   }
   float nl = dot(N, L);
@@ -353,7 +360,7 @@ float nvSoft = saturate(dot(normalize(mix(softNormal, normal, 0.45)), geometryVi
 float edge = 1.0 - nvSoft;
 vec3 rimN = normalize(mix(softNormal, normal, 0.6));
 float rimShape = (1.0 - vInner) * smoothstep(0.42, 0.95, edge) * mix(0.35, 1.0, athleteAo);
-float gloss = isSkin ? 0.56 - 0.48 * furry : isCloth ? 0.24 : isHair ? 0.10 * strandShade : isEye || kind == 5 ? 0.0 : 0.5;
+float gloss = isSkin ? 0.56 - 0.48 * furry : isCloth ? 0.24 : isHair ? 0.05 * strandShade : isEye || kind == 5 ? 0.0 : 0.5;
 vec3 rim = rimShape * gloss * uRimStrength * (uRimA * smoothstep(0.05, 0.75, dot(rimN, uRimDirA)) + uRimB * smoothstep(0.05, 0.75, dot(rimN, uRimDirB)));
 outgoingLight += rim * (isSkin ? mix(vec3(1.0), vec3(1.15, 0.92, 0.8), 0.6) : vec3(1.0));
 if (isEye) {

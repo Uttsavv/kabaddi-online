@@ -39,49 +39,21 @@
     "source": "Meta MHR (Momentum Human Rig) v1 body model",
     "licence": "Apache-2.0",
     "url": "https://github.com/facebookresearch/MHR",
-    "changes": "Fitted to sculpts, reweighted to the game skeleton, decimated, expressions baked to morph deltas"
+    "changes": "Fitted to a lean athlete and to fourteen faces, reweighted to the game skeleton, decimated, expressions baked to morph deltas"
   },
   {
-    "asset": "athletes (body raider)",
-    "source": "Male Base Mesh by alexeykurash98, via Objaverse",
-    "licence": "CC-BY-4.0",
-    "url": "https://sketchfab.com/3d-models/a55c995cadc64b029fadce8072040fb8",
-    "changes": "Used as the target for a surface fit; proportions, head, hands and topology replaced, muscle detail baked to normal maps"
+    "asset": "athletes (body anatomy)",
+    "source": "MakeHuman base mesh and male athlete targets",
+    "licence": "CC0-1.0",
+    "url": "https://github.com/makehumancommunity/makehuman",
+    "changes": "Used as the target for a surface fit, then set to fourteen measured builds; its topology is not used"
   },
   {
-    "asset": "athletes (body raider2)",
-    "source": "Study Human Male Sculpt by uladzislau, via Objaverse",
-    "licence": "CC-BY-4.0",
-    "url": "https://sketchfab.com/3d-models/65836fbba6974f3cbe8fbd7bc6bebc4d",
-    "changes": "Used as the target for a surface fit; proportions, head, hands and topology replaced, muscle detail baked to normal maps"
-  },
-  {
-    "asset": "athletes (body corner)",
-    "source": "Male Human Strong Body by orthovasky, via Objaverse",
-    "licence": "CC-BY-4.0",
-    "url": "https://sketchfab.com/3d-models/c370d7b22dd249129acad646e04d2452",
-    "changes": "Used as the target for a surface fit; proportions, head, hands and topology replaced, muscle detail baked to normal maps"
-  },
-  {
-    "asset": "athletes (body cover)",
-    "source": "Super Hero base-mesh UPDATED by FredDrabble, via Objaverse",
-    "licence": "CC-BY-4.0",
-    "url": "https://sketchfab.com/3d-models/4539cc20ccb04d9b86b87924f0670562",
-    "changes": "Used as the target for a surface fit; proportions, head, hands and topology replaced, muscle detail baked to normal maps"
-  },
-  {
-    "asset": "athletes (body tall)",
-    "source": "Male body base mesh (highpoly) by mandrake_3d, via Objaverse",
-    "licence": "CC-BY-4.0",
-    "url": "https://sketchfab.com/3d-models/9311f4f8fa1a4fe4bb0027ff7e8fd795",
-    "changes": "Used as the target for a surface fit; proportions, head, hands and topology replaced, muscle detail baked to normal maps"
-  },
-  {
-    "asset": "athletes (skin detail)",
-    "source": "Infinite, 3D Head Scan by Lee Perry-Smith, www.triplegangers.com",
-    "licence": "CC-BY-3.0",
-    "url": "https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/LeePerrySmith",
-    "changes": "Colour, normal and specular detail transferred to five new heads and recoloured; the face shape is not used"
+    "asset": "athletes/head_*.webp (faces)",
+    "source": "The project's own AI-generated portraits of fourteen fictional players, art/Portraits.png",
+    "licence": "Original work",
+    "url": "",
+    "changes": "Enlarged with Real-ESRGAN x4plus (BSD-3-Clause, https://github.com/xinntao/Real-ESRGAN; no weights are shipped), evened out and projected onto the heads; sides and back of the head are generated"
   },
   {
     "asset": "athletes/glyphs.webp",

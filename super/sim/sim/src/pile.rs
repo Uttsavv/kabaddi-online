@@ -109,7 +109,7 @@ impl Sim {
             self.heave_t = 0.0;
         }
         let ramp = 1.0 + T.grip_ramp * self.held_t;
-        self.grip += (T.grip_rate * hold_rate * stand * ramp / lerp(1.0, awake, 0.6) - effort * awake) * dt;
+        self.grip += (T.grip_rate * T.level(self.config.difficulty).grip * hold_rate * stand * ramp / lerp(1.0, awake, 0.6) - effort * awake) * dt;
 
         let slack = 1.0 - 0.5 * sat(self.grip);
         let speed = T.drag_speed * drag * awake * slack * tired / (1.0 + T.drag_share * (n - 1.0));

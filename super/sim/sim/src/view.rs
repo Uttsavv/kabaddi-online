@@ -55,9 +55,11 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "lean" => sat(out_w.r().lean),
     "rally" => out_w.rally_t / T.rally_time,
     "raids" => out_w.raids(),
+    "mark" => out_w.mark(),
+    "press" => out_w.squad.press,
 });
 
-fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {
+fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame, open: f32) {
     "id" => p.id,
     "side" => p.side,
     "slot" => p.slot,
@@ -89,6 +91,7 @@ fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {
     "touched" => flag(p.touched),
     "spent" => flag(p.spent),
     "primed" => p.primed_t,
+    "open" => open,
 });
 
 fields!(EVENT, EVENT_LEN, event(e: &Event, f: Frame) {
@@ -119,7 +122,7 @@ pub fn write(s: &Sim, out: &mut [f32; VIEW_LEN]) {
     let f = if s.raiding == 1 { Frame { m: -1.0, turn: PI } } else { Frame { m: 1.0, turn: 0.0 } };
     head(out, s, f);
     for (i, p) in s.p.iter().enumerate() {
-        player(&mut out[PLAYERS_AT + i * PLAYER_LEN..], p, f);
+        player(&mut out[PLAYERS_AT + i * PLAYER_LEN..], p, f, if s.phase == Phase::Raid && !p.raider && p.side != s.raiding { s.opening(i) } else { 0.0 });
     }
     out[EVENTS_AT] = s.event_count as f32;
     for (i, e) in s.events[..s.event_count].iter().enumerate() {

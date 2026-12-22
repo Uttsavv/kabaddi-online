@@ -3,7 +3,8 @@ LAB=os.environ['ATHLETE_LAB']; MHR=os.environ.get('MHR_DIR',LAB+'/mhr'); REPO=os
 import numpy as np, scipy.sparse as sp
 from reg import vnorm
 from mh import *; from bones import *
-BUILDN=['raider','raider2','corner','cover','tall']
+from roster import IDS as BUILDN
+REF='arjun'
 def ss(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
 class CM:
     """mesh whose vertices are fixed linear combinations of the source mesh vertices"""
@@ -58,5 +59,5 @@ def loops(F):
 def load_builds():
     B={}
     for b in BUILDN:
-        z=np.load(LAB+f'/out/b_{b}.npz'); B[b]=dict(X=z['x'],J=np.stack([z['J'][JI[SRC[k]]] for k in BN]),JM=z['J'],P2=z['P2'],I=z['I'],k=float(z['k']),hs=float(z['hs']))
+        z=np.load(LAB+f'/out/body_{b}.npz'); B[b]=dict(X=z['x'],J=np.stack([z['J'][JI[SRC[k]]] for k in BN]),JM=z['J'],P2=z['P2'],k=float(z['k']),hs=1.05)
     return B

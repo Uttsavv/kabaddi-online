@@ -45,6 +45,7 @@ impl Sim {
         w.stop = 0;
         w.slow = 0;
         w.phantom = 0;
+        w.phantom_rest = 0.0;
         w.doubted = false;
         w.breath = T.breath;
         w.danger = 0.0;
@@ -141,6 +142,7 @@ impl Sim {
             self.chain = 0;
         }
         let r = *self.r();
+        self.phantom_rest = (self.phantom_rest - dt).max(0.0);
         let held = matches!(r.act, Act::Struggle);
         let hurry = if self.rally_t > 0.0 {
             T.rally_burn

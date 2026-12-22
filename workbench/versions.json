@@ -240,5 +240,28 @@
    "date": "2026-12-14",
    "file": "design/tokens.css"
   }
+ ],
+ "super": [
+  {
+   "id": "v1",
+   "label": "Super Raid",
+   "date": "2026-12-22",
+   "file": "super/src/game/main.ts",
+   "note": "A new raid built from scratch: a simulation in Rust, moves from motion capture, a new hall, new players and a new sound."
+  },
+  {
+   "id": "v2",
+   "label": "Second round",
+   "date": "2026-12-22",
+   "file": "super/src/game/main.ts",
+   "note": "Sharper controls, smoother moves, the hall, effects, sound and players reworked. All assets travel as one file."
+  },
+  {
+   "id": "v3",
+   "label": "Workbench for the new game",
+   "date": "2026-12-22",
+   "file": "super/src/bench/main.ts",
+   "note": "Every player, move, effect and sound of the new game in one place, and a raid that can be stopped, wound back, tuned and taken over."
+  }
  ]
 }

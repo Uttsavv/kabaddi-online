@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import type { PerspectiveCamera } from 'three';
 import type { GameEvent } from '../contract.ts';
 import type { SimPlayer, SimView } from '../sim/index.ts';
+import { OPEN } from '../stage/floor.ts';
 
 const el = (id: string): HTMLElement => {
   const found = document.getElementById(id);
@@ -14,7 +15,6 @@ const END = {
   escape: ['HOME', 'Home with'], caught: ['CAUGHT', 'They held on'], breathless: ['OUT OF BREATH', 'The chant broke'],
   out: ['OUT OF BOUNDS', 'One foot over the edge'], empty: ['EMPTY RAID', 'Home with nothing'],
 } as const;
-const TAP_REACH = 2.2;
 const V = new Vector3();
 
 /** Only transforms, opacity and class names change during play. */
@@ -27,6 +27,7 @@ export class Hud {
   private readonly hint = el('hint');
   private readonly mark = el('mark');
   private readonly attack = el('attack');
+  private readonly attackLabel = el('attack-label');
   private readonly awaken = el('awaken');
   private readonly pull = el('pull');
   private readonly pullFill = el('pull-fill');
@@ -34,6 +35,8 @@ export class Hud {
   private callRank = 0;
   private clock = 0;
   private shownTags = -1;
+  private pulling = false;
+  private phase = '';
   private hinted = '';
   /** What a new player has already done, so each lesson shows once. */
   readonly learned = new Set<string>();
@@ -72,7 +75,13 @@ export class Hud {
     this.attack.style.setProperty('--charge', String(r.act === 'charge' ? r.charge : r.primed > 0 ? 1 : 0));
     this.awaken.style.setProperty('--meter', String(r.awake ? 1 : v.meter));
     this.awaken.classList.toggle('ready', v.meter >= 1 && !r.awake);
-    const held = r.act === 'struggle';
+    const held = r.act === 'struggle' && v.phase === 'raid';
+    if (v.phase !== this.phase) this.root.dataset.phase = this.phase = v.phase;
+    if (held !== this.pulling) {
+      this.pulling = held;
+      this.attackLabel.textContent = held ? 'Pull' : 'Attack';
+      this.attack.classList.toggle('pull', held);
+    }
     this.pull.classList.toggle('on', held);
     if (held) this.pullFill.style.scale = `${v.struggle} 1`;
     this.target(v, r, camera, width, height);
@@ -81,7 +90,7 @@ export class Hud {
 
   private react(e: GameEvent, v: SimView, me: number): void {
     switch (e.kind) {
-      case 'tag': this.shout(TAGS[Math.min(e.combo, 7)] || 'TOUCH', '', 'hit', 1 + e.combo, 0.75); this.learned.add('attack'); break;
+      case 'tag': if (v.players[v.raider].act !== 'struggle') this.shout(TAGS[Math.min(e.combo, 7)] || 'TOUCH', '', 'hit', 1 + e.combo, 0.75); this.learned.add('attack'); break;
       case 'phantom': this.shout('PHANTOM', 'strike now', 'phantom', 3, 0.9); this.learned.add('evade'); break;
       case 'awaken': if (e.actor === me) this.shout('AWAKEN', '', 'awaken', 5, 1); break;
       case 'bonus': this.shout('BONUS', '+1', 'hit', 1, 0.8); break;
@@ -98,19 +107,12 @@ export class Hud {
     if (v.tags) this.learned.add('attack');
   }
 
-  /** A bracket on whoever a touch would reach right now. */
+  /** The ring on the mat says who is in reach; the bracket and the button light up only when he is open. */
   private target(v: SimView, r: SimPlayer, camera: PerspectiveCamera, width: number, height: number): void {
-    let best: SimPlayer | null = null, score = Infinity;
-    if (v.phase === 'raid' && r.act !== 'struggle') for (const p of v.players) {
-      if (p.side === r.side || !p.onMat || p.spent || p.touched) continue;
-      const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
-      const reach = r.awake ? TAP_REACH * 1.3 : TAP_REACH;
-      if (d > reach) continue;
-      const s = d - 0.6 * ((dx * Math.cos(r.yaw) + dz * Math.sin(r.yaw)) / (d || 1));
-      if (s < score) { score = s; best = p; }
-    }
-    this.attack.classList.toggle('hot', best !== null);
-    if (!best) { this.mark.classList.remove('on'); return; }
+    const best = v.mark >= 0 ? v.players[v.mark] : null, open = best !== null && (best.open > OPEN || r.primed > 0);
+    this.attack.classList.toggle('near', best !== null);
+    this.attack.classList.toggle('hot', open);
+    if (!best || !open) { this.mark.classList.remove('on'); return; }
     V.set(best.x, 1.15 + best.y, best.z).project(camera);
     const seen = V.z < 1 && Math.abs(V.x) < 1.05 && Math.abs(V.y) < 1.05;
     this.mark.classList.toggle('on', seen);
@@ -121,7 +123,7 @@ export class Hud {
     let say = '';
     if (this.teach && v.phase === 'raid') {
       const home = Math.abs(r.x) < 0.6 || r.x * (v.raidingSide ? -1 : 1) < 0;
-      if (r.act === 'struggle') say = 'Push for the line';
+      if (r.act === 'struggle') say = 'Tap Pull and push for the line';
       else if (home && !v.tags) say = 'Cross the line';
       else if (v.tags) say = 'Get home!';
       else if (!this.learned.has('attack')) say = 'Get close and touch a defender';

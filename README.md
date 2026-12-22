@@ -82,6 +82,7 @@ What the validator can't judge: team kit colours are tinted onto the body's base
 | Archivo (built into `game/index.html`) | [Omnibus-Type, via Fontsource](https://fontsource.org/fonts/archivo) | SIL Open Font License 1.1 |
 | three.js r187 (bundled into the built HTML files) | [mrdoob/three.js](https://github.com/mrdoob/three.js) | MIT |
 | `audio/*.mp3` | Generated with ElevenLabs (each file carries an ElevenLabs C2PA content credential) | Governed by the ElevenLabs terms of the account that made them. Paid plans allow commercial use; the free plan needs attribution and is non-commercial. Check the plan before shipping these publicly. |
+| `super/assets/sound/*.mp3` | Original synthesis in `super/tools/sound`, with voices spoken by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M). Per file in `super/assets/licences.json` | Project licence, Apache 2.0 for the voices |
 | esbuild (build only) | [evanw/esbuild](https://github.com/evanw/esbuild) | MIT |
 | Press Start 2P and Chakra Petch fonts (2D prototypes, loaded from Google Fonts) | Google Fonts | SIL Open Font License 1.1 |
 

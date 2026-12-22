@@ -1,3 +1,4 @@
+/* global kit */
 // NODE_PATH=$(npm root -g) node super/tools/sound/render.mjs <record.json> <out.wav> [--only heart,voice] [--seconds n]
 // Plays a recorded raid through the real runtime on an offline context, one tick at a time.
 import { readFile, writeFile } from 'node:fs/promises';

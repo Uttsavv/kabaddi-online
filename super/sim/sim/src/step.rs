@@ -107,6 +107,12 @@ impl Sim {
         }
         let (flow, pace) = if w.phantom > 0 {
             w.phantom -= 1;
+            if w.phantom == 0 {
+                // The world comes back in one blow, not a fade.
+                w.flow = 1.0;
+                w.pace = 1.0;
+                return;
+            }
             (T.phantom_flow, T.phantom_raider)
         } else if w.slow > 0 {
             w.slow -= 1;
@@ -183,7 +189,7 @@ impl Sim {
                     Act::Windup if w.p[i].act_t > 0.2 && !w.p[i].sham && !w.immune(w.p[i].tackle) => caught = Some(i),
                     Act::Tackle | Act::Windup => {}
                     Act::Move if closing > T.brush_speed && w.braced(i) => caught = Some(i),
-                    _ if closing > T.brush_speed => brushed = Some(i),
+                    _ if closing > T.brush_speed && w.opening(i) > 0.6 => brushed = Some(i),
                     _ => {}
                 }
             }
