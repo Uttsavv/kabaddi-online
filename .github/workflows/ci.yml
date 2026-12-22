@@ -15,6 +15,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - run: npm run test:super
+      - run: npm run build:super
+      - run: npm run build:bench
       - run: npm run check:assets
       - run: npm run smoke
       - run: npm run perf
@@ -30,3 +33,17 @@ jobs:
           key: engine-${{ hashFiles('engine/Cargo.lock', 'engine/rust-toolchain.toml') }}
       - run: npm run test:engine
       - run: docker build -f engine/Dockerfile .
+  sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            super/sim/target
+          key: sim-${{ hashFiles('super/sim/Cargo.lock', 'super/sim/rust-toolchain.toml') }}
+      - run: npm run test:sim

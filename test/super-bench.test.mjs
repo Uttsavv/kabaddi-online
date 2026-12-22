@@ -83,7 +83,7 @@ test('every sound, chant word and music layer can be played in the workbench', (
   assert.deepEqual([...played].sort(), Object.keys(b.sound_bank.SHOTS).sort());
   assert.deepEqual(Object.keys(LAYER_NAMES).sort(), Object.keys(b.sound_bank.LOOPS).sort());
   assert.deepEqual(Object.keys(LAYER_NAMES).filter((n) => LAYER_NAMES[n][1] === 'Breath').sort(), Object.keys(b.sound_score.LAYERS).sort());
-  const heard = [...read('src/sound/score.ts').toString().matchAll(/^    (\w+): \(/gm)].map((m) => m[1]);
+  const heard = [...read('src/sound/score.ts').toString().matchAll(/^ {4}(\w+): \(/gm)].map((m) => m[1]);
   for (const k of b.bench_voices.SILENT) assert.ok(!heard.includes(k), `${k} does make a sound`);
   for (const k of b.sim_abi.EVENT) assert.ok(b.bench_voices.SILENT.has(k) || heard.includes(k), `${k} makes no sound`);
 });

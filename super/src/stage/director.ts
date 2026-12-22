@@ -26,9 +26,11 @@ export const RIG = {
 export const GUARD = {
   height: 7.6, back: 9.8,
   /** Metres from the midline of the point it looks at when he and the raider are in their usual places. */
-  at: 4.1,
+  at: 4.8,
   /** Share of his movement and of the raider's that the lens makes with them, along the court and across it. */
-  mine: [0.3, 0.34], his: [0.16, 0.16],
+  mine: [0.3, 0.34], his: [0.16, 0.3],
+  /** On a phone the right thumb covers a corner, so everybody stands this much further up the picture and to the left. */
+  thumb: { from: 1.9, up: 1.1, across: 1.1 },
   /** Metres of mat kept in frame behind him. */
   behind: 0.5,
 } as const;
@@ -188,7 +190,8 @@ export class Director {
   /** From behind his own men, looking at the raider and the midline. It leans with both but never turns, so left stays left. */
   private guard(raid: RaidView, r: PlayerView, me: PlayerView, dt: number, fresh: boolean): void {
     const f = Math.cos(this.yaw), held = r.act === 'struggle' || r.act === 'pinned', mine = -me.x * f, his = -r.x * f;
-    const x = -f * (GUARD.at + (mine - 6.6) * GUARD.mine[0] + (clamp(his, 0, 7) - 4) * GUARD.his[0]), z = me.z * GUARD.mine[1] + r.z * GUARD.his[1];
+    const phone = this.aspect > GUARD.thumb.from ? 1 : 0;
+    const x = -f * (GUARD.at + phone * GUARD.thumb.up + (mine - 6.6) * GUARD.mine[0] + (clamp(his, 0, 7) - 4) * GUARD.his[0]), z = me.z * GUARD.mine[1] + r.z * GUARD.his[1] + f * phone * GUARD.thumb.across;
     const hold = this.holder(DEFEND, x, z, f, 0.8);
     for (const p of raid.players) if (defender(raid, p)) { hold(p.x, 0, p.z); hold(p.x, 1.85, p.z); }
     hold(me.x - f * GUARD.behind, 0, me.z);
