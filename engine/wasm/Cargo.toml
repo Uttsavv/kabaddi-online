@@ -1,0 +1,12 @@
+[package]
+name = "kabaddi-wasm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+
+[dependencies]
+kabaddi-sim = { path = "../sim" }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { launch, fileUrl } from './browser.mjs';
 
-const BUILDS = ['raid', 'raidlab', 'studio', 'workbench', '3d'];
+const BUILDS = ['raid', 'raidlab', 'studio', 'workbench', '3d', 'game'];
 const which = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const file = process.argv.includes('--committed') ? 'index.html' : 'dist/index.html';
 const browser = await launch();

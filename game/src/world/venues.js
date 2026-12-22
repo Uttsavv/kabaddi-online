@@ -1,0 +1,8 @@
+// Where a match is played, from a clay court at the edge of a village to the final under the lights.
+export const VENUES = {
+  village: { name: 'Village ground', open: true, mat: ['#b57b4b', '#ad7343'], lobby: '#c08c5c', line: '#f7efe0', floor: 0x9a7a4c, sky: ['#5fa6dc', '#f6e3bd'], fog: [0xe8d3ac, 34, 120], hemi: [0xdcecff, 0xa5703e, 1.15], sun: [0xffe2b0, 2.9, [-7, 9, 5]], crowd: 0.9, exposure: 1.05 },
+  mela: { name: 'Mela by night', open: true, night: true, mat: ['#a06a40', '#98633a'], lobby: '#8a5a36', line: '#fff3dc', floor: 0x4a3a28, sky: ['#0a1230', '#3a2a35'], fog: [0x141528, 24, 80], hemi: [0x8fa4d8, 0x5a3520, 0.8], sun: [0xffd9a0, 2.4, [3, 11, 4]], crowd: 1, exposure: 1.1 },
+  hall: { name: 'District hall', tiers: 6, mat: ['#c2562b', '#b84f26'], lobby: '#e2b45e', line: '#fff6e6', floor: 0x2a211c, sky: ['#0d0f14', '#1b1713'], fog: [0x0f1014, 24, 70], hemi: [0xffe9cf, 0x3a2417, 0.75], sun: [0xfff1dc, 2.7, [-4, 12, 6]], crowd: 0.8, exposure: 1.05, board: 'DISTRICT CUP' },
+  arena: { name: 'City arena', tiers: 10, mat: ['#2440b4', '#213ba8'], lobby: '#e8742a', line: '#f4f6fa', floor: 0x0d1018, sky: ['#05070d', '#0c1120'], fog: [0x070a12, 26, 74], hemi: [0xc3d4ff, 0x1c2030, 0.7], sun: [0xfff4e4, 3, [-4, 12, 6]], crowd: 0.95, exposure: 1.05, board: 'KABADDI ONLINE' },
+  final: { name: 'The final', tiers: 10, mat: ['#8f1f2c', '#861b28'], lobby: '#e9ad35', line: '#fff7e8', floor: 0x0d0b0e, sky: ['#050508', '#170d10'], fog: [0x0b080c, 26, 74], hemi: [0xffe3c4, 0x241318, 0.65], sun: [0xffeccd, 3.2, [-3, 12, 5]], crowd: 1, exposure: 1.1, board: 'THE FINAL', beams: true },
+};

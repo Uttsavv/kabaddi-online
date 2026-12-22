@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures a build on an emulated phone: WebGL draw calls and triangles per frame
 // (counted at the GL API, so it works on any build), canvas pixels, and frame times.
-// Usage: node tools/perf.mjs [raid|raidlab ...] [--tiers low,mid] [--committed] [--shots DIR] [--budget] [--json]
+// Usage: node tools/perf.mjs [raid|raidlab|game ...] [--tiers low,mid] [--committed] [--shots DIR] [--budget] [--json]
 // --budget fails the run when a build exceeds PHONE_BUDGET from raid/src/render.js.
 // Frame times come from software GL (SwiftShader) in CI: compare them between runs, not with a real phone.
 import { launch, fileUrl } from './browser.mjs';
@@ -48,6 +48,10 @@ async function measure(page, build, tier) {
   if (build === 'raidlab') {
     await page.waitForFunction(() => !document.getElementById('goBtn').classList.contains('hide'), null, { timeout: 60000 });
     await page.tap('#goBtn');
+  } else if (build === 'game') {
+    await page.waitForFunction(() => window.GAME, null, { timeout: 60000 });
+    await page.evaluate(() => window.GAME.act.start());
+    await page.waitForFunction(() => window.GAME.game.session.match.h.phase === 'raid', null, { timeout: 60000 });
   } else {
     await page.waitForFunction(() => document.getElementById('play'), null, { timeout: 60000 });
     await page.waitForTimeout(3000);
@@ -74,7 +78,7 @@ async function measure(page, build, tier) {
 
 const browser = await launch();
 const out = [];
-for (const b of builds.length ? builds : ['raidlab', 'raid']) for (const tier of tiers) {
+for (const b of builds.length ? builds : ['raidlab', 'raid', 'game']) for (const tier of tiers) {
   const ctx = await browser.newContext(PHONE);
   const page = await ctx.newPage();
   const errors = [];
