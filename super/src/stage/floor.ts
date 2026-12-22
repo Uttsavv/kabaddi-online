@@ -1,35 +1,33 @@
 import * as THREE from 'three';
-import { COURT, type GameEvent, type PlayerView, type Pose, type RaidView } from '../contract';
-import { JOINT } from './shades';
-import { OVERLAY, clamp, damp, ramp, smooth, type Shared } from './shared';
+import { COURT, type PlayerView, type Pose, type RaidView } from '../contract';
+import { JOINT, OVERLAY, clamp, damp, smooth, type Shared } from './shared';
 
-export const REACH = 2.2;
-const LONG_REACH = 1.3;
-const DASH = [2.6, 6] as const;
-const KIND = { contact: 0, print: 1, reach: 2, lane: 3, line: 4, ring: 5 } as const;
+/** From this far a touch would land, when the view does not say whom it would go for. */
+export const REACH = 1.7;
+const KIND = { contact: 0, own: 1, touch: 2, threat: 3, line: 4 } as const;
 const STRIDE = 12;
-export const MARKS = 14 * 3 + 40;
-const WHITE = new THREE.Color(1, 0.95, 0.85);
-const COLD = new THREE.Color(0.55, 0.62, 0.75);
+export const MARKS = 14 * 3 + 10;
+const PALE = new THREE.Color(1, 0.97, 0.88);
+const GOLD = new THREE.Color(1, 0.72, 0.06);
+const ALARM = new THREE.Color(1, 0.035, 0.03);
+const NEVER = new Set<PlayerView['act']>(['touched', 'bench', 'down', 'pinned', 'hold', 'celebrate', 'dejected', 'ready']);
 
-/** What the simulation adds to the shared view: whom a touch would go for, and how likely it is to land. */
-type Aim = RaidView & { readonly mark?: number };
-type Guard = PlayerView & { readonly open?: number };
-/** From here on a plain touch is worth throwing. */
-export const OPEN = 0.55;
+/** What the simulation may add to the shared view, each an id or -1: whom a touch would go for now, and whose tackle arrives next. */
+type Aim = RaidView & { readonly mark?: number; readonly tackler?: number };
 
-/** Everything painted on the mat, in one draw: contact shadows, the reach arc, footprints that glow as a defender coils, the dash lane and the way home. */
+/** Everything drawn on the mat, in one draw: contact shadows, three quiet foot markers and the midline when points ride on it. */
 export class Floor {
   readonly mesh: THREE.Mesh;
-  readonly tagged = new Set<number>();
   count = 0;
+  /** Man a touch would go for now, or -1. */
+  aim = -1;
   private readonly data = new Float32Array(MARKS * STRIDE);
   private readonly buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
   private readonly geometry = new THREE.InstancedBufferGeometry();
-  private readonly near = new Float32Array(16);
-  private home = 0;
-  private ring = 0;
-  private ripe = 0;
+  private readonly touch = new Float32Array(16);
+  private readonly threat = new Float32Array(16);
+  private own = 0;
+  private stake = 0;
 
   constructor(private readonly shared: Shared) {
     this.buffer.setUsage(THREE.DynamicDrawUsage);
@@ -40,73 +38,63 @@ export class Floor {
     g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       ...OVERLAY,
-      uniforms: { uTime: shared.time },
       vertexShader: /* glsl */ `
         attribute vec4 aAt, aForm, aTint;
-        varying vec2 vP; flat varying vec4 vForm, vTint; flat varying float vKind;
+        varying vec2 vP; flat varying vec4 vForm; flat varying vec3 vTint; flat varying float vKind;
         void main() {
-          vP = position.xz * aForm.xy; vForm = aForm; vTint = aTint; vKind = aAt.w;
+          vP = position.xz * aForm.xy; vForm = aForm; vTint = aTint.rgb; vKind = aAt.w;
           float c = cos(aAt.z), s = sin(aAt.z);
           vec4 mv = viewMatrix * vec4(aAt.x + vP.x * c - vP.y * s, 0.008 + 0.002 * step(0.5, aAt.w), aAt.y + vP.x * s + vP.y * c, 1.0);
           mv.xyz *= 0.999;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime;
-        varying vec2 vP; flat varying vec4 vForm, vTint; flat varying float vKind;
+        varying vec2 vP; flat varying vec4 vForm; flat varying vec3 vTint; flat varying float vKind;
+        float line(float d, float half_) { float w = fwidth(d) * 0.9; return smoothstep(half_ + w, half_ - w, abs(d)); }
         void main() {
           float p = vForm.z, a = vForm.w;
           vec2 q = vP / vForm.xy;
-          if (vKind < 0.5) { float d = max(0.0, 1.0 - length(q)); gl_FragColor = vec4(0.0, 0.0, 0.0, min(0.92, d * d * a)); return; }
-          float v = 0.0;
-          if (vKind < 1.5) {
-            float r = length(q);
-            v = pow(max(0.0, 1.0 - r), 1.6) * (0.55 + 0.45 * p) + smoothstep(0.10, 0.0, abs(r - 0.72 + 0.35 * p)) * p * 0.7;
-          } else if (vKind < 2.5) {
-            float x = vP.x + p, r = length(vec2(x, vP.y)), s = atan(vP.y, x) * p / vForm.y;
-            float w = fwidth(r) + 0.012, fade = max(0.0, 1.0 - s * s);
-            v = smoothstep(0.03 + w, 0.03, abs(r - p)) * fade + smoothstep(p - 0.55, p, r) * step(r, p) * fade * 0.22;
-          } else if (vKind < 3.5) {
-            float along = q.x * 0.5 + 0.5, m = along * vForm.x * 2.0;
-            float chev = fract(m * 1.4 - abs(q.y) * 0.8 - uTime * p);
-            v = smoothstep(1.0, 0.86, abs(q.y)) * (0.10 + 0.40 * smoothstep(0.42, 0.5, chev) * smoothstep(1.0, 0.9, chev)) * smoothstep(0.0, 0.25, along) * smoothstep(1.0, 0.97, along)
-              + smoothstep(0.93, 0.965, along) * smoothstep(1.0, 0.985, along) * 0.8;
-          } else if (vKind < 4.5) v = (exp(-q.x * q.x * 9.0) * 0.45 + smoothstep(0.2, 0.05, abs(q.x))) * smoothstep(1.0, 0.8, abs(q.y));
-          else {
-            float r = length(q), w = fwidth(r);
-            v = smoothstep(p + w, p, abs(r - 0.86)) * (0.6 + 0.4 * step(0.5, fract(atan(q.y, q.x) * 0.9549 + uTime * 0.25)));
-          }
-          v *= a;
+          if (vKind < 0.5) { float d = max(0.0, 1.0 - length(q)); gl_FragColor = vec4(0.0, 0.0, 0.0, min(0.72, d * d * a)); return; }
+          float r = length(vP), v = 0.0;
+          if (vKind < 1.5) v = line(r - 0.42, 0.016);
+          else if (vKind < 2.5) v = line(r - 0.52, 0.030) + 0.14 * smoothstep(0.52, 0.30, r);
+          else if (vKind < 3.5) {
+            float fill = 0.62 * p, point = vP.x - 0.62;
+            v = line(r - 0.62, 0.026) + 0.50 * smoothstep(fill + 0.02, fill - 0.02, r)
+              + smoothstep(0.02, -0.02, abs(vP.y) - (0.26 - point) * 0.8) * step(0.06, point) * step(point, 0.26);
+          } else v = 0.75 * line(vP.x, 0.045) + 0.26 * exp(-abs(vP.x) * 6.0) * smoothstep(1.0, 0.8, abs(q.x));
+          v = min(v, 1.0) * a;
           if (v < 0.003) discard;
-          gl_FragColor = vec4(vTint.rgb * v, v * vTint.a);
+          gl_FragColor = vec4(vTint * v, v * 0.8);
         }`,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
   }
 
-  private mark(kind: number, x: number, z: number, angle: number, half: number, wide: number, form: number, alpha: number, c: THREE.Color, gain = 1, cover = 0): void {
+  private mark(kind: number, x: number, z: number, angle: number, half: number, wide: number, form: number, alpha: number, c: THREE.Color): void {
     if (this.count >= MARKS || alpha <= 0.004) return;
     const d = this.data, o = this.count++ * STRIDE;
     d[o] = x; d[o + 1] = z; d[o + 2] = angle; d[o + 3] = kind;
     d[o + 4] = half; d[o + 5] = wide; d[o + 6] = form; d[o + 7] = alpha;
-    d[o + 8] = c.r * gain; d[o + 9] = c.g * gain; d[o + 10] = c.b * gain; d[o + 11] = cover;
+    d[o + 8] = c.r; d[o + 9] = c.g; d[o + 10] = c.b;
   }
 
   private contact(x: number, z: number, h: number, size: number, dark: number, fall: number): void {
     const s = size + h * 0.35;
-    this.mark(KIND.contact, x, z, 0, s, s, 0, dark / (1 + h * fall), WHITE);
+    this.mark(KIND.contact, x, z, 0, s, s, 0, dark / (1 + h * fall), PALE);
   }
 
   clear(): void {
-    this.tagged.clear();
-    this.near.fill(0);
-    this.home = 0;
+    this.touch.fill(0);
+    this.threat.fill(0);
+    this.own = this.stake = 0;
   }
 
-  update(raid: Aim, events: readonly GameEvent[], poses: readonly Pose[], dt: number): void {
-    for (const e of events) if (e.kind === 'tag') this.tagged.add(e.target);
+  /** `quiet` hides every marker, for shots that are not play. */
+  update(raid: Aim, poses: readonly Pose[], dt: number, quiet: boolean): void {
     this.count = 0;
+    this.aim = -1;
     const P = raid.players;
     let r: PlayerView | null = null;
     for (let i = 0; i < P.length; i++) {
@@ -115,59 +103,34 @@ export class Floor {
       if (!w) continue;
       for (let f = 0; f < 2; f++) {
         const j = f ? JOINT.footR : JOINT.footL, t = f ? JOINT.toeR : JOINT.toeL;
-        const x = (w[j]! + w[t]!) / 2, z = (w[j + 2]! + w[t + 2]!) / 2, h = Math.max(0, w[j + 1]! - 0.08);
-        this.contact(x, z, h, 0.3, 1.25, 6);
+        this.contact((w[j]! + w[t]!) / 2, (w[j + 2]! + w[t + 2]!) / 2, Math.max(0, w[j + 1]! - 0.08), 0.27, 1.1, 6);
       }
-      this.contact(w[JOINT.hips]!, w[JOINT.hips + 2]!, Math.max(0, w[JOINT.hips + 1]! - 0.15), 0.75, 0.7, 1.1);
+      this.contact(w[JOINT.hips]!, w[JOINT.hips + 2]!, Math.max(0, w[JOINT.hips + 1]! - 0.15), 0.75, 0.6, 1.1);
     }
     if (!r) return;
-    const live = raid.phase === 'raid', attack = raid.raidingSide === 0 ? 1 : -1, held = r.act === 'struggle' || r.act === 'pinned';
-    const team = ramp(r.side), reach = REACH * (r.awake ? LONG_REACH : 1), time = this.shared.time.value;
-    let best = Infinity, pick = -1;
+    const live = raid.phase === 'raid' && !quiet, held = r.act === 'struggle' || r.act === 'pinned';
+    this.stake = damp(this.stake, live && (raid.tags > 0 || raid.bonusTaken || held) ? 1 : 0, 4, dt);
+    this.mark(KIND.line, 0, 0, 0, 0.6, COURT.halfWidth, 0, this.stake * (0.85 + 0.15 * Math.sin(this.shared.time.value * 3)), PALE);
+
+    let near = REACH;
+    for (const p of P) {
+      if (p.side === r.side || !p.onMat || NEVER.has(p.act)) continue;
+      const d = Math.hypot(p.x - r.x, p.z - r.z);
+      if (raid.mark === undefined ? d < near : p.id === raid.mark) { this.aim = p.id; near = d; }
+    }
+    if (!live || held) this.aim = -1;
     for (let i = 0; i < P.length; i++) {
-      const p = P[i]!, w = poses[i]?.world, k = i & 15;
+      const p = P[i]!, k = i & 15;
       if (p.side === r.side) continue;
-      if (p.id === raid.mark) pick = i;
-      const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
-      const open = live && !held && p.onMat && !this.tagged.has(p.id) && (p.act === 'move' || p.act === 'windup' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'stagger');
-      this.near[k] = damp(this.near[k]!, open ? smooth(reach + 1.5, reach, d) * (d < reach ? 1 : 0.5) : 0, 14, dt);
-      const n = this.near[k]!;
-      if (n > 0.02) {
-        const hot = d < reach;
-        this.mark(KIND.reach, r.x + (dx / d) * reach, r.z + (dz / d) * reach, Math.atan2(dz, dx), 0.62, reach * (hot ? 0.62 : 0.46), reach, n, hot ? team.hot : team.main, hot ? 1.0 : 0.6);
-        if (hot && raid.mark === undefined && d < best) { best = d; pick = i; }
-      }
-      if (!live || !w || !p.onMat) continue;
-      const winding = p.act === 'windup', coil = winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
-      if (coil > 0.02) {
-        const rate = p.actSpan > 0 && winding ? clamp(p.actTime / p.actSpan, 0, 1) : 0, c = ramp(p.side);
-        const beat = winding ? 0.8 + 0.2 * Math.sin(time * 40) : 1;
-        for (let f = 0; f < 2; f++) {
-          const j = f ? JOINT.toeR : JOINT.toeL;
-          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.42 + 0.2 * rate, 0.3, rate, coil * beat, winding ? c.hot : c.main, 1.2 + 1.6 * rate);
-        }
-      }
+      const coming = live && p.onMat && (p.act === 'windup' || p.act === 'tackle'), warn = !live || !p.onMat || p.act !== 'move' ? 0 : p.id === raid.tackler ? 0.8 : p.id === this.aim ? 0 : smooth(0.8, 1, p.intent) * 0.6;
+      this.touch[k] = damp(this.touch[k]!, p.id === this.aim && !coming ? 1 : 0, 16, dt);
+      this.threat[k] = damp(this.threat[k]!, coming ? 1 : warn, coming ? 24 : 12, dt);
+      this.mark(KIND.touch, p.x, p.z, 0, 0.6, 0.6, 0, this.touch[k]! * 0.95, GOLD);
+      const rate = p.act === 'windup' && p.actSpan > 0 ? clamp(p.actTime / p.actSpan, 0, 1) : p.act === 'tackle' ? 1 : 0;
+      this.mark(KIND.threat, p.x, p.z, Math.atan2(r.z - p.z, r.x - p.x), 0.95, 0.95, rate, this.threat[k]! * 0.95, ALARM);
     }
-    const aim = pick >= 0 && live && !held ? (P[pick] as Guard) : null, ripe = aim ? smooth(OPEN - 0.2, OPEN, aim.open ?? 1) : 0;
-    this.ripe = damp(this.ripe, ripe, ripe > this.ripe ? 30 : 10, dt);
-    if (aim) {
-      // A thin pale ring says he is in reach, a thick bright one says he is open.
-      const k = this.ripe, size = 0.66 - 0.06 * k * Math.sin(time * 16), dx = aim.x - r.x, dz = aim.z - r.z, d = Math.hypot(dx, dz) || 1, gap = d - 1.05;
-      this.mark(KIND.ring, aim.x, aim.z, 0, size, size, 0.03 + 0.09 * k, 0.75 + 0.25 * k, k > 0.5 ? team.hot : WHITE, 0.8 + 1.1 * k);
-      if (gap > 0.1) this.mark(KIND.lane, r.x + (dx / d) * (0.45 + gap / 2), r.z + (dz / d) * (0.45 + gap / 2), Math.atan2(dz, dx), gap / 2, 0.15, 3, 0.35 + 0.65 * k, k > 0.5 ? team.hot : WHITE, 0.6 + 0.7 * k);
-    }
-    this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
-    this.mark(KIND.ring, r.x, r.z, 0, 0.5, 0.5, 0.035, this.ring * 0.4, team.main, 1);
-    if (live && r.act === 'charge') {
-      const l = (DASH[0] + (DASH[1] - DASH[0]) * r.charge) * (r.awake ? LONG_REACH : 1), full = r.charge > 0.97;
-      this.mark(KIND.lane, r.x + (Math.cos(r.yaw) * l) / 2, r.z + (Math.sin(r.yaw) * l) / 2, r.yaw, l / 2, 0.42, 3.4, 0.5 + 0.5 * r.charge, full ? team.hot : team.main, 1.1 + r.charge);
-    }
-    const depth = r.x * attack, earned = raid.tags > 0 || raid.bonusTaken || held;
-    this.home = damp(this.home, live && earned ? 1 : 0, 5, dt);
-    if (this.home > 0.02) {
-      this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * (0.5 + 0.2 * Math.sin(time * 5)), team.main, 1.5);
-      if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.26, 2.2, this.home * 0.34, COLD, 0.8);
-    }
+    this.own = damp(this.own, live && !held && r.y < 0.2 ? 1 : 0, 8, dt);
+    this.mark(KIND.own, r.x, r.z, 0, 0.5, 0.5, 0, this.own * 0.6, PALE);
   }
 
   flush(): void {

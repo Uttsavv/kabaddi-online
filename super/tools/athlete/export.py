@@ -51,7 +51,7 @@ for l in(0,1):
         if f is None: continue
         if i==0: f=f[~DEEP[f].all(1)]
         use,inv=np.unique(f,return_inverse=True); f2=inv.reshape(-1,3); cloth=p['name'] in('jersey','shorts'); e=rim(p,f,use) if cloth else None; m=0 if e is None else len(e); ix=None if e is None else np.tile(np.concatenate([e[:,0],e[:,1]]),2); ex=lambda a:a if ix is None else np.concatenate([a,a[ix]])
-        W=(WSK if i==0 else p['W'])[use]; page=p['vpage'][use] if 'vpage' in p else np.full(len(use),p['page']); lips=255*ss(.0065,.0015,np.linalg.norm(p['pos'][REF][use][:,None]-B[REF]['X'][D['H']['mouth']][None],axis=2).min(1)) if i==0 else np.zeros(len(use))
+        W=(WSK if i==0 else p['W'])[use]; page=p['vpage'][use] if 'vpage' in p else np.full(len(use),p['page']); lips=np.full(len(use),255) if p['kind']==4 else 255*ss(.0065,.0015,np.linalg.norm(p['pos'][REF][use][:,None]-B[REF]['X'][D['H']['mouth']][None],axis=2).min(1)) if i==0 else np.zeros(len(use))
         for b in BUILDN:
             P=(CV[b][0] if i==0 else p['pos'][b])[use]; N=unit(p['nrm'][b][use]); T=tangent(p,b,LOD[0][i],LOD[1][i])[use]
             if b==REF: sg=T[:,3]
@@ -67,7 +67,7 @@ for l in(0,1):
     meta['lods'].append(dict(vertices=n,triangles=tri,morphVertices=nm,parts=parts,uv=put(np.round(np.clip(np.concatenate(out['uv']),0,1)*65535).astype('<u2')),joint=put(ix.astype('u1')),weight=put(q.astype('u1')),kind=put(np.concatenate(out['kind']).astype('u1')),sign=put(np.concatenate(out['sign']).astype('i1')),index=put(np.concatenate(out['F']).astype('<u2')),morph=put(np.round(np.clip(M,-.12,.12)/(.12/32767)).astype('<i2')))); print('lod',l,'verts',n,'tris',tri,'moving',nm)
     for b in BUILDN:
         P,N,T=G[b]; h=HR[b,l]; nh=len(h['V']); src=cKDTree(P[:nm]).query(h['V'])[1] if nh else np.zeros(0,int)
-        POS[b].append(dict(position=put(i16(P)),frame=put(np.c_[octa(N),octa(T)]),hair=dict(vertices=nh,triangles=len(h['F']),position=put(i16(h['V'])),frame=put(np.c_[octa(h['n']),octa(h['t'])] if nh else np.zeros((0,4),'i1')),uv=put(np.round(h['uv']*65535).astype('<u2')),source=put(src.astype('<u2')),flex=put(np.round(h['flex']*100).astype('u1')),index=put(h['F'].astype('<u2')))))
+        POS[b].append(dict(position=put(i16(P)),frame=put(np.c_[octa(N),octa(T)]),hair=dict(vertices=nh,triangles=len(h['F']),position=put(i16(h['V'])),frame=put(np.c_[octa(h['n']),octa(h['t'])] if nh else np.zeros((0,4),'i1')),uv=put(np.round(h['uv']*65535).astype('<u2')),source=put(src.astype('<u2')),flex=put(np.round(h['flex']*100).astype('u1')),cut=put(np.round(np.clip(h['thr'],0,1)*250).astype('u1')),index=put(h['F'].astype('<u2')))))
 EYE=dict(kiran=[.072,.036,.020],rohit=[.075,.038,.021],harsh=[.066,.034,.020])
 for b in BUILDN:
     J=B[b]['J'].copy(); r=BY[b]
@@ -75,7 +75,7 @@ for b in BUILDN:
         for t,a,c in(('upperTwist','upperArm','foreArm'),('foreTwist','foreArm','hand'),('thighTwist','thigh','calf')): J[BI[t+S]]=(J[BI[a+S]]+J[BI[c+S]])/2
     lp=D['H']['eyeL']; P=B[b]['X'][lp]; mv=D['parts'][[p['name'] for p in PT].index('lidL')]['morph'][0][:len(lp)]*B[b]['k']; mid=np.abs(P[:,0]-P[:,0].mean())<.006; up=P[:,1]>P[:,1].mean(); gap=P[mid&up,1].mean()-P[mid&~up,1].mean(); close=mv[mid&~up,1].mean()-mv[mid&up,1].mean()
     g=lambda n:float(J[BI[n],1]); T=g('neck')-g('hips'); s=r['height']/1.83
-    meta['builds'].append(dict(name=b,height=round(float(B[b]['X'][:,1].max()),4),scale=round(float(B[b]['k']),5),blink=round(float(np.clip(gap/close*1.16,.7,1.7)),3),rest=[round(float(x),5) for x in J.ravel()],label=[round(v,4) for v in(g('hips')+T*.600,.325*s,g('upperArmL')-.115*s,.150*s)],shorts=[round(v,4) for v in(-.112*s,g('thighL')-.108*s,.098*s)],eyes=[[round(float(v),5) for v in D['eyeC'][b][q][0]] for q in 'LR'],tint=[round(float(v),4) for v in np.array(r['tone'])/TONE],hair=[.0088,.0070,.0062],iris=EYE.get(b,[.050,.026,.016]),shoe=[round(float(((v+.055)/1.055)**2.4 if v>.04 else v/12.92),4) for v in r['shoe']],lids=.04,lods=POS[b])); print(b,'blink',meta['builds'][-1]['blink'],'gap mm',round(1000*gap,1),'close',round(1000*close,1))
+    meta['builds'].append(dict(name=b,height=round(float(B[b]['X'][:,1].max()),4),scale=round(float(B[b]['k']),5),blink=round(float(np.clip(gap/close*1.16,.7,1.7)),3),rest=[round(float(x),5) for x in J.ravel()],label=[round(v,4) for v in(g('hips')+T*.600,.400*s,g('upperArmL')-.123*s,.290*s)],shorts=[round(v,4) for v in(-.112*s,g('thighL')-.108*s,.105*s)],curl=float(r['cut'] in('curls','wave')),eyes=[[round(float(v),5) for v in D['eyeC'][b][q][0]] for q in 'LR'],tint=[round(float(v),4) for v in np.array(r['tone'])/TONE],hair=[.0100,.0076,.0064],iris=EYE.get(b,[.050,.026,.016]),shoe=[round(float(((v+.055)/1.055)**2.4 if v>.04 else v/12.92),4) for v in r['shoe']],lids=.04,lods=POS[b])); print(b,'blink',meta['builds'][-1]['blink'],'gap mm',round(1000*gap,1),'close',round(1000*close,1))
 from fontTools.ttLib import TTFont; from PIL import ImageDraw,ImageFont
 FT=O+'archivo.ttf'; f=TTFont(REPO+'/node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'); f.flavor=None; f.save(FT)
 CH='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-. '; cw,ch=96,112; ft=ImageFont.truetype(FT,104); ft.set_variation_by_axes([850,88] if ft.get_variation_axes()[0]['name'] in(b'Weight','Weight') else [88,850])
@@ -93,7 +93,7 @@ if '--geo' not in sys.argv:
     for n in('body','kit_ember','kit_volt','gear'): sv(tex(n+'_col'),n+'_c',84)
     for n in('body','kit','gear','detail'): sv(tex(n+'_nrm'),n+'_n',84)
     for n in('head','body','kit','gear'): sv(tex(n+'_aux'),n+'_m',86,512)
-    h=np.asarray(Image.open(O+'tex/hair.png')); Image.fromarray(np.hstack([h[...,0],h[...,1]])).save(OUT+'hair.webp',quality=80,method=6); sv(tex('eye'),'eye',90)
+    h=np.asarray(Image.open(O+'tex/hair.png')); Image.fromarray(np.vstack([np.hstack([h[...,0],h[...,1]]),np.hstack([h[...,2],h[...,3]])])).save(OUT+'hair.webp',quality=80,method=6); sv(tex('eye'),'eye',90)
     for n in('folds_a','folds_am','folds_b','folds_bm'): sv(tex(n),n,86,512)
     sv(tex('detail_aux'),'detail_m',90)
 print('total MB',sum(os.path.getsize(OUT+f) for f in os.listdir(OUT))/1e6)

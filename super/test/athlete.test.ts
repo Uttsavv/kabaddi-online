@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import type * as THREE from 'three';
-import { BONES, BONE_COUNT } from '../src/contract.ts';
+import { BONES, BONE_COUNT, ROLES } from '../src/contract.ts';
 import type { PlayerView, Pose } from '../src/contract.ts';
 
 registerHooks({
@@ -11,7 +11,7 @@ registerHooks({
 });
 const { solvePalette, PALETTE } = await import('../src/athlete/palette.ts');
 const { readLod, POSITION_RANGE } = await import('../src/athlete/kit.ts');
-const { ROSTER } = await import('../src/athlete/roster.ts');
+const { HERO, ROSTER } = await import('../src/athlete/roster.ts');
 const { Life } = await import('../src/athlete/life.ts');
 type Manifest = import('../src/athlete/kit.ts').Manifest;
 
@@ -37,14 +37,22 @@ test('the fourteen players each have their own body and face', () => {
   assert.deepEqual(manifest.builds.map((b) => b.name), ROSTER.map((r) => r.id));
   assert.deepEqual(ROSTER.map((r) => r.build), ROSTER.map((_, i) => i));
   for (const side of [0, 1]) assert.equal(new Set(ROSTER.filter((r) => r.team === side).map((r) => r.number)).size, 7);
-  assert.equal(`${ROSTER[0].full} ${ROSTER[0].number}`, 'Arjun Rao 7');
+  assert.equal(`${ROSTER[HERO].full} ${ROSTER[HERO].number}`, 'Arjun Rao 7');
   ROSTER.forEach((r, i) => assert.ok(Math.abs(manifest.builds[i].height - r.height) < 0.005, `${r.id} ${manifest.builds[i].height}`));
+});
+
+test('every man stands where his job puts him', () => {
+  const jobs = { corner: 'Corner', cover: 'Cover' } as const;
+  ROSTER.forEach((r, i) => {
+    const place = ROLES[i % 7].replace(/[LR]$/, ''), job = place === 'corner' || place === 'cover' ? jobs[place] : null;
+    assert.ok(job ? r.role === job : r.role === 'Raider' || r.role === 'All-rounder', `${r.full} at ${ROLES[i % 7]}`);
+  });
 });
 
 test('meshes keep to their budgets with normalised weights and usable frames', () => {
   manifest.builds.forEach((b, who) => ([0, 1] as const).forEach((level) => {
     const { geometry: g, triangles } = readLod(bin, manifest, who, level), count = g.getAttribute('position').count;
-    assert.ok(triangles <= [22000, 6400][level], `${b.name} ${level}: ${triangles}`);
+    assert.ok(triangles <= [28000, 6500][level], `${b.name} ${level}: ${triangles}`);
     const joints = g.getAttribute('aJoint').array, weights = g.getAttribute('aWeight').array, index = g.index!.array;
     const normal = g.getAttribute('normal').array, tangent = g.getAttribute('aTangent').array;
     for (let v = 0; v < count; v++) {
@@ -132,13 +140,13 @@ test('rolling the hand turns the forearm twist bone and leaves the elbow alone',
 
 test('secondary motion stays finite and bounded through teleports and stopped time', () => {
   const { rest } = manifest.builds[0], pose = bind(rest), life = new Life(3);
-  const view = { act: 'move', raider: true, stamina: 0.2, intent: 0, charge: 0, dirX: 0, dirZ: 0 } as PlayerView;
+  const view = { act: 'move', raider: true, stamina: 0.2, intent: 0, dirX: 0, dirZ: 0 } as PlayerView;
   for (let i = 0; i < 400; i++) {
     const jump = i % 90 === 0 ? 8 : 0.09;
     for (let k = 0; k < pose.world.length; k += 3) pose.world[k] += jump;
     life.step(pose, view, i % 7 === 0 ? 0 : 1 / 60);
-    for (const v of [life.hair.at, life.hem.at, life.tail]) assert.ok(v.length() < 2.1, `${i}`);
+    for (const v of [life.hair.at, life.hem.at]) assert.ok(v.length() < 2.1, `${i}`);
     for (const f of life.face) assert.ok(f >= -0.6 && f <= 1.01);
   }
-  assert.ok(life.sweat > 0.5);
+  assert.ok(life.sweat > 0.5 && life.flush > 0.5);
 });

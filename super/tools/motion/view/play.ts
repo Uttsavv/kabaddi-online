@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import type { RaidView } from '../../../src/contract.ts';
 import type { Raid } from '../../../src/sim/index.ts';
+import type { Pilot } from './pilots.ts';
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -10,21 +11,27 @@ registerHooks({
   },
 });
 
-const REST = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
+const REST = { moveX: 0, moveZ: 0, touch: false, dodge: false };
 
 /** Opens raids in the real simulation. `side` -1 lets robots play both teams. */
-export async function sessions(): Promise<(seed: number, side: 0 | -1, difficulty?: 'easy' | 'normal' | 'hard', defenders?: number, mode?: 'raid' | 'match') => Raid> {
+export async function sessions(): Promise<(seed: number, side: 0 | -1, difficulty?: 'easy' | 'normal' | 'hard', mode?: 'raid' | 'match') => Raid> {
   const { loadSim, Raid: Game } = await import('../../../src/sim/index.ts');
   const sim = await loadSim(readFileSync(new URL('../../../assets/sim.wasm', import.meta.url)));
-  return (seed, side, difficulty = 'hard', defenders = 7, mode = 'raid') => new Game(sim, { seed, difficulty, humanSide: side, humanSlot: 0, mode, defenders });
+  return (seed, side, difficulty = 'hard', mode = 'raid') => new Game(sim, { seed, difficulty, humanSide: side, humanSlot: 0, mode });
 }
 
-/** A match played with robots on both sides. */
-export async function play(seed: number): Promise<{ view: RaidView; events: Raid['events']; step(): number }> {
-  const raid = (await sessions())(seed, -1, 'hard', 7, 'match');
+/** A raid flown by a pilot, or a match between robots when none is named. */
+export async function play(seed: number, pilot?: Pilot): Promise<{ view: RaidView; events: Raid['events']; step(): number }> {
+  const open = await sessions(), raid = pilot ? open(seed, 0) : open(seed, -1, 'hard', 'match');
+  let t = 0;
   return {
     view: raid.view,
     events: raid.events,
-    step() { raid.step(REST); return raid.view.flow / 60; },
+    step() {
+      const input = { ...REST };
+      if (raid.view.phase === 'raid') pilot?.(raid.view, ++t, input); else t++;
+      raid.step(input);
+      return raid.view.flow / 60;
+    },
   };
 }

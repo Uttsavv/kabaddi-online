@@ -129,13 +129,6 @@ def build():
                         + 0.5 * fill(loop, clap, 260, even(loop), 4, True) + 0.7 * fill(loop, trill, 2, even(loop), 5, True), ir, 0.3, IDLE, True)
     out['heat'] = finish(fill(loop, v['roar'], 420, even(loop), 6, True) + 0.8 * fill(loop, v['word'], 130, even(loop), 7, True) + 0.7 * fill(loop, clap, 2600, even(loop), 8, True)
                          + 0.8 * fill(loop, trill, 9, even(loop), 9, True), ir, 0.22, YELL, True)
-    beat, two = 0.4, 3.2
-    chant = np.zeros((d.n_of(two), 2))
-    for b in range(4):
-        chant += fill(two, v['word'], 90, lambda r, b=b: (b * 0.8 + r.normal(0, 0.028)) % two, 20 + b, True)
-        for c in (0, 1):
-            chant += 0.8 * fill(two, clap, 420, lambda r, b=b, c=c: (b * 0.8 + c * beat + r.normal(0, 0.02)) % two, 30 + b * 2 + c, True)
-    out['chant'] = finish(chant, ir, 0.2, YELL, True)
     swell = lambda s, a, h: np.interp(d.t_of(s), (0, a, a + h, s), (0.25, 1, 0.8, 0))[:, None]
     out['roar1'] = finish(fill(2.8, v['roar'], 170, burst(0.0, 0.3), 10) + 0.8 * fill(2.8, v['roar'], 120, burst(0.3, 0.8), 40) + 0.8 * fill(2.8, clap, 900, burst(0.25, 0.9), 11), ir, 0.22, YELL) * swell(2.8, 0.24, 0.8)
     out['roar2'] = finish(fill(2.8, v['roar'], 170, burst(0.02, 0.35), 12) + 0.8 * fill(2.8, v['word'], 70, burst(0.4, 0.7), 41) + fill(2.8, trill, 5, burst(0.3, 0.6), 13), ir, 0.22, YELL) * swell(2.8, 0.28, 0.8)
@@ -144,7 +137,7 @@ def build():
     out['aww'] = finish(fill(3.0, v['aww'], 220, burst(0.1, 0.25), 18), ir, 0.28, ROUND) * swell(3.0, 0.3, 0.8)
     out['gasp'] = finish(fill(1.3, [d.whisper(x, i) * 0.7 + x * 0.5 for i, x in enumerate(v['gasp'])], 200, burst(0.02, 0.07), 19), ir, 0.22, IDLE) * swell(1.3, 0.14, 0.25)
     for n in out:
-        if n not in ('bed', 'heat', 'chant'):
+        if n not in ('bed', 'heat'):
             out[n] = d.fade(out[n], 0.001, 0.15)
         out[n] = d.limit(d.lufs_to(out[n], -17), -1.5)
     return out, k

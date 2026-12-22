@@ -43,20 +43,17 @@ macro_rules! knobs {
 }
 
 knobs! {
-    [raider.forward] [raider.side] [raider.back] [raider.accel] [raider.brake] [raider.turn_run]
-    [defender.forward] [defender.accel] [defender.turn_run]
-    [tap_range] [tap_lunge] [tap_speed] [tap_recover_hit] [tap_recover_miss] [hand_reach] [foot_reach]
-    [charge_time] [charge_speed] [dash_min] [dash_max] [dash_speed] [dash_width] [dash_steer] [dash_recover_miss]
-    [step.distance] [step.span] [spin.distance] [leap.distance] [leap.height] [slide.distance] [evade_stamina] [stamina_regen]
-    [phantom_ticks] [phantom_flow] [phantom_raider] [stop_tap] [stop_dash] [stop_grab] [stop_burst] [finish_ticks] [finish_flow] [charge_flow]
-    [breath] [breath_tag] [charge_burn] [held_burn] [awake_burn]
-    [meter_tag] [meter_phantom] [awake_time] [awake_speed] [awake_range] [awake_strength]
-    [grip_start] [grip_join] [grip_rate] [pull] [heave] [drag_speed] [clasp_ticks] [max_holders]
-    [last_stand] [stand_speed] [stand_windup] [stand_grip]
-    [near_radius] [creep_radius] [spacing] [anger] [charge_fear]
-    [levels[0].reaction_ticks] [levels[0].windup] [levels[0].coordination] [levels[0].aim_error] [levels[0].feint] [levels[0].phantom_window]
-    [levels[1].reaction_ticks] [levels[1].windup] [levels[1].coordination] [levels[1].aim_error] [levels[1].feint] [levels[1].phantom_window]
-    [levels[2].reaction_ticks] [levels[2].windup] [levels[2].coordination] [levels[2].aim_error] [levels[2].feint] [levels[2].phantom_window]
+    [prowl.forward] [prowl.side] [prowl.back] [prowl.accel] [prowl.brake] [sprint.forward] [sprint.accel] [turn_home]
+    [defend.forward] [defend.side] [defend.back] [defend.accel]
+    [touch_range] [touch_startup] [touch_speed] [touch_recover[0]] [touch_recover[1]] [hand_reach] [foot_reach]
+    [feint_span] [feint_sight] [feint_tired] [feint_fade] [lure_time] [lure_speed]
+    [cut.distance] [cut.span] [cut.safe] [hop.distance] [hop_height] [dubki.distance] [dodge_stamina] [stamina_regen]
+    [slow_ticks] [slow_flow] [slow_pace] [stop_touch] [stop_grab] [finish_ticks] [finish_flow] [breath]
+    [grip_start] [grip_join] [grip_rate[0]] [grip_rate[1]] [heave] [lunge] [drag_speed[0]] [drag_speed[1]] [clasp_ticks] [max_holders] [shove]
+    [keep] [bait_keep] [anchor_speed] [gate_depth] [gate_gap]
+    [levels[0].reaction_ticks] [levels[0].windup] [levels[0].bite] [levels[0].slip] [levels[0].punish] [levels[0].guards] [levels[0].run] [levels[0].rest]
+    [levels[1].reaction_ticks] [levels[1].windup] [levels[1].bite] [levels[1].slip] [levels[1].punish] [levels[1].guards] [levels[1].run] [levels[1].rest]
+    [levels[2].reaction_ticks] [levels[2].windup] [levels[2].bite] [levels[2].slip] [levels[2].punish] [levels[2].guards] [levels[2].run] [levels[2].rest]
 }
 
 pub fn get(knob: usize) -> f32 {

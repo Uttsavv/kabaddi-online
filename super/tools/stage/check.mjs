@@ -28,18 +28,17 @@ try {
       const loaded = stage.renderer.info.programs.length, seen = new Set(), late = [], sum = {}, peak = {};
       let frames = 0;
       const known = new Set(stage.renderer.info.programs.map((p) => p.cacheKey));
-      for (let raid = 0; raid < 4; raid++) {
-        g.start('play');
-        for (let t = 0; t < 900 && g.raid.view.phase !== 'over'; t++) {
-          g.advance(1, false);
-          for (const e of g.raid.events) seen.add(e.kind);
-          if (t % 20 && !g.raid.events.length) continue;
-          stage.render();
-          frames++;
-          for (const p of stage.renderer.info.programs) if (!known.has(p.cacheKey)) { known.add(p.cacheKey); late.push(`${p.name || p.type} ${p.cacheKey.slice(0, 40)} at raid ${raid} tick ${t}`); }
-          const s = stage.stats, rows = { ...s.passes, total: [s.calls, s.triangles] };
-          for (const k in rows) for (let i = 0; i < 2; i++) { (sum[k] ??= [0, 0])[i] += rows[k][i]; (peak[k] ??= [0, 0])[i] = Math.max(peak[k][i], rows[k][i]); }
-        }
+      g.match();
+      for (let t = 0, over = 0; t < 1800; t++) {
+        g.advance(1, false);
+        if (g.screen === 'after' && ++over > 150) { over = 0; document.getElementById('next').click(); }
+        for (const e of g.raid.events) seen.add(e.kind);
+        if (t % 40 && !g.raid.events.some((e) => e.kind !== 'play')) continue;
+        stage.render();
+        frames++;
+        for (const p of stage.renderer.info.programs) if (!known.has(p.cacheKey)) { known.add(p.cacheKey); late.push(`${p.name || p.type} ${p.cacheKey.slice(0, 40)} at tick ${t}`); }
+        const s = stage.stats, rows = { ...s.passes, total: [s.calls, s.triangles] };
+        for (const k in rows) for (let i = 0; i < 2; i++) { (sum[k] ??= [0, 0])[i] += rows[k][i]; (peak[k] ??= [0, 0])[i] = Math.max(peak[k][i], rows[k][i]); }
       }
       for (const k in sum) sum[k] = sum[k].map((v) => Math.round(v / frames));
       const grab = () => {

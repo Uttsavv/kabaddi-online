@@ -2,7 +2,7 @@ import { BONES, BONE_COUNT } from '../contract.ts';
 import type { Bone, Pose, Skeleton } from '../contract.ts';
 import { J, JOINTS, PARENT } from './db.ts';
 import type { MotionDb } from './db.ts';
-import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, wrap } from './math.ts';
+import { clamp, len2, len3, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, wrap } from './math.ts';
 
 const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const CAPTURED: readonly number[] = (Object.keys(J) as (keyof typeof J)[]).map((n) => BONE[n]);
@@ -47,9 +47,9 @@ export class Body {
       this.fix[j * 4 + 3] = 1;
       for (let k = 0; k < 3; k++) this.off[j * 3 + k] = PARENT[j] < 0 ? 0 : r[CAPTURED[j] * 3 + k] - r[CAPTURED[PARENT[j]] * 3 + k];
     }
-    const len = (a: number) => Math.hypot(this.off[a * 3], this.off[a * 3 + 1], this.off[a * 3 + 2]);
+    const len = (a: number) => len3(this.off[a * 3], this.off[a * 3 + 1], this.off[a * 3 + 2]);
     const ref = (j: number, k: number) => db.rest[j * 3 + k] - db.rest[PARENT[j] * 3 + k];
-    const refLen = (j: number) => Math.hypot(ref(j, 0), ref(j, 1), ref(j, 2));
+    const refLen = (j: number) => len3(ref(j, 0), ref(j, 1), ref(j, 2));
     for (const [j, child] of ALIGN) {
       qbetween(this.fix, j * 4, this.off[child * 3], this.off[child * 3 + 1], this.off[child * 3 + 2], ref(child, 0), ref(child, 1), ref(child, 2));
       const k = len(child) / refLen(child);
@@ -102,15 +102,15 @@ export class Body {
   /** Two-bone solve from joint `a`, keeping the present bend plane. The end joint keeps its world rotation. */
   limb(a: number, tx: number, ty: number, tz: number, poleX: number, poleY: number, poleZ: number, poleW: number, reach = 0.9985) {
     const { g, p, off } = this, b = a + 1, c = a + 2;
-    const l1 = Math.hypot(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]), l2 = Math.hypot(off[c * 3], off[c * 3 + 1], off[c * 3 + 2]);
+    const l1 = len3(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]), l2 = len3(off[c * 3], off[c * 3 + 1], off[c * 3 + 2]);
     const ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
     let dx = tx - ax, dy = ty - ay, dz = tz - az;
-    const raw = Math.hypot(dx, dy, dz) || 1e-6;
-    const ex = p[c * 3] - ax, ey = p[c * 3 + 1] - ay, ez = p[c * 3 + 2] - az, el = Math.hypot(ex, ey, ez) || 1e-6;
+    const raw = len3(dx, dy, dz) || 1e-6;
+    const ex = p[c * 3] - ax, ey = p[c * 3 + 1] - ay, ez = p[c * 3 + 2] - az, el = len3(ex, ey, ez) || 1e-6;
     const near = Math.max(0, (l1 + l2) * 0.5 - raw) / el;
     if (near > 0) {
       dx += ex * near; dy += ey * near; dz += ez * near;
-      const k = raw / (Math.hypot(dx, dy, dz) || 1e-6);
+      const k = raw / (len3(dx, dy, dz) || 1e-6);
       dx *= k; dy *= k; dz *= k;
     }
     const d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.24, (l1 + l2) * reach);
@@ -124,18 +124,18 @@ export class Body {
     qrot(v1, 0, g, a * 4, 0, 0, a >= J.thighL ? 1 : -1);
     qrot(v1, 0, q0, 0, v1[0], v1[1], v1[2]);
     k = v1[0] * dx + v1[1] * dy + v1[2] * dz;
-    const hx = v1[0] - dx * k, hy = v1[1] - dy * k, hz = v1[2] - dz * k, hl = Math.hypot(hx, hy, hz) || 1;
-    let bl = Math.hypot(bx, by, bz) || 1e-6;
+    const hx = v1[0] - dx * k, hy = v1[1] - dy * k, hz = v1[2] - dz * k, hl = len3(hx, hy, hz) || 1;
+    let bl = len3(bx, by, bz) || 1e-6;
     const side = clamp((bx * hx + by * hy + bz * hz) / (hl * l1 * 0.08), 0, 1), m = (1 - side) / hl;
     bx = (bx / bl) * side + hx * m; by = (by / bl) * side + hy * m; bz = (bz / bl) * side + hz * m;
     k = poleX * dx + poleY * dy + poleZ * dz;
-    const px = poleX - dx * k, py = poleY - dy * k, pz = poleZ - dz * k, pl = Math.hypot(px, py, pz) || 1, w = poleW;
+    const px = poleX - dx * k, py = poleY - dy * k, pz = poleZ - dz * k, pl = len3(px, py, pz) || 1, w = poleW;
     bx = bx * (1 - w) + (px / pl) * w; by = by * (1 - w) + (py / pl) * w; bz = bz * (1 - w) + (pz / pl) * w;
-    bl = Math.hypot(bx, by, bz) || 1;
+    bl = len3(bx, by, bz) || 1;
     bx /= bl; by /= bl; bz /= bl; bl = 1;
     const o = LIMB_AT[a] * 3, ps = this.past[o] * dx + this.past[o + 1] * dy + this.past[o + 2] * dz;
     let ox = this.past[o] - dx * ps, oy = this.past[o + 1] - dy * ps, oz = this.past[o + 2] - dz * ps;
-    const ol = Math.hypot(ox, oy, oz);
+    const ol = len3(ox, oy, oz);
     if (ol > 0.35) {
       ox /= ol; oy /= ol; oz /= ol;
       const tx = dy * oz - dz * oy, ty = dz * ox - dx * oz, tz = dx * oy - dy * ox, turn = Math.atan2(bx * tx + by * ty + bz * tz, bx * ox + by * oy + bz * oz);
@@ -164,12 +164,12 @@ export class Body {
 
   /** Rolls the upper bone so the joint below bends about its own hinge. */
   private square(a: number, b: number, nx: number, ny: number, nz: number) {
-    const { g, off } = this, c = b + 1, leg = a >= J.thighL, n = (Math.hypot(nx, ny, nz) || 1) * (leg || a !== J.upperArmL ? 1 : -1);
+    const { g, off } = this, c = b + 1, leg = a >= J.thighL, n = (len3(nx, ny, nz) || 1) * (leg || a !== J.upperArmL ? 1 : -1);
     nx /= n; ny /= n; nz /= n;
     for (let j = a; j <= b; j++) {
       const k = j === a ? b : c;
       qrot(v0, 0, g, j * 4, leg ? 1 : 0, leg ? 0 : 1, 0);
-      const ox = off[k * 3], oy = off[k * 3 + 1], oz = off[k * 3 + 2], ol = Math.hypot(ox, oy, oz);
+      const ox = off[k * 3], oy = off[k * 3 + 1], oz = off[k * 3 + 2], ol = len3(ox, oy, oz);
       qrot(v1, 0, g, j * 4, ox / ol, oy / ol, oz / ol);
       const c1 = v0[0] * nx + v0[1] * ny + v0[2] * nz;
       const s1 = (v0[1] * nz - v0[2] * ny) * v1[0] + (v0[2] * nx - v0[0] * nz) * v1[1] + (v0[0] * ny - v0[1] * nx) * v1[2];
@@ -238,7 +238,7 @@ export class Body {
       qset(v4, 0, -q1[0], 0, 0, q1[3]);
       qmul(q0, 0, out, h, v4, 0);
       qlog(v0, 0, q0, 0);
-      const n = Math.hypot(v0[0], v0[1], v0[2]), k = n > 1.05 ? 1.05 / n : 1;
+      const n = len3(v0[0], v0[1], v0[2]), k = n > 1.05 ? 1.05 / n : 1;
       qaxis(q0, 0, n > 1e-6 ? v0[0] / n : 1, n > 1e-6 ? v0[1] / n : 0, n > 1e-6 ? v0[2] / n : 0, n * k);
       qaxis(q1, 0, 1, 0, 0, roll);
       qmul(out, h, q0, 0, q1, 0);
@@ -277,7 +277,7 @@ export class Body {
 
   /** Bone `b` takes the roll of bone `from` about its long axis: undone near the shoulder and hip, passed back along the forearm. */
   private twist(b: number, from: number, axis: number, sign: number) {
-    const { out } = this, x = out[from * 4 + axis] * sign, w = out[from * 4 + 3], l = Math.hypot(x, w) || 1;
+    const { out } = this, x = out[from * 4 + axis] * sign, w = out[from * 4 + 3], l = len2(x, w) || 1;
     qset(out, b * 4, axis === 0 ? x / l : 0, axis === 1 ? x / l : 0, 0, w / l);
   }
 

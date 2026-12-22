@@ -18,7 +18,7 @@ class Net(nn.Module):
         f=s.conv_first(x); f=f+s.conv_body(s.body(f)); up=lambda q:F.interpolate(q,scale_factor=2,mode='nearest'); f=s.l(s.conv_up1(up(f))); f=s.l(s.conv_up2(up(f))); return s.conv_last(s.l(s.conv_hr(f)))
 def enlarge():
     n=Net(); n.load_state_dict(torch.load(LAB+'/dl/esrgan.pth',weights_only=True)['params_ema']); n.eval(); im=np.asarray(Image.open(REPO+'/art/Portraits.png').convert('RGB')).astype(np.float32)/255; H=len(im); q=H/4
-    for i,b in enumerate(IDS):
+    for i,b in enumerate(r['name'].split()[0].lower() for r in json.load(open(REPO+'/studio/athlete/roster.json'))):
         r,c=divmod(i,4); y,x=round(r*q),round(c*q); t=torch.tensor(im[y:y+314 if r<3 else H,x:x+314 if c<3 else H].copy()).permute(2,0,1)[None]
         with torch.no_grad(): o=n(t)[0].clamp(0,1).permute(1,2,0).numpy()
         Image.fromarray((o*255+.5).astype(np.uint8)).save(OUT+b+'.webp',quality=92,method=6)

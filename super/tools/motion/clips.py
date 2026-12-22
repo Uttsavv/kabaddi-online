@@ -10,8 +10,12 @@ COURT = ['78_01', '78_02', '78_03', '78_04', '78_05', '78_06', '78_07', '78_08',
          '78_18', '78_19', '78_20', '78_21', '78_32', '78_33', '78_34', '78_35']
 GUARD = ['78_24', '78_25', '78_26', '78_27', '78_28', '78_29', '78_30']
 STYLES = {
-    'PendulumHands': {'FW': 700, 'BW': 700, 'SW': 1000, 'FR': 700, 'BR': 800, 'SR': 1300},
-    'OnToesCrouched': {'FW': 700, 'BW': 600, 'SW': 700, 'FR': 600, 'BR': 700, 'SR': 900},
+    'PendulumHands': {'FW': 500, 'BW': 500, 'SW': 700, 'FR': 500, 'BR': 600, 'SR': 963},
+    'OnToesCrouched': {'FW': 500, 'BW': 450, 'SW': 600, 'FR': 450, 'BR': 550, 'SR': 900},
+}
+WIDE = {
+    'WideLegs': {'SW': 420, 'SR': 965, 'BR': 420, 'FW': 260, 'BW': 260},
+    'LegsApart': {'SR': 800, 'BR': 360},
 }
 SAD = [('Depressed_FW', 'FW', 420)]
 MOPE = [('82_10', 0, 141), ('91_13', 60, 620), ('111_14', 0, 322)]
@@ -36,31 +40,18 @@ ACTIONS = [
     c('strike', '144_28', 262, 273, 292, 'hand', style='low'),
     c('strike', '144_28', 466, 477, 494, 'hand', style='turn'),
     c('strike', '13_17', 597, 607, 620, 'hand', style='low lunge'),
-    c('strike', '135_09', 65, 76, 92, 'hand', style='lunge jab'),
     c('strike', '144_24', 306, 320, 338, 'hand', style='low'),
-    c('strike', '135_04', 83, 93, 108, 'foot', style='front'),
-    c('strike', '135_04', 193, 202, 216, 'foot', style='front'),
-    c('strike', '135_11', 76, 86, 102, 'foot', style='side'),
-    c('strike', '135_11', 316, 326, 342, 'foot', style='side'),
-    c('strike', '135_07', 20, 29, 44, 'foot', style='round'),
     c('strike', '141_14', 81, 89, 98, 'foot', style='low'),
     c('strike', '74_04', 34, 42, 56, 'foot', style='low'),
     c('strike', '74_05', 36, 45, 60, 'foot', style='low'),
-    c('strike', '75_16', 51, 60, 70, 'foot', style='flying'),
 
     c('strike', '13_17', 1106, 1118, 1132, 'hand', style='lunge jab'),
     c('strike', '14_01', 694, 705, 716, 'hand', style='low'),
     c('strike', '14_01', 730, 741, 752, 'hand', style='low'),
     c('strike', '17_10', 202, 213, 228, 'hand', style='jab'),
     c('strike', '17_10', 528, 541, 556, 'hand', style='low lunge'),
-    c('strike', '90_05', 58, 69, 84, 'foot', style='flying'),
-    c('strike', '90_06', 97, 107, 122, 'foot', style='flying'),
-    c('strike', '90_07', 164, 175, 190, 'foot', style='flying'),
-    c('strike', '87_01', 51, 61, 80, 'foot', style='whirl'),
-    c('strike', '88_06', 10, 20, 32, 'foot', style='whirl'),
     c('strike', '10_05', 70, 80, 92, 'foot', style='low'),
-    c('strike', '144_05', 30, 42, 56, 'foot', style='front'),
-    c('strike', '144_05', 128, 141, 158, 'foot', style='front'),
+    c('strike', '144_05', 30, 42, 56, 'foot', style='low'),
 
     c('dodge', '78_20', 12, 20, 34, 'travel'),
     c('dodge', '78_21', 10, 17, 30, 'travel'),
@@ -72,9 +63,6 @@ ACTIONS = [
     c('dodge', '143_07', 28, 40, 54, 'travel'),
     c('dodge', '78_28', 28, 36, 50, 'travel', style='back'),
     c('dodge', 'PendulumHands_BR', BR + 72, BR + 80, BR + 95, 'travel', style='back'),
-    c('dodge', '78_13', 2, 9, 32, 'travel', style='spin'),
-    c('dodge', '78_14', 2, 9, 28, 'travel', style='spin'),
-    c('dodge', '78_17', 4, 12, 32, 'travel', style='spin'),
 
     c('leap', '127_25', 12, 24, 40, 'travel'),
     c('leap', '49_04', 34, 46, 60, 'travel'),
@@ -82,12 +70,8 @@ ACTIONS = [
     c('leap', '75_03', 17, 25, 36, 'travel'),
     c('leap', '127_33', 18, 30, 44, 'travel'),
 
-    c('slide', '90_18', 19, 30, 34, 'face', then=('127_23', 35, 56), style='feet'),
-    c('slide', '127_29', 11, 20, 34, 'travel', style='duck'),
-    c('slide', '128_04', 14, 23, 33, 'travel', style='duck'),
-
-    c('charge', '118_01', 46, 60, 97, loop=True),
-    c('charge', '144_24', 584, 600, 612, loop=True),
+    c('slide', '127_29', 11, 20, 34, 'travel'),
+    c('slide', '128_04', 14, 23, 33, 'travel'),
 
     c('windup', '118_01', 40, 84, 98, loop=True),
     c('windup', '75_15', 22, 31, 32, loop=True),
@@ -130,20 +114,11 @@ ACTIONS = [
     c('struggle', '18_05', 56, 62, 108, 'travel', loop=True),
     c('struggle', '18_04', 60, 66, 140, 'travel', loop=True),
 
-    c('burst', '75_09', 34, 43, 60),
-    c('burst', '127_31', 88, 96, 122),
-    c('burst', '124_07', 252, 272, 300),
-
     c('blown', '90_18', 18, 33, 46, 'travel', dir=3.1416, style='flat', lie='supine'),
     c('blown', '90_17', 87, 106, 122, 'travel', dir=3.1416, style='flat', lie='supine'),
-    c('blown', '90_12', 117, 142, 158, 'travel', dir=3.1416, style='flip', lie='supine'),
-    c('blown', '90_13', 127, 149, 168, 'travel', dir=3.1416, style='flip', lie='prone'),
 
     c('blown', '76_11', 20, 60, 72, 'travel', dir=3.1416, then=('90_18', 21, 50), style='stumble', lie='supine', hit2=46),
     c('blown', '90_01', 86, 120, 138, 'travel', dir=3.1416, then=('140_01', 20, 34), style='roll', lie='prone'),
-    c('blown', '90_19', 156, 180, 192, 'travel', dir=3.1416, then=('140_01', 20, 34), style='flip', lie='prone'),
-    c('blown', '87_05', 6, 21, 24, 'travel', then=('90_18', 23, 50), style='wheel', lie='supine'),
-    c('blown', '85_15', 216, 244, 258, 'travel', then=('90_18', 32, 50), style='wheel', lie='supine'),
 
     c('stagger', '127_37', 60, 65, 84, 'travel'),
     c('stagger', '78_18', 24, 28, 44, 'travel'),
@@ -164,16 +139,11 @@ ACTIONS = [
     c('pinned', '140_03', 0, 10, 60, loop=True, lie='prone'),
     c('pinned', '140_01', 20, 30, 64, loop=True, lie='prone'),
 
-    c('awaken', '118_01', 60, 97, 98, then=('113_23', 58, 140)),
-    c('awaken', '118_01', 60, 97, 98, then=('22_16', 36, 54)),
-
-    c('celebrate', '56_03', 280, 310, 460),
-    c('celebrate', '22_16', 0, 7, 100, loop=True),
 
     c('celebrate', '22_20', 20, 36, 92, loop=True, style='slap'),
-    c('celebrate', 'WideLegs_ID', 300, 312, 460, loop=True, style='chest'),
-    c('celebrate', 'LegsApart_ID', 300, 312, 460, loop=True, style='sky'),
-    c('celebrate', '139_02', 20, 32, 190, loop=True, style='point'),
+    c('celebrate', 'WideLegs_ID', 300, 312, 460, loop=True, style='roar'),
+    c('celebrate', 'LegsApart_ID', 300, 312, 460, loop=True, style='twirl'),
+    c('celebrate', '139_02', 20, 32, 190, loop=True, style='five'),
 
     c('dejected', '74_12', 24, 40, 75, loop=True, style='squat'),
     c('dejected', 'BentForward_ID', 300, 320, 520, loop=True, style='knees'),

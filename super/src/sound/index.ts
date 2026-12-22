@@ -4,8 +4,6 @@ import { Mixer } from './mixer.ts';
 import type { Buffers } from './mixer.ts';
 import { Score } from './score.ts';
 
-export type Cue = 'tap' | 'start' | 'again';
-
 declare global { interface Navigator { audioSession?: { type: string } } }
 
 /** 0.1 s of silence. Older iPhones only let Web Audio past the ring switch while a media element plays. */
@@ -22,7 +20,9 @@ export async function decodeAll(baseUrl: string): Promise<Buffers> {
 }
 
 export class Sound {
+  /** 0 to 1, as the player set them. */
   volume = 1;
+  music = 1;
   private buffers: Buffers | null = null;
   private ctx: AudioContext | null = null;
   private element: HTMLAudioElement | null = null;
@@ -72,13 +72,15 @@ export class Sound {
   }
 
   /** `yaw` is where the camera looks, so a threat on the left is heard on the left. */
-  update(raid: RaidView, events: readonly GameEvent[], heartbeat: number, realDt: number, yaw = raid.raidingSide ? Math.PI : 0): void {
+  update(raid: RaidView, events: readonly GameEvent[], realDt: number, yaw = raid.raidingSide ? Math.PI : 0): void {
     if (!this.mixer || !this.score || (this.ctx && this.ctx.state !== 'running')) return;
-    this.mixer.out.to(this.volume, this.mixer.ctx.currentTime, 0.03);
-    this.score.update(raid, events, heartbeat, realDt, yaw);
+    const now = this.mixer.ctx.currentTime;
+    this.mixer.out.to(this.volume ** 1.6, now, 0.03);
+    this.mixer.music.to(this.music ** 1.6, now, 0.03);
+    this.score.update(raid, events, realDt, yaw);
   }
 
-  cue(kind: Cue): void {
-    this.mixer?.play(kind === 'tap' ? 'tick' : 'go', 'desk', kind === 'tap' ? 0.5 : 0.75);
+  tap(): void {
+    this.mixer?.play('tick', 'desk', 0.6);
   }
 }

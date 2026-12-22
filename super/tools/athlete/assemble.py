@@ -1,7 +1,7 @@
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from kit import *; from holes import holes; from unwrap import unwrap
 from scipy.spatial import cKDTree; from scipy.optimize import least_squares
-import pickle, json, subprocess, os
+import pickle, json, subprocess, os; from shoes import shoe,outward,labels
 from mhr import FACE_EXPRESSION_NAMES as FE
 T0=L['texcoords'].astype(float); TF=L['texcoord_faces'].astype(int); t2v=np.zeros(len(T0),int); t2v[TF.ravel()]=np.asarray(L['faces']).astype(int).ravel(); np.save(O+'t2v.npy',t2v); H=holes(L)
 SV=L['shape_vectors']; mir=cKDTree(L['base_shape']).query(L['base_shape']*[-1,1,1]); assert mir[0].max()<.2 and len(set(mir[1].tolist()))==N0,mir[0].max(); mir=mir[1]
@@ -66,7 +66,7 @@ for sd in 'LR':
     lp=H['eye'+sd][1]; lpuv=np.array([np.where(t2v==v)[0][0] for v in lp]); pos={};lid={};lash={}
     nu,nv=20,8; th=np.linspace(0,1,nv+1)*1.22; ph=np.arange(nu)/nu*2*np.pi
     G=np.array([[0,0,1.]]+[[np.sin(t)*np.cos(p),np.sin(t)*np.sin(p),np.cos(t)] for t in th[1:] for p in ph]); Fe=[[0,1+k,1+(k+1)%nu] for k in range(nu)]+[q for r in range(nv-1) for k in range(nu) for q in([1+r*nu+k,1+(r+1)*nu+k,1+r*nu+(k+1)%nu],[1+r*nu+(k+1)%nu,1+(r+1)*nu+k,1+(r+1)*nu+(k+1)%nu])]
-    for b in BUILDN:
+    for b in sorted(BUILDN,key=lambda b:b!=REF):
         P=B[b]['X'][lp]; r=.0128*hs[b]/1.05; mid=np.abs(P[:,0]-P[:,0].mean())<.0075; c0_=P.mean(0)-[0,0,r*.9]
         s=least_squares(lambda c:np.concatenate([np.linalg.norm(P[mid]-c,axis=1)-r-.0002,.12*(c-c0_)[:1]]),c0_).x; eyeC[b][sd]=(s,r)
         pos[b]=s+G*r*np.array([1,1,1.0]); d=P-s; dn=np.linalg.norm(d,axis=1,keepdims=True); lid[b]=np.concatenate([P,s+d/dn*np.minimum(dn-.0004,r*1.0)])
@@ -158,7 +158,7 @@ ALL=tuple(BUILDN); hipY=j('thighL')[1]; pick=lambda t:tuple(t.split())
 GEAR=[('kneepad',lambda X:np.minimum(.078-np.abs(X[:,1]-kn[1]-.004),lim(X)+.02),12,1,seam2(0,kn[2]-.005),pick('arjun dev sanjay manoj vivek aman imran tej lakshay harsh'),pick('dev sanjay rohit vivek yash imran tej omkar harsh')),
  ('elbowpad',lambda X:.070-np.abs(X[:,0]-el[0]),10,1,seam2(0,el[2]),pick('dev imran'),pick('tej')),
  ('wrist',lambda X:.034-np.abs(X[:,0]-(wr[0]-.052)),8,1,seam2(0,wr[2]),ALL,ALL),
- ('sock',lambda X:np.minimum(np.minimum(sockY-X[:,1],X[:,1]-(an_[1]-.035)),lim(X)+.02),10,1,seam2(0,an_[2]-.01),ALL,ALL),
+ ('sock',lambda X:np.minimum(np.minimum(sockY-X[:,1],X[:,1]-(an_[1]-.024)),lim(X)+.02),10,1,seam2(0,an_[2]-.01),ALL,ALL),
  ('tights',lambda X:np.minimum(np.minimum(X[:,1]-(hipY-.268),hipY-.150-X[:,1]),lim(X)+.02),10,1,seam2(0,kn[2]-.01),ALL,ALL)]
 glist=[]
 for name,f,it,sub,cut,onL,onR in GEAR:
@@ -171,36 +171,15 @@ for name,f,it,sub,cut,onL,onR in GEAR:
             be=np.unique(bedges(m.F)); Q=smooth_rim(Q,m.F,40,2); N=vnorm(Q,m.F); refY=m.C@relax(XR,it); Q=Q+N*foff(name,refY,N)[:,None]
             Xq=Xb if sd=='L' else Xb*[-1,1,1]; Fq=F0 if sd=='L' else F0[:,::-1]
             Q=smooth_rim(pushout(Q,m.F,Xq,Fq,.0034 if name=='tights' else .0026,it=5),m.F,8,1); N=vnorm(Q,m.F)
+            if name=='sock': lo=.30*ss(.100,.072,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
             q=Q.copy(); bb=np.zeros(len(Q),bool); bb[be]=True; Q=np.where(bb[:,None],Q-N*.0014,Q)
             pos[sd,b]=Q if sd=='L' else Q*[-1,1,1]
     glist.append((name,m,pos,dict(L=onL,R=onR)))
-# shoes: a loft along the foot
-def shoe(b,sd):
-    X=B[b]['X']; Jb=B[b]['J']; ft=Jb[BI['foot'+sd]]; sg=1 if sd=='L' else -1; m=(X[:,1]<ft[1]*1.02)&(X[:,0]*sg>0); P=X[m]; z0,z1=P[:,2].min()-.007,P[:,2].max()+.012; Ln=z1-z0
-    s=np.array([0,.012,.045,.10,.17,.25,.33,.42,.52,.62,.71,.79,.86,.92,.965,.99,1.]); nA=18
-    hw=np.interp(s,[0,.012,.05,.12,.3,.45,.62,.74,.85,.94,.98,1.],[.012,.021,.031,.0345,.034,.036,.0445,.0485,.0455,.033,.018,.006])*Ln/.285
-    cx=np.interp(s,[0,.3,.6,.8,1.],[0,.0,.002,-.001,-.006]); mid=np.array([P[(P[:,2]-z0)/Ln>q][:,0].mean()*sg for q in(.0,)])
-    top=np.interp(s,[0,.02,.08,.18,.30,.42,.55,.68,.80,.90,.97,1.],[.060,.082,.094,.098,.099,.089,.072,.057,.050,.044,.032,.016])*ft[1]/.091
-    bot=np.interp(s,[0,.05,.6,.8,1.],[.010,.001,.0,.002,.014])
-    lat=np.array([np.interp(q,(np.sort(P[:,2])-z0)/Ln,np.zeros(len(P))) for q in s])
-    xc=np.array([ (lambda w:(P[w,0].min()+P[w,0].max())/2*sg if w.sum()>4 else np.nan)(np.abs((P[:,2]-z0)/Ln-q)<.05) for q in s]); xc=np.interp(s,s[~np.isnan(xc)],xc[~np.isnan(xc)]); xc=np.convolve(np.pad(xc,2,'edge'),np.ones(5)/5,'valid')
-    V=[]
-    for i,q in enumerate(s):
-        h=top[i]-bot[i]; sh=min(np.interp(q,[0,.15,.45,.75,.93,1.],[.030,.029,.022,.021,.024,.026]),h*.62); up=h-sh; end=ss(0,.05,q)*ss(1.,.95,q)
-        pr=[(0,0),(.86,0),(1.03+.02*end,.006),(1.05+.03*end,sh-.003),(1.02,sh),(.965,sh+.004)]+[(np.interp(t_,[0,.3,.6,.85,1.],[.98,.92,.76,.46,0.] if q>.40 else [.98,.90,.80,.66,0.]),sh+up*t_) for t_ in(.30,.62,.88)]+[(0,h)]
-        prof=np.array(pr+[(-x_,y_) for x_,y_ in pr[-2:0:-1]]); V.append(np.stack([sg*(xc[i]+prof[:,0]*hw[i]),bot[i]+prof[:,1],np.full(nA,z0+q*Ln)],1))
-    ce=lambda i:V[i].mean(0,keepdims=True); return np.concatenate([ce(0)]+V+[ce(-1)]),nA,len(s)
-S0,nA,nS=shoe(REF,'L'); Fz=[[0,1+(k+1)%nA,1+k] for k in range(nA)]+[q for i in range(nS-1) for k in range(nA) for q in([1+i*nA+k,1+i*nA+(k+1)%nA,1+(i+1)*nA+k],[1+i*nA+(k+1)%nA,1+(i+1)*nA+(k+1)%nA,1+(i+1)*nA+k])]+[[1+nS*nA,1+(nS-1)*nA+k,1+(nS-1)*nA+(k+1)%nA] for k in range(nA)]
-Fz=np.array(Fz); cn=S0[Fz].mean(1); fn=np.cross(S0[Fz[:,1]]-S0[Fz[:,0]],S0[Fz[:,2]]-S0[Fz[:,0]])
-if ((cn-S0.mean(0))*fn).sum()<0: Fz=Fz[:,::-1]
-ringk=lambda v:(v-1)%nA; labz=np.zeros(len(Fz),int)
-for i,t in enumerate(Fz):
-    ks=[ringk(v) for v in t if 0<v<=nS*nA]; mk=np.mean([k if not(max(ks)-min(ks)>nA/2 and k<nA/2) else k+nA for k in ks])%nA; labz[i]=0 if (mk<1.2 or mk>nA-1.2) else (1 if mk<nA/2 else 2)
-spos={(sd,b):shoe(b,sd)[0] for sd in 'LR' for b in BUILDN}
+SHOE={(sd,b):shoe(B[b]['X'],B[b]['J'],sd) for sd in 'LR' for b in BUILDN}; _,Cz,Fz=SHOE['L',REF]; Fz=outward(SHOE['L',REF][0],Cz,Fz); spos={k:v[0] for k,v in SHOE.items()}
 class M_: pass
-ms=M_(); ms.F=Fz; ms.lab=labz; ms.C=None; glist.append(('shoe',ms,spos,dict(L=ALL,R=ALL)))
+ms=M_(); ms.F=Fz; ms.lab=labels(Cz,Fz); glist.append(('shoe',ms,spos,dict(L=ALL,R=ALL)))
 off=0;Fg=[];Xg=[];lg=[]
-for i,(name,m,pos,only) in enumerate(glist): Fg.append(m.F+off); Xg.append(pos['L',REF]*(1.25 if name=='shoe' else 1)); lg.append(m.lab+10*i); off+=len(Xg[-1])
+for i,(name,m,pos,only) in enumerate(glist): Fg.append(m.F+off); Xg.append(pos['L',REF]*(1.7 if name=='shoe' else 1)); lg.append(m.lab+20*i); off+=len(Xg[-1])
 ug=unwrap(np.concatenate(Xg),np.concatenate(Fg),np.concatenate(lg)); ug=ug/ug.reshape(-1,2).max(0)*[.99,.785]+[.005,.004]; o=0
 for (name,m,pos,only) in glist:
     u=ug[o:o+len(m.F)]; o+=len(m.F); Fs,U,s=split_uv(m.F,u,None)
@@ -211,5 +190,6 @@ for (name,m,pos,only) in glist:
             zz=pos['L',REF][:,2]; t=ss(.095,.135,zz); w=np.zeros((len(zz),49)); w[:,BI['foot'+sd]]=1-t; w[:,BI['toe'+sd]]=t; W_=w[s]
         else: W_=under(pos[sd,REF],own*(1 if sd=='L' else -1)>0); ix=np.argsort(-W_,1)[:,4:]; np.put_along_axis(W_,ix,0,1); W_=(W_/W_.sum(1,keepdims=True))[s]
         part(name+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_,only=only[sd] if only[sd]!=ALL else None)
+        if name=='shoe': parts[-1]['par']=Cz[s]
 pickle.dump(dict(parts=parts,eyeC=eyeC,rects=gear_rect,H={k:v[1] for k,v in H.items()},expr=list(EXPR)),open(O+'parts.pkl','wb'))
 for p in parts: print(p['name'],'tris',len(p['F']),'verts',len(p['uv']))

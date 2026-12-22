@@ -1,5 +1,5 @@
 /* global kit */
-// NODE_PATH=$(npm root -g) node super/tools/sound/render.mjs <record.json> <out.wav> [--only heart,voice] [--seconds n]
+// NODE_PATH=$(npm root -g) node super/tools/sound/render.mjs <record.json> <out.wav> [--only voice,music] [--seconds n]
 // Plays a recorded raid through the real runtime on an offline context, one tick at a time.
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,7 +19,7 @@ const made = await tab.evaluate(async ([only, seconds]) => {
   let tick = 0;
   m.play = (name, bus, gain, ...rest) => { plays.push([+(ctx.currentTime + (rest[2] ?? 0)).toFixed(4), name, bus, +gain.toFixed(2), +(rest[1] ?? 0).toFixed(2)]); return play(name, bus, gain, ...rest); };
   if (only.length) {
-    const solo = m.play, loop = m.loop.bind(m), home = { bed: 'crowd', heat: 'crowd', chant: 'crowd', aura: 'hits' };
+    const solo = m.play, loop = m.loop.bind(m), home = { bed: 'crowd', heat: 'crowd' };
     m.play = (name, bus, ...rest) => (only.includes(bus) ? solo(name, bus, ...rest) : kit.LENGTHS(name));
     m.loop = (name, ...rest) => { if (only.includes(home[name] ?? 'music')) loop(name, ...rest); };
   }
@@ -27,7 +27,7 @@ const made = await tab.evaluate(async ([only, seconds]) => {
   let cpu = 0;
   const turn = () => {
     const r = rows[tick++], t0 = performance.now();
-    sound.update(r.view, r.events, r.beat, 1 / 60, r.yaw);
+    sound.update(r.view, r.events, 1 / 60, r.yaw);
     cpu += performance.now() - t0;
     if (tick < last) ctx.suspend(tick / 60).then(turn);
     ctx.resume();

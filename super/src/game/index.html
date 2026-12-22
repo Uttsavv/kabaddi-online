@@ -3,35 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#07080c">
+<meta name="theme-color" content="#0e1014">
 <title>Kabaddi Online: Super Raid</title>
-<meta name="claude:search" content="A 3D kabaddi action game played sideways on a phone or with a keyboard. One raider sprints into seven defenders, touches them, charges up dash strikes, dodges in slow motion and gets home on one breath. Realistic athletes in a night arena with anime-style energy effects. Also known as: kabaddi game, raid game, arena sports game.">
+<meta name="claude:search" content="A 3D kabaddi game played with a keyboard, a gamepad or sideways on a phone. One raider reads seven defenders, feints, touches one of them and gets home on a single breath. Guided first raid, then the last five raids of a match. Also known as: kabaddi game, raid game, Indian sports game.">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-mode="load">
+<body data-screen="load">
 <div id="app">
   <canvas id="view"></canvas>
   <div id="field"></div>
   <div id="hud">
-    <div id="breath" role="img" aria-label="Breath"><b>KABADDI KABADDI KABADDI KABADDI KABADDI</b><b id="breath-fill">KABADDI KABADDI KABADDI KABADDI KABADDI</b></div>
-    <div id="tags"><b></b><span>if you get home</span></div>
-    <div id="call"><b></b><span></span></div>
-    <div id="hint"></div>
-    <div id="mark"></div>
+    <div id="state"><p id="count"></p><p id="score"><b id="mine"></b><i>&ndash;</i><b id="theirs"></b></p><p id="badges"><span id="stake"></span><span id="must">Do-or-die</span><span id="bonus">Bonus on</span><span id="double">Super tackle on</span></p></div>
+    <div id="air">
+      <div id="breath" role="meter" aria-label="Breath left"><span>Breath</span><div><i id="breath-fill"></i></div><b id="seconds"></b></div>
+      <p id="line" role="status"></p>
+    </div>
+    <div id="men"></div>
+    <b id="plus">+1</b>
     <div id="pull"><i id="pull-fill"></i></div>
+    <div id="moves" aria-hidden="true"><kbd></kbd><kbd></kbd><kbd></kbd><kbd></kbd><span>Move</span></div>
     <div id="stick"><i id="knob"></i></div>
-    <div id="awaken" class="pad"><span>Awaken</span></div>
-    <div id="evade" class="pad"><span>Evade</span></div>
-    <div id="attack" class="pad"><span id="attack-label">Attack</span></div>
+    <div id="dodge" class="act"><span>Dodge</span><i id="dodge-cap"></i></div>
+    <div id="touch" class="act"><span id="touch-name">Touch</span><i id="touch-cap"></i></div>
   </div>
+  <button id="halt" class="quiet" aria-label="Pause"><i></i><i></i></button>
+
   <section id="title">
     <h1><span lang="hi">कबड्डी</span>Super Raid</h1>
-    <button id="play">Raid</button>
-    <p class="keys">WASD to move. J or click to attack, hold to charge. Space or right click to evade. E to awaken.</p>
+    <p class="lead">One raider, seven defenders, one breath.</p>
+    <div class="row"><button id="play" class="main">Play</button><button id="learn" class="plain">How to raid</button><button id="setup" class="plain">Settings</button></div>
   </section>
+
+  <section id="brief">
+    <svg viewBox="0 0 124 124" role="img" aria-label="The court from above: cross the middle line, touch a defender, come back">
+      <rect width="124" height="124" rx="3" fill="#2440B4"/><path d="M0 0h12v124H0zM112 0h12v124h-12z" fill="#1b2f86"/>
+      <g stroke="#fff" fill="none"><path d="M12 3v118M112 3v118M3 3h118v118H3z" stroke-width=".8" opacity=".7"/><path d="M3 82h118" stroke-width="2.4"/><path d="M3 36h118M3 23.5h118" stroke-width="1"/></g>
+      <g fill="#fff" class="tag"><text x="15" y="79">Middle line</text><text x="15" y="41.5">Baulk line</text><text x="15" y="29.5">Bonus line</text><text x="15" y="115">Your half</text><text x="15" y="66" opacity=".75">Their half</text></g>
+      <g fill="#38C8F5"><circle cx="20" cy="17" r="4.4"/><circle cx="33" cy="13" r="4.4"/><circle cx="46" cy="27" r="4.4"/><circle cx="62" cy="11" r="4.4"/><circle cx="78" cy="27" r="4.4"/><circle cx="91" cy="13" r="4.4"/><circle cx="104" cy="17" r="4.4"/></g>
+      <g fill="none" stroke="#FFC53D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M62 98C62 74 60 60 71 38"/><path d="M71 38c18 14 22 36 17 56m0 0-5-6m5 6 5.5-4.5"/></g>
+      <circle cx="62" cy="103" r="5" fill="#FF7A1A"/><text x="62" y="105.4" class="num" fill="#160a02">7</text>
+      <g fill="#FFC53D"><circle cx="62.5" cy="82" r="5.4"/><circle cx="71" cy="39" r="5.4"/><circle cx="89" cy="82" r="5.4"/></g>
+      <g fill="#160a02" class="num"><text x="62.5" y="84.7">1</text><text x="71" y="41.7">2</text><text x="89" y="84.7">3</text></g>
+    </svg>
+    <div>
+      <h2>Cross the line, touch a man, and get back before your breath runs out.</h2>
+      <ol><li>Go over the middle line into their half, and past the baulk line.</li><li>Get close to one of the seven and touch him. He is out, and you have a point.</li><li>The rest try to hold you there. Get back over the middle line to keep it.</li></ol>
+      <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch</dt><dd data-way="touch"></dd><dt>Dodge</dt><dd data-way="dodge"></dd></dl>
+      <div class="row"><button id="guide" class="main">Guided raid</button><button id="skip" class="plain">Skip to the match</button></div>
+    </div>
+  </section>
+
   <section id="after">
-    <p id="streak"></p>
-    <button id="again"><span id="again-label">Next raid</span></button>
+    <div class="card">
+      <h2 id="what"></h2>
+      <p id="why"></p>
+      <p id="tip"></p>
+      <p id="word"></p>
+      <footer><p id="now"></p><button id="next" class="main"><span id="next-name"></span></button></footer>
+    </div>
+  </section>
+
+  <section id="end">
+    <div class="card">
+      <p id="end-match"></p>
+      <h2 id="end-title"></h2>
+      <p id="end-score"><b></b><i>&ndash;</i><b></b></p>
+      <ol id="end-raids"></ol>
+      <p id="end-note"></p>
+      <div class="row"><button id="again" class="main"></button><button id="leave" class="plain">Menu</button></div>
+    </div>
+  </section>
+
+  <section id="pause">
+    <div class="card">
+      <h2 id="pause-title">Paused</h2>
+      <div class="cols">
+        <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch</dt><dd data-way="touch"></dd><dt>Dodge</dt><dd data-way="dodge"></dd><dt>When held</dt><dd>Push for your line, keep pressing Touch</dd><dt>Pause</dt><dd class="keyed"></dd></dl>
+        <div class="set">
+          <label>Sound<input id="volume" type="range" min="0" max="100"></label>
+          <label>Music<input id="music" type="range" min="0" max="100"></label>
+          <fieldset id="quality"><legend>Quality</legend><button value="low">Low</button><button value="medium">Medium</button><button value="high">High</button></fieldset>
+          <p id="reload">Changing the quality reloads the game.</p>
+        </div>
+      </div>
+      <div class="row"><button id="resume" class="main">Resume</button><button id="quit" class="plain">Leave match</button></div>
+    </div>
   </section>
   <div id="load"><div><i id="load-fill"></i></div><p id="load-note"></p></div>
 </div>

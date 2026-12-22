@@ -1,7 +1,7 @@
 use super_sim::math::v2;
 use super_sim::view::{self, VIEW_LEN};
 use super_sim::world::{PLAYERS, SNAPSHOT_MAX, Sim};
-use super_sim::{Config, Difficulty, Input, Mode, Skill};
+use super_sim::{Config, Difficulty, Input, Lesson, Mode, Skill};
 
 pub struct Session {
     sim: Sim,
@@ -10,12 +10,25 @@ pub struct Session {
     bytes: [u8; SNAPSHOT_MAX],
 }
 
+/// `mats` holds a bit per slot: side 0 in the low seven, side 1 in the next seven.
 #[unsafe(no_mangle)]
-pub extern "C" fn create(seed: u32, difficulty: u8, skill: u8, mode: u8, defenders: u8, raider_slot: u8, raids: u8) -> *mut Session {
-    let config = Config { seed, difficulty: Difficulty::from_code(difficulty), skill: Skill::from_code(skill), mode: Mode::from_code(mode), defenders, raider_slot, raids };
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn create(seed: u32, difficulty: u8, skill: u8, mode: u8, mats: u32, side: u8, raider_slot: u8, raids: u8, empties: u8) -> *mut Session {
+    let mat = [(mats & 0x7f) as u8, (mats >> 7 & 0x7f) as u8];
+    let config =
+        Config { seed, difficulty: Difficulty::from_code(difficulty), skill: Skill::from_code(skill), mode: Mode::from_code(mode), mat, side, raider_slot, raids, empties };
     let mut s = Box::new(Session { sim: Sim::new(config), inputs: [None; PLAYERS], view: [0.0; VIEW_LEN], bytes: [0; SNAPSHOT_MAX] });
     view::write(&s.sim, &mut s.view);
     Box::into_raw(s)
+}
+
+/// # Safety
+/// See `destroy`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn teach(s: *mut Session, lesson: u8) {
+    let s = unsafe { &mut *s };
+    s.sim.teach(Lesson::from_code(lesson));
+    view::write(&s.sim, &mut s.view);
 }
 
 /// # Safety
@@ -33,7 +46,7 @@ pub unsafe extern "C" fn destroy(s: *mut Session) {
 pub unsafe extern "C" fn control(s: *mut Session, player: usize, x: f32, z: f32, buttons: u32) {
     let s = unsafe { &mut *s };
     if let Some(slot) = s.inputs.get_mut(player) {
-        *slot = Some(Input { stick: v2(x, z), attack: buttons & 1 != 0, evade: buttons & 2 != 0, awaken: buttons & 4 != 0 });
+        *slot = Some(Input { stick: v2(x, z), touch: buttons & 1 != 0, dodge: buttons & 2 != 0 });
     }
 }
 

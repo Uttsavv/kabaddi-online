@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { ALPHA, clamp, type StageTextures, type Tier, uniform } from './shared';
 
 const VERT = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-export const SHOCKS = 3;
-const MASK = 10;
 
 /** Half-float colour is optional on phones and its antialiased form fails on some, so each is tried on a real framebuffer before it is used. */
 export function pickFormat(gl: WebGL2RenderingContext, samples: number): { wide: boolean; samples: number } {
@@ -44,25 +42,10 @@ export function pickFormat(gl: WebGL2RenderingContext, samples: number): { wide:
 
 export class Post {
   readonly look = {
-    focus: uniform(new THREE.Vector2(0.5, 0.45)),
-    speed: uniform(0),
-    lines: uniform(0),
-    /** 0 off, 1 dark ink on white, 2 light ink on black, 3 the background drops away. */
-    ink: uniform(0),
-    inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
-    inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
-    phantom: uniform(0),
-    danger: uniform(0),
-    beat: uniform(0),
-    threat: uniform(new THREE.Vector3()),
-    heat: uniform(0),
-    /** How far the background is out of focus. */
-    dof: uniform(0),
-    flash: uniform(0),
-    flashColor: uniform(new THREE.Color(1, 0.8, 0.5)),
-    shock: uniform(Array.from({ length: SHOCKS }, () => new THREE.Vector4(0.5, 0.5, 0, 0))),
-    mask: uniform(Array.from({ length: MASK }, () => new THREE.Vector4())),
-    maskRadius: uniform(0.05),
+    /** How far the background is out of focus. Above 0 the picture takes the longer road through blur and glow. */
+    focus: uniform(0),
+    /** Lets the hall sink a little behind the bodies, without touching its colours. */
+    hush: uniform(0),
     exposure: uniform(1),
   };
   scale = 1;
@@ -71,7 +54,6 @@ export class Post {
   readonly tally: Record<string, [calls: number, triangles: number]> = {};
   counting = false;
   private readonly scene: THREE.WebGLRenderTarget;
-  readonly mirror: THREE.WebGLRenderTarget;
   private readonly far: THREE.WebGLRenderTarget;
   private readonly glow: THREE.WebGLRenderTarget[];
   private readonly quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -80,7 +62,8 @@ export class Post {
   private readonly brightPass: THREE.ShaderMaterial;
   private readonly down: THREE.ShaderMaterial;
   private readonly up: THREE.ShaderMaterial;
-  private readonly final: THREE.ShaderMaterial;
+  private readonly play: THREE.ShaderMaterial;
+  private readonly portrait: THREE.ShaderMaterial;
   private readonly spread = uniform(1.25);
   private readonly uv = uniform(new THREE.Vector2(1, 1));
   private readonly texel = uniform(new THREE.Vector2());
@@ -96,9 +79,8 @@ export class Post {
       samples, depthBuffer: depth, resolveDepthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false,
     });
     this.scene = rt(samples, true);
-    this.mirror = rt(0, true);
     this.far = rt(0, false);
-    this.glow = Array.from({ length: tier.bloom }, () => rt(0, false));
+    this.glow = [rt(0, false), rt(0, false), rt(0, false)];
     const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) =>
       new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
     const src = () => uniform<THREE.Texture | null>(null);
@@ -110,7 +92,7 @@ export class Post {
           float a = float(i) * 2.39996, r = sqrt(float(i) + 0.5) * uSpread;
           vec4 c = texture2D(tSrc, min(vUv * uUv + vec2(cos(a), sin(a)) * r * uTexel, uUv - uTexel));
           float w = 1.0 - smoothstep(${ALPHA.stands.toFixed(2)}, ${ALPHA.body.toFixed(2)}, c.a) * 0.985;
-          s += vec4(min(c.rgb, 6.0) * w, w);
+          s += vec4(min(c.rgb, 0.5) * w, w);
         }
         gl_FragColor = vec4(s.rgb / s.a, s.a / 12.0);
       }`);
@@ -133,55 +115,29 @@ export class Post {
         c += 2.0 * (texture2D(tSrc, vUv + t).rgb + texture2D(tSrc, vUv - t).rgb + texture2D(tSrc, vUv + vec2(t.x, -t.y)).rgb + texture2D(tSrc, vUv - vec2(t.x, -t.y)).rgb);
         gl_FragColor = vec4(c / 12.0 * uGain, 1.0);
       }`, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
-    const L = this.look;
-    this.final = pass({
+    const uniforms = {
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
-      uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uDanger: L.danger, uBeat: L.beat,
-      uThreat: L.threat, uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
-    }, /* glsl */ `
+      uUv: this.uv, uTexel: this.texel, uTime: time, uFocus: this.look.focus, uHush: this.look.hush, uExposure: this.look.exposure,
+    };
+    const last = (staged: number) => pass(uniforms, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
-      uniform vec2 uUv, uTexel, uFocus, uInkCenter;
-      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
-      uniform vec3 uInkColor, uThreat, uFlashColor;
-      uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
+      uniform vec2 uUv, uTexel;
+      uniform float uTime, uFocus, uHush, uExposure;
       varying vec2 vUv;
       vec4 scene(vec2 uv) { return texture2D(tScene, clamp(uv, 0.001, 0.999) * uUv); }
       vec3 film(vec3 x) {
-        x *= 0.82;
         float peak = max(max(x.r, x.g), max(x.b, 1e-4));
         vec3 a = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
         float m = (peak * (2.51 * peak + 0.03)) / (peak * (2.43 * peak + 0.59) + 0.14);
         vec3 hue = mix(x / peak, vec3(1.0), 0.92 * smoothstep(1.6, 9.0, peak));
-        return clamp(mix(a, hue * m, 0.72), 0.0, 1.0);
-      }
-      float rays(vec2 d, float n, float seed) {
-        float a = atan(d.y, d.x) / 6.28318 + 0.5;
-        float r = texture2D(tNoise, vec2(floor(a * n) * 0.137 + seed, seed * 0.7)).a;
-        float tri = 1.0 - abs(fract(a * n) * 2.0 - 1.0);
-        return smoothstep(1.0 - r * 0.9, 1.0, tri + 0.1) * r * step(0.42, r);
+        return clamp(mix(a, hue * m, 0.5), 0.0, 1.0);
       }
       void main() {
-        vec2 uv = vUv, asp = vec2(uAspect, 1.0);
-        float shockGlow = 0.0;
-        for (int i = 0; i < ${SHOCKS}; i++) {
-          vec4 s = uShock[i];
-          if (s.w > 0.001) {
-            vec2 d = (vUv - s.xy) * asp; float r = length(d), k = (r - s.z) / 0.055;
-            float bump = exp(-k * k) * s.w;
-            uv -= d / max(r, 1e-3) / asp * bump * 0.05; shockGlow += bump;
-          }
-        }
-        if (uHeat > 0.001) {
-          vec2 d = (vUv - uFocus) * asp;
-          float m = exp(-dot(d, d) * 9.0) * uHeat;
-          uv += (vec2(texture2D(tNoise, vUv * vec2(1.6, 0.9) + vec2(0.0, -uTime * 0.55)).r, texture2D(tNoise, vUv * vec2(1.3, 0.8) + vec2(0.4, -uTime * 0.7)).r) - 0.5) * m * 0.022;
-        }
-        vec4 s0 = scene(uv);
+        vec4 s0 = scene(vUv);
         #if SMOOTH > 0
         {
           vec2 px = uTexel / uUv;
-          vec3 nw = scene(uv + px * vec2(-1.0, 1.0)).rgb, ne = scene(uv + px).rgb, sw = scene(uv - px).rgb, se = scene(uv + px * vec2(1.0, -1.0)).rgb;
+          vec3 nw = scene(vUv + px * vec2(-1.0, 1.0)).rgb, ne = scene(vUv + px).rgb, sw = scene(vUv - px).rgb, se = scene(vUv + px * vec2(1.0, -1.0)).rgb;
           const vec3 k = vec3(0.3, 0.6, 0.1);
           vec4 l4 = vec4(dot(nw, k), dot(ne, k), dot(sw, k), dot(se, k)); l4 = l4 / (1.0 + l4);
           float lm = dot(s0.rgb, k); lm = lm / (1.0 + lm);
@@ -189,120 +145,31 @@ export class Post {
           if (hi - lo > max(0.02, hi * 0.12)) {
             vec2 g = vec2((l4.z + l4.w) - (l4.x + l4.y), (l4.x + l4.z) - (l4.y + l4.w));
             g = clamp(g / (min(abs(g.x), abs(g.y)) + max((l4.x + l4.y + l4.z + l4.w) * 0.03, 0.008)), -5.0, 5.0) * px;
-            s0.rgb = 0.5 * (scene(uv + g * 0.17).rgb + scene(uv - g * 0.17).rgb) * 0.6 + 0.5 * (scene(uv + g * 0.5).rgb + scene(uv - g * 0.5).rgb) * 0.4;
+            s0.rgb = 0.5 * (scene(vUv + g * 0.17).rgb + scene(vUv - g * 0.17).rgb) * 0.6 + 0.5 * (scene(vUv + g * 0.5).rgb + scene(vUv - g * 0.5).rgb) * 0.4;
           }
         }
         #endif
-        vec3 c = s0.rgb; float mask = clamp(s0.a, 0.0, 1.0);
-        float fig = smoothstep(${(ALPHA.stands + 0.06).toFixed(2)}, ${(ALPHA.body - 0.08).toFixed(2)}, mask);
-        #if TAPS > 0
-        if (uSpeed > 0.01 && fig < 0.5) {
-          vec2 dir = uFocus - vUv;
-          float amt = uSpeed * smoothstep(0.30, 1.0, length(dir * asp)) * 0.10;
-          if (amt > 0.002) {
-            float j = texture2D(tNoise, vUv * vec2(7.3, 3.9) + fract(uTime * 7.0)).a, sum = 1.0;
-            for (int i = 1; i <= TAPS; i++) {
-              vec4 q = scene(uv + dir * amt * (float(i) - 0.5 * j) / float(TAPS));
-              float w = step(q.a, ${((ALPHA.stands + ALPHA.body) / 2).toFixed(2)});
-              c += q.rgb * w; sum += w;
-            }
-            c /= sum;
-          }
-        }
+        float mask = clamp(s0.a, 0.0, 1.0), figure = smoothstep(${(ALPHA.stands + 0.06).toFixed(2)}, ${(ALPHA.body - 0.08).toFixed(2)}, mask);
+        vec3 c = s0.rgb;
+        #if STAGED > 0
+        c = mix(c, texture2D(tFar, vUv).rgb, (1.0 - figure) * smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask) * uFocus);
+        c += texture2D(tGlow, vUv).rgb * 0.22 * uFocus * (1.0 - 0.6 * figure);
         #endif
-        c = mix(c, texture2D(tFar, uv).rgb, (1.0 - fig) * smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask) * uDof);
-        c += texture2D(tGlow, uv).rgb * (0.42 + uFlash * 0.25) * (1.0 - 0.62 * fig);
-        c *= 1.0 + shockGlow * 0.30 * (1.0 - fig);
-        if (uFlash > 0.01) c += uFlashColor * uFlash * (0.02 + 0.40 * exp(-3.6 * length((vUv - uInkCenter) * asp))) * (1.0 - 0.85 * fig);
-
-        float keep = 0.0;
-        if (uPhantom > 0.001) {
-          float d = 9.0;
-          for (int i = 0; i < ${MASK}; i++) {
-            vec2 a = (vUv - uMask[i].xy) * asp, b = (uMask[i].zw - uMask[i].xy) * asp;
-            d = min(d, length(a - b * clamp(dot(a, b) / max(1e-6, dot(b, b)), 0.0, 1.0)));
-          }
-          keep = smoothstep(0.74, 0.92, mask);
-          float l = dot(c, vec3(0.25, 0.65, 0.10));
-          vec3 cold = mix(vec3(0.30, 0.22, 0.95), vec3(0.70, 0.62, 1.22), smoothstep(0.0, 1.2, l)) * min(l, 1.25) * 1.2 + vec3(0.012, 0.004, 0.045);
-          c = mix(c, cold, uPhantom * (1.0 - keep) * 0.93);
-          float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
-          c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * 0.20;
-        }
-
-        vec2 fd = (vUv - uFocus) * asp; float fr = length(fd);
-        if (uLines > 0.01) {
-          float seed = floor(uTime * 24.0) * 0.173;
-          float ln = rays(fd, 210.0, seed) * smoothstep(0.50, 1.15, fr + 0.30 * rays(fd, 60.0, seed + 0.3));
-          c = mix(c, c * 0.6 + vec3(0.95, 0.97, 1.0) * 0.85, ln * uLines * 0.5 * (1.0 - fig));
-        }
-
+        c *= 1.0 - 0.34 * uHush * (1.0 - figure);
         c = film(c * uExposure);
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(c * vec3(0.90, 0.98, 1.12), c * vec3(1.05, 1.0, 0.94), smoothstep(0.05, 0.6, lum));
-        c = mix(vec3(lum), c, 1.14);
-        c = c * c * (3.0 - 2.0 * c) * 0.42 + c * 0.58;
-
+        c = max(mix(vec3(lum), c, 1.06), 0.0);
         vec2 e = (vUv - 0.5) * vec2(1.0, 0.92);
-        float edge = dot(e, e) * 2.0;
-        c *= 1.0 - smoothstep(0.12, 0.75, edge) * 0.62;
-        if (uDanger > 0.02) {
-          float r = length((vUv - mix(vec2(0.5), uFocus, 0.35)) * vec2(1.0, 0.86)) * 2.0;
-          float open = 1.42 - 0.62 * uDanger - 0.07 * uBeat * uDanger;
-          float shut = smoothstep(open - 0.42, open + 0.34, r + 0.05 * (texture2D(tNoise, vUv * vec2(1.7, 0.8) + uTime * 0.02).r - 0.5));
-          c = mix(c, vec3(lum * 0.10) * vec3(0.8, 0.85, 1.1), shut * smoothstep(0.02, 0.5, uDanger) * 0.92);
-        }
-        if (uThreat.z > 0.01) {
-          vec2 q = (vUv - 0.5) * 2.0, t = uThreat.xy;
-          vec2 hit = t / max(abs(t.x), abs(t.y));
-          bool wall = abs(t.x) >= abs(t.y);
-          float deep = wall ? (1.0 - q.x * sign(t.x)) * 0.5 * uAspect : (1.0 - q.y * sign(t.y)) * 0.5;
-          float run = (wall ? q.y - hit.y : (q.x - hit.x) * uAspect) * 0.5;
-          float body = exp(-run * run * 5.5);
-          float claw = texture2D(tNoise, vec2(run * 0.9 + 0.31, uTime * 0.10)).b, fray = texture2D(tNoise, vec2(run * 2.7, deep * 0.55 - uTime * 0.16)).r;
-          float edgeW = body * uThreat.z * (0.022 + (0.030 + (wall ? 0.30 : 0.13) * pow(claw, 6.0)) * (0.62 + 0.5 * uBeat)) + (fray - 0.5) * 0.030 * body;
-          float ink = smoothstep(0.004, -0.004, deep - edgeW) * step(0.004, edgeW);
-          float burn = exp(-abs(deep - edgeW) * mix(150.0, 85.0, uBeat)) * step(0.004, edgeW);
-          float ember = exp(-max(0.0, deep - edgeW) * 26.0) * body * uThreat.z * (0.10 + 0.22 * uBeat);
-          c = mix(c, vec3(0.010, 0.002, 0.004), ink * 0.97);
-          c += (vec3(1.0, 0.16, 0.03) * burn * (0.9 + 1.3 * uBeat) + vec3(1.0, 0.75, 0.45) * pow(burn, 3.0) * uBeat) * body + vec3(1.0, 0.07, 0.02) * ember * (1.0 - ink);
-        }
-
-        if (uInk > 2.5) {
-          vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
-          float ln = step(0.34, rays(d, 52.0, 0.61) * smoothstep(0.14, 0.7, r) * 1.4);
-          vec3 dark = c * 0.20 + uInkColor * ln * 0.55;
-          c = mix(dark, clamp(c * 1.12 + 0.015, 0.0, 1.0), fig);
-        } else if (uInk > 0.5) {
-          vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
-          float ln = rays(d, 46.0, uInk * 0.37) ;
-          float burst = smoothstep(0.10, 0.12, r * (0.55 + 0.9 * ln) - 0.02);
-          float streak = step(0.32, ln * smoothstep(0.10, 0.55, r) * 1.4);
-          float raw = dot(s0.rgb, vec3(0.3, 0.6, 0.1));
-          float tone = smoothstep(0.10, 0.16, raw), bright = smoothstep(2.4, 2.8, raw) * (1.0 - fig);
-          float hero = smoothstep(0.74, 0.92, mask);
-          vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);
-          if (uInk < 1.5) {
-            vec3 bg = mix(paper, ink, streak);
-            vec3 man = mix(ink, mix(vec3(0.42, 0.41, 0.44), uInkColor, hero), tone);
-            c = mix(bg, man, step(0.5, fig));
-            c = mix(c, uInkColor, bright);
-          } else {
-            vec3 bg = mix(ink, uInkColor, streak * 0.95);
-            bg = mix(vec3(1.0), bg, burst);
-            vec3 man = mix(ink, mix(vec3(0.50, 0.49, 0.52), paper, hero), tone);
-            c = mix(bg, man, step(0.5, fig));
-            c = mix(c, paper, bright);
-          }
-        }
-        float g = texture2D(tNoise, gl_FragCoord.xy / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 9.1)), -4.0).a - 0.5;
-        c += g * (0.0025 + 0.07 * c) * (1.0 - lum * 0.6);
+        c *= 1.0 - smoothstep(0.2, 0.9, dot(e, e) * 2.0) * 0.28;
+        c += (texture2D(tNoise, gl_FragCoord.xy / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 9.1)), -4.0).a - 0.5) * (0.004 + 0.016 * c);
         c = max(c, 0.0);
         gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
-      }`, { defines: { TAPS: tier.blurTaps, SMOOTH: samples > 0 ? 0 : 1 } });
+      }`, { defines: { SMOOTH: samples > 0 ? 0 : 1, STAGED: staged } });
+    this.play = last(0);
+    this.portrait = last(1);
     const tri = new THREE.BufferGeometry();
     tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    this.quad = new THREE.Mesh(tri, this.final);
+    this.quad = new THREE.Mesh(tri, this.play);
     this.quad.frustumCulled = false;
   }
 
@@ -318,10 +185,8 @@ export class Post {
     this.h = h;
     this.scene.setSize(w, h);
     const q = (d: number): [number, number] => [Math.max(2, Math.round(w / d)), Math.max(2, Math.round(h / d))];
-    this.mirror.setSize(...q(3));
     this.far.setSize(...q(4));
     this.glow.forEach((t, i) => t.setSize(...q(4 << i)));
-    this.final.uniforms.uAspect!.value = w / h;
   }
 
   private draw(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
@@ -337,22 +202,15 @@ export class Post {
     this.tally[name] = [i.calls - calls, i.triangles - triangles];
   }
 
-  render(scene: THREE.Scene, camera: THREE.Camera, mirror: THREE.Camera | null, shadows: boolean): void {
+  render(scene: THREE.Scene, camera: THREE.Camera, shadows: boolean): void {
     const r = this.renderer;
     const sw = this.width, sh = this.height;
     this.scene.viewport.set(0, 0, sw, sh);
     this.scene.scissor.set(0, 0, sw, sh);
     this.uv.value.set(sw / this.w, sh / this.h);
     this.texel.value.set(1 / this.w, 1 / this.h);
-    this.spread.value = (1.1 + 2.6 * Math.max(0, this.look.dof.value - 0.5)) * (sh / 683);
+    this.spread.value = (1.1 + 1.6 * this.look.focus.value) * (sh / 683);
     r.shadowMap.autoUpdate = false;
-    r.shadowMap.needsUpdate = false;
-    if (mirror) {
-      r.setRenderTarget(this.mirror);
-      r.clear();
-      this.count('mirror', () => r.render(scene, mirror));
-    }
-    // The mirror sees only some bodies, so the shadow map waits for the main view.
     r.shadowMap.needsUpdate = shadows;
     r.setRenderTarget(this.scene);
     r.clear();
@@ -361,6 +219,10 @@ export class Post {
   }
 
   private finish(): void {
+    if (this.look.focus.value <= 0.01) {
+      this.draw(this.play, null);
+      return;
+    }
     this.draw(this.farPass, this.far);
     const g = this.glow;
     this.draw(this.brightPass, g[0]!);
@@ -374,6 +236,6 @@ export class Post {
       (this.up.uniforms.uTexel!.value as THREE.Vector2).set(0.5 / g[i]!.width, 0.5 / g[i]!.height);
       this.draw(this.up, g[i - 1]!);
     }
-    this.draw(this.final, null);
+    this.draw(this.portrait, null);
   }
 }

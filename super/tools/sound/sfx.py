@@ -1,7 +1,6 @@
 import numpy as np
 
 import dsp as d
-from crowd import soar
 from voice import RAIDER, shout
 
 rng = np.random.default_rng(31)
@@ -68,51 +67,15 @@ def squeak():
 
 
 def slap():
-    """An open palm on skin: a spit of air, 40 ms of ringing flesh, a knuckle of weight, and a comic-book zip on top."""
+    """An open palm on skin: a spit of air, 40 ms of ringing flesh and a knuckle of weight."""
     s = 0.42
     f = rng.uniform(0.85, 1.2)
     t = d.t_of(s)
     air = d.band(d.noise(s, rng), 1800, 12000) * np.exp(-t / 0.004)
     flesh = d.band(d.noise(s, rng), 480 * f, 2400 * f, 1) * np.exp(-t / 0.045)
     weight = np.sin(d.TAU * np.cumsum(120 + 200 * np.exp(-t / 0.008)) / d.SR) * np.exp(-t / 0.035)
-    zip_ = d.osc(300 + 3000 * np.exp(-t / 0.014), 'saw') * np.exp(-t / 0.02)
-    x = d.drive(d.peak(air + 1.3 * flesh + 0.3 * weight + 0.12 * zip_), 2.6)
+    x = d.drive(d.peak(air + 1.3 * flesh + 0.3 * weight), 2.6)
     return d.peak(d.fade(d.reverb(x, HALL, 0.16, tail=False).mean(1), 0, 0.08), -1)
-
-
-def drop():
-    """The floor falling away under a clean touch."""
-    t = d.t_of(0.95)
-    f = 38 + 165 * np.exp(-t / 0.085)
-    x = np.sin(d.TAU * np.cumsum(f) / d.SR) * np.exp(-t / 0.3)
-    return d.peak(d.fade(small(d.drive(x, 3.2) + 0.12 * d.band(d.noise(0.95, rng), 60, 500) * np.exp(-t / 0.2), 0.55), 0.001, 0.1), -1)
-
-
-def boom(size=1.0):
-    s = 1.3 * size
-    t = d.t_of(s)
-    x = thud(46 / size, s, 0.36 * size, 2.2, 0.05, 3.2) + 0.9 * d.band(d.noise(s, rng), 70, 900) * np.exp(-t / (0.16 * size)) + 0.5 * grain(900, 9000, s, 0.03) + 0.2 * d.band(d.noise(s, rng), 2000, 9000) * np.exp(-t / 0.28)
-    return d.fade(d.drive(small(x, 0.4), 2.6), 0, 0.15)
-
-
-def aura(seconds=1.0):
-    """One second of standing power that loops; the runtime climbs it with playback rate."""
-    n = d.n_of(seconds)
-    t = np.arange(n) / d.SR
-    x = np.zeros(n)
-    for f, g in ((55, 1), (110, 0.9), (165, 0.7), (220, 0.6), (277, 0.25), (330, 0.5), (440, 0.45), (660, 0.4), (880, 0.3), (1320, 0.22), (1760, 0.16)):
-        x += g * np.sin(d.TAU * f * t + 2.2 * np.sin(d.TAU * 7 * t + f)) * (0.7 + 0.3 * np.sin(d.TAU * (3 + f % 5) * t))
-    spectrum = np.fft.rfft(rng.standard_normal(n))
-    f = np.fft.rfftfreq(n, 1 / d.SR)
-    crackle = np.fft.irfft(spectrum * np.exp(-((np.log2(np.maximum(f, 1) / 2600)) / 0.9) ** 2), n)
-    x += 2.4 * crackle / np.abs(crackle).max() * (0.35 + 0.65 * np.sin(d.TAU * 14 * t) ** 8)
-    return d.peak(d.drive(d.peak(x), 1.9), -3)
-
-
-def shimmer(seconds, notes, bright=1.0, attack=0.002):
-    t = d.t_of(seconds)
-    x = sum(np.sin(d.TAU * f * t + 1.1 * bright * np.exp(-t / 0.12) * np.sin(d.TAU * f * 3.01 * t)) * np.exp(-t / (seconds * 0.3)) * np.clip((t - i * 0.028) / attack, 0, 1) / (1 + 0.25 * i) for i, f in enumerate(notes))
-    return d.peak(d.fade(x, 0, 0.05))
 
 
 def whistle(blows):
@@ -127,33 +90,6 @@ def whistle(blows):
         parts += [d.fade(x * np.interp(t, (0, 0.012, on - 0.04, on), (0, 1, 0.9, 0)), 0.002, 0.02), np.zeros(d.n_of(off))]
     x = np.concatenate([*parts, np.zeros(d.n_of(0.5))])
     return d.peak(d.reverb(x, d.room(0.9, 0.8, seed=8), 0.2, tail=False).mean(1), -3)
-
-
-def lub(second=False):
-    """A valve, not a drum: a slow edge, a body too deep for a phone, and its murmur between 220 and 520 Hz for the phones."""
-    k = 1.35 if second else 1.0
-    s = 0.36
-    t = d.t_of(s)
-    attack = np.sin(np.pi / 2 * np.clip(t / 0.026, 0, 1)) ** 2
-    fall = lambda c: attack * np.exp(-np.maximum(0, t - 0.026) / c)
-    wave = np.sin(d.TAU * np.cumsum(38 * k * (1 + 0.12 * np.exp(-t / 0.05))) / d.SR) + 0.35 * np.sin(d.TAU * 65 * k * t + 1)
-    rumble = d.band(d.noise(s, rng), 50 * k, 190 * k)
-    body = (wave + 0.1 * rumble / rumble.std()) * fall(0.07 if second else 0.1)
-    murmur = d.band(np.tanh(3 * wave) + 0.5 * d.noise(s, rng), 220 * k, 520 * k) * fall(0.06 if second else 0.08)
-    return d.peak(d.fade(d.drive(body / np.abs(body).max() + 1.7 * murmur / np.abs(murmur).max(), 1.2), 0, 0.06), -1)
-
-
-def suck(seconds=0.42):
-    """The room inhaled, pitch falling as the clock lets go."""
-    t = d.t_of(seconds) / seconds
-    x = d.sweep(d.noise(seconds, rng), 250 * 22 ** t, 1.4) * t ** 2.4 * 2 + 0.5 * d.osc(900 * 0.18 ** t, 'saw') * t ** 1.2 * (1 - t) ** 0.3
-    return d.peak(d.fade(x, 0.005, 0.012), -2)
-
-
-def slowed(seconds=1.2):
-    t = d.t_of(seconds)
-    x = d.drive(np.sin(d.TAU * np.cumsum(33 + 75 * np.exp(-t / 0.22)) / d.SR), 3) * np.exp(-t / 0.5) + 0.25 * d.sweep(d.noise(seconds, rng), 900 * np.exp(-t / 0.3) + 120, 3) * np.exp(-t / 0.35)
-    return d.peak(d.fade(small(x, 0.5), 0.002, 0.2), -2)
 
 
 def voices():
@@ -181,49 +117,27 @@ def voices():
     out['pack'] = None
     pack = [cry(t, men[i], 1.1, 1.8, 0.3, {'ː': 2}, 40 + i) for i, t in enumerate(('pˈəkəɖ!', 'jˈeːː!', 'pˈəkəɖ!', 'hˈoːː!', 'pˈəkəɖ!', 'jˈeːː!'))]
     out['pack'] = d.peak(d.mix(1.1, *((0.03 * i * (i % 3), 0.6, x) for i, x in enumerate(pack))), -2)
-    bellow = [cry('jˈɑːːːːː!', v, 0.8, lift, 0.6, {'ɑ': 6, 'ː': 5}, 50 + i, 4, soar) for i, (v, lift) in enumerate(((RAIDER, 2.1), (RAIDER, 1.4), ('am_fenrir', 2.4), ('am_onyx', 1.05)))]
-    roar = d.mix(1.9, *((0.012 * i, g, x) for i, (x, g) in enumerate(zip(bellow, (1, 0.6, 0.6, 0.45)))))
-    out['roar'] = d.peak(d.fade(d.reverb(d.drive(d.peak(roar), 2), HALL, 0.12, tail=False).mean(1), 0, 0.2), -1)
-    out['gang'] = d.peak(d.mix(0.5, *((0.008 * i, 0.7, cry('hˈɔɪ!', m, 1.2, 1.7, 0.3, seed=60 + i)) for i, m in enumerate(men))), -3)
     return out
 
 
-def effects(say):
+def effects():
     o = {}
     for i in range(6):
         o[f'step{i}'] = step()
     for i in range(5):
         o[f'squeak{i}'] = squeak()
     for i in range(3):
-        o[f'lunge{i}'] = d.peak(d.mix(0.34, (0, 1, whoosh(0.3, 350, 1300 + 300 * i, 450, 0.4, 1.4)), (0.02, 0.35, cloth(0.24))), -3)
+        o[f'reach{i}'] = d.peak(d.mix(0.34, (0, 0.5, whoosh(0.26, 300, 900 + 150 * i, 350, 0.4, 0.9)), (0.01, 0.8, cloth(0.28))), -4)
     for i in range(4):
         o[f'slap{i}'] = slap()
-    o['drop'] = drop()
-    o['aura'] = aura()
-    o['full'] = d.peak(d.mix(0.9, (0, 0.8, shimmer(0.9, (1174.7, 1760, 2349, 3520))), (0, 0.7, thud(120, 0.4, 0.1, 1.5, 0.02, 3)), (0, 0.3, grain(3000, 12000, 0.3, 0.05))), -2)
-    o['dash'] = d.peak(d.drive(d.mix(0.95, (0, 1, boom(0.7)), (0, 0.8, whoosh(0.8, 700, 3400, 260, 0.16, 0.9, 1.5)), (0, 0.4, d.osc(90 + 1300 * np.exp(-d.t_of(0.5) / 0.07), 'saw') * np.exp(-d.t_of(0.5) / 0.12))), 1.6), -1)
-    o['suck'] = suck()
-    o['slowed'] = slowed()
-    o['snap'] = d.peak(d.mix(0.7, (0, 0.8, d.sweep(d.noise(0.16, rng), np.linspace(300, 7000, d.n_of(0.16)), 1.2) * np.linspace(0, 1, d.n_of(0.16)) ** 2), (0.155, 1, thud(140, 0.4, 0.09, 1.6, 0.02, 3)), (0.155, 0.8, grain(1500, 11000, 0.3, 0.03))), -2)
     for i in range(3):
-        o[f'grab{i}'] = d.peak(d.drive(small(d.mix(0.6, (0, 1, slam(72 + 8 * i, 0.4, 0.06, 0.06, 0.9, 0.035, 2200)), (0.004, 0.6, slap()), (0.03, 0.45, cloth(0.35)), (0.05 + 0.012 * i, 0.45, slam(100, 0.25, 0.04))), 0.2), 1.7), -1)
+        o[f'grab{i}'] = d.peak(d.drive(small(d.mix(0.6, (0, 1, slam(72 + 8 * i, 0.4, 0.06, 0.06, 0.9, 0.035, 2200)), (0.004, 0.5, slap()), (0.03, 0.45, cloth(0.35)), (0.05 + 0.012 * i, 0.45, slam(100, 0.25, 0.04))), 0.2), 1.7), -1)
     for i in range(3):
         o[f'cloth{i}'] = d.peak(cloth(0.28 + 0.05 * i), -5)
-    o['burst'] = d.peak(d.mix(1.7, (0, 1, boom(1.25)), (0, 0.6, whoosh(1.0, 2000, 4200, 200, 0.08, 0.8, 1.5)), (0.06, 0.35, shimmer(0.8, (587, 880, 1175)))), -1)
     for i in range(4):
         fall = d.mix(0.8, (0, 1, slam(58 + 6 * i, 0.5, 0.075, 0.05, 0.6, 0.04, 1500)), (0.06 + 0.02 * i, 0.6, slam(90, 0.3, 0.045)), (0.14 + 0.02 * i, 0.3, slam(80, 0.3, 0.05)), (0.03, 0.3, cloth(0.4)))
         o[f'land{i}'] = d.peak(d.drive(d.reverb(fall, HALL, 0.2, tail=False).mean(1), 1.5), -1)
-    surge = d.t_of(2.2)
-    o['surge'] = d.peak(d.mix(2.3, (0, 1, boom(1.5)), (0.02, 0.5, d.sweep(d.noise(2.2, rng), 300 + 5200 * np.clip(surge / 0.7, 0, 1) ** 2, 1.1) * np.interp(surge, (0, 0.6, 2.2), (0.2, 1, 0))),
-                             (0, 0.3, sum(d.osc(f * (1 + 0.5 * np.clip(surge / 0.6, 0, 1)), 'saw', f) for f in (73.4, 110, 146.8, 220.6)) * np.interp(surge, (0, 0.5, 2.2), (0.3, 0.8, 0)) * 0.4), (0.55, 0.12, shimmer(1.6, (587, 880, 1175, 1760, 2349)))), -1)
-    o['whistle'] = whistle([(0.55, 0)])
-    o['whistles'] = whistle([(0.16, 0.08), (0.16, 0.08), (0.75, 0)])
-    o['bonus'] = d.peak(d.mix(1.0, (0, 1, shimmer(0.7, (880, 1318.5), 0.6)), (0.09, 1, shimmer(0.9, (1174.7, 1760, 2349), 0.6))), -3)
-    o['line'] = d.peak(small(d.mix(0.8, (0, 1, thud(68, 0.7, 0.2, 1.0, 0.05, 2.5)), (0, 0.4, whoosh(0.45, 300, 1700, 300, 0.3)), (0, 0.18, shimmer(0.7, (587, 880)))), 0.5), -3)
-    o['baulk'] = d.peak(small(d.mix(0.6, (0, 1, thud(96, 0.4, 0.12, 0.8, 0.03, 2.5)), (0, 0.25, shimmer(0.5, (880, 1175)))), 0.5), -4)
+    o['whistle'] = whistle([(0.45, 0)])
     o['tick'] = d.peak(d.mix(0.12, (0, 1, thud(320, 0.08, 0.018, 0.8, 0.006)), (0, 0.4, grain(2500, 9000, 0.03, 0.004))), -5)
-    o['go'] = d.peak(small(d.mix(0.9, (0, 1, thud(78, 0.7, 0.16, 1.4, 0.03, 3)), (0, 0.5, slap()[:d.n_of(0.2)]), (0.03, 0.35, shimmer(0.8, (587, 880, 1175)))), 0.5), -2)
-    o['miss'] = d.peak(d.mix(0.5, (0, 1, whoosh(0.42, 260, 900, 200, 0.35, 0.9)), (0.05, 0.3, cloth(0.3))), -3)
-    o['lub'], o['dub'] = lub(), lub(True)
-    o.update({k: v for k, v in say.items() if k != 'gang'})
+    o.update(voices())
     return o

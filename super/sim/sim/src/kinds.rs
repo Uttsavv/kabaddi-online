@@ -3,37 +3,50 @@ use crate::wire::codes;
 
 codes! {
     pub enum Act {
-        Move = "move", Charge = "charge", Strike = "strike", Dodge = "dodge", Leap = "leap", Slide = "slide",
-        Struggle = "struggle", Burst = "burst", Windup = "windup", Tackle = "tackle", Whiff = "whiff", Hold = "hold",
-        Blown = "blown", Stagger = "stagger", Down = "down", Rise = "rise", Pinned = "pinned", Awaken = "awaken",
-        Celebrate = "celebrate", Dejected = "dejected", Ready = "ready", Bench = "bench",
+        Move = "move", Strike = "strike", Feint = "feint", Dodge = "dodge", Leap = "leap", Slide = "slide", Struggle = "struggle",
+        Windup = "windup", Tackle = "tackle", Whiff = "whiff", Hold = "hold", Blown = "blown", Stagger = "stagger", Down = "down", Rise = "rise",
+        Pinned = "pinned", Touched = "touched", Celebrate = "celebrate", Dejected = "dejected", Ready = "ready", Bench = "bench",
     }
     pub enum Limb { HandL = "handL", HandR = "handR", FootL = "footL", FootR = "footR" }
     pub enum TackleKind { Ankle = "ankle", Thigh = "thigh", Waist = "waist", Block = "block", Dash = "dash" }
+    pub enum Role { CornerL = "cornerL", InL = "inL", CoverL = "coverL", Centre = "centre", CoverR = "coverR", InR = "inR", CornerR = "cornerR" }
+    pub enum Play { Shape = "shape", Bait = "bait", Squeeze = "squeeze", Dash = "dash", Gate = "gate", Box = "box" }
     pub enum Phase { Intro = "intro", Raid = "raid", Result = "result", Over = "over" }
     pub enum Outcome { Escape = "escape", Caught = "caught", Breathless = "breathless", Out = "out", Empty = "empty" }
-    pub enum EvadeKind { Step = "step", Spin = "spin", Leap = "leap", Slide = "slide" }
-    pub enum Mode { Raid = "raid", Match = "match" }
+    pub enum Mode { Raid = "raid", Match = "match", Lesson = "lesson" }
+    pub enum Lesson { Wait = "wait", Offer = "offer", Tackle = "tackle", Home = "home" }
     pub enum Difficulty { Easy = "easy", Normal = "normal", Hard = "hard" }
-    pub enum Skill { Idle = "idle", Basher = "basher", Competent = "competent", Expert = "expert" }
-    pub enum Temper {
-        Ghost = "ghost", Hothead = "hothead", Wall = "wall", Captain = "captain", Patient = "patient", Rookie = "rookie", Hunter = "hunter",
-    }
-    pub enum Plan { Stalk = "stalk", Close = "close", Feint = "feint", Commit = "commit", Recoil = "recoil" }
+    pub enum Skill { Idle = "idle", Rookie = "rookie", Competent = "competent", Expert = "expert" }
+    pub enum Job { Shape = "shape", Go = "go", Gate = "gate", Chase = "chase" }
     pub enum EventKind {
-        ChargeStart = "chargeStart", ChargeFull = "chargeFull", Awaken = "awaken", Dodge = "dodge", LeapOver = "leapOver",
-        CrossedMidline = "crossedMidline", Baulk = "baulk", Bonus = "bonus", Burst = "burst",
-        Strike = "strike", Tag = "tag", Phantom = "phantom", Telegraph = "telegraph", TackleMiss = "tackleMiss",
-        Grab = "grab", BreakFree = "breakFree", Land = "land", RaidEnd = "raidEnd",
+        Feint = "feint", Dodge = "dodge", LeapOver = "leapOver", Dubki = "dubki", CrossedMidline = "crossedMidline", Baulk = "baulk", Bonus = "bonus",
+        Strike = "strike", Tag = "tag", Perfect = "perfect", Telegraph = "telegraph", TackleMiss = "tackleMiss", Grab = "grab", BreakFree = "breakFree",
+        Land = "land", Play = "play", RaidEnd = "raidEnd",
+    }
+}
+
+impl Role {
+    /// +1 on the left of the defence, -1 on its right, 0 in the middle. Left is +z.
+    pub fn side(self) -> f32 {
+        match self {
+            Role::CornerL | Role::InL | Role::CoverL => 1.0,
+            Role::Centre => 0.0,
+            _ => -1.0,
+        }
+    }
+    pub fn corner(self) -> bool {
+        matches!(self, Role::CornerL | Role::CornerR)
+    }
+    pub fn inner(self) -> bool {
+        matches!(self, Role::InL | Role::InR)
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Input {
     pub stick: V2,
-    pub attack: bool,
-    pub evade: bool,
-    pub awaken: bool,
+    pub touch: bool,
+    pub dodge: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -44,6 +57,7 @@ pub struct Event {
     pub limb: Limb,
     pub tackle: TackleKind,
     pub outcome: Outcome,
+    pub play: Play,
     pub power: f32,
     pub count: u8,
     pub pos: V2,

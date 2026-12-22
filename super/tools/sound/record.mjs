@@ -12,15 +12,14 @@ const rows = await tab.evaluate(([code, ticks]) => {
   let now = 0;
   if (steer) g.controls.read = () => {
     const c = steer(g.raid.view, now, state), i = g.controls.input;
-    i.moveX = c.worldX ?? 0; i.moveZ = c.worldZ ?? 0; i.attack = !!c.attack; i.evade = !!c.evade; i.awaken = !!c.awaken;
+    i.moveX = c.up ?? 0; i.moveZ = c.right ?? 0; i.touch = !!c.touch; i.dodge = !!c.dodge;
     return i;
   };
-  g.start('play');
+  g.match();
   while (now < ticks) {
     now++;
     g.advance(1, false);
-    const m = g.stage.camera.matrixWorld.elements;
-    rows.push(JSON.parse(JSON.stringify({ view: g.raid.view, events: g.raid.events, beat: g.stage.heartbeat, yaw: Math.atan2(-m[10], -m[8]) })));
+    rows.push(JSON.parse(JSON.stringify({ view: g.raid.view, events: g.raid.events, yaw: g.stage.cameraYaw })));
   }
   return rows;
 }, [o.script ? await readFile(resolve(o.script), 'utf8') : null, Number(o.ticks)]);

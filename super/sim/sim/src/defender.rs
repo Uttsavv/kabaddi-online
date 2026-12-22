@@ -1,387 +1,251 @@
 use crate::kinds::*;
 use crate::math::*;
+use crate::raider::hop_back;
 use crate::step::{locomote, slide_to_rest};
 use crate::tune::T;
 use crate::world::*;
 
 impl World {
-    /// The hold a defender takes from where he stands: angle, distance and habit.
+    /// The hold a man takes from where he stands and what his place is for.
     pub(crate) fn choose_tackle(&self, i: usize) -> TackleKind {
         let d = &self.p[i];
         let r = self.r();
-        let person = T.person(d.temper);
         let gap = r.pos - d.pos;
         let dist = gap.len();
-        let front = (-gap).norm_or(r.facing()).dot(r.facing());
-        let coming = r.vel.dot(-gap) > 1.5 * dist;
-        let habit = ((self.tick / 7 + i as u32 * 5) % 20) as f32 / 20.0 < person.favour;
-        if dist > 2.05 * self.stand_range() {
+        if r.act == Act::Struggle {
+            return if d.role.corner() { TackleKind::Ankle } else { TackleKind::Waist };
+        }
+        let outward = gap.z * r.pos.z.signum() > 0.2 * dist;
+        let chasing = r.running && gap.x < 0.0;
+        if T.court.half_width - r.pos.z.abs() < T.shove_room && outward && !d.role.corner() || chasing && dist > 1.7 && !d.role.corner() {
             return TackleKind::Dash;
         }
-        // Between him and the middle of the mat near a line, the shove is worth more than the grip.
-        let out = r.pos.z.signum();
-        if self.room() < T.trap_room - 0.2 && gap.z * out > 0.3 && dist < 1.7 && r.act != Act::Struggle {
-            return TackleKind::Block;
-        }
-        if habit && let Some(k) = person.favourite {
-            return k;
-        }
-        if r.act == Act::Struggle {
-            return if front > 0.0 { TackleKind::Thigh } else { TackleKind::Waist };
-        }
-        match front {
-            f if f > 0.5 && coming => TackleKind::Block,
-            f if f > 0.5 => TackleKind::Thigh,
-            f if f > -0.3 => {
-                if dist > 1.5 {
-                    TackleKind::Ankle
-                } else {
-                    TackleKind::Thigh
-                }
-            }
-            _ => {
-                if dist > 1.6 {
-                    TackleKind::Ankle
-                } else {
-                    TackleKind::Waist
-                }
-            }
+        match d.role {
+            Role::CornerL | Role::CornerR => TackleKind::Ankle,
+            Role::InL | Role::InR if self.p[i].link >= 0 && self.squad.play == Play::Squeeze => TackleKind::Block,
+            Role::InL | Role::InR => TackleKind::Waist,
+            Role::CoverL | Role::CoverR => TackleKind::Thigh,
+            Role::Centre => TackleKind::Waist,
         }
     }
 
-    pub(crate) fn stand_range(&self) -> f32 {
-        if self.fired_up() { T.stand_range } else { 1.0 }
+    pub(crate) fn free_to_go(&self, i: usize) -> bool {
+        let p = &self.p[i];
+        p.active() && !p.human && p.act == Act::Move && p.brain.job != Job::Go
     }
 }
 
 impl Sim {
+    pub(crate) fn telegraph(&mut self, i: usize) {
+        let p = &self.p[i];
+        let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: self.raider as i8, tackle: p.tackle, pos: p.pos, ..Event::default() };
+        self.emit(e);
+    }
+
     pub(crate) fn defender_act(&mut self, i: usize, input: &Input, dt: f32) {
         let raid = self.phase == Phase::Raid;
         let rpos = self.r().pos;
-        let stand = self.fired_up() && self.p[i].active();
         let line = self.side_line();
-        let side = self.p[i].side as usize;
-        if raid && self.p[i].buf_awaken > 0 && self.meter[side] >= 1.0 && matches!(self.p[i].act, Act::Move | Act::Windup) && !self.p[i].spent {
-            self.rally(i);
-            return;
-        }
         let p = &mut self.p[i];
         if p.act == Act::Bench {
             return;
         }
         p.act_t += dt;
-        p.awake_t = (p.awake_t - dt).max(0.0);
         p.safe_t = (p.safe_t - dt).max(0.0);
-        p.stamina = sat(p.stamina + T.stamina_regen * 0.8 * dt);
-        p.aura = toward(p.aura, if stand { 1.0 } else { 0.0 }, 2.5 * dt);
+        p.stamina = sat(p.stamina + T.stamina_regen * dt);
         match p.act {
-            Act::Move | Act::Ready => {
-                if raid && !p.spent && p.buf_attack > 0 {
-                    self.start_windup(i);
+            Act::Move => {
+                if raid && p.buf_touch > 0 && p.human {
+                    let kind = self.choose_tackle(i);
+                    self.wind_up(i, kind, T.human_windup, false);
                     return;
                 }
-                if raid && !p.spent && p.buf_evade > 0 {
-                    if p.human && p.wish.len() < 0.3 && p.stamina > 0.3 {
-                        p.sham = true;
-                        self.start_windup(i);
+                if raid && p.buf_dodge > 0 && p.human {
+                    if p.wish.len() < 0.3 {
+                        let kind = self.choose_tackle(i);
+                        self.wind_up(i, kind, T.sham + 0.1, true);
                     } else {
-                        hop(p, rpos);
+                        hop_back(p, rpos);
                     }
                     return;
                 }
-                if !p.human {
-                    p.intent = p.intent.clamp(0.0, 1.0);
-                } else {
-                    p.intent = toward(p.intent, sat(1.0 - (rpos - p.pos).len() / 3.0) * 0.5, 2.0 * dt);
-                }
                 let mut stick = input.stick;
-                if line - p.pos.z.abs() < T.edge && stick.z * p.pos.z > 0.0 {
+                if line - p.pos.z.abs() < 0.4 && stick.z * p.pos.z > 0.0 {
                     stick.z *= 0.2;
                 }
-                if p.pos.x < T.edge && stick.x < 0.0 || p.pos.x > T.court.half_length - T.edge && stick.x > 0.0 {
+                if p.pos.x < 0.5 && stick.x < 0.0 || p.pos.x > T.court.half_length - 0.4 && stick.x > 0.0 {
                     stick.x *= 0.1;
                 }
-                locomote(p, stick, (rpos - p.pos).yaw(), &T.defender, if stand { T.stand_speed } else { 1.0 }, dt);
+                let cap = if p.human { 9.0 } else { p.brain.haste };
+                locomote(p, stick, (rpos - p.pos).yaw(), &T.defend, cap, dt);
                 p.pos += p.vel * dt;
+                if p.human {
+                    p.intent = 0.0;
+                }
             }
             Act::Windup => {
-                if p.buf_evade > 0 || p.sham && p.act_t > T.sham {
-                    hop(p, rpos);
-                    p.intent = 0.3;
+                p.intent = toward(p.intent, 1.0, 5.0 * dt);
+                if p.sham && p.act_t > T.sham || p.human && p.buf_dodge > 0 {
+                    hop_back(p, rpos);
                     return;
                 }
-                p.intent = toward(p.intent, 1.0, 4.0 * dt);
-                if p.open_coil {
-                    self.coil(i, input, dt);
-                    return;
-                }
-                let aim = if input.stick.len() > 0.3 { input.stick } else { rpos - p.pos };
-                locomote(p, aim.norm_or(V2::ZERO) * 0.3, aim.yaw(), &T.defender, 1.0, dt);
+                let gap = rpos - p.pos;
+                let creep = if gap.len() > T.hold(p.tackle).range * 0.8 { 1.7 } else { 0.3 };
+                locomote(p, gap.norm_or(V2::ZERO), gap.yaw(), &T.defend, creep, dt);
                 p.pos += p.vel * dt;
                 if p.act_t >= p.act_span && !p.sham {
-                    self.commit(i, aim);
+                    self.launch(i);
                 }
             }
             Act::Tackle => self.tackle_step(i, dt),
             Act::Whiff | Act::Stagger => {
-                slide_to_rest(p, 13.0, dt);
+                slide_to_rest(p, if p.act == Act::Stagger { 7.0 } else { 11.0 }, dt);
                 p.pos += p.vel * dt;
                 p.intent = toward(p.intent, 0.0, 3.0 * dt);
+                if p.act_t >= p.act_span {
+                    if p.sprawl {
+                        p.sprawl = false;
+                        p.start(Act::Down, T.sprawl_time, 0.0);
+                        let (pos, id) = (p.pos, p.id as i8);
+                        self.emit(Event { kind: EventKind::Land, actor: id, target: NOBODY, power: 0.4, pos, ..Event::default() });
+                    } else {
+                        p.go(Act::Move);
+                    }
+                }
+            }
+            Act::Down => {
+                slide_to_rest(p, 9.0, dt);
+                p.pos += p.vel * dt;
+                if p.act_t >= p.act_span {
+                    p.start(Act::Rise, T.rise_time, 0.0);
+                }
+            }
+            Act::Rise => {
                 if p.act_t >= p.act_span {
                     p.go(Act::Move);
                 }
             }
             Act::Dodge => {
                 let t = sat(p.act_t / p.act_span);
-                p.vel = p.dir * (T.step.distance * 0.75 / p.act_span * (1.6 - 1.2 * t));
+                p.vel = p.dir * (4.6 * (1.4 - t));
                 p.pos += p.vel * dt;
                 if t >= 1.0 {
                     p.go(Act::Move);
                 }
             }
-            Act::Blown | Act::Down | Act::Rise | Act::Dejected => self.fallen(i, dt),
-            Act::Celebrate | Act::Awaken => {
-                slide_to_rest(p, 14.0, dt);
+            Act::Touched => self.walk_off(i, dt),
+            Act::Celebrate | Act::Dejected | Act::Pinned => {
+                slide_to_rest(p, 8.0, dt);
                 p.pos += p.vel * dt;
-                if p.act == Act::Awaken && p.act_t >= p.act_span {
-                    p.go(Act::Move);
-                }
             }
             _ => {}
         }
         let p = &mut self.p[i];
         if p.active() && p.act != Act::Hold {
-            p.pos.x = p.pos.x.min(T.court.half_length - 0.05);
-            if p.act != Act::Tackle && p.act != Act::Whiff {
-                p.pos.x = p.pos.x.max(0.22);
-                p.pos.z = p.pos.z.clamp(-line + 0.1, line - 0.1);
-            }
+            p.pos.x = p.pos.x.clamp(0.25, T.court.half_length - 0.12);
+            p.pos.z = p.pos.z.clamp(0.12 - line, line - 0.12);
         }
     }
 
-    fn start_windup(&mut self, i: usize) {
-        let kind = self.choose_tackle(i);
-        let level = T.level(self.config.difficulty);
-        let stand = if self.fired_up() { T.stand_windup } else { 1.0 };
-        let r = self.raider as i8;
+    /// Hand raised where he was touched, then off over the nearer side line, out of everybody's way.
+    fn walk_off(&mut self, i: usize, dt: f32) {
         let p = &mut self.p[i];
-        p.buf_attack = 0;
-        p.buf_evade = 0;
-        p.charge = 0.0;
-        p.open_coil = p.human && !p.sham;
-        p.tackle = kind;
-        p.target = r;
-        p.intent = p.intent.max(0.8);
-        let span = if p.open_coil { 0.0 } else { level.windup * T.hold(kind).windup * stand };
-        p.start(Act::Windup, span, 0.0);
-        let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: r, tackle: kind, pos: p.pos, ..Event::default() };
-        self.emit(e);
+        let to = v2(p.pos.x.clamp(1.5, 6.5), (T.court.half_width + 0.9) * if p.pos.z < 0.0 { -1.0 } else { 1.0 }) - p.pos;
+        if p.act_t < 0.7 || to.len() < 0.15 {
+            slide_to_rest(p, 6.0, dt);
+        } else {
+            locomote(p, to.norm_or(V2::ZERO), to.yaw(), &T.defend, 1.7, dt);
+        }
+        p.pos += p.vel * dt;
     }
 
-    /// A person's tackle: a tap is a quick grab, holding coils for a longer dive, and letting go goes.
-    fn coil(&mut self, i: usize, input: &Input, dt: f32) {
-        let r = *self.r();
+    pub(crate) fn wind_up(&mut self, i: usize, kind: TackleKind, span: f32, sham: bool) {
+        let raider = self.raider as i8;
         let p = &mut self.p[i];
-        p.charge = sat((p.act_t - T.coil_from) / T.coil_time);
-        let gap = r.pos - p.pos;
-        locomote(p, input.stick * T.coil_speed, gap.yaw(), &T.defender, 1.0, dt);
-        p.pos += p.vel * dt;
-        if p.act_t < T.quick_windup || input.attack && p.act_t < T.coil_limit {
+        p.buf_touch = 0;
+        p.buf_dodge = 0;
+        p.tackle = kind;
+        p.target = raider;
+        p.sham = sham;
+        p.sprawl = false;
+        p.intent = p.intent.max(0.6);
+        p.start(Act::Windup, span, 0.0);
+        self.telegraph(i);
+    }
+
+    fn launch(&mut self, i: usize) {
+        let level = T.level(self.config.difficulty);
+        let me = self.p[i];
+        let hold = T.hold(me.tackle);
+        let g = if me.human { *self.glimpse(0) } else { *self.glimpse(level.reaction_ticks / 3) };
+        let to = g.pos - me.pos;
+        // Too far gone: he lets him go instead of diving at air.
+        if !me.human && to.len() > hold.range + 0.95 {
+            let p = &mut self.p[i];
+            p.brain.job = Job::Shape;
+            p.go(Act::Move);
             return;
         }
-        let charge = p.charge;
-        let me = *p;
-        let kind = self.choose_tackle(i);
-        let dive = charge > 0.0;
-        let far = lerp(T.coil_dive[0], T.coil_dive[1], charge) * self.stand_range();
-        let speed = T.hold(if dive { TackleKind::Dash } else { kind }).speed;
-        let to = r.pos + r.vel * ((gap.len() / speed).min(0.35) * 0.8) - me.pos;
-        let straight = to.norm_or(me.facing());
-        let steer = me.wish.norm_or(straight);
-        let aim = if me.wish.len() < 0.3 || steer.dot(straight) > libm::cosf(T.dive_cone) || gap.len() < 1.2 { straight } else { steer };
+        let lead = if me.human { 0.8 } else { level.lead };
+        let flight = (to.len() - hold.reach).max(0.0) / hold.speed;
+        let aim = (to + g.vel * (flight * lead)).yaw() + if me.human { 0.0 } else { me.brain.aim };
         let p = &mut self.p[i];
-        p.tackle = match kind {
-            _ if dive && gap.len() > 1.9 => TackleKind::Dash,
-            TackleKind::Dash => TackleKind::Ankle,
-            kind => kind,
-        };
-        self.commit(i, aim);
-        let p = &mut self.p[i];
-        if dive {
-            p.act_span = p.act_span.max(far / p.vel.len() + 0.06);
-        }
-    }
-
-    /// The defending side's full meter: everyone lifts, and the raider's chant frays.
-    fn rally(&mut self, i: usize) {
-        let side = self.p[i].side as usize;
-        self.meter[side] = 0.0;
-        self.rally_t = T.rally_time;
-        self.slow = T.stand_ticks;
-        self.slow_flow = T.stand_flow;
-        for j in self.defenders() {
-            self.p[j].brain.nerve = 1.0;
-            self.p[j].stamina = 1.0;
-        }
-        self.squad.heat += 0.6;
-        let p = &mut self.p[i];
-        p.buf_awaken = 0;
-        p.awake_t = T.rally_time;
-        p.open_coil = false;
-        p.sham = false;
-        p.start(Act::Awaken, 0.4, 0.2);
-        let e = Event { kind: EventKind::Awaken, actor: i as i8, target: NOBODY, pos: p.pos, ..Event::default() };
-        self.emit(e);
-    }
-
-    pub(crate) fn commit(&mut self, i: usize, aim: V2) {
-        let reach = self.stand_range();
-        let p = &mut self.p[i];
-        let hold = T.hold(p.tackle);
-        p.dir = aim.norm_or(p.facing());
-        p.yaw = p.dir.yaw();
-        p.vel = p.dir * (hold.speed * reach);
+        p.dir = V2::from_yaw(aim);
+        p.yaw = aim;
+        p.vel = p.dir * hold.speed;
         p.intent = 1.0;
         p.live = true;
         p.clasp = 0;
-        p.sham = false;
         p.start(Act::Tackle, hold.active + 0.06, 0.0);
     }
 
     fn tackle_step(&mut self, i: usize, dt: f32) {
-        let ri = self.raider as usize;
         let immune = self.immune(self.p[i].tackle);
         let room = self.holders() < T.max_holders as usize;
-        let near_miss = matches!(self.r().act, Act::Dodge | Act::Leap | Act::Slide);
         let raid = self.phase == Phase::Raid;
-        let r = self.p[ri];
+        let r = *self.r();
         let p = &mut self.p[i];
         let hold = T.hold(p.tackle);
+        let open = !immune && raid && room && r.act != Act::Pinned;
         if p.clasp > 0 {
             // Hands are on him but the grip has not closed: a late thumb still slips it.
             p.act_t -= dt;
             p.clasp -= 1;
-            let slipped = immune || !raid || r.act == Act::Pinned || !room;
-            if !slipped {
+            if open {
                 p.pos += r.vel * dt;
                 if p.clasp == 0 {
                     self.grab(i);
                 }
-                return;
+            } else {
+                p.clasp = 0;
+                p.live = false;
             }
-            p.clasp = 0;
-            p.live = false;
-            self.near_miss(near_miss);
             return;
         }
         if p.human && p.live {
-            p.dir = V2::from_yaw(turn(p.dir.yaw(), (r.pos - p.pos).yaw(), T.dive_steer * dt));
+            p.dir = V2::from_yaw(turn(p.dir.yaw(), (r.pos - p.pos).yaw(), T.human_steer * dt));
             p.vel = p.dir * p.vel.len();
         }
         p.pos += p.vel * dt;
         let gap = r.pos - p.pos;
-        let dist = gap.len();
-        let ahead = gap.norm_or(p.dir).dot(p.dir) > T.grab_min_facing || dist < 0.5;
-        if p.live && p.act_t <= p.act_span - 0.05 && dist < hold.reach && ahead && raid {
-            if immune {
-                p.live = false;
-                self.near_miss(near_miss);
-            } else if room && r.act == Act::Struggle {
+        let ahead = gap.norm_or(p.dir).dot(p.dir) > 0.1 || gap.len() < 0.5;
+        if p.live && gap.len() < hold.reach && ahead && raid {
+            if open && r.act == Act::Struggle {
                 self.grab(i);
                 return;
-            } else if room && r.act != Act::Pinned {
+            } else if open {
                 p.clasp = T.clasp_ticks;
                 return;
             }
+            p.live = false;
         }
-        let p = &mut self.p[i];
         if p.act_t >= p.act_span {
             p.live = false;
-            p.vel = p.vel * 0.55;
-            p.start(Act::Whiff, hold.whiff, 0.0);
-            let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos, ..Event::default() };
+            p.vel = p.vel * 0.5;
+            p.start(Act::Whiff, if p.sprawl { 0.25 } else { hold.whiff }, 0.0);
+            let (tackle, pos) = (p.tackle, p.pos);
+            let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: self.raider as i8, tackle, pos, ..Event::default() };
             self.emit(e);
         }
     }
-
-    fn near_miss(&mut self, dodged: bool) {
-        if dodged && self.phantom == 0 {
-            let side = self.raiding as usize;
-            self.meter[side] = sat(self.meter[side] + T.meter_near);
-        }
-    }
-
-    pub(crate) fn knock_out(&mut self, i: usize, dir: V2, power: f32) {
-        let ri = self.raider as i8;
-        let p = &mut self.p[i];
-        p.spent = true;
-        p.clasp = 0;
-        p.charge = 0.0;
-        p.live = false;
-        p.intent = 0.0;
-        p.dir = dir;
-        p.target = ri;
-        p.power = power;
-        p.vel = dir * lerp(T.knock[0], T.knock[1], power);
-        p.vy = lerp(T.knock_up[0], T.knock_up[1], power);
-        p.y = p.y.max(0.02);
-        p.start(Act::Blown, 2.0 * p.vy / 9.81, 0.0);
-    }
-
-    fn fallen(&mut self, i: usize, dt: f32) {
-        let mut landed = None;
-        let p = &mut self.p[i];
-        match p.act {
-            Act::Blown => {
-                p.vy -= 9.81 * dt;
-                p.y += p.vy * dt;
-                slide_to_rest(p, 1.5, dt);
-                if p.y <= 0.0 {
-                    p.y = 0.0;
-                    landed = Some(sat(p.power + 0.1));
-                    p.vel = p.vel * 0.5;
-                    p.start(Act::Down, T.down_time + 0.4 * p.power, 0.0);
-                }
-            }
-            Act::Down => {
-                slide_to_rest(p, 9.0, dt);
-                if p.act_t >= p.act_span {
-                    p.start(Act::Rise, T.rise_time, 0.0);
-                }
-            }
-            Act::Rise => {
-                slide_to_rest(p, 12.0, dt);
-                if p.act_t >= p.act_span {
-                    p.go(if p.spent { Act::Dejected } else { Act::Move });
-                }
-            }
-            _ => {
-                let to = v2(p.pos.x.clamp(1.0, 6.0), (T.court.half_width + 0.9) * p.pos.z.signum()) - p.pos;
-                let stick = if to.len() > 0.15 { to.norm_or(V2::ZERO) * 0.28 } else { V2::ZERO };
-                let face = if stick.len() > 0.0 { to.yaw() } else { p.yaw };
-                locomote(p, stick, face, &T.defender, 1.0, dt);
-            }
-        }
-        p.pos += p.vel * dt;
-        p.pos.x = p.pos.x.clamp(-8.5, 8.5);
-        p.pos.z = p.pos.z.clamp(-7.0, 7.0);
-        let pos = p.pos;
-        if let Some(force) = landed {
-            self.emit(Event { kind: EventKind::Land, actor: i as i8, target: NOBODY, power: force, pos, ..Event::default() });
-        }
-    }
-}
-
-pub(crate) fn hop(p: &mut Player, from: V2) {
-    let fresh = p.stamina > 0.3;
-    p.buf_evade = 0;
-    p.stamina = (p.stamina - 0.3).max(0.0);
-    let away = (p.pos - from).norm_or(v2(1.0, 0.0));
-    p.dir = if p.wish.len() > 0.3 { p.wish.norm_or(away) } else { away };
-    p.safe_t = if fresh { 0.16 } else { 0.0 };
-    p.evade = EvadeKind::Step;
-    p.live = false;
-    p.sham = false;
-    p.charge = 0.0;
-    p.start(Act::Dodge, 0.3, 0.0);
 }

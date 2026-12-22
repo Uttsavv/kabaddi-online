@@ -4,12 +4,11 @@ import { HEAD, CHEST, HIPS, JOINTS, worldRotations } from './palette.ts';
 
 /** Focus, strain, roar and shock for each act. */
 const FACE: Record<Act, readonly [number, number, number, number]> = {
-  move: [0.28, 0, 0, 0], charge: [0.5, 0.75, 0, 0], strike: [0.35, 0.3, 0.7, 0], dodge: [0.5, 0.35, 0, 0.1], leap: [0.3, 0.6, 0.35, 0],
-  slide: [0.4, 0.7, 0, 0], struggle: [0.2, 1, 0.2, 0], burst: [0.2, 0.2, 1, 0], windup: [0.7, 0.25, 0, 0], tackle: [0.3, 0.45, 0.6, 0],
+  move: [0.28, 0, 0, 0], strike: [0.35, 0.3, 0.7, 0], feint: [0.45, 0.15, 0.2, 0], dodge: [0.5, 0.35, 0, 0.1], leap: [0.3, 0.6, 0.35, 0],
+  slide: [0.4, 0.7, 0, 0], struggle: [0.2, 1, 0.2, 0], windup: [0.7, 0.25, 0, 0], tackle: [0.3, 0.45, 0.6, 0],
   whiff: [0, 0.2, 0, 0.7], hold: [0.35, 0.95, 0, 0], blown: [0, 0.1, 0.1, 1], stagger: [0, 0.35, 0, 0.8], down: [0, 0.7, 0, 0.1], rise: [0.4, 0.45, 0, 0],
-  pinned: [0, 0.9, 0.1, 0], awaken: [0.35, 0.2, 1, 0], celebrate: [0, 0, 1, 0], dejected: [0, 0.3, 0, 0], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0],
+  pinned: [0, 0.9, 0.1, 0], celebrate: [0, 0, 1, 0], dejected: [0, 0.3, 0, 0], touched: [0, 0.35, 0, 0.35], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0],
 };
-const UP = new THREE.Vector3(0, 1, 0);
 const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion();
 const V = new THREE.Vector3();
 const sat = (x: number): number => Math.min(1, Math.max(0, x));
@@ -62,24 +61,24 @@ class Tracker {
   }
 }
 
-/** Everything about an athlete that is not in the pose: face, eyes, cloth, hair, sweat and energy. */
+/** Everything about an athlete that is not in the pose: face, eyes, cloth, hair, sweat and flush. */
 export class Life {
   readonly face = new Float32Array(5);
   /** Sideways and upward turn of the eyes, radians. */
   readonly gaze = new THREE.Vector2();
   readonly hair = new Spring(520, 13, 0.55, 0.05);
   readonly hem = new Spring(260, 9, 0.7, 0.07);
-  readonly tail = new THREE.Vector3();
   /** Forward crunch, arms raised, twist to the left and twist to the right, each 0 to 1. */
   readonly folds = new THREE.Vector4();
   readonly target = new THREE.Vector3();
   gazing = false;
   speed = 0;
-  sweat = 0.3;
+  sweat = 0.12;
+  /** Blood in the face, 1 when he has nothing left. */
+  flush = 0;
   clock: number;
   private readonly head = new Tracker(HEAD);
   private readonly chest = new Tracker(CHEST);
-  private readonly tailDir = new THREE.Vector3(0, -1, 0);
   private blinkAt: number;
   private darted = 0;
   private readonly dart = new THREE.Vector2();
@@ -108,19 +107,15 @@ export class Life {
       this.hair.step(this.head.accel, h);
       this.hem.step(this.chest.accel, h);
       this.speed += (this.chest.speed.length() - this.speed) * ease(8, h);
-      this.sweat = Math.max(this.sweat, this.sweat + (0.35 + 0.65 * (1 - v.stamina) + (v.raider ? 0.1 : 0) - this.sweat) * ease(0.35, h));
+      const spent = 1 - v.stamina;
+      this.sweat = Math.max(this.sweat, this.sweat + (0.15 + 0.85 * spent - this.sweat) * ease(0.35, h));
+      this.flush += (sat((spent - 0.35) / 0.55) - this.flush) * ease(0.8, h);
     }
     Q.fromArray(worldRotations as Float32Array, HEAD * 4);
     this.expression(v, dt);
     this.wrinkle(pose.world, dt);
     Q.fromArray(worldRotations as Float32Array, HEAD * 4);
     this.eyes(pose, v, dt);
-    A.set(0, -0.93, -0.36).applyQuaternion(Q);
-    B.copy(this.head.speed).multiplyScalar(-0.42).addScaledVector(UP, -1);
-    B.y += 0.35 * this.speed * Math.abs(Math.sin(this.clock * 7)) * 0.2;
-    B.addScaledVector(this.head.accel, -0.02).addScaledVector(A, 0.45).normalize();
-    this.tailDir.lerp(B, ease(11, dt)).normalize();
-    this.tail.copy(this.tailDir).sub(A);
   }
 
   private wrinkle(world: Float32Array, dt: number): void {
@@ -146,8 +141,7 @@ export class Life {
     for (let i = 0; i < 4; i++) {
       let to = f[i];
       if (i === 0) to = Math.max(to, 0.9 * v.intent);
-      if (i === 1) to = Math.min(1, to + (v.act === 'charge' ? 0.25 * v.charge : tired));
-      if (i === 2 && v.act === 'charge') to = Math.max(0, v.charge - 0.6) * 1.6;
+      if (i === 1) to = Math.min(1, to + tired);
       if (i === 2 && v.act === 'struggle') to += 0.35 * Math.max(0, Math.sin(this.clock * 5));
       this.face[i + 1] += (Math.min(1, to) - this.face[i + 1]) * k;
     }

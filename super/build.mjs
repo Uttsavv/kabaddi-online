@@ -15,6 +15,7 @@ await build({ entryPoints: [join(here, 'src/game/main.ts')], outfile: join(out, 
 await build({ entryPoints: [join(here, 'src/game/style.css')], outfile: join(out, 'style.css'), bundle: true, minify, external: ['*.woff2'], logLevel: 'warning' });
 await cp(join(here, 'src/game/index.html'), join(out, 'index.html'));
 await cp(join(fonts, '@fontsource-variable/archivo/files/archivo-latin-standard-italic.woff2'), join(out, 'archivo.woff2'));
+await cp(join(fonts, '@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'), join(out, 'archivo-upright.woff2'));
 await cp(join(fonts, '@fontsource/mukta/files/mukta-devanagari-800-normal.woff2'), join(out, 'mukta.woff2'));
 const files = (await readdir(out, { recursive: true, withFileTypes: true })).filter((f) => f.isFile());
 const sizes = await Promise.all(files.map((f) => stat(join(f.parentPath, f.name))));

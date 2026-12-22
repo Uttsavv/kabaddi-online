@@ -1,50 +1,53 @@
+//! What each kind of player gets out of a raid. The numbers are the design; the tolerance is the sampling.
 use super_sim::kinds::*;
 use super_sim_tools::human::{Human, Style};
-use super_sim_tools::{Tally, play_with, raid};
+use super_sim_tools::{Tally, play, raid};
 
-const RAIDS: u32 = 400;
+const RAIDS: u32 = 700;
 
-fn careful(level: Difficulty) -> Vec<Tally> {
-    (0..RAIDS)
-        .map(|i| {
-            play_with(
-                raid(i * 7 + 1, level, Skill::Expert, 7),
-                Some((Human::new(Style::Careful, i), 0)),
-            )
-        })
-        .collect()
+struct Record {
+    scored: f32,
+    empty: f32,
+    lost: f32,
+    hands: f32,
+    super_raids: f32,
+    median: f32,
 }
 
-fn percent(raids: &[Tally], f: impl Fn(&Tally) -> bool) -> f32 {
-    100.0 * raids.iter().filter(|t| f(t)).count() as f32 / raids.len() as f32
+fn record(style: Style, level: Difficulty) -> Record {
+    let all: Vec<Tally> = (1..=RAIDS).map(|k| play(raid(k + 5000, level, 7), Some(&mut Human::new(style, k)))).collect();
+    let share = |f: &dyn Fn(&Tally) -> bool| all.iter().filter(|t| f(t)).count() as f32 * 100.0 / RAIDS as f32;
+    let mut seconds: Vec<f32> = all.iter().map(|t| t.seconds).collect();
+    seconds.sort_by(f32::total_cmp);
+    Record {
+        scored: share(&Tally::scored),
+        empty: share(&|t| t.outcome == Outcome::Empty),
+        lost: share(&Tally::lost),
+        hands: all.iter().map(|t| t.hands as f32).sum::<f32>() / RAIDS as f32,
+        super_raids: share(&|t| t.super_raid),
+        median: seconds[seconds.len() / 2],
+    }
 }
 
 #[test]
-fn a_careful_raider_fares_as_intended_at_every_level() {
-    for (level, home) in Difficulty::ALL
-        .iter()
-        .zip([57.0..=73.0, 42.0..=57.0, 29.0..=44.0])
-    {
-        let raids = careful(*level);
-        let won = percent(&raids, |t| t.success);
-        assert!(home.contains(&won), "{level:?} home {won}, not {home:?}");
+fn a_decent_player_gets_what_the_design_says() {
+    for (level, want) in [(Difficulty::Easy, [55.0, 25.0, 20.0]), (Difficulty::Normal, [42.0, 30.0, 28.0]), (Difficulty::Hard, [34.0, 33.0, 33.0])] {
+        let r = record(Style::Decent, level);
+        let got = [r.scored, r.empty, r.lost];
+        println!("{} {got:?} hands {:.2} super {:.1} median {:.1}", level.name(), r.hands, r.super_raids, r.median);
+        assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 7.0), "{}: {got:?}, wanted {want:?}", level.name());
+        assert!(r.hands < 1.1 && r.super_raids < 5.0);
+        assert!((11.0..20.0).contains(&r.median), "median {}", r.median);
+    }
+}
 
-        let rout = percent(&raids, |t| t.success && t.tags >= 3);
-        assert!(rout < 16.0, "{level:?} home with three or more {rout}");
-
-        let mut seconds: Vec<f32> = raids.iter().map(|t| t.seconds).collect();
-        seconds.sort_by(f32::total_cmp);
-        let half = seconds[seconds.len() / 2];
-        assert!((7.5..14.0).contains(&half), "{level:?} median {half} s");
-
-        let phantoms = raids.iter().map(|t| t.phantoms).sum::<u32>() as f32 / RAIDS as f32;
-        assert!(
-            (0.08..0.4).contains(&phantoms),
-            "{level:?} phantoms a raid {phantoms}"
-        );
-        assert!(
-            percent(&raids, |t| t.phantoms > 1) < 3.0,
-            "{level:?} phantoms chain"
-        );
+#[test]
+fn brains_beat_thumbs() {
+    for level in Difficulty::ALL {
+        let [new, decent, expert, masher, straight] = [Style::Newcomer, Style::Decent, Style::Expert, Style::Masher, Style::Straight].map(|s| record(s, *level));
+        assert!(new.scored + 6.0 < decent.scored && decent.scored + 6.0 < expert.scored, "{}", level.name());
+        for fool in [&masher, &straight] {
+            assert!(fool.scored < decent.scored - 9.0 && fool.lost > decent.lost + 25.0, "{}: {} and {}", level.name(), fool.scored, fool.lost);
+        }
     }
 }

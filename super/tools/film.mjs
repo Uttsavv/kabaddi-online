@@ -1,4 +1,4 @@
-// node super/tools/film.mjs <out> [--shape phone|upright|desktop] [--seed n] [--quality q] [--scale 1] [--auto] [--page] [--dist dir] [--script file.js] from-to/step ...
+// node super/tools/film.mjs <out> [--shape phone|upright|desktop] [--seed n] [--quality q] [--scale 1] [--auto] [--lesson] [--page] [--dist dir] [--script file.js] from-to/step ...
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,10 +9,10 @@ const { values: o, positionals: [out = 'film', ...spans] } = parseArgs({
   allowPositionals: true,
   options: {
     shape: { type: 'string', default: 'phone' }, seed: { type: 'string', default: '5' }, quality: { type: 'string', default: 'medium' }, scale: { type: 'string', default: '1' },
-    auto: { type: 'boolean', default: false }, script: { type: 'string' }, page: { type: 'boolean', default: false }, dist: { type: 'string' },
+    auto: { type: 'boolean', default: false }, lesson: { type: 'boolean', default: false }, script: { type: 'string' }, page: { type: 'boolean', default: false }, dist: { type: 'string' },
   },
 });
-const SHAPES = { phone: [844, 390], upright: [390, 844], desktop: [1280, 720] };
+const SHAPES = { phone: [844, 390], upright: [390, 844], desktop: [1440, 900] };
 const root = o.dist ? resolve(o.dist) : resolve(import.meta.dirname, '../dist');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.json': 'application/json', '.mp3': 'audio/mpeg' };
 const server = createServer(async (q, r) => {
@@ -23,7 +23,7 @@ await new Promise((ok) => server.once('listening', ok));
 const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const [width, height] = SHAPES[o.shape];
-/** (view, tick, state) => { right, up, attack, evade, awaken } with the stick read against the camera. */
+/** (view, tick, state) => { right, up, touch, dodge } with the stick read against the camera. */
 const pilot = o.script ? (await readFile(resolve(o.script), 'utf8')) : null;
 try {
   const touch = o.shape !== 'desktop';
@@ -32,7 +32,7 @@ try {
   tab.on('pageerror', (e) => console.log(e.stack));
   await tab.goto(`http://127.0.0.1:${server.address().port}/?step&seed=${o.seed}&quality=${o.quality}${o.auto ? '&auto' : ''}`);
   await tab.waitForFunction(() => 'ready' in document.body.dataset, null, { timeout: 120_000 });
-  await tab.evaluate((code) => {
+  await tab.evaluate(([code, lesson]) => {
     const g = window.game;
     g.stage.adaptive = false;
     window.log = [];
@@ -40,14 +40,15 @@ try {
     const steer = code ? (0, eval)(code) : null, state = {};
     if (steer) g.controls.read = (yaw) => {
       const c = steer(g.raid.view, window.now, state), i = g.controls.input, up = c.up ?? 0, right = c.right ?? 0;
-      i.moveX = c.worldX ?? Math.cos(yaw) * up - Math.sin(yaw) * right;
-      i.moveZ = c.worldZ ?? Math.sin(yaw) * up + Math.cos(yaw) * right;
-      i.attack = !!c.attack; i.evade = !!c.evade; i.awaken = !!c.awaken;
+      i.moveX = Math.cos(yaw) * up - Math.sin(yaw) * right;
+      i.moveZ = Math.sin(yaw) * up + Math.cos(yaw) * right;
+      i.touch = !!c.touch; i.dodge = !!c.dodge;
       return i;
     };
-    window.run = (to) => { while (window.now < to) { window.now++; g.advance(1, false); for (const e of g.raid.events) window.log.push(`${window.now} ${e.kind}${e.target >= 0 ? ` ${e.actor}>${e.target}` : ''}${e.result ? ` ${e.result} ${e.points}` : ''}`); } };
-    if (!location.search.includes('demo')) g.start('play');
-  }, pilot);
+    let card = 0;
+    window.run = (to) => { while (window.now < to) { window.now++; g.advance(1, false); if (g.screen === 'after' && ++card > 90) { card = 0; document.getElementById('next').click(); } for (const e of g.raid.events) window.log.push(`${window.now} ${e.kind}${e.target >= 0 ? ` ${e.actor}>${e.target}` : ''}${e.result ? ` ${e.result} ${e.points}` : ''}`); } };
+    if (lesson) g.teach(); else g.match();
+  }, [pilot, o.lesson]);
   await mkdir(out, { recursive: true });
   for (const span of spans) {
     const [, from, to = from, step = 1] = span.match(/^(\d+)(?:-(\d+))?(?:\/(\d+))?$/).map((v) => (v === undefined ? v : Number(v) || v));

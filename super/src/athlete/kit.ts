@@ -23,7 +23,7 @@ export interface OwnLod {
   position: number;
   /** Octahedral normal and tangent. */
   frame: number;
-  hair: { vertices: number; triangles: number; position: number; frame: number; uv: number; source: number; flex: number; index: number };
+  hair: { vertices: number; triangles: number; position: number; frame: number; uv: number; source: number; flex: number; cut: number; index: number };
 }
 export interface BuildInfo {
   name: string;
@@ -41,6 +41,8 @@ export interface BuildInfo {
   hair: [number, number, number];
   iris: [number, number, number];
   shoe: [number, number, number];
+  /** 1 for curls and waves, 0 for straight hair. */
+  curl: number;
   /** Resting eyelids, negative is wider open. */
   lids: number;
   lods: [OwnLod, OwnLod];
@@ -95,11 +97,11 @@ const HEAD_LAYERS = HEADS.map((b) => [`head_${b}_c`, 'head_m']), HEAD_SURFACE_LA
 const COLOR_LAYERS = [['kit_ember_c', 'kit_m'], ['kit_volt_c', 'kit_m']];
 const SMALL_LAYERS = [['body_c', 'body_m'], ['gear_c', 'gear_m']];
 const SURFACE_LAYERS = [['body_n', 'body_m'], ['kit_n', 'kit_m'], ['gear_n', 'gear_m'], ['detail_n', 'detail_m'], ['folds_a', 'folds_am'], ['folds_b', 'folds_bm']];
-/** Edge length of each stack. Phones run the middle tier, where these come to about 58 MB with mipmaps. */
+/** Edge length of each stack. Phones run the middle tier, where these and the name labels come to about 67 MB with mipmaps. */
 export const SIZES: Record<Quality, { head: number; headSurface: number; color: number; small: number; surface: number; hair: number }> = {
-  low: { head: 384, headSurface: 192, color: 512, small: 256, surface: 256, hair: 512 },
+  low: { head: 384, headSurface: 192, color: 512, small: 256, surface: 256, hair: 256 },
   medium: { head: 640, headSurface: 320, color: 1024, small: 512, surface: 512, hair: 512 },
-  high: { head: 1024, headSurface: 512, color: 1024, small: 1024, surface: 1024, hair: 1024 },
+  high: { head: 1024, headSurface: 512, color: 1024, small: 1024, surface: 1024, hair: 512 },
 };
 
 /** Stacks pictures into one array texture: rgb from the first of each pair, alpha from one channel of the second. */
@@ -131,34 +133,18 @@ function stack(size: number, layers: readonly string[][], images: ReadonlyMap<st
   return t;
 }
 
-/** Brightness on the left of the picture, coverage on the right. Coverage is topped up down the mip chain so far hair stays as full as near hair. */
+/** Four grey quarters into the channels: shade and height of straight hair, then of curls. */
 function strands(size: number, image: ImageBitmap): THREE.DataTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = size * 2;
-  canvas.height = size;
+  canvas.width = canvas.height = size * 2;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
-  g.setTransform(1, 0, 0, -1, 0, size);
-  g.drawImage(image, 0, 0, size * 2, size);
-  const px = g.getImageData(0, 0, size * 2, size).data;
-  let level = new Uint8Array(size * size * 2);
-  for (let y = 0, o = 0; y < size; y++) for (let x = 0; x < size; x++, o += 2) {
-    level[o] = px[(y * size * 2 + x) * 4];
-    level[o + 1] = px[(y * size * 2 + x + size) * 4];
-  }
-  const mipmaps = [{ data: level, width: size, height: size }];
-  for (let n = size >> 1; n >= 1; n >>= 1) {
-    const next = new Uint8Array(n * n * 2), m = n * 2;
-    for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o += 2) {
-      const i = (y * 2 * m + x * 2) * 2, j = i + m * 2;
-      const a = level[i + 1], b = level[i + 3], c = level[j + 1], d = level[j + 3], w = a + b + c + d;
-      next[o] = w ? (level[i] * a + level[i + 2] * b + level[j] * c + level[j + 2] * d) / w : (level[i] + level[i + 2] + level[j] + level[j + 2]) / 4;
-      next[o + 1] = Math.min(255, w * 0.25 * (n > 32 ? 1.16 : 1));
-    }
-    mipmaps.push({ data: next, width: n, height: n });
-    level = next;
-  }
-  const t = new THREE.DataTexture(mipmaps[0].data, size, size, THREE.RGFormat, THREE.UnsignedByteType);
-  t.mipmaps = mipmaps;
+  g.setTransform(1, 0, 0, -1, 0, size * 2);
+  g.drawImage(image, 0, 0, size * 2, size * 2);
+  const px = g.getImageData(0, 0, size * 2, size * 2).data, data = new Uint8Array(size * size * 4), corner = [size, size + 1, 0, 1].map((c) => (c >= size ? size * size * 2 + (c - size) * size : c * size));
+  for (let y = 0, o = 0; y < size; y++) for (let x = 0; x < size; x++) for (const c of corner) data[o++] = px[(y * size * 2 + x + c) * 4];
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.anisotropy = 4;
@@ -206,13 +192,13 @@ export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, lev
   place(new Int16Array(bin, hair.position, nh * 3), new Int8Array(bin, hair.frame, nh * 4), nh, (i) => split + i);
   const sign = new Int8Array(bin, l.sign, n);
   for (let i = 0; i < n; i++) tangent[spot(i) * 4 + 3] = sign[i] * 127;
-  const root = new Uint16Array(bin, hair.source, nh), flex = new Uint8Array(bin, hair.flex, nh);
+  const root = new Uint16Array(bin, hair.source, nh), flex = new Uint8Array(bin, hair.flex, nh), cut = new Uint8Array(bin, hair.cut, nh);
   for (let i = 0; i < nh; i++) {
     const o = (split + i) * 4;
     joint.copyWithin(o, root[i] * 4, root[i] * 4 + 4);
     weight.copyWithin(o, root[i] * 4, root[i] * 4 + 4);
     tangent[o + 3] = 127;
-    kind.set([4, 4, flex[i], 0], o);
+    kind.set([4, 4, flex[i], cut[i]], o);
   }
   const worn = l.parts.filter((p) => !p.wear || p.wear.includes(build)), triangles = worn.reduce((s, p) => s + p.count, hair.triangles);
   const faces = new Uint16Array(bin, l.index, l.triangles * 3), index = new Uint16Array(triangles * 3);

@@ -5,13 +5,12 @@ import type { AthleteKit, Build } from './kit.ts';
 import { solvePalette, HEAD } from './palette.ts';
 import { athleteDepthMaterial, athleteMaterial, athleteUniforms } from './shader.ts';
 import type { AthleteUniforms } from './shader.ts';
-import { Steam } from './steam.ts';
 
 export { loadAthletes } from './kit.ts';
 export type { AthleteKit } from './kit.ts';
 export { ROSTER } from './roster.ts';
 export type { Player } from './roster.ts';
-export { athleteGlobals, athleteMaterial } from './shader.ts';
+export { athleteMaterial } from './shader.ts';
 
 export interface AthleteSpec {
   build: number;
@@ -20,7 +19,7 @@ export interface AthleteSpec {
   name: string;
 }
 
-const LABEL = { width: 448, height: 300 };
+const LABEL = { width: 576, height: 384 };
 
 /** Name over number for the back on the left two thirds, chest number on the right: red is the print, green its outline. */
 function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
@@ -64,9 +63,9 @@ function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
   };
   g.fillStyle = '#000';
   g.fillRect(0, 0, width, height);
-  line(spec.name, 150, 66, 56, 222, 0);
-  line(String(spec.number), 150, 258, 234, 234, 7.5);
-  line(String(spec.number), 374, 250, 226, 138, 0);
+  line(spec.name, 192, 64, 58, 250, 0);
+  line(String(spec.number), 192, 352, 330, 330, 9);
+  line(String(spec.number), 480, 330, 300, 184, 0);
   const from = g.getImageData(0, 0, width, height).data, data = new Uint8Array(width * height * 2);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = (y * width + x) * 4, o = ((height - 1 - y) * width + x) * 2;
@@ -82,8 +81,8 @@ function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
   return texture;
 }
 
-/** Distance in metres at which defenders and the raider switch to the near mesh and shader. */
-const RANGE = { low: [0, 3.2], medium: [3, 5], high: [5, 7.5] } as const;
+/** Metres to the camera, for a lens of about 48 degrees, inside which a man gets the near mesh and shader. Play is watched from further off than any of these. */
+const RANGE = { low: 2.4, medium: 3.6, high: 5 } as const;
 
 export class Athlete {
   readonly object: THREE.Mesh;
@@ -92,10 +91,9 @@ export class Athlete {
   readonly life: Life;
   private readonly build: Build;
   private readonly label: THREE.DataTexture;
-  private readonly steam: Steam;
   private readonly material: THREE.MeshStandardMaterial;
   private frames = 0;
-  private readonly reach: readonly [number, number];
+  private readonly reach: number;
   private level = -1;
 
   constructor(kit: AthleteKit, spec: AthleteSpec) {
@@ -106,8 +104,6 @@ export class Athlete {
     this.uniforms = athleteUniforms(kit.maps, this.label, spec.build % kit.builds.length, spec.team, info);
     this.material = athleteMaterial(this.uniforms, true, kit.quality === 'low');
     this.object = new THREE.Mesh(this.build.lods[1].geometry, this.material);
-    this.steam = new Steam(this.uniforms);
-    this.object.add(this.steam.object);
     this.object.customDepthMaterial = athleteDepthMaterial(this.uniforms);
     this.object.name = spec.name;
     this.object.castShadow = this.object.receiveShadow = true;
@@ -119,7 +115,6 @@ export class Athlete {
     this.uniforms.uGaze.value = this.life.gaze;
     this.uniforms.uHairSway.value = this.life.hair.at;
     this.uniforms.uHemSway.value = this.life.hem.at;
-    this.uniforms.uTailSway.value = this.life.tail;
     this.uniforms.uFolds.value = this.life.folds;
     this.reach = RANGE[kit.quality];
     this.shape(1);
@@ -139,14 +134,13 @@ export class Athlete {
     u.uLife.value.x = l.speed;
     u.uLife.value.y = l.clock;
     u.uLife.value.z = l.sweat;
-    const pulse = 0.5 + 0.5 * Math.sin(l.clock * 12);
-    u.uEnergy.value.set(view.aura, view.awake ? 0.82 + 0.18 * pulse : 0, view.act === 'charge' ? view.charge : 0, pulse);
+    u.uFlush.value = l.flush;
+    u.uAura.value = view.aura;
     const e = camera.matrixWorld.elements, w = pose.world, h = HEAD * 3;
     const away = Math.hypot(e[12] - w[h], e[13] - w[h + 1], e[14] - w[h + 2]) * (camera instanceof THREE.PerspectiveCamera ? Math.tan((camera.fov * Math.PI) / 360) / 0.45 : 1);
-    const near = (view.raider ? this.reach[1] : this.reach[0]) * (this.level === 0 ? 1.12 : 1);
+    const near = this.reach * (this.level === 0 ? 1.12 : 1);
     const warm = this.frames < 2;
     this.detail(warm ? ((1 - this.frames) as 0 | 1) : away < near ? 0 : 1);
-    this.steam.update(w, Math.max(view.awake ? 1 : 0, view.act === 'charge' ? 0.25 + 0.75 * view.charge : 0, view.raider ? 0 : view.aura * 0.6), warm);
     if (warm) this.frames++;
   }
 
@@ -184,7 +178,6 @@ export class Athlete {
 
   dispose(): void {
     this.material.dispose();
-    this.steam.dispose();
     this.object.customDepthMaterial?.dispose();
     this.label.dispose();
   }

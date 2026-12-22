@@ -1,17 +1,18 @@
 export const COURT = {
-  halfLength: 6.5,
-  halfWidth: 5,
-  lobby: 1,
-  baulk: 3.75,
-  bonus: 4.75,
+  halfLength: 8,
+  halfWidth: 6.2,
+  lobby: 1.2,
+  baulk: 4.6,
+  bonus: 5.85,
 } as const;
 
 export const TICK = 1 / 60;
+export const RAID_SECONDS = 30;
 
 export const ACTS = [
-  'move', 'charge', 'strike', 'dodge', 'leap', 'slide', 'struggle', 'burst',
+  'move', 'strike', 'feint', 'dodge', 'leap', 'slide', 'struggle',
   'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise',
-  'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench',
+  'pinned', 'touched', 'celebrate', 'dejected', 'ready', 'bench',
 ] as const;
 export type Act = (typeof ACTS)[number];
 
@@ -21,6 +22,14 @@ export type Limb = (typeof LIMBS)[number];
 export const TACKLES = ['ankle', 'thigh', 'waist', 'block', 'dash'] as const;
 export type Tackle = (typeof TACKLES)[number];
 
+/** Where each of the seven stands, seen by the defence looking at the midline, left to right. */
+export const ROLES = ['cornerL', 'inL', 'coverL', 'centre', 'coverR', 'inR', 'cornerR'] as const;
+export type Role = (typeof ROLES)[number];
+
+/** What the defence is doing together. Each has a tell and an answer. */
+export const PLAYS = ['shape', 'bait', 'squeeze', 'dash', 'gate', 'box'] as const;
+export type Play = (typeof PLAYS)[number];
+
 export type Side = 0 | 1;
 
 /** Court space: x along the length with the midline at 0, y up, z across. Yaw 0 faces +x and turns toward +z. */
@@ -28,6 +37,9 @@ export interface PlayerView {
   id: number;
   side: Side;
   slot: number;
+  role: Role;
+  /** Team mate whose hand he holds, or -1. */
+  link: number;
   raider: boolean;
   human: boolean;
   onMat: boolean;
@@ -51,9 +63,8 @@ export interface PlayerView {
   target: number;
   limb: Limb;
   tackle: Tackle;
-  charge: number;
+  /** 0 outside the few moments that earn one. */
   aura: number;
-  awake: boolean;
   /** 0 calm to 1 about to launch a tackle. */
   intent: number;
   stamina: number;
@@ -67,8 +78,14 @@ export interface RaidView {
   flow: number;
   phase: 'intro' | 'raid' | 'result' | 'over';
   raidingSide: Side;
+  /** 1 a full chest to 0 the chant breaks, over RAID_SECONDS. */
   breath: number;
-  meter: number;
+  play: Play;
+  /** Six or more on the mat, so the bonus line pays. */
+  bonusOn: boolean;
+  /** Three or fewer on the mat, so a tackle is worth two. */
+  superTackleOn: boolean;
+  doOrDie: boolean;
   /** 0 safe to 1 a tackle is landing. */
   danger: number;
   /** World direction of the worst threat the raider cannot see, zero length when there is none. */
@@ -77,30 +94,30 @@ export interface RaidView {
   crossedBaulk: boolean;
   bonusTaken: boolean;
   tags: number;
-  chain: number;
   struggle: number;
   score: readonly [number, number];
   players: readonly PlayerView[];
 }
 
 export type GameEvent =
-  | { kind: 'chargeStart' | 'chargeFull' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst'; actor: number; x: number; z: number }
+  | { kind: 'feint' | 'dodge' | 'leapOver' | 'dubki' | 'crossedMidline' | 'baulk' | 'bonus'; actor: number; x: number; z: number }
   | { kind: 'strike'; actor: number; target: number; limb: Limb; power: number; x: number; z: number }
   | { kind: 'tag'; actor: number; target: number; limb: Limb; power: number; combo: number; x: number; y: number; z: number; dirX: number; dirZ: number }
-  | { kind: 'phantom'; actor: number; target: number; x: number; z: number }
+  /** A dodge inside the last moment of a tackle. */
+  | { kind: 'perfect'; actor: number; target: number; x: number; z: number }
   | { kind: 'telegraph' | 'tackleMiss'; actor: number; target: number; tackle: Tackle; x: number; z: number }
   | { kind: 'grab'; actor: number; target: number; tackle: Tackle; holders: number; x: number; y: number; z: number }
   | { kind: 'breakFree'; actor: number; holders: number; x: number; z: number }
   | { kind: 'land'; actor: number; force: number; x: number; z: number }
+  | { kind: 'play'; play: Play; actor: number; x: number; z: number }
   | { kind: 'raidEnd'; result: 'escape' | 'caught' | 'breathless' | 'out' | 'empty'; points: number; side: Side; superRaid: boolean; superTackle: boolean };
 
 export interface Input {
   /** World-space stick, length 0 to 1. */
   moveX: number;
   moveZ: number;
-  attack: boolean;
-  evade: boolean;
-  awaken: boolean;
+  touch: boolean;
+  dodge: boolean;
 }
 
 /** Rest pose is a T-pose facing +z with +x to the athlete's left and every bone's rest rotation identity. */

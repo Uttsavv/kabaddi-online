@@ -13,7 +13,7 @@ from speech import LAB
 
 ROOT = Path(__file__).resolve().parents[2]
 MARK, LEAD, PAD, GAP = 0.02, 0.15, 0.1, 0.06
-KBPS = {'sfx': 96, 'voice': 80, 'crowd': 112, 'pulse': 96, 'drums': 128, 'bass': 64, 'lead': 128}
+KBPS = {'sfx': 96, 'voice': 80, 'crowd': 112, 'pulse': 80, 'hands': 96, 'dhol': 112, 'peak': 112}
 
 
 def render(part):
@@ -29,21 +29,12 @@ def render(part):
     if part == 'crowd':
         import crowd
         loops, _ = crowd.build()
-        return {'crowd': ({k: x for k, x in loops.items() if k not in ('bed', 'heat', 'chant')}, {k: loops[k] for k in ('bed', 'heat', 'chant')})}
+        return {'crowd': ({k: x for k, x in loops.items() if k not in ('bed', 'heat')}, {k: loops[k] for k in ('bed', 'heat')})}
     if part == 'sfx':
-        import music
         import sfx
-        say = sfx.voices()
-        o = sfx.effects(say)
-        aura = o.pop('aura')
-        o['win'], o['lose'] = (music.sting(k).mean(1) * 1.2 for k in ('win', 'lose'))
-        (LAB / 'cache').mkdir(exist_ok=True)
-        pickle.dump(say['gang'], open(LAB / 'cache/gang.pkl', 'wb'))
-        return {'sfx': (o, {'aura': aura})}
+        return {'sfx': (sfx.effects(), {})}
     import music
-    gang = LAB / 'cache/gang.pkl'
-    s = music.stems(pickle.load(open(gang, 'rb')) if gang.exists() else None)
-    return {k: ({}, {k: x}) for k, x in s.items()}
+    return {k: ({}, {k: x}) for k, x in music.stems().items()}
 
 
 def pack(name, shots, loops):
