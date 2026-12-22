@@ -53,7 +53,6 @@ impl Drill {
             return Input::default();
         }
         let home = Input {
-            aim: Default::default(),
             stick: v2(-1.0, 0.0),
             touch: s.r().act == Act::Struggle && s.tick % 16 < 4,
             dodge: false,
@@ -69,7 +68,6 @@ impl Drill {
                 d.wait = rest;
             }
             Input {
-                aim: Default::default(),
                 stick,
                 touch: d.pressed > 0,
                 dodge: false,
@@ -144,7 +142,6 @@ impl Drill {
             matches!(old.p[i].act, Act::Windup) && old.p[i].act_t > old.p[i].act_span - 0.45
         });
         Input {
-            aim: Default::default(),
             stick: to(v2(4.7, self.side * 4.2)),
             touch: false,
             dodge: plan == Plan::Dubki && coming && s.tick % 8 < 4,

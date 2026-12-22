@@ -5,20 +5,27 @@ from geo import *; from posetest import smoothW,lbs,solvepose; from weights impo
 SI_=lambda n:_SI[n]
 O=LAB+'/out/'
 L=lod(1); F0=L['faces']; N0=len(L['base_shape']); B=load_builds(); W0=np.load(O+'weights.npz')['W']; WS=smoothW(W0,F0)
-R=B[REF]; XR=R['X']; JR=R['J']; j=lambda n:JR[BI[n]]
+R=B['raider']; XR=R['X']; JR=R['J']; j=lambda n:JR[BI[n]]
 LP=lap(F0,N0)
 def relax(X,it):
     Y=X.copy()
     for k in range(it): Y=.5*Y+.5*(LP@Y)
     return Y
-SLEEVE=.150 # from the shoulder joint along the arm
 def f_jersey(X):
-    """signed distance inside the jersey: crew neck, short sleeves, tucked into the waistband"""
-    n=j('neck'); hem=X[:,1]-(j('hips')[1]+.066); fr=ss(-.01,.12,X[:,2])
-    r=np.hypot(X[:,0]*.98,X[:,2]-(n[2]+.004)); neck=np.where(X[:,1]>n[1]-.2,np.maximum(r-(.059+.004*fr),(n[1]+.034-.050*fr-X[:,1])*.8),1); neck=np.where(X[:,1]>n[1]+.06,-1,neck)
-    return np.minimum(np.minimum(hem,neck),j('upperArmL')[0]+SLEEVE-np.abs(X[:,0]))
+    n=j('neck'); hem=X[:,1]-(j('hips')[1]-.055)
+    r=np.hypot(X[:,0]*.96,X[:,2]-.03); fr=ss(.0,.13,X[:,2]); neck=np.where(X[:,1]>n[1]-.2,np.maximum(r-(.090+.012*fr),(n[1]-.012-.100*fr-X[:,1])*.8),1); neck=np.where(X[:,1]>n[1]+.045,-1,neck)
+    from scipy.spatial import cKDTree
+    global _arm
+    if '_arm' not in globals():
+        g=sum(W0[:,SI_(n+S)]*k for S in 'LR' for n,k in(('upperArm',1),('upperTwist',1),('foreArm',1),('foreTwist',1),('hand',1),('shoulderH',.62),('elbowH',1),('thumb1',1),('thumb2',1),('index1',1),('index2',1),('fingers1',1),('fingers2',1)))
+        mir=cKDTree(XR).query(XR*[-1,1,1])[1]; g=np.minimum(g,g[mir])
+        for _ in range(25): g=.5*g+.5*(LP@g)
+        _arm=(cKDTree(relax(XR,10)),g)
+    d,i=_arm[0].query(X,k=6); w=1/(d+1e-4); g=(w*_arm[1][i]).sum(1)/w.sum(1)
+    arm=np.maximum(np.where(X[:,1]>j('upperArmL')[1]+.0,.148-np.abs(X[:,0]),-.05),(.36+.56*ss(j('upperArmL')[1]-.02,j('upperArmL')[1]-.075,X[:,1])-g)*.22)
+    return np.minimum(np.minimum(hem,neck),arm)
 def f_shorts(X):
-    top=j('hips')[1]+.112-X[:,1]; hem=X[:,1]-(j('thighL')[1]-.175); return np.minimum(np.minimum(top,hem),.3-np.abs(X[:,0]))
+    top=j('hips')[1]+.085-X[:,1]; hem=X[:,1]-(j('thighL')[1]-.215); return np.minimum(np.minimum(top,hem),.3-np.abs(X[:,0]))
 def side_j(X): return X[:,2]-.03
 def side_s(X): return X[:,2]+.012
 def pattern(f,side,it,sub):
@@ -57,23 +64,3 @@ def smooth_rim(Y,F,it=30,band=4):
     w=np.where(bd,1,w*.5); Y=Y.copy()
     for _ in range(it): Y=np.where(bd[:,None],.5*Y+.5*(Lb@Y),Y+(.5*w)[:,None]*(A@Y-Y))
     return Y
-def pose(t):
-    """arms hanging, legs a little apart and bent: where cloth and occlusion are judged"""
-    return dict(upperArmL=(0,-14*t,-66*t),upperArmR=(0,14*t,66*t),foreArmL=(0,-22*t,0),foreArmR=(0,22*t,0),thighL=(-16*t,0,9*t),thighR=(-16*t,0,-9*t),calfL=(18*t,0,0),calfR=(18*t,0,0),chest=(3*t,0,0))
-def garment(name,m,b):
-    """fitted cloth: the smoothed body moved out by the ease of each zone"""
-    X=B[b]['X']; Jb=B[b]['J']; g=lambda n:Jb[BI[n]]; Y=smooth_surface(m,relax(X,16),10); A=lap(m.F,len(Y)); bd=np.zeros(len(Y),bool); bd[np.unique(bedges(m.F))]=True; x,y,z=XR_[name].T if name in XR_ else (m.C@relax(XR,16)).T
-    if name=='jersey':
-        w=(~bd)*ss(.19,.15,np.abs(x))
-        for _ in range(4):
-            for _ in range(24): Y=Y+(.5*w)[:,None]*(A@Y-Y)
-            Y=pushout(Y,m.F,X,F0,.002)
-        o=.0055-.0020*ss(1.34,1.18,y)*ss(.19,.15,np.abs(x))+.0015*ss(.22,.29,np.abs(x)); k=ss(j('hips')[1]+.135,j('hips')[1]+.105,y); o=o*(1-k)+.0010*k; d=.0030*(1-k)+.0008*k
-    else:
-        t=ss(j('thighL')[1]+.03,j('thighL')[1]-.17,y); w=(~bd)*1.
-        for _ in range(6): # hangs straight across the hollows of the hips and between the legs
-            for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
-            Y=pushout(Y,m.F,X,F0,.004)
-        o=.0045+.0100*t; d=.0066
-    Y=Y+vnorm(Y,m.F)*o[:,None]; Y=pushout(Y,m.F,X,F0,d); Y=smooth_rim(Y,m.F,10); up=lambda v:g('hips')[1]+(v-j('hips')[1])*(g('neck')[1]-g('hips')[1])/(j('neck')[1]-j('hips')[1]); e=ss(j('hips')[1]+.050,j('hips')[1]+.085,y)+ss(j('thighL')[1]-.135,j('thighL')[1]-.165,y) if name=='shorts' else 0*y; Y[:,1]+=e*(np.where(y>j('hips')[1],up(y),g('thighL')[1]+(y-j('thighL')[1])*B[b]['k']/R['k'])-Y[:,1]); Y+=vnorm(Y,m.F)*(.0022*ss(j('hips')[1]+.055,j('hips')[1]+.068,y)*(name=='shorts'))[:,None]; k=np.exp(-((Y[:,1]-g('hips')[1]-.130*B[b]['k'])/.045)**2); Y[:,0]-=np.sign(Y[:,0])*.013*k*ss(.04,.12,np.abs(Y[:,0])); return Y # drawn in at the waistband
-XR_={}

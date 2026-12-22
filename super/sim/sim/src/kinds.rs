@@ -46,8 +46,6 @@ impl Role {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Input {
     pub stick: V2,
-    /// Where the person looks, or zero when nobody says.
-    pub aim: V2,
     pub touch: bool,
     pub dodge: bool,
 }

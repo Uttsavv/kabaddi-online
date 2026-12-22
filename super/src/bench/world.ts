@@ -89,7 +89,6 @@ export class World {
   /** Overrides how wet the skin is, 0 to 1. */
   sweat: number | null = null;
   /** Overrides the blood in the face, 0 to 1. */
-  flush: number | null = null;
   width = 1;
   height = 1;
   private readonly mixed: Pose[] = ROSTER.map(emptyPose);
@@ -164,7 +163,6 @@ export class World {
       m.lookAt(look ? this.gaze.fromArray(look) : null);
       m.apply(pose, v.players[i], dt * this.pace * Math.min(1, v.flow), stage.camera);
       if (this.sweat !== null) m.uniforms.uLife.value.z = this.sweat;
-      if (this.flush !== null) m.uniforms.uFlush.value = this.flush;
     });
     const eye = stage.camera.matrixWorld.elements;
     if (dt > 0) this.sound?.update(v, events, dt, Math.atan2(-eye[10], -eye[8]));

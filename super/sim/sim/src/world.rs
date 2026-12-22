@@ -77,7 +77,6 @@ wire! {
         pub steer: f32,
         pub sprawl: bool,
         pub wish: V2,
-        pub aim: V2,
         pub travel: f32,
         pub was_touch: bool,
         pub was_dodge: bool,

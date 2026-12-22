@@ -153,11 +153,6 @@ class Game {
     };
     for (const [id, run] of Object.entries(press)) el(id).addEventListener('click', () => { this.sound.wake(); this.sound.tap(); run(); });
     el('after').addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) el('next').click(); });
-    this.controls.onFree = () => { if (this.screen === 'play' && !this.halted) this.halt(true); };
-    const sense = el<HTMLInputElement>('sense');
-    sense.value = String(settings.sense * 100);
-    this.controls.sense = settings.sense;
-    sense.addEventListener('input', () => { this.controls.sense = Number(sense.value) / 100; save({ sense: this.controls.sense }); });
     for (const id of ['volume', 'music'] as const) {
       const slide = el<HTMLInputElement>(id);
       slide.value = String(settings[id] * 100);
@@ -196,7 +191,6 @@ class Game {
 
   private show(screen: Screen): void {
     this.screen = screen;
-    this.controls.play(screen === 'play');
     document.body.dataset.screen = screen;
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -223,7 +217,6 @@ class Game {
     this.last = 0;
     document.body.toggleAttribute('data-halted', on);
     const playing = this.screen === 'play';
-    this.controls.play(playing && !on);
     el('pause-title').textContent = playing ? 'Paused' : 'Settings';
     this.writer.say('resume', playing ? 'Resume{enter}' : 'Done{enter}');
     el('quit').hidden = !playing;
@@ -365,10 +358,9 @@ class Game {
     const { raid, stage } = this, v = raid.view, side = raid.options.humanSide;
     this.controls.guard(this.playing && side >= 0 && v.raidingSide !== side);
     this.happened.length = 0;
-    if (this.playing) stage.director.turn(...this.controls.look(ticks * TICK));
     let dilated = 0;
     for (let i = 0; i < ticks; i++) {
-      const own = this.controls.read(stage.cameraYaw, stage.director.swinging);
+      const own = this.controls.read(stage.cameraYaw);
       if (this.sprawled > 0 && (this.sprawled -= TICK) <= 0) own.swap = true;
       raid.step(!this.playing ? REST : this.pressing && v.tick % 2 ? PRESS : own);
       for (const e of raid.events) this.happened.push(ticks > 1 ? { ...e } : e);
