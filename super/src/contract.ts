@@ -1,0 +1,135 @@
+export const COURT = {
+  halfLength: 6.5,
+  halfWidth: 5,
+  lobby: 1,
+  baulk: 3.75,
+  bonus: 4.75,
+} as const;
+
+export const TICK = 1 / 60;
+
+export const ACTS = [
+  'move', 'charge', 'strike', 'dodge', 'leap', 'slide', 'struggle', 'burst',
+  'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise',
+  'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench',
+] as const;
+export type Act = (typeof ACTS)[number];
+
+export const LIMBS = ['handL', 'handR', 'footL', 'footR'] as const;
+export type Limb = (typeof LIMBS)[number];
+
+export const TACKLES = ['ankle', 'thigh', 'waist', 'block', 'dash'] as const;
+export type Tackle = (typeof TACKLES)[number];
+
+export type Side = 0 | 1;
+
+/** Court space: x along the length with the midline at 0, y up, z across. Yaw 0 faces +x and turns toward +z. */
+export interface PlayerView {
+  id: number;
+  side: Side;
+  slot: number;
+  raider: boolean;
+  human: boolean;
+  onMat: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number;
+  act: Act;
+  /** Dilated seconds since the act began. */
+  actTime: number;
+  /** Planned length of the act, or 0 when open-ended. */
+  actSpan: number;
+  /** Start of the active window inside the act. */
+  actHit: number;
+  /** World direction of a strike, dodge, tackle or knockback. */
+  dirX: number;
+  dirZ: number;
+  /** Player this act is aimed at, or -1. */
+  target: number;
+  limb: Limb;
+  tackle: Tackle;
+  charge: number;
+  aura: number;
+  awake: boolean;
+  /** 0 calm to 1 about to launch a tackle. */
+  intent: number;
+  stamina: number;
+}
+
+export interface RaidView {
+  tick: number;
+  /** Dilated seconds since the raid began. */
+  time: number;
+  /** Current flow of time, 1 is real time. */
+  flow: number;
+  phase: 'intro' | 'raid' | 'result' | 'over';
+  raidingSide: Side;
+  breath: number;
+  meter: number;
+  /** 0 safe to 1 a tackle is landing. */
+  danger: number;
+  /** World direction of the worst threat the raider cannot see, zero length when there is none. */
+  threatX: number;
+  threatZ: number;
+  crossedBaulk: boolean;
+  bonusTaken: boolean;
+  tags: number;
+  chain: number;
+  struggle: number;
+  score: readonly [number, number];
+  players: readonly PlayerView[];
+}
+
+export type GameEvent =
+  | { kind: 'chargeStart' | 'chargeFull' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst'; actor: number; x: number; z: number }
+  | { kind: 'strike'; actor: number; target: number; limb: Limb; power: number; x: number; z: number }
+  | { kind: 'tag'; actor: number; target: number; limb: Limb; power: number; combo: number; x: number; y: number; z: number; dirX: number; dirZ: number }
+  | { kind: 'phantom'; actor: number; target: number; x: number; z: number }
+  | { kind: 'telegraph' | 'tackleMiss'; actor: number; target: number; tackle: Tackle; x: number; z: number }
+  | { kind: 'grab'; actor: number; target: number; tackle: Tackle; holders: number; x: number; y: number; z: number }
+  | { kind: 'breakFree'; actor: number; holders: number; x: number; z: number }
+  | { kind: 'land'; actor: number; force: number; x: number; z: number }
+  | { kind: 'raidEnd'; result: 'escape' | 'caught' | 'breathless' | 'out' | 'empty'; points: number; side: Side; superRaid: boolean; superTackle: boolean };
+
+export interface Input {
+  /** World-space stick, length 0 to 1. */
+  moveX: number;
+  moveZ: number;
+  attack: boolean;
+  evade: boolean;
+  awaken: boolean;
+}
+
+/** Rest pose is a T-pose facing +z with +x to the athlete's left and every bone's rest rotation identity. */
+export const BONES = [
+  ['hips', null], ['spine1', 'hips'], ['spine2', 'spine1'], ['chest', 'spine2'], ['neck', 'chest'], ['head', 'neck'], ['jaw', 'head'],
+  ['clavL', 'chest'], ['upperArmL', 'clavL'], ['upperTwistL', 'upperArmL'], ['foreArmL', 'upperArmL'], ['foreTwistL', 'foreArmL'], ['handL', 'foreArmL'],
+  ['thumb1L', 'handL'], ['thumb2L', 'thumb1L'], ['index1L', 'handL'], ['index2L', 'index1L'], ['fingers1L', 'handL'], ['fingers2L', 'fingers1L'],
+  ['clavR', 'chest'], ['upperArmR', 'clavR'], ['upperTwistR', 'upperArmR'], ['foreArmR', 'upperArmR'], ['foreTwistR', 'foreArmR'], ['handR', 'foreArmR'],
+  ['thumb1R', 'handR'], ['thumb2R', 'thumb1R'], ['index1R', 'handR'], ['index2R', 'index1R'], ['fingers1R', 'handR'], ['fingers2R', 'fingers1R'],
+  ['thighL', 'hips'], ['thighTwistL', 'thighL'], ['calfL', 'thighL'], ['footL', 'calfL'], ['toeL', 'footL'],
+  ['thighR', 'hips'], ['thighTwistR', 'thighR'], ['calfR', 'thighR'], ['footR', 'calfR'], ['toeR', 'footR'],
+] as const;
+export type Bone = (typeof BONES)[number][0];
+export const BONE_COUNT = BONES.length;
+
+/** Metres, athlete space, BONE_COUNT * 3 rest positions. */
+export interface Skeleton {
+  rest: Float32Array;
+  height: number;
+}
+
+/** One athlete's solved pose for one frame. */
+export interface Pose {
+  /** Local rotations, BONE_COUNT * 4, xyzw. */
+  rot: Float32Array;
+  /** Hips position in world metres. The athlete root sits at the world origin with no rotation. */
+  hips: Float32Array;
+  /** World joint positions, BONE_COUNT * 3. */
+  world: Float32Array;
+}
+
+export type Quality = 'low' | 'medium' | 'high';

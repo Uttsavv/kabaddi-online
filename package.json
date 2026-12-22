@@ -36,10 +36,13 @@
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/mukta": "^5.3.1",
+    "@types/three": "^0.187.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "globals": "^17.15.0",
-    "playwright-core": "^1.66.0"
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=22"

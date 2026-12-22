@@ -1,0 +1,245 @@
+"""build.py [out] : captured takes -> super/assets/motion.bin"""
+import csv
+import json
+import sys
+from multiprocessing import Pool
+import numpy as np
+from scipy.ndimage import gaussian_filter1d
+import clips
+import quat
+import retarget as rt
+
+I = rt.IDX
+FPS = rt.FPS
+
+
+def pad_smooth(x, sigma):
+    n = int(sigma * 4) + 1
+    k = min(4, len(x) - 1)
+    a = x[0] + (x[0] - x[k]) / k * np.arange(n, 0, -1).reshape(-1, *[1] * (x.ndim - 1))
+    b = x[-1] + (x[-1] - x[-1 - k]) / k * np.arange(1, n + 1).reshape(-1, *[1] * (x.ndim - 1))
+    return gaussian_filter1d(np.concatenate([a, x, b]), sigma, axis=0)[n:-n]
+
+
+def facing(g):
+    f = quat.rot(g[:, I['hips']], [0, 0, 1.0]) + quat.rot(g[:, I['chest']], [0, 0, 1.0])
+    return np.unwrap(np.arctan2(f[:, 0], f[:, 2]))
+
+
+def rooted(rot, hips, theta, origin):
+    """Hips expressed in the moving root frame."""
+    q = quat.axis([0, 1.0, 0], -theta)
+    local = hips.copy()
+    local[:, [0, 2]] -= origin
+    rot = rot.copy()
+    rot[:, 0] = quat.mul(q, rot[:, 0])
+    return rot, quat.rot(q, local)
+
+
+def pack(rot, hips, origin, theta, con):
+    rot = np.stack([quat.unroll(quat.norm(rot[:, j])) for j in range(rot.shape[1])], 1)
+    rot = np.where(rot[..., 3:] < 0, -rot, rot)
+    big = np.argmax(np.abs(rot), -1)
+    sign = np.sign(np.take_along_axis(rot, big[..., None], -1))
+    rot = rot * sign
+    keep = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])[big]
+    three = np.take_along_axis(rot, keep, -1)
+    q = np.round(three * np.sqrt(2) * 16383).astype(int) + 16384
+    q = np.clip(q, 0, 32767)
+    q[..., 0] |= (big & 1) << 15
+    q[..., 1] |= (big >> 1) << 15
+    out = np.zeros((len(rot), 73), np.uint16)
+    out[:, :66] = q.reshape(len(rot), 66)
+    out[:, 66:69] = np.round(hips * 8000).astype(np.int16).view(np.uint16)
+    out[:, 69:71] = np.round((origin - origin[0]) * 1000).astype(np.int16).view(np.uint16)
+    out[:, 71] = np.round(((theta + np.pi) % (2 * np.pi)) / (2 * np.pi) * 65535).astype(np.uint16)
+    out[:, 72] = con[:, 0] | (con[:, 1] << 1)
+    return out
+
+
+def cuts(style, kind):
+    with open(f'{rt.LAB}/style/x/100STYLE/Frame_Cuts.csv') as f:
+        for row in csv.DictReader(f):
+            if row['STYLE_NAME'] == style:
+                return int(row[f'{kind}_START']) // 2, int(row[f'{kind}_STOP']) // 2
+    raise KeyError(style)
+
+
+def locomotion(spec):
+    take, a, b, group = spec
+    if group == 'cycle':
+        return cycle(take)
+    rot, root, con = rt.cached(take)
+    rot, root, con = rot[a:b], root[a:b], con[a:b]
+    if group == 'run':
+        speed = np.linalg.norm(pad_smooth(np.gradient(root[:, [0, 2]], axis=0) * FPS, 3), axis=-1)
+        moving = np.flatnonzero(speed > 0.35)
+        s, e = max(0, moving[0] - 8), min(len(rot), moving[-1] + 12)
+        rot, root, con = rot[s:e], root[s:e], con[s:e]
+    g, _ = rt.fk(rot, root)
+    theta = pad_smooth(facing(g), 4)
+    origin = pad_smooth(root[:, [0, 2]], 4)
+    r, h = rooted(rot, root, theta, origin)
+    return dict(act='loco', group=group, take=take, loop=False), pack(r, h, origin, theta, con)
+
+
+MIRROR = [I[n[:-1] + {'L': 'R', 'R': 'L'}[n[-1]]] if n[-1] in 'LR' and n[:-1] else i for i, n in enumerate(rt.NAMES)]
+
+
+def cycle(take):
+    """One stride of a straight run, evened out left to right and repeated without a seam."""
+    rot, root, con = rt.cached(take)
+    g, p = rt.fk(rot, root)
+    origin = pad_smooth(root[:, [0, 2]], 4)
+    d = origin[-1] - origin[0]
+    theta = np.full(len(rot), np.arctan2(d[0], d[1]))
+    rot, hips = rooted(rot, root, theta, origin)
+    speed = np.linalg.norm(np.gradient(origin, axis=0), axis=-1) * FPS
+    flip = rot[:, MIRROR] * [1, -1, -1, 1]
+    best = (1e9, 0, 0)
+    for a in range(1, len(rot) - 9):
+        if speed[a] < 0.88 * speed.max():
+            continue
+        for b in range(a + 8, min(len(rot) - 1, a + 15)):
+            e = np.linalg.norm(quat.log(quat.mul(rot[b], quat.inv(flip[a]))), axis=-1)
+            v = np.linalg.norm(quat.log(quat.mul(rot[b], quat.inv(rot[b - 1]))) - quat.log(quat.mul(flip[a + 1], quat.inv(flip[a]))), axis=-1)
+            c = e.sum() + v.sum() * 2 - speed[a:b].mean() * 0.3
+            if c < best[0]:
+                best = (c, a, b)
+    _, a, b = best
+    n = b - a
+    ease = np.arange(n)[:, None, None] / n
+    gap = quat.log(quat.mul(flip[a], quat.inv(rot[b])))
+    seg = quat.mul(quat.exp(gap[None] * (ease - 0.5)), rot[a:b])
+    lift = (hips[a] * [-1, 1, 1] - hips[b])[None] * (ease[:, 0] - 0.5) + hips[a:b]
+    cs = con[a:b]
+    parts = [(seg, lift, cs) if i % 2 == 0 else (seg[:, MIRROR] * [1, -1, -1, 1], lift * [-1, 1, 1], cs[:, ::-1]) for i in range(8)]
+    rot, hips, con = (np.concatenate(x) for x in zip(*parts))
+    pace = speed[a:b].mean() / FPS
+    origin = np.stack([np.zeros(len(rot)), pace * np.arange(len(rot))], 1)
+    return dict(act='loco', group='run', take=take, loop=True), pack(rot, hips, origin, np.zeros(len(rot)), con)
+
+
+def splice(a, b, n):
+    ra, pa, ca = a
+    rb, pb, cb = b
+    ga, _ = rt.fk(ra[-1:], pa[-1:])
+    gb, _ = rt.fk(rb[:1], pb[:1])
+    turn = quat.axis([0, 1.0, 0], np.array(facing(ga)[0] - facing(gb)[0]))
+    rb = rb.copy()
+    rb[:, 0] = quat.mul(turn, rb[:, 0])
+    pb = quat.rot(turn, pb - pb[0] * [1, 0, 1]) + pa[-1] * [1, 0, 1]
+    v = (pa[-1] - pa[-4]) / 3 * [1, 0, 1]
+    w = rt.smooth01(np.arange(1, n + 1) / (n + 1), 0, 1)
+    k = len(ra)
+    ext = np.concatenate([ra, np.repeat(ra[-1:], n, 0)])
+    pext = np.concatenate([pa, pa[-1] + v * np.arange(1, n + 1)[:, None] * 0.5])
+    rot = np.concatenate([ext, rb[n:]])
+    pos = np.concatenate([pext, pb[n:]])
+    rot[k:k + n] = quat.slerp(ext[k:], rb[:n], w[:, None].repeat(rot.shape[1], 1))
+    pos[k:k + n] = pext[k:] * (1 - w[:, None]) + pb[:n] * w[:, None]
+    return rot, pos, np.concatenate([ca, np.zeros((n, 2), bool), cb[n:]])
+
+
+def action(spec):
+    spec = dict(spec)
+    take, s, h, e = spec['take'], spec['start'], spec['hit'], spec['end']
+    rot, root, con = rt.cached(take)
+    auto = spec.pop('auto', None)
+    if auto == 'air':
+        h = int(np.argmax(root[:, 1]))
+        s, e = max(0, h - 11), min(len(rot), h + 15)
+    elif auto == 'stop':
+        v = np.linalg.norm(pad_smooth(np.gradient(root[:, [0, 2]], axis=0) * FPS, 2), axis=-1)
+        h = int(np.flatnonzero(v > 1.2)[-1])
+        s, e = max(0, h - 16), min(len(rot), h + 14)
+    elif auto == 'all':
+        s, h, e = 0, len(rot) // 3, len(rot)
+    if e < s:
+        rot, root, con = rot[e:s][::-1], root[e:s][::-1], con[e:s][::-1]
+        h = s - h
+    else:
+        e = min(e, len(rot))
+        rot, root, con = rot[s:e], root[s:e], con[s:e]
+        h -= s
+    if 'then' in spec:
+        t, a, b = spec.pop('then')
+        r2, p2, c2 = rt.cached(t)
+        rot, root, con = splice((rot, root, con), (r2[a:b], p2[a:b], c2[a:b]), 6)
+    g, p = rt.fk(rot, root)
+    face = facing(g)
+    aim, limb = spec['aim'], ''
+    if aim[:4] in ('hand', 'foot'):
+        best = None
+        for side in ([aim[4:]] if len(aim) > 4 else 'LR'):
+            j = I[aim[:4] + side]
+            d = np.linalg.norm((p[:, j] - p[:, 0])[:, [0, 2]], axis=-1)
+            lo, hi = max(1, h - 4), min(len(d), h + 5)
+            i = lo + int(np.argmax(d[lo:hi]))
+            if best is None or d[i] > best[0]:
+                best = (d[i], i, side, j)
+        _, h, side, j = best
+        limb = aim[:4] + side
+        v = p[h, j] - p[h, 0]
+        theta0, direction = np.arctan2(v[0], v[2]), 0.0
+    elif aim == 'travel':
+        d = root[min(len(root) - 1, h + 4)] - root[0]
+        t = np.arctan2(d[0], d[2])
+        theta0 = face[: max(2, h // 3)].mean()
+        direction = (t - theta0 + np.pi) % (2 * np.pi) - np.pi
+        if spec['act'] in ('tackle', 'leap', 'struggle', 'slide', 'whiff'):
+            theta0, direction = t, 0.0
+    elif aim == 'reach':
+        v = p[h, I['head']] - p[h, 0]
+        theta0, direction = np.arctan2(v[0], v[2]), 0.0
+    else:
+        theta0, direction = face[h], 0.0
+    if spec.get('lie') and spec['act'] != 'blown':
+        theta0 = face[-1] if spec['act'] == 'rise' else theta0
+    direction = spec.get('dir', direction)
+    theta = np.full(len(rot), theta0)
+    origin = pad_smooth(root[:, [0, 2]], 4)
+    r, hp = rooted(rot, root, theta, origin)
+    v = p[-1 if spec['act'] == 'blown' else 0, I['head']] - p[-1 if spec['act'] == 'blown' else 0, 0]
+    head = dict(act=spec['act'], style=spec.get('style', ''), take=take, loop=spec.get('loop', False), lie=spec.get('lie', ''),
+                hit=int(h), limb=limb, dir=round(float(direction), 4), axis=round(float(np.arctan2(v[0], v[2]) - theta0), 4))
+    if limb:
+        j = I[limb]
+        head['reach'] = [round(float(x), 3) for x in quat.rot(quat.axis([0, 1.0, 0], np.array(-theta0)), p[h, j] - [origin[h, 0], 0, origin[h, 1]])]
+    return head, pack(r, hp, origin, theta, con)
+
+
+def specs():
+    out = [(t, 0, None, 'run') for t in clips.RUNS] + [(t, 0, None, 'cycle') for t in clips.CYCLES] + [(t, 0, None, 'court') for t in clips.COURT] + [(t, 0, None, 'guard') for t in clips.GUARD]
+    out += [(t, a, b, 'stance') for t, a, b in clips.STANCE]
+    for take, kind, n in clips.SAD:
+        a, b = cuts(take.split('_')[0], kind)
+        out.append((take, a, min(b, a + n), 'sad'))
+    for style, kinds in clips.STYLES.items():
+        for kind, n in kinds.items():
+            a, b = cuts(style, kind)
+            out.append((f'{style}_{kind}', a, min(b, a + n), style))
+    return out
+
+
+def main():
+    with Pool(3) as pool:
+        parts = pool.map(locomotion, specs(), 4) + pool.map(action, clips.ACTIONS, 4)
+    at, heads = 0, []
+    for h, f in parts:
+        heads.append(h | {'at': at, 'n': len(f)})
+        at += len(f)
+    head = json.dumps({'version': 1, 'fps': FPS, 'joints': rt.NAMES, 'rest': rt.REST.round(4).tolist(), 'frames': at, 'clips': heads}, separators=(',', ':')).encode()
+    head += b' ' * (-len(head) % 4)
+    out = sys.argv[1] if len(sys.argv) > 1 else f'{rt.HERE}/../../assets/motion.bin'
+    with open(out, 'wb') as f:
+        f.write(b'MOT1' + len(head).to_bytes(4, 'little') + head + np.concatenate([p for _, p in parts]).tobytes())
+    by = {}
+    for h in heads:
+        k = h['group'] if h['act'] == 'loco' else h['act']
+        by[k] = by.get(k, 0) + h['n']
+    print(at, 'frames', round((len(head) + at * 146) / 1e6, 2), 'MB', by)
+
+
+if __name__ == '__main__':
+    main()

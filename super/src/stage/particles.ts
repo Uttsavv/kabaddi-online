@@ -1,0 +1,156 @@
+import * as THREE from 'three';
+import { OVERLAY, type Shared, type StageTextures, uniform } from './shared';
+
+export const CELL = {
+  brush: 0, splat: 1, star: 2, needle: 3, dustA: 4, dustB: 5, shard: 6, drops: 7,
+  flame: 8, ring: 9, crack: 10, skid: 11, glow: 12, arc: 13, ember: 14, ripple: 15,
+} as const;
+export const FACE = { camera: 0, velocity: 1, ground: 2, upright: 3 } as const;
+export const FADE = { erode: 0, soft: 1, reveal: 2 } as const;
+
+export interface Spark {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  life: number; delay: number;
+  size: number; grow: number; stretch: number; drag: number;
+  color: THREE.Color; bright: number;
+  /** 0 covers what is behind it, 1 only adds light. */
+  add: number;
+  cell: number; angle: number; spin: number; gravity: number;
+  /** 0 follows the world's dilated clock, 1 real time. */
+  real: number;
+  fade: number; face: number; heat: number; opacity: number;
+}
+
+const STRIDE = 28;
+const BLANK: Readonly<Spark> = {
+  x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, delay: 0, size: 0.1, grow: 1, stretch: 1, drag: 0, color: new THREE.Color(1, 1, 1), bright: 1, add: 1,
+  cell: CELL.glow, angle: 0, spin: 0, gravity: 0, real: 0, fade: FADE.erode, face: FACE.camera, heat: 0, opacity: 1,
+};
+
+export class Particles {
+  readonly mesh: THREE.Mesh;
+  readonly capacity: number;
+  private readonly data: Float32Array;
+  private readonly buffer: THREE.InstancedInterleavedBuffer;
+  private readonly geometry = new THREE.InstancedBufferGeometry();
+  private readonly scratch: Spark = { ...BLANK };
+  private head = 0;
+  private dirtyFrom = 0;
+  private dirtyCount = 0;
+  private used = 0;
+
+  constructor(capacity: number, tex: StageTextures, private readonly shared: Shared) {
+    this.capacity = capacity;
+    this.data = new Float32Array(capacity * STRIDE);
+    for (let i = 0; i < capacity; i++) this.data[i * STRIDE + 3] = -1e3;
+    this.buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
+    this.buffer.setUsage(THREE.DynamicDrawUsage);
+    const g = this.geometry;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    ['aPos', 'aVel', 'aSize', 'aColor', 'aForm', 'aMode', 'aLook'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
+    g.instanceCount = 0;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      ...OVERLAY,
+      uniforms: { tFx: uniform(tex.fx), uTime: shared.time, uWorld: shared.worldTime },
+      vertexShader: /* glsl */ `
+        attribute vec4 aPos, aVel, aSize, aColor, aForm, aMode, aLook;
+        uniform float uTime, uWorld;
+        varying vec2 vUv; varying vec4 vColor; varying vec4 vAge;
+        void main() {
+          float t = mix(uWorld, uTime, aMode.x) - aPos.w;
+          float k = t / aVel.w;
+          if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          float drag = aSize.w;
+          float s = drag > 0.001 ? (1.0 - exp(-drag * t)) / drag : t;
+          vec3 p = aPos.xyz + aVel.xyz * s;
+          p.y -= 0.5 * aForm.w * t * t * (drag > 0.001 ? 1.0 / (1.0 + drag * t * 0.5) : 1.0);
+          vec3 vel = aVel.xyz * exp(-drag * t) - vec3(0.0, aForm.w * t, 0.0);
+          bool rests = aForm.w > 0.0 && p.y < 0.02;
+          if (rests) p.y = 0.02;
+          float size = aSize.x * mix(1.0, aSize.y, 1.0 - pow(1.0 - k, 3.0));
+          float a = aForm.y + aForm.z * t;
+          vec2 q = position.xy;
+          vec2 r = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+          vec4 mv;
+          if (aMode.z < 0.5) {
+            mv = viewMatrix * vec4(p, 1.0);
+            q.x *= aSize.z;
+            mv.xy += vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) * size;
+          } else if (aMode.z < 1.5) {
+            vec3 dir = length(vel) > 0.01 ? normalize(vel) : vec3(1.0, 0.0, 0.0);
+            vec3 side = normalize(cross(dir, cameraPosition - p) + 1e-4);
+            float st = 1.0 + aSize.z * length(vel) * 0.055;
+            mv = viewMatrix * vec4(p + dir * q.x * size * st + side * q.y * size, 1.0);
+          } else if (aMode.z < 2.5) {
+            q.x *= aSize.z;
+            mv = viewMatrix * vec4(p + vec3(q.x * cos(a) + q.y * sin(a), 0.0, q.x * sin(a) - q.y * cos(a)) * size, 1.0);
+            mv.xyz *= 0.998;
+          } else {
+            vec3 toCam = cameraPosition - p; toCam.y = 0.0;
+            vec3 side = normalize(vec3(toCam.z, 0.0, -toCam.x));
+            mv = viewMatrix * vec4(p + side * q.x * size + vec3(0.0, (q.y + 1.0) * size * aSize.z, 0.0), 1.0);
+          }
+          vUv = (vec2(mod(aForm.x, 4.0), 3.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.494) / 4.0;
+          vColor = vec4(aColor.rgb * aColor.a, aMode.w);
+          vAge = vec4(k, aMode.y, aLook.x, aLook.y * (rests && aMode.z < 1.5 ? 0.6 : 1.0));
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tFx;
+        varying vec2 vUv; varying vec4 vColor; varying vec4 vAge;
+        void main() {
+          vec3 t = texture2D(tFx, vUv).rgb;
+          float k = vAge.x, a = t.r;
+          if (vAge.y < 0.5) { float th = k * k * 1.12 - 0.06; a *= smoothstep(th - 0.05, th + 0.09, t.g) * (1.0 - pow(k, 6.0)); }
+          else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
+          else a *= smoothstep(1.02 - k * 9.0, 1.12 - k * 9.0, t.g + 0.05) * (1.0 - smoothstep(0.55, 1.0, k + (1.0 - t.g) * 0.25));
+          a *= vAge.w;
+          if (a < 0.004) discard;
+          vec3 c = vColor.rgb * mix(1.0, 0.35 + 1.1 * t.b, step(vColor.a, 0.5));
+          c = mix(c, vec3(1.0, 0.98, 0.94) * max(max(vColor.r, vColor.g), vColor.b) * 1.35, clamp(t.b * vAge.z * (1.0 - k * 0.7), 0.0, 1.0));
+          gl_FragColor = vec4(c * a, a * (1.0 - vColor.a));
+        }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 12;
+  }
+
+  emit(over: Partial<Spark>): void {
+    const s = Object.assign(this.scratch, BLANK, over);
+    const o = this.head * STRIDE, d = this.data;
+    d[o] = s.x; d[o + 1] = s.y; d[o + 2] = s.z;
+    d[o + 3] = (s.real ? this.shared.time.value : this.shared.worldTime.value) + s.delay;
+    d[o + 4] = s.vx; d[o + 5] = s.vy; d[o + 6] = s.vz; d[o + 7] = s.life;
+    d[o + 8] = s.size; d[o + 9] = s.grow; d[o + 10] = s.stretch; d[o + 11] = s.drag;
+    d[o + 12] = s.color.r; d[o + 13] = s.color.g; d[o + 14] = s.color.b; d[o + 15] = s.bright;
+    d[o + 16] = s.cell; d[o + 17] = s.angle; d[o + 18] = s.spin; d[o + 19] = s.gravity;
+    d[o + 20] = s.real; d[o + 21] = s.fade; d[o + 22] = s.face; d[o + 23] = s.add;
+    d[o + 24] = s.heat; d[o + 25] = s.opacity;
+    if (this.dirtyCount === 0) this.dirtyFrom = this.head;
+    this.dirtyCount = Math.min(this.capacity, this.dirtyCount + 1);
+    this.head = (this.head + 1) % this.capacity;
+    this.used = Math.min(this.capacity, this.used + 1);
+  }
+
+  alive(): number {
+    let n = 0;
+    for (let i = 0; i < this.used; i++) {
+      const o = i * STRIDE;
+      const t = (this.data[o + 20] ? this.shared.time.value : this.shared.worldTime.value) - this.data[o + 3]!;
+      if (t < this.data[o + 7]!) n++;
+    }
+    return n;
+  }
+
+  flush(): void {
+    this.geometry.instanceCount = this.used;
+    if (this.dirtyCount === 0) return;
+    const tail = Math.min(this.dirtyCount, this.capacity - this.dirtyFrom);
+    this.buffer.addUpdateRange(this.dirtyFrom * STRIDE, tail * STRIDE);
+    if (tail < this.dirtyCount) this.buffer.addUpdateRange(0, (this.dirtyCount - tail) * STRIDE);
+    this.buffer.needsUpdate = true;
+    this.dirtyCount = 0;
+  }
+}

@@ -1,0 +1,1118 @@
+import type { Act, Limb, PlayerView, RaidView, Skeleton } from '../contract.ts';
+import { Body } from './body.ts';
+import type { Hand } from './body.ts';
+import { DIMS, GROUPS, J, JOINTS, PARENT } from './db.ts';
+import type { Clip, Match, MotionDb } from './db.ts';
+import { clamp, damp, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
+
+const FPS = 30;
+const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
+
+const q0 = new Float64Array(4);
+const q1 = new Float64Array(4);
+const q2 = new Float64Array(4);
+const v0 = new Float64Array(3);
+const match: Match = { frame: -1, mirror: 0, cost: 0 };
+const query = new Float32Array(DIMS);
+const bias = new Float32Array(GROUPS.length);
+const upRot = new Float64Array(JOINTS * 4);
+const upHips = new Float64Array(3);
+const oldRot = new Float64Array(JOINTS * 4);
+const oldHips = new Float64Array(3);
+const grip = new Float64Array(6);
+
+const spring = (x: Float64Array, v: Float64Array, i: number, halflife: number, dt: number) => {
+  const y = (2 * 0.6931) / halflife, j = v[i] + x[i] * y, e = Math.exp(-y * dt);
+  x[i] = e * (x[i] + j * dt);
+  v[i] = e * (v[i] - j * y * dt);
+};
+
+const put = (i: number, x: number, y: number, z: number) => { grip[i * 3] = x; grip[i * 3 + 1] = Math.max(0.05, y); grip[i * 3 + 2] = z; };
+
+/** Pose searches left in this frame; the rest wait their turn. */
+export const budget = { searches: 0 };
+
+export class Actor {
+  readonly body: Body;
+  readonly index: number;
+  private readonly db: MotionDb;
+  private readonly rng: Random;
+  private readonly seed: number;
+
+  act: Act = 'ready';
+  private actTime = 1e9;
+  private fresh = true;
+  clip: Clip;
+  mirror = 0;
+  /** Frames into the clip. */
+  time = 0;
+  private overlay: Clip;
+  private overlayTime = 0;
+  private overlayMirror = 0;
+  private overlayWeight = 0;
+  private overlayGoal = 0;
+  private readonly used: Float32Array;
+  private uses = 1;
+
+  x = 0;
+  z = 0;
+  private vx = 0;
+  private vz = 0;
+  private ax = 0;
+  private az = 0;
+  private theta = 0;
+  private turn = 0;
+  private facing = 0;
+  private facingFree = 0;
+  private searchIn = 0;
+  private rate = 1;
+  private stride = 1;
+  private skew = 0;
+
+  private readonly want = new Float64Array(JOINTS * 4);
+  private readonly wantHips = new Float64Array(3);
+  readonly now = new Float64Array(JOINTS * 4);
+  readonly nowHips = new Float64Array(3);
+  private readonly before = new Float64Array(JOINTS * 4);
+  private readonly beforeHips = new Float64Array(3);
+  private beforeDt = 0;
+  private readonly offRot = new Float64Array(JOINTS * 3);
+  private readonly offRotVel = new Float64Array(JOINTS * 3);
+  private readonly offHips = new Float64Array(3);
+  private readonly offHipsVel = new Float64Array(3);
+  private halflife = 0.1;
+
+  private readonly locked = new Uint8Array(2);
+  private readonly barred = new Uint8Array(2);
+  private readonly lock = new Float64Array(4);
+  private readonly slip = new Float64Array(6);
+  private readonly slipVel = new Float64Array(6);
+  private readonly foot = new Float64Array(6);
+  private readonly footOlder = new Float64Array(6);
+  private readonly footBefore = new Float64Array(6);
+  private readonly step = new Float64Array(2);
+
+  private leanX = 0;
+  private leanZ = 0;
+  private coil = 0;
+  /** The limb that is striking, which stays the one the act began with if the simulation only changes sides. */
+  get limb(): Limb { return this.strikeFoot ? (this.strikeSide ? 'footR' : 'footL') : this.strikeSide ? 'handR' : 'handL'; }
+
+  private lookYaw = 0;
+  private lookPitch = 0;
+  private lookPower = 0.92;
+  private lookAt = -1;
+  private lookFor = 0;
+  private lookWeight = 1;
+  private breathing = 0;
+  private clock = 0;
+  /** This athlete's flow of time against everyone's: a phantom step runs at full speed while the rest crawl. */
+  private haste = 1;
+  /** Seconds this athlete lived through in the last update. */
+  tick = 0;
+
+  private strikePart = -1;
+  private readonly strikePoint = new Float64Array(3);
+  private strikeWeight = 0;
+  private strikeFrozen = 0;
+  private strikeSide = 0;
+  private strikeFoot = false;
+  private readonly holdWeight = new Float64Array(2);
+  private holdSide = 1;
+  private readonly hands: [Hand, Hand] = [{ curl: 0.4, spread: 0.3, thumb: 0.2 }, { curl: 0.4, spread: 0.3, thumb: 0.2 }];
+
+  constructor(db: MotionDb, skel: Skeleton, index: number, seed: number) {
+    this.db = db;
+    this.index = index;
+    this.body = new Body(db, skel);
+    this.rng = new Random(index + 11 + seed * 131);
+    this.seed = this.rng.next();
+    this.used = new Float32Array(db.clips.length);
+    this.clip = db.byAct.get('ready')![0];
+    this.overlay = this.clip;
+    this.breathing = this.rng.next() * 6;
+    this.mirror = this.rng.next() < 0.5 ? 1 : 0;
+    this.time = this.rng.next() * 100;
+  }
+
+  private clips(act: string) { return this.db.byAct.get(act) ?? []; }
+
+  private pick(act: string, score: (c: Clip, mirror: number) => number): Clip {
+    let best = Infinity, clip = this.clip, side = 0;
+    for (const c of this.clips(act)) for (let m = 0; m < 2; m++) {
+      const recent = this.used[c.id] ? 1.6 / (1 + (this.uses - this.used[c.id]) * 0.8) : 0;
+      const s = score(c, m) + recent + this.rng.next() * 0.5;
+      if (s < best) { best = s; clip = c; side = m; }
+    }
+    this.used[clip.id] = this.uses++;
+    this.mirror = side;
+    return clip;
+  }
+
+  private play(clip: Clip, time: number, halflife: number) {
+    this.clip = clip;
+    this.time = time;
+    this.halflife = halflife;
+    this.fresh = true;
+  }
+
+  private bearing(p: PlayerView) { return Math.atan2(p.dirX, p.dirZ); }
+
+  update(raid: RaidView, p: PlayerView, others: readonly Actor[], shared: number) {
+    const gone = p.actTime - this.actTime, dt = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
+    this.tick = dt;
+    if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
+    const rootTheta = Math.PI / 2 - p.yaw;
+    const jumped = Math.hypot(p.x - this.x, p.z - this.z) > 1.5 || this.actTime === 1e9;
+    this.x = p.x; this.z = p.z;
+    this.clock += dt;
+    if (jumped) { this.vx = p.vx; this.vz = p.vz; this.theta = rootTheta; this.facing = rootTheta; this.locked.fill(0); this.slip.fill(0); this.slipVel.fill(0); }
+    if (dt > 1e-5) {
+      const k = damp(0.035, dt);
+      this.ax += ((p.vx - this.vx) / dt - this.ax) * k;
+      this.az += ((p.vz - this.vz) / dt - this.az) * k;
+      this.turn += (wrap(rootTheta - this.theta) / dt - this.turn) * damp(0.05, dt);
+    }
+    this.vx = p.vx; this.vz = p.vz; this.theta = rootTheta;
+
+    const changed = p.act !== this.act || p.actTime < this.actTime - 0.03 || (p.act === 'strike' && this.strikeFoot !== p.limb.startsWith('foot') && this.strikeWeight < 0.3);
+    const was = this.act;
+    if (changed || jumped) {
+      this.act = p.act;
+      this.switched = this.reseat = true;
+      this.enter(raid, p, others, was);
+    }
+    this.actTime = p.actTime;
+    this.advance(raid, p, dt);
+
+    this.db.sample(this.clip, this.time, this.mirror, this.want, this.wantHips);
+    this.blendOverlay(dt);
+    this.toWorld();
+    this.inertialise(dt, jumped);
+    this.solve(raid, p, others, dt, jumped);
+  }
+
+  private enter(raid: RaidView, p: PlayerView, others: readonly Actor[], was: Act) {
+    this.overlayGoal = 0;
+    this.strikePart = -1;
+    this.strikeFrozen = 0;
+    const speed = Math.hypot(p.vx, p.vz);
+    const target = p.target >= 0 && p.target < others.length ? p.target : -1;
+    this.facingFree = 0;
+    switch (p.act) {
+      case 'move':
+        this.searchIn = 0;
+        this.halflife = 0.1;
+        break;
+      case 'ready': {
+        const c = this.pick('ready', () => 0);
+        this.play(c, this.rng.range(0, c.n * 0.7), 0.15);
+        break;
+      }
+      case 'charge':
+      case 'windup': {
+        const c = this.pick(p.act, () => 0);
+        this.overlay = c; this.overlayMirror = this.mirror; this.overlayTime = Math.max(0, c.hit - 8);
+        this.overlayGoal = 1;
+        if (speed < 0.6) this.play(c, Math.max(0, c.hit - 9), 0.07); else this.searchIn = 0;
+        break;
+      }
+      case 'strike': this.enterStrike(raid, p, target); break;
+      case 'dodge': {
+        const spin = p.actSpan > 0.4, a = wrap(this.bearing(p) - this.theta);
+        const c = this.pick('dodge', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))) * 1.6 + ((k.style === 'spin') === spin ? 0 : 50));
+        const own = this.mirror ? -c.dir : c.dir;
+        this.facing = this.theta + clamp(wrap(a - own), -0.9, 0.9);
+        this.facingFree = 1;
+        this.play(c, Math.max(0, c.hit - 7), 0.06);
+        break;
+      }
+      case 'leap': {
+        this.heading(p, 0);
+        const c = this.pick('leap', () => 0);
+        this.play(c, Math.max(0, c.hit - 9), 0.06);
+        break;
+      }
+      case 'slide': {
+        this.heading(p, 0);
+        const c = this.pick('slide', (k) => (k.style === 'feet' ? 0 : 0.9));
+        this.play(c, 2, 0.06);
+        break;
+      }
+      case 'tackle': {
+        const c = this.pick('tackle', (k) => (k.style === p.tackle ? 0 : 50));
+        this.heading(p, 0);
+        this.play(c, Math.max(0, c.hit - 6), 0.05);
+        break;
+      }
+      case 'whiff': {
+        const style = p.tackle === 'ankle' ? 'low' : p.tackle === 'block' ? 'high' : p.tackle === 'thigh' ? 'low' : 'mid';
+        const last = this.clip;
+        const c = this.pick('whiff', (k) => (k.take === last.take ? -3 : k.style === style ? 0 : 2.5));
+        this.heading(p, 0);
+        this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.09);
+        break;
+      }
+      case 'hold': {
+        const style = p.tackle === 'ankle' ? 'ankle' : p.tackle === 'thigh' ? 'thigh' : p.tackle === 'waist' ? 'waist' : 'high';
+        const c = this.pick('hold', (k) => (k.style === style ? 0 : 50));
+        this.play(c, this.rng.range(0, c.n * 0.5), 0.09);
+        this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
+        break;
+      }
+      case 'struggle': {
+        const c = this.pick('struggle', () => 0);
+        this.play(c, this.rng.range(0, c.n * 0.4), 0.09);
+        break;
+      }
+      case 'burst': this.play(this.pick('burst', () => 0), 0, 0.04); this.time = Math.max(0, this.clip.hit - 5); break;
+      case 'awaken': this.play(this.pick('awaken', () => 0), 0, 0.07); this.time = this.clip.hit - 12; break;
+      case 'blown': {
+        const power = clamp((p.actSpan - 0.4) / 0.6, 0, 1);
+        const c = this.pick('blown', (k) => (k.style === 'flip' ? 1.6 - power * 2.4 : power * 1.2));
+        const a = this.bearing(p);
+        this.facing = Math.hypot(p.dirX, p.dirZ) > 0.1 ? a - (this.mirror ? -c.dir : c.dir) : this.theta;
+        this.facingFree = 1;
+        this.play(c, 1, 0.045);
+        break;
+      }
+      case 'stagger': {
+        const a = wrap((Math.hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : Math.atan2(p.vx, p.vz)) - this.theta);
+        const c = this.pick('stagger', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))));
+        this.play(c, Math.max(0, c.hit - 4), 0.05);
+        break;
+      }
+      case 'down':
+        if (was === 'blown') { this.facingFree = 1; break; }
+        this.lie('down', this.supine());
+        break;
+      case 'rise': this.lie('rise', this.supine()); break;
+      case 'pinned': this.lie('pinned', false); break;
+      default: {
+        if (p.act === 'dejected' && speed > 0.3) { this.searchIn = 0; break; }
+        const c = this.pick(p.act, () => 0);
+        this.play(c, c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
+      }
+    }
+  }
+
+  private enterStrike(raid: RaidView, p: PlayerView, target: number) {
+    this.strikeSide = p.limb.endsWith('L') ? 0 : 1;
+    this.strikeFoot = p.limb.startsWith('foot');
+    const t = target >= 0 ? raid.players[target] : undefined;
+    const gap = t ? Math.hypot(t.x - p.x, t.z - p.z) : 1.6;
+    const bearing = t ? Math.atan2(t.x - p.x, t.z - p.z) : Math.hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : this.theta;
+    const behind = Math.abs(wrap(bearing - this.theta)) > 1.4;
+    const low = t !== undefined && (t.act === 'whiff' || t.act === 'down' || t.act === 'rise');
+    const dash = p.actHit < 0.02;
+    const want = p.limb;
+    const c = this.pick('strike', (k, m) => {
+      const limb = m ? (k.limb.endsWith('L') ? `${k.limb.slice(0, -1)}R` : `${k.limb.slice(0, -1)}L`) : k.limb;
+      let s = limb === want ? 0 : 50;
+      const st = k.style;
+      if (dash) s += st === 'lunge low' || st === 'flying' ? 0 : st === 'lunge' || st === 'low lunge' ? 0.4 : 0.9;
+      else if (st === 'flying') s += 2;
+      if (low !== st.startsWith('low') && !dash) s += low ? 1.2 : 0.4;
+      if (behind !== (st === 'turn')) s += behind ? 0.8 : 1.2;
+      if (gap > 1.5 && !st.startsWith('lunge')) s += this.strikeFoot ? 0 : 0.7;
+      return s;
+    });
+    this.facingFree = 1;
+    this.play(c, Math.max(0, c.hit - (dash ? 4 : 8)), dash ? 0.05 : 0.055);
+    this.strikePart = 0;
+    this.strikeJoint = -1;
+    this.strikeOn = target;
+  }
+
+  private heading(p: PlayerView, own: number) {
+    this.facingFree = 1;
+    this.facing = Math.hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) - own : this.theta;
+  }
+
+  private supine() {
+    qrot(v0, 0, this.body.g, J.chest * 4, 0, 0, 1);
+    return v0[1] > 0;
+  }
+
+  /** Starts a floor clip along the line the body already lies on. */
+  private lie(act: string, supine: boolean) {
+    const g = this.body.p;
+    const along = Math.atan2(g[J.head * 3] - g[0], g[J.head * 3 + 2] - g[2]);
+    const c = this.pick(act, (k) => (k.lie === (supine ? 'supine' : 'prone') ? 0 : 20));
+    this.facing = along - (this.mirror ? -c.axis : c.axis);
+    this.facingFree = 1;
+    this.play(c, 0, act === 'rise' ? 0.1 : 0.14);
+  }
+
+  private locomotion(p: PlayerView, dt: number, sad: boolean) {
+    const db = this.db, s = Math.sin(this.theta), c = Math.cos(this.theta);
+    const lvx = p.vx * c - p.vz * s, lvz = p.vx * s + p.vz * c, speed = Math.hypot(lvx, lvz);
+    const lax = this.ax * c - this.az * s, laz = this.ax * s + this.az * c;
+    this.searchIn -= dt;
+    const inLoco = this.clip.act === 'loco';
+    const frame = this.clip.at + Math.min(this.clip.n - 1, Math.round(this.time));
+    const m = this.mirror ? -1 : 1;
+    let cx = inLoco ? db.vel[frame * 3] * m : 0, cz = inLoco ? db.vel[frame * 3 + 1] : 0;
+    const off = Math.hypot(cx * this.rate * this.stride - lvx, cz * this.rate * this.stride - lvz);
+    if (inLoco && off > 1.4 + speed * 0.12) this.searchIn = Math.min(this.searchIn, 0.03);
+    if (!inLoco || (this.searchIn <= 0 && budget.searches > 0) || this.time > this.clip.n - 4) {
+      budget.searches--;
+      this.searchIn = 0.13 + this.rng.next() * 0.07;
+      const limit = Math.min(1, 5.3 / Math.max(0.1, speed));
+      const boost = speed > 2.2 && Math.abs(Math.atan2(lvx, lvz)) > 0.9 ? 2.6 / speed : 1;
+      const scale = Math.min(limit, boost < 1 ? boost * 1.15 : 1);
+      for (let h = 0; h < 3; h++) {
+        const t = h === 0 ? 0.2 : h === 1 ? 0.4 : 0.667, k = 0.11, g = k * (t - k * (1 - Math.exp(-t / k)));
+        let px = lvx * t + lax * g * 0.8, pz = lvz * t + laz * g * 0.8;
+        const far = Math.hypot(px, pz), cap = 6.9 * t;
+        if (far > cap) { px *= cap / far; pz *= cap / far; }
+        const a = this.turn * 0.16 * (1 - Math.exp(-t / 0.16));
+        query[h * 2] = px * scale; query[h * 2 + 1] = pz * scale;
+        query[6 + h * 2] = Math.sin(a); query[7 + h * 2] = Math.cos(a);
+      }
+      const hx = this.x, hz = this.z, b = this.body;
+      for (let e = 0; e < 2; e++) {
+        const o = e * 3, fx = this.foot[o] - hx, fz = this.foot[o + 2] - hz;
+        query[12 + o] = (fx * c - fz * s) / b.legScale; query[13 + o] = this.foot[o + 1]; query[14 + o] = (fx * s + fz * c) / b.legScale;
+        const d = this.beforeDt > 1e-4 ? 1 / this.beforeDt : 0;
+        const wx = clamp((this.foot[o] - this.footBefore[o]) * d, -9, 9), wz = clamp((this.foot[o + 2] - this.footBefore[o + 2]) * d, -9, 9);
+        query[18 + o] = wx * c - wz * s; query[19 + o] = clamp((this.foot[o + 1] - this.footBefore[o + 1]) * d, -4, 4); query[20 + o] = wx * s + wz * c;
+      }
+      const tense = p.raider ? 0.35 : 0.4 + p.intent * 0.5;
+      query[24] = lerp(sad ? 0.95 : lerp(0.84, 0.76, tense), 0.86, smooth(speed, 1.5, 4.5));
+      query[25] = sad ? 0.1 : 0.42;
+      for (let d = 0; d < DIMS; d++) query[d] *= db.scale[d];
+      if (sad) { bias.fill(Infinity); bias[6] = 0; } else {
+        bias[0] = speed < 1.2 ? 1.2 : 0; bias[1] = 0; bias[2] = p.raider ? 0.35 : -0.6; bias[3] = speed < 0.5 ? -0.5 : 0;
+        bias[4] = p.raider ? 0.3 : 0; bias[5] = p.raider ? 0 : 0.5; bias[6] = Infinity;
+      }
+      const stay = inLoco && this.time < this.clip.n - 6 ? db.cost(frame, this.mirror, query, bias) : Infinity;
+      db.search(query, bias, match, Math.min(1e9, stay * 0.86 - 0.12));
+      if (match.frame >= 0) {
+        const next = db.clips[db.clipOf[match.frame]], t = match.frame - next.at;
+        if (!(next === this.clip && match.mirror === this.mirror && Math.abs(t - this.time) < 5)) {
+          const hl = inLoco ? 0.085 : this.halflife;
+          this.play(next, t, hl);
+          this.mirror = match.mirror;
+        }
+      }
+      const f = this.clip.at + Math.min(this.clip.n - 1, Math.round(this.time)), q = this.mirror ? -1 : 1;
+      cx = db.vel[f * 3] * q; cz = db.vel[f * 3 + 1];
+    }
+    const cs = Math.hypot(cx, cz), live = smooth(Math.min(cs, speed), 0.2, 0.7);
+    const w = cs > 0.15 ? speed / cs : 1;
+    const rate = lerp(1, clamp(Math.pow(w, 0.55), 0.7, 1.55), live), stride = lerp(1, clamp(w / rate, 0.5, 1.65), live);
+    const skew = clamp(wrap(Math.atan2(lvx, lvz) - Math.atan2(cx, cz)), -0.75, 0.75) * live;
+    const k = this.fresh && !inLoco ? 1 : damp(0.045, dt);
+    this.rate += (rate - this.rate) * k; this.stride += (stride - this.stride) * k; this.skew += (skew - this.skew) * k;
+    this.time += dt * FPS * this.rate * (0.98 + this.seed * 0.04);
+    if (this.time > this.clip.n - 1) this.time = this.clip.n - 1.01;
+    this.facing = this.theta;
+  }
+
+  private advance(raid: RaidView, p: PlayerView, dt: number) {
+    const c = this.clip, t = p.actTime, speed = Math.hypot(p.vx, p.vz);
+    switch (p.act) {
+      case 'move': this.locomotion(p, dt, false); return;
+      case 'charge': case 'windup':
+        if (speed > 0.6 || this.clip.act === 'loco') { this.locomotion(p, dt, false); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
+        this.settle(dt); this.cycle(dt, 1); this.overlayTime = this.time; return;
+      case 'dejected':
+        if (speed > 0.3 || this.clip.act === 'loco') { this.locomotion(p, dt, true); return; }
+        this.settle(dt); this.cycle(dt); return;
+      case 'strike': {
+        this.settle(dt);
+        const flying = speed > 6 && t > p.actHit;
+        const hit = Math.max(p.actHit, 0.07);
+        if (t < hit) this.until(t, dt, c.hit, hit, 4.5);
+        else if (flying || t < p.actHit + 0.05) this.time += clamp(c.hit + 1.2 - this.time, 0, 1) * dt * 14;
+        else this.until(t, dt, c.n - 2, Math.max(p.actSpan, hit + 0.16), 1.5);
+        const target = p.target >= 0 ? raid.players[p.target] : undefined;
+        const aim = target && this.strikeFrozen <= 0 ? Math.atan2(target.x - p.x, target.z - p.z) : Math.hypot(p.dirX, p.dirZ) > 0.1 && t > p.actHit ? this.bearing(p) : this.theta;
+        this.facing = this.facing + wrap(aim - this.facing) * damp(0.025, dt);
+        return;
+      }
+      case 'dodge': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * (c.style === 'spin' ? 1.02 : 1.25)); this.facing += wrap(this.theta - this.facing) * smooth(t / p.actSpan, 0.4, 1) * damp(0.08, dt); return;
+      case 'leap': this.settle(dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
+      case 'slide': {
+        this.settle(dt);
+        const feet = c.style === 'feet', low = feet ? c.hit + 5 : c.hit;
+        if (t < p.actSpan * 0.3) this.until(t, dt, low, p.actSpan * 0.3, 2.8); else if (t < p.actSpan * 0.55) this.time += dt * 9; else this.until(t, dt, c.n - 1, p.actSpan * (feet ? 1.2 : 1.05), 2.6);
+        return;
+      }
+      case 'tackle': this.settle(dt); if (t < p.actSpan * 0.7) this.until(t, dt, c.hit, p.actSpan * 0.7, 2.6); else this.time = Math.min(Math.max(this.time, Math.min(c.n - 1, c.hit + 2)), this.time + dt * FPS * 0.8); return;
+      case 'whiff': case 'stagger': case 'burst': this.settle(dt); this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.2); this.turnHome(t, p.actSpan, dt); return;
+      case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
+      case 'awaken':
+        this.settle(dt);
+        if (t < p.actHit) this.until(t, dt, c.hit + 6, p.actHit, 2.4); else this.until(t, dt, Math.min(c.n - 1, c.hit + 42), p.actSpan, 2);
+        return;
+      case 'blown': this.settle(dt); if (t < p.actSpan) this.until(t, dt, c.hit, p.actSpan, 3); return;
+      case 'down':
+        this.settle(dt);
+        if (c.act !== 'blown') this.cycle(dt, 0.7);
+        else if (this.time < c.n - 1.1) this.time = Math.min(c.n - 1.05, this.time + dt * FPS * 1.25);
+        else this.lie('down', this.supine());
+        return;
+      case 'hold': case 'struggle': {
+        const v = speed;
+        this.stride += (clamp(v / 0.8, 0.7, 1.4) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
+        this.cycle(dt, clamp(0.65 + v * 0.6, 0.65, 1.7));
+        this.facing = this.theta;
+        return;
+      }
+      default: this.settle(dt); this.cycle(dt); if (!LYING.has(p.act)) this.facing = this.theta;
+    }
+  }
+
+  private settle(dt: number) {
+    const k = damp(0.05, dt);
+    this.rate += (1 - this.rate) * k; this.stride += (1 - this.stride) * k; this.skew -= this.skew * k;
+  }
+
+  /** Plays toward `frame` so as to be there at `at`, no faster than `fast` times life. */
+  private until(t: number, dt: number, frame: number, at: number, fast = 3.4) {
+    this.time += clamp((frame - this.time) / Math.max(at - t + dt, 1e-3), 0, FPS * fast) * dt;
+  }
+
+  private cycle(dt: number, rate = 1) {
+    const c = this.clip;
+    this.time += dt * FPS * rate;
+    if (this.time < c.n - 1.05) return;
+    if (c.loop && c.n - c.hit > 9) this.play(c, Math.min(c.n - 2, c.hit + this.rng.range(0, (c.n - c.hit) * 0.3)), 0.16); else this.time = c.n - 1.05;
+  }
+
+  private turnHome(t: number, span: number, dt: number) {
+    if (span > 0 && t > span * 0.45) this.facing += wrap(this.theta - this.facing) * damp(span * 0.14, dt);
+  }
+
+  private blendOverlay(dt: number) {
+    this.overlayWeight += (this.overlayGoal - this.overlayWeight) * damp(0.055, dt);
+    if (this.overlayWeight < 0.01 || this.overlay === this.clip) return;
+    this.db.sample(this.overlay, this.overlayTime, this.overlayMirror, upRot, upHips);
+    const w = this.overlayWeight * 0.85;
+    for (let j = 1; j <= J.handR; j++) qmix(this.want, j * 4, this.want, j * 4, upRot, j * 4, w);
+  }
+
+  /** From the clip's root frame to world axes about the player's position. */
+  private toWorld() {
+    if (!this.facingFree) this.facing = this.theta;
+    const h = this.wantHips, s = Math.sin(this.facing), c = Math.cos(this.facing), k = this.body.legScale;
+    const x = h[0] * k, z = h[2] * k;
+    h[0] = x * c + z * s; h[2] = z * c - x * s;
+    h[1] = this.body.hipHeight(this.act === 'blown' || this.act === 'burst' ? Math.min(h[1], 1) : h[1]);
+    qaxis(q0, 0, 0, 1, 0, this.facing);
+    qmul(this.want, 0, q0, 0, this.want, 0);
+  }
+
+  private inertialise(dt: number, jumped: boolean) {
+    const { now, want, nowHips, wantHips, offRot, offRotVel, offHips, offHipsVel, before, beforeHips } = this;
+    if (jumped) {
+      offRot.fill(0); offRotVel.fill(0); offHips.fill(0); offHipsVel.fill(0);
+      before.set(want); beforeHips.set(wantHips); now.set(want); nowHips.set(wantHips);
+      this.fresh = false;
+      this.beforeDt = 0;
+    }
+    if (this.fresh) {
+      this.fresh = false;
+      const clip = this.clip, back = 0.5;
+      this.db.sample(clip, Math.max(0, this.time - back), this.mirror, oldRot, oldHips);
+      this.db.sample(clip, Math.max(0, this.time - back) + back, this.mirror, upRot, upHips);
+      const cd = (FPS / back) * this.rate, pd = this.beforeDt > 1e-4 ? 1 / this.beforeDt : 0;
+      for (let j = 0; j < JOINTS; j++) {
+        const o = j * 4, r = j * 3;
+        qset(q0, 0, -want[o], -want[o + 1], -want[o + 2], want[o + 3]);
+        qmul(q1, 0, now, o, q0, 0);
+        qlog(offRot, r, q1, 0);
+        qset(q0, 0, -before[o], -before[o + 1], -before[o + 2], before[o + 3]);
+        qmul(q1, 0, now, o, q0, 0);
+        qlog(v0, 0, q1, 0);
+        const px = v0[0] * pd, py = v0[1] * pd, pz = v0[2] * pd;
+        qset(q0, 0, -oldRot[o], -oldRot[o + 1], -oldRot[o + 2], oldRot[o + 3]);
+        qmul(q1, 0, upRot, o, q0, 0);
+        qlog(v0, 0, q1, 0);
+        const cap = 14;
+        offRotVel[r] = clamp(px - v0[0] * cd, -cap, cap); offRotVel[r + 1] = clamp(py - v0[1] * cd, -cap, cap); offRotVel[r + 2] = clamp(pz - v0[2] * cd, -cap, cap);
+        if (j === 0) { offRotVel[0] *= 0.5; offRotVel[1] *= 0.5; offRotVel[2] *= 0.5; }
+      }
+      for (let k = 0; k < 3; k++) {
+        offHips[k] = nowHips[k] - wantHips[k];
+        const cv = k === 1 ? (upHips[1] - oldHips[1]) * cd : 0;
+        offHipsVel[k] = clamp((nowHips[k] - beforeHips[k]) * pd - cv, -3, 3);
+      }
+    }
+    before.set(now); beforeHips.set(nowHips);
+    if (dt > 1e-5) this.beforeDt = dt;
+    for (let j = 0; j < JOINTS; j++) {
+      const r = j * 3, o = j * 4;
+      const hl = j === 0 ? this.halflife * 1.2 : j <= 3 ? this.halflife * 1.1 : this.halflife;
+      spring(offRot, offRotVel, r, hl, dt); spring(offRot, offRotVel, r + 1, hl, dt); spring(offRot, offRotVel, r + 2, hl, dt);
+      qexp(q0, 0, offRot[r], offRot[r + 1], offRot[r + 2]);
+      qmul(now, o, q0, 0, want, o);
+      qnorm(now, o);
+    }
+    for (let e = 0; e < 2; e++) {
+      const c = (J.calfL + e * 4) * 4, a = (J.foreArmL + e * 4) * 4;
+      const knee = clamp(wrap(2 * Math.atan2(now[c], now[c + 3])), 0.04, 2.6);
+      qset(now, c, Math.sin(knee / 2), 0, 0, Math.cos(knee / 2));
+      const m = e === 0 ? -1 : 1, bend = wrap(2 * Math.atan2(now[a + 1], now[a + 3])) * m, fix = clamp(bend, 0.04, 2.6) - bend;
+      if (fix !== 0) { qaxis(q0, 0, 0, 1, 0, fix * m); qmul(now, a, q0, 0, now, a); }
+    }
+    for (let k = 0; k < 3; k++) { spring(offHips, offHipsVel, k, this.halflife * 1.2, dt); nowHips[k] = wantHips[k] + offHips[k]; }
+  }
+
+  private planted(side: number) {
+    const f = this.db.contact[this.clip.at + Math.min(this.clip.n - 1, Math.round(this.time))];
+    return (f >> (this.mirror ? 1 - side : side)) & 1;
+  }
+
+  private solve(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean) {
+    const b = this.body, act = p.act, lying = LYING.has(act), speed = Math.hypot(p.vx, p.vz);
+    b.roll = jumped ? 9 : 0.06 + dt * 24;
+    const holding = act === 'hold' && p.target >= 0;
+    const grounded = (!lying || (act === 'rise' && p.actTime > p.actSpan * 0.42)) && act !== 'leap' && !(act === 'slide' && this.clip.style === 'feet') && !(act === 'whiff' && this.clip.style === 'low') && !(act === 'tackle' && p.tackle === 'ankle') && !(act === 'hold' && p.tackle === 'ankle');
+
+    const coilGoal = act === 'charge' ? 0.9 + p.charge * 0.8 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.12 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
+    this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
+
+    const lk = damp(0.05, dt), free = grounded && !holding && act !== 'struggle' ? 1 : 0;
+    const run = speed / 7;
+    let gx = clamp(this.ax * 0.011, -0.3, 0.3) * free, gz = clamp(this.az * 0.011, -0.3, 0.3) * free;
+    if (act === 'move' && speed > 2) { gx += (p.vx / 7) * 0.11 * run; gz += (p.vz / 7) * 0.11 * run; }
+    this.leanX += (gx - this.leanX) * lk; this.leanZ += (gz - this.leanZ) * lk;
+
+    let hx = this.x + this.nowHips[0], hy = this.nowHips[1], hz = this.z + this.nowHips[2];
+    const lean = Math.hypot(this.leanX, this.leanZ);
+    b.fk(this.now, hx, hy, hz);
+
+    const drop = (this.coil * 0.11 * (this.clip.act === 'loco' || act === 'burst' ? 1 : 0.9) + (act === 'strike' && !this.strikeFoot ? 0.1 * this.strikeWeight : 0)) * b.scale;
+    if (lean > 1e-4 || drop > 1e-4) {
+      qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
+      for (let j = 0; j < J.thighL; j++) {
+        qrot(v0, 0, q0, 0, b.p[j * 3] - this.x, b.p[j * 3 + 1], b.p[j * 3 + 2] - this.z);
+        b.p[j * 3] = this.x + v0[0]; b.p[j * 3 + 1] = v0[1] - drop; b.p[j * 3 + 2] = this.z + v0[2];
+        qmul(b.g, j * 4, q0, 0, b.g, j * 4);
+      }
+      for (let e = 0; e < 2; e++) {
+        const t = J.thighL + e * 4;
+        qrot(v0, 0, b.g, 0, b.off[t * 3], b.off[t * 3 + 1], b.off[t * 3 + 2]);
+        const dx = b.p[0] + v0[0] - b.p[t * 3], dy = b.p[1] + v0[1] - b.p[t * 3 + 1], dz = b.p[2] + v0[2] - b.p[t * 3 + 2];
+        b.p[t * 3] += dx; b.p[t * 3 + 1] += dy; b.p[t * 3 + 2] += dz;
+      }
+    }
+
+    if (this.coil > 0.02) {
+      qrot(v0, 0, b.g, 0, 1, 0, 0);
+      const f = Math.hypot(v0[0], v0[2]) || 1;
+      qaxis(q0, 0, v0[0] / f, 0, v0[2] / f, this.coil * (act === 'charge' ? -0.08 : act === 'burst' ? 0 : this.clip.act === 'loco' ? 0.28 : 0.12));
+      b.swing(J.spine1, J.thighL, q0);
+    }
+    const idle = act === 'move' || act === 'ready' ? 1 - smooth(speed, 0.4, 1.6) : 0;
+    this.sway += (idle - this.sway) * damp(0.12, dt);
+    if (this.sway > 0.02) {
+      const beat = this.clock * (p.raider ? 5.6 : 4.1 + p.intent * 2) + this.seed * 9, side = Math.sin(beat) * 0.036 * this.sway, dip = (0.012 + 0.014 * Math.cos(beat * 2)) * this.sway;
+      b.shift(0, JOINTS, Math.cos(this.theta) * side, -dip, -Math.sin(this.theta) * side);
+      qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), side * 1.6);
+      b.swing(J.spine1, J.thighL, q0);
+    }
+    this.breathe(p, dt);
+    if (act === 'blown') this.trail(p);
+    this.wrestleWeight += ((act === 'struggle' ? 1 : 0) - this.wrestleWeight) * damp(0.06, dt);
+    if (this.wrestleWeight > 0.02) this.strain();
+
+    this.feet(p, dt, jumped, grounded);
+    this.reach(raid, p, others, dt);
+    if (holding) this.clinch(p, others, dt); else { this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
+    this.legs(grounded);
+    if (!lying) this.look(raid, p, others, dt);
+    if (holding || this.holdWeight[0] > 0.02) this.grips(p, others);
+    this.strikeArm();
+    if (this.wrestleWeight > 0.02) this.wrestle(raid, p, others, dt);
+    this.accents(p, dt);
+    this.echo(dt, jumped);
+    if (!grounded || lying || act === 'hold') this.floor();
+    this.fingers(p, dt);
+
+    const chant = p.raider && raid.phase === 'raid' ? 0.05 + 0.13 * Math.max(0, Math.sin(this.clock * 21)) * (0.6 + 0.4 * Math.sin(this.clock * 7)) : 0.02 + 0.03 * (1 - p.stamina);
+    const roar = act === 'awaken' || act === 'burst' ? 0.42 : act === 'struggle' ? 0.2 : 0;
+    b.write(this.hands, Math.max(chant, roar));
+  }
+
+  private breathe(p: PlayerView, dt: number) {
+    const b = this.body, tired = 1 - p.stamina;
+    this.breathing += dt * (2.2 + tired * 4.5 + (p.raider ? 1.2 : 0));
+    const a = Math.sin(this.breathing) * (0.014 + tired * 0.03);
+    qrot(v0, 0, b.g, J.chest * 4, 1, 0, 0);
+    let shake = 0;
+    if (p.act === 'charge') shake = Math.sin(this.clock * 83 + this.seed * 9) * 0.013 * (0.3 + p.charge);
+    if (p.act === 'struggle' || p.act === 'hold') shake = Math.sin(this.clock * 61 + this.seed * 20) * 0.012;
+    qaxis(q0, 0, v0[0], v0[1], v0[2], -a + shake);
+    b.swing(J.spine2, J.thighL, q0);
+    if (shake) for (let j = J.upperArmL as number; j <= J.upperArmR; j += 4) { qaxis(q0, 0, v0[2], v0[0], v0[1], shake * 1.7); b.swing(j, j + 3, q0); }
+  }
+
+  /** Turns the trunk toward the way out and heaves. */
+  private strain() {
+    const b = this.body, w = this.wrestleWeight;
+    qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
+    const heave = Math.sin(this.clock * 5.1 + this.seed * 6), off = clamp(wrap(this.theta - Math.atan2(v0[0], v0[2])), -1.2, 1.2);
+    qaxis(q0, 0, 0, 1, 0, (off * 0.7 + 0.24 * Math.sin(this.clock * 3.7 + this.seed * 9)) * w);
+    b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), (0.16 + 0.13 * heave) * w);
+    b.swing(J.spine1, J.thighL, q0);
+  }
+  private wrestleWeight = 0;
+  private sway = 0;
+  private pushSide = 0;
+  private pushTurn = 0;
+  private readonly pushWeight = new Float64Array(2);
+
+  /** One hand shoves the nearest holder off, the other claws for the line. */
+  private wrestle(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), lx = fz, lz = -fx;
+    let near = Infinity, grabber = -1;
+    for (let i = 0; i < raid.players.length && i < others.length; i++) {
+      const o = raid.players[i];
+      if (o.act !== 'hold' || o.target !== p.id) continue;
+      const d = Math.abs(others[i].body.p[J.chest * 3 + 1] - b.p[J.chest * 3 + 1]) + (o.tackle === 'ankle' ? 2 : 0) + ((i * 0.37 + Math.floor(this.clock * 0.9) * 0.61) % 1) * 0.5;
+      if (d < near) { near = d; grabber = i; }
+    }
+    this.pushTurn -= dt;
+    const o = grabber >= 0 ? others[grabber].body.p : b.p;
+    if (this.pushTurn <= 0 && grabber >= 0) {
+      this.pushSide = (o[J.chest * 3] - b.p[J.chest * 3]) * lx + (o[J.chest * 3 + 2] - b.p[J.chest * 3 + 2]) * lz > 0 ? 0 : 1;
+      this.pushTurn = 0.7;
+    }
+    const low = grabber >= 0 && raid.players[grabber].tackle === 'ankle';
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, push = this.pushWeight;
+      push[e] += ((e === this.pushSide && grabber >= 0 && !low ? 1 : 0) - push[e]) * damp(0.09, dt);
+      const beat = Math.sin(this.clock * 7.3 + e * 2.4 + this.seed * 5), out = b.arm * (0.72 + 0.2 * beat);
+      const cx = b.p[a * 3] + fx * out + lx * m * 0.08, cy = b.p[a * 3 + 1] + b.arm * (0.02 - 0.2 * beat), cz = b.p[a * 3 + 2] + fz * out + lz * m * 0.08;
+      const s = J.neck * 3, gx = b.p[0] - o[s], gz = b.p[2] - o[s + 2], gl = Math.hypot(gx, gz) || 1;
+      const k = push[e], x = lerp(cx, o[s] + (gx / gl) * 0.1, k), y = lerp(cy, o[s + 1] + 0.06 + 0.03 * beat, k), z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k), w = this.wrestleWeight * lerp(0.72, 0.92, k);
+      b.limb(a, lerp(b.p[h], x, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], z, w), lx * m, -0.6, lz * m, 0.5 * w, 0.985);
+    }
+  }
+
+  private switched = false;
+  private readonly localLast = new Float64Array(ECHO.length * 4);
+  private readonly residue = new Float64Array(ECHO.length * 3);
+
+  /** Hands and head let go of whatever they were solved onto over a few frames instead of one. */
+  private echo(dt: number, jumped: boolean) {
+    const b = this.body, { residue, localLast } = this, start = this.switched && !jumped, fade = 1 - damp(0.038, dt);
+    this.switched = false;
+    if (jumped) residue.fill(0);
+    for (let i = 0; i < ECHO.length; i++) {
+      const j = ECHO[i], o = i * 4, r = i * 3, a = PARENT[j] * 4;
+      const free = this.act === 'strike' && !this.strikeFoot && j >= J.upperArmL + this.strikeSide * 4 && j <= J.handL + this.strikeSide * 4;
+      qdiv(q0, 0, b.g, a, b.g, j * 4);
+      if (start && !free) {
+        qset(q1, 0, -q0[0], -q0[1], -q0[2], q0[3]);
+        qmul(q1, 0, localLast, o, q1, 0);
+        qlog(residue, r, q1, 0);
+      } else { const k = free ? 0 : fade; residue[r] *= k; residue[r + 1] *= k; residue[r + 2] *= k; }
+      if (Math.abs(residue[r]) + Math.abs(residue[r + 1]) + Math.abs(residue[r + 2]) > 0.004) {
+        qexp(q1, 0, residue[r], residue[r + 1], residue[r + 2]);
+        qmul(q0, 0, q1, 0, q0, 0);
+        qmul(q1, 0, b.g, a, q0, 0);
+        qset(q2, 0, -b.g[j * 4], -b.g[j * 4 + 1], -b.g[j * 4 + 2], b.g[j * 4 + 3]);
+        qmul(q1, 0, q1, 0, q2, 0);
+        b.swing(j, j < J.clavL ? J.clavL : j < J.clavR ? J.clavR : J.thighL, q1);
+      }
+      localLast[o] = q0[0]; localLast[o + 1] = q0[1]; localLast[o + 2] = q0[2]; localLast[o + 3] = q0[3];
+    }
+  }
+
+  private fist = 0;
+  private flare = 0;
+
+  /** Fists drawn to the hips while power gathers, arms thrown open when it goes off. */
+  private accents(p: PlayerView, dt: number) {
+    const b = this.body, blast = (p.act === 'burst' && p.actTime > 0.03) || (p.act === 'awaken' && p.actTime > p.actHit - 0.02 && p.actTime < p.actHit + 0.22);
+    this.fist += ((p.act === 'charge' ? 0.35 + p.charge * 0.55 : p.act === 'awaken' && !blast && p.actTime < p.actHit ? 0.8 : 0) - this.fist) * damp(0.07, dt);
+    this.flare += ((blast ? 0.92 : 0) - this.flare) * damp(blast ? 0.022 : 0.1, dt);
+    if (this.fist < 0.02 && this.flare < 0.02) return;
+    qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
+    const l = Math.hypot(v0[0], v0[2]) || 1, fx = v0[0] / l, fz = v0[2] / l;
+    if (this.flare > 0.02) {
+      qaxis(q0, 0, fz, 0, -fx, -0.34 * this.flare);
+      b.swing(J.spine1, J.thighL, q0);
+      qaxis(q0, 0, fz, 0, -fx, -0.3 * this.flare);
+      b.swing(J.neck, J.clavL, q0);
+    }
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, uneven = 0.05 * Math.sin(this.seed * 40 + e * 2);
+      if (this.fist > 0.02) {
+        const x = b.p[0] + lx * 0.27 * b.scale + fx * (0.16 + uneven), y = b.p[1] + (0.2 + uneven) * b.scale, z = b.p[2] + lz * 0.27 * b.scale + fz * (0.16 + uneven), w = this.fist;
+        b.limb(a, lerp(b.p[h], x, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], z, w), lx * 0.6 - fx, 0.1, lz * 0.6 - fz, 0.7 * w);
+      }
+      if (this.flare > 0.02) {
+        const r = b.arm * 0.95, w = this.flare, x = b.p[a * 3] + (lx * 0.88 - fx * 0.32) * r, y = b.p[a * 3 + 1] - (0.32 + uneven) * r, z = b.p[a * 3 + 2] + (lz * 0.88 - fz * 0.32) * r;
+        b.limb(a, lerp(b.p[h], x, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], z, w), -fx, -0.3, -fz, 0.6 * w, 0.97);
+      }
+    }
+  }
+
+  /** Limbs lag behind a body that has just been hit. */
+  private trail(p: PlayerView) {
+    const b = this.body, t = p.actTime / Math.max(0.1, p.actSpan), f = smooth(p.actTime, 0, 0.07) * (1 - smooth(t, 0.35, 0.95));
+    if (f < 0.01) return;
+    for (let i = 0; i < 4; i++) {
+      const arm = i < 2, j = (arm ? J.upperArmL : J.thighL) + (i & 1) * 4, w = f * (arm ? 0.5 : 0.24) * (0.8 + 0.4 * ((this.seed * 7 + i * 0.37) % 1));
+      const m = i & 1 ? -1 : 1;
+      if (arm) qrot(v0, 0, b.g, j * 4, m, 0, 0); else qrot(v0, 0, b.g, j * 4, 0, -1, 0);
+      qbetween(q0, 0, v0[0], v0[1], v0[2], -p.dirX, 0.25, -p.dirZ);
+      qlog(v0, 0, q0, 0);
+      qexp(q0, 0, v0[0] * w, v0[1] * w, v0[2] * w);
+      b.swing(j, j + (arm ? 3 : 4), q0);
+    }
+    qbetween(q0, 0, 0, 1, 0, -p.dirX * 0.42 * f, 1, -p.dirZ * 0.42 * f);
+    b.swing(J.spine1, J.thighL, q0);
+  }
+
+  /** Places the feet: stride-warped, floored, pinned while planted. */
+  private feet(p: PlayerView, dt: number, jumped: boolean, grounded: boolean) {
+    const b = this.body, { foot, footBefore, locked, barred, lock, slip, slipVel } = this;
+    this.footOlder.set(footBefore);
+    footBefore.set(foot);
+    const dirX = p.vx, dirZ = p.vz, speed = Math.hypot(dirX, dirZ), ux = speed > 0.05 ? dirX / speed : 0, uz = speed > 0.05 ? dirZ / speed : 0;
+    const s = Math.sin(this.skew), c = Math.cos(this.skew);
+    let clear = Infinity;
+    for (let e = 0; e < 2; e++) {
+      const t = J.toeL + e * 4;
+      clear = Math.min(clear, b.p[t * 3 + 1] - b.toe, b.p[(t - 1) * 3 + 1] - b.ankle);
+    }
+    const lift = Math.max(0, p.y * 0.68 - Math.max(0, clear)) * (LYING.has(p.act) ? 0 : 1);
+    this.lift = LYING.has(p.act) ? p.y : lift;
+    for (let e = 0; e < 2; e++) {
+      const t = J.toeL + e * 4, o = e * 3;
+      let x = b.p[t * 3] - this.x, z = b.p[t * 3 + 2] - this.z;
+      const y = Math.max(b.toe, b.p[t * 3 + 1]);
+      const rx = x * c + z * s, rz = z * c - x * s;
+      const along = (rx * ux + rz * uz) * (this.stride - 1);
+      x = rx + ux * along; z = rz + uz * along;
+      const wide = this.coil * 0.16 * (this.clip.act === 'loco' || p.act === 'charge' ? 1 : 0);
+      if (wide > 0.001) { const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), w = (x * lx + z * lz) * wide; x += lx * w; z += lz * w; }
+      x += this.x; z += this.z;
+      const down = grounded && this.lift < 0.02 && this.planted(e) === 1;
+      if (!down) barred[e] = 0;
+      if (jumped) locked[e] = 0;
+      if (this.reseat && !jumped && !locked[e] && footBefore[o + 1] > 0) {
+        slip[o] = clamp(2 * footBefore[o] - this.footOlder[o] - x, -0.5, 0.5); slip[o + 2] = clamp(2 * footBefore[o + 2] - this.footOlder[o + 2] - z, -0.5, 0.5);
+        slipVel[o] = slipVel[o + 2] = 0;
+      }
+      if (down && !locked[e] && !barred[e]) {
+        locked[e] = 1;
+        lock[e * 2] = x + slip[o]; lock[e * 2 + 1] = z + slip[o + 2];
+      }
+      if (locked[e]) {
+        const dx = lock[e * 2] - x, dz = lock[e * 2 + 1] - z, far = Math.hypot(dx, dz);
+        const hipFar = Math.hypot(lock[e * 2] - b.p[(t - 3) * 3], lock[e * 2 + 1] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle);
+        const limit = this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? 0.34 : 0.17 + speed * 0.02;
+        if (!down || far > limit || hipFar > b.leg * 1.06) {
+          locked[e] = 0;
+          if (down) { barred[e] = 1; this.step[e] = Math.min(1, far * 3); }
+          slipVel[o] = slipVel[o + 2] = 0;
+        } else { slip[o] = dx; slip[o + 2] = dz; }
+      }
+      if (!locked[e]) {
+        const hl = barred[e] ? 0.06 : 0.055;
+        spring(slip, slipVel, o, hl, dt); spring(slip, slipVel, o + 2, hl, dt);
+        if (barred[e] && Math.hypot(slip[o], slip[o + 2]) < 0.025) { barred[e] = 0; }
+      }
+      const hop = barred[e] ? Math.min(0.07, Math.hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
+      const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? Math.hypot(vx, vz) / dt : 0;
+      const skim = grounded && !locked[e] ? clamp((pace - 0.12) * 0.035, 0, 0.045) : 0;
+      this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? 0.012 : 0.03, dt);
+      foot[o] = x + slip[o]; foot[o + 1] = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) + this.lift * (p.act === 'leap' ? 1.32 : 1); foot[o + 2] = z + slip[o + 2];
+    }
+    this.reseat = false;
+    if (this.lift > 0) b.shift(0, JOINTS, 0, this.lift, 0);
+  }
+  private lift = 0;
+  private reseat = false;
+  private readonly skim = new Float64Array(2);
+
+  private legs(grounded: boolean) {
+    const b = this.body, fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+    if (grounded) {
+      let need = 0;
+      for (let e = 0; e < 2; e++) {
+        const t = J.thighL + e * 4, a = t + 2, k = t + 3;
+        qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
+        const ax = this.foot[e * 3] - v0[0], ay = this.foot[e * 3 + 1] - v0[1], az = this.foot[e * 3 + 2] - v0[2];
+        const flat = Math.hypot(ax - b.p[t * 3], az - b.p[t * 3 + 2]), max = b.leg * 0.992;
+        const tall = Math.sqrt(Math.max(0.02, max * max - flat * flat));
+        need = Math.max(need, (b.p[t * 3 + 1] - ay - tall) * (this.locked[e] ? 1 : 0.55));
+      }
+      if (need > 0) b.shift(0, JOINTS, 0, -Math.min(need, 0.3), 0);
+    }
+    for (let e = 0; e < 2; e++) {
+      const t = J.thighL + e * 4, a = t + 2, k = t + 3;
+      qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
+      let ax = this.foot[e * 3] - v0[0], ay = this.foot[e * 3 + 1] - v0[1], az = this.foot[e * 3 + 2] - v0[2];
+      const floor = b.ankle - 0.014 + this.lift;
+      if (ay < floor) {
+        qbetween(q0, 0, v0[0], v0[1], v0[2], v0[0], v0[1] - (floor - ay), v0[2]);
+        qmul(b.g, a * 4, q0, 0, b.g, a * 4);
+        qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
+        ax = this.foot[e * 3] - v0[0]; ay = this.foot[e * 3 + 1] - v0[1]; az = this.foot[e * 3 + 2] - v0[2];
+      }
+      if (this.strikeFoot && this.strikeWeight > 0.01 && this.strikeSide === e) {
+        const w = this.strikeWeight;
+        ax = lerp(ax, this.strikePoint[0], w); ay = lerp(ay, this.strikePoint[1], w); az = lerp(az, this.strikePoint[2], w);
+      }
+      b.limb(t, ax, ay, az, fx, 0.15, fz, 0);
+      qmul(b.g, k * 4, b.g, a * 4, this.now, k * 4);
+      qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
+      b.p[k * 3] = b.p[a * 3] + v0[0]; b.p[k * 3 + 1] = b.p[a * 3 + 1] + v0[1]; b.p[k * 3 + 2] = b.p[a * 3 + 2] + v0[2];
+    }
+  }
+
+  /** Finds the point on the target to touch and brings the shoulders toward it. */
+  private reach(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, on = p.act === 'strike' && this.strikePart >= 0;
+    let goal = 0, quick = this.strikeFoot ? 0.022 : 0.012;
+    if (on) {
+      for (let i = 0; i < raid.players.length && i < others.length; i++) {
+        const o = raid.players[i];
+        if (i === this.strikeOn || o.side === p.side || o.act !== 'blown' || o.actTime > 0.03 || Math.hypot(o.x - p.x, o.z - p.z) > 1.45) continue;
+        this.strikeOn = i; this.strikeFrozen = 0; this.strikeJoint = -1;
+      }
+    }
+    const at = this.strikeOn;
+    if (on && at >= 0 && at < others.length) {
+      const victim = raid.players[at], o = others[at].body, a = this.strikeFoot ? J.thighL + this.strikeSide * 4 : J.upperArmL + this.strikeSide * 4;
+      const tagged = victim.act === 'blown', speed = Math.hypot(p.vx - victim.vx, p.vz - victim.vz);
+      const flat = Math.hypot(p.x - victim.x, p.z - victim.z) || 1, nx = (p.x - victim.x) / flat, nz = (p.z - victim.z) / flat;
+      if (!tagged || this.strikeJoint < 0) {
+        const list = this.strikeFoot ? KICKED : TOUCHED;
+        let best = Infinity, pick = 0;
+        for (let i = 0; i < list.length; i++) {
+          const j = list[i][0] * 3;
+          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - this.clip.reach[1]) * 0.6 + (list[i][0] === J.head ? 0.3 : 0) - (i === this.strikeJoint ? 0.45 : 0);
+          if (s < best) { best = s; pick = i; }
+        }
+        const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1), k = this.strikeJoint < 0 ? 1 : damp(0.012, dt);
+        this.strikeJoint = pick;
+        this.strikePoint[0] += (o.p[j] + nx * out - this.strikePoint[0]) * k;
+        this.strikePoint[1] += (o.p[j + 1] - this.strikePoint[1]) * k;
+        this.strikePoint[2] += (o.p[j + 2] + nz * out - this.strikePoint[2]) * k;
+      }
+      if (tagged && this.strikeFrozen < 0.04) { this.strikePoint[0] += victim.vx * dt; this.strikePoint[2] += victim.vz * dt; }
+      const d = Math.hypot(this.strikePoint[0] - b.p[a * 3], this.strikePoint[1] - b.p[a * 3 + 1], this.strikePoint[2] - b.p[a * 3 + 2]);
+      const len = this.strikeFoot ? b.leg : b.arm;
+      const front = smooth(((this.strikePoint[0] - this.x) * Math.sin(this.facing) + (this.strikePoint[2] - this.z) * Math.cos(this.facing)) / flat, -0.6, -0.05);
+      if (tagged) { goal = this.strikeFrozen > 0.075 ? 0 : 1; this.strikeFrozen += dt; quick = 0; }
+      else goal = smooth(d, len + 0.75 + speed * 0.05, len + 0.3 + speed * 0.02) * smooth(p.actTime, Math.max(0, p.actHit - 0.06), p.actHit + 0.01);
+      goal *= front;
+    }
+    this.strikeWeight += (goal - this.strikeWeight) * (goal > this.strikeWeight ? (quick ? damp(quick, dt) : 1) : damp(0.05, dt));
+    if (this.strikeWeight < 0.01) return;
+    const w = this.strikeWeight, a = this.strikeFoot ? J.thighL + this.strikeSide * 4 : J.upperArmL + this.strikeSide * 4, len = (this.strikeFoot ? b.leg : b.arm) * 0.985;
+    const px = this.strikePoint[0], py = this.strikePoint[1], pz = this.strikePoint[2];
+    let dx = px - b.p[a * 3], dy = py - b.p[a * 3 + 1], dz = pz - b.p[a * 3 + 2], d = Math.hypot(dx, dy, dz), gap = d - len;
+    if (!this.strikeFoot && gap > 0) {
+      const s = J.spine1 * 3, lx = b.p[a * 3] - b.p[s], ly = b.p[a * 3 + 1] - b.p[s + 1], lz = b.p[a * 3 + 2] - b.p[s + 2], f = (Math.min(gap, 0.28) * w) / d;
+      qbetween(q0, 0, lx, ly, lz, lx + dx * f, ly + dy * f, lz + dz * f);
+      b.swing(J.spine1, J.thighL, q0);
+      dx = px - b.p[a * 3]; dy = py - b.p[a * 3 + 1]; dz = pz - b.p[a * 3 + 2]; d = Math.hypot(dx, dy, dz); gap = d - len;
+    }
+    const flat = Math.hypot(dx, dz) || 1, near = Math.sqrt(Math.max(0.05, len * len - dy * dy));
+    const f = (clamp(flat - near, -0.42, 0.4) / flat) * w;
+    b.shift(0, JOINTS, dx * f, 0, dz * f);
+    for (let e = 0; e < 2; e++) if (!this.locked[e] && f < 0) { this.foot[e * 3] += dx * f; this.foot[e * 3 + 2] += dz * f; }
+  }
+  private strikeJoint = -1;
+  private strikeOn = -1;
+
+  private strikeArm() {
+    if (this.strikeFoot || this.strikeWeight < 0.01) return;
+    const b = this.body, w = this.strikeWeight, a = J.upperArmL + this.strikeSide * 4, h = a + 2;
+    const x = lerp(b.p[h * 3], this.strikePoint[0], w), y = lerp(b.p[h * 3 + 1], this.strikePoint[1], w), z = lerp(b.p[h * 3 + 2], this.strikePoint[2], w);
+    b.limb(a, x, y, z, 0, -1, 0, 0.15 * w, 0.995);
+    const m = this.strikeSide === 0 ? 1 : -1;
+    qrot(v0, 0, b.g, h * 4, m, 0, 0);
+    qrot(upHips, 0, b.g, (a + 1) * 4, m, 0, 0);
+    qbetween(q0, 0, v0[0], v0[1], v0[2], lerp(v0[0], upHips[0], w * 0.7), lerp(v0[1], upHips[1] + 0.25, w * 0.7), lerp(v0[2], upHips[2], w * 0.7));
+    qmul(b.g, h * 4, q0, 0, b.g, h * 4);
+  }
+
+  /** Where this holder's two hands belong on the raider, and the shift that brings his chest to them. */
+  private gripPoints(p: PlayerView, o: Body) {
+    const g = o.p, wx = g[0] - this.x, wz = g[2] - this.z, l = Math.hypot(wx, wz) || 1, dx = wx / l, dz = wz / l, sx = dz, sz = -dx;
+    const near = Math.hypot(g[J.calfL * 3] - this.x, g[J.calfL * 3 + 2] - this.z) < Math.hypot(g[J.calfR * 3] - this.x, g[J.calfR * 3 + 2] - this.z) ? 0 : 4;
+    if (p.tackle === 'ankle') {
+      const a = (J.footL + near) * 3, k = (J.calfL + near) * 3;
+      put(0, g[a] + sx * 0.055 + dx * 0.02, lerp(g[a + 1], g[k + 1], 0.12) + 0.03, g[a + 2] + sz * 0.055 + dz * 0.02);
+      put(1, lerp(g[a], g[k], 0.3) - sx * 0.06 + dx * 0.02, lerp(g[a + 1], g[k + 1], 0.3), lerp(g[a + 2], g[k + 2], 0.3) - sz * 0.06 + dz * 0.02);
+    } else if (p.tackle === 'thigh') {
+      const a = (J.thighL + near) * 3, k = (J.calfL + near) * 3;
+      put(0, lerp(g[a], g[k], 0.55) + sx * 0.09 + dx * 0.07, lerp(g[a + 1], g[k + 1], 0.55), lerp(g[a + 2], g[k + 2], 0.55) + sz * 0.09 + dz * 0.07);
+      put(1, lerp(g[a], g[k], 0.75) - sx * 0.09 + dx * 0.07, lerp(g[a + 1], g[k + 1], 0.75), lerp(g[a + 2], g[k + 2], 0.75) - sz * 0.09 + dz * 0.07);
+    } else {
+      const j = (p.tackle === 'waist' ? J.spine1 : J.spine2) * 3, r = p.tackle === 'waist' ? 0.17 : 0.18;
+      put(0, g[j] + sx * r * 0.75 + dx * 0.11, g[j + 1] - 0.02, g[j + 2] + sz * r * 0.75 + dz * 0.11);
+      put(1, g[j] - sx * r * 0.75 + dx * 0.11, g[j + 1] + 0.05, g[j + 2] - sz * r * 0.75 + dz * 0.11);
+    }
+  }
+
+  private clinch(p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, target = others[p.target];
+    if (!target) return;
+    const o = target.body;
+    this.gripPoints(p, o);
+    const k = damp(0.035, dt);
+    this.holdWeight[0] += (1 - this.holdWeight[0]) * k; this.holdWeight[1] += (1 - this.holdWeight[1]) * k;
+    const w = this.holdWeight[0];
+    const cx = (grip[0] + grip[3]) / 2, cy = (grip[1] + grip[4]) / 2, cz = (grip[2] + grip[5]) / 2;
+    const dx = Math.sin(this.theta), dz = Math.cos(this.theta), sx = dz, sz = -dx;
+    const prone = p.tackle === 'ankle';
+    const shX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, shY = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2, shZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
+    const gapY = prone ? 0 : clamp(cy + 0.12 * b.scale - shY, -0.4, 0.45);
+    if (!prone && Math.abs(gapY) > 0.01) {
+      const fx = shX - b.p[0], fy = shY - b.p[1], fz = shZ - b.p[2];
+      qbetween(q0, 0, fx, fy, fz, fx, fy + gapY, fz);
+      const f = 0.75 * w;
+      qlog(v0, 0, q0, 0);
+      qexp(q0, 0, v0[0] * f, v0[1] * f, v0[2] * f);
+      b.swing(J.spine1, J.thighL, q0);
+    }
+    const reach = prone ? b.arm * 0.86 : b.arm * 0.5;
+    const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
+    const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : 0.16), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : 0.16);
+    const lim = prone ? 1 : 0.5;
+    let ox = gx - mx, oz = gz - mz;
+    const far = Math.hypot(ox, oz);
+    if (far > lim) { ox *= lim / far; oz *= lim / far; }
+    b.shift(0, JOINTS, ox * w, 0, oz * w);
+    for (let e = 0; e < 2; e++) if (!this.locked[e]) { this.foot[e * 3] += ox * w; this.foot[e * 3 + 2] += oz * w; }
+    if (!prone) {
+      const hx = b.p[0] - o.p[0], hz = b.p[2] - o.p[2], d = Math.hypot(hx, hz) || 1, min = 0.44;
+      if (d < min && Math.abs(o.p[1] - b.p[1]) < 0.4) b.shift(0, JOINTS, (hx / d) * (min - d) * w, 0, (hz / d) * (min - d) * w);
+    }
+  }
+
+  private grips(p: PlayerView, others: readonly Actor[]) {
+    const b = this.body, target = others[p.target];
+    if (!target || p.act !== 'hold') return;
+    this.gripPoints(p, target.body);
+    const dx = Math.sin(this.theta), dz = Math.cos(this.theta);
+    const lx = dz, lz = -dx;
+    const cross = (grip[0] - grip[3]) * lx + (grip[2] - grip[5]) * lz < 0;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = a + 2, i = (cross ? 1 - e : e) * 3, w = this.holdWeight[e], m = e === 0 ? 1 : -1;
+      let x = grip[i], y = grip[i + 1], z = grip[i + 2];
+      const back = 0.07 * b.scale;
+      x -= dx * back; z -= dz * back;
+      b.limb(a, lerp(b.p[h * 3], x, w), lerp(b.p[h * 3 + 1], y, w), lerp(b.p[h * 3 + 2], z, w), lx * m, -0.5, lz * m, 0.45, 0.99);
+      qrot(v0, 0, b.g, h * 4, m, 0, 0);
+      qbetween(q0, 0, v0[0], v0[1], v0[2], dx - lx * m * 0.7, p.tackle === 'ankle' ? -0.1 : 0, dz - lz * m * 0.7);
+      qlog(v0, 0, q0, 0);
+      qexp(q0, 0, v0[0] * w * 0.8, v0[1] * w * 0.8, v0[2] * w * 0.8);
+      qmul(b.g, h * 4, q0, 0, b.g, h * 4);
+    }
+  }
+
+  private look(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, head = J.head * 3;
+    this.lookFor -= dt;
+    const busy = p.act === 'dodge' && this.clip.style === 'spin' || p.act === 'awaken' || p.act === 'celebrate' || p.act === 'dejected' || p.act === 'bench' || p.act === 'slide' || (p.act === 'whiff' && this.clip.style === 'low');
+    let tx = 0, ty = 0, tz = 0, some = false;
+    if (p.raider) {
+      if (p.act === 'strike' && p.target >= 0) { this.lookAt = p.target; this.lookFor = 0.25; }
+      const cur = this.lookAt >= 0 ? raid.players[this.lookAt] : undefined;
+      if (this.lookFor <= 0 || !cur || !cur.onMat || cur.act === 'blown') {
+        let best = Infinity, at = -1;
+        const seen = Math.hypot(raid.threatX, raid.threatZ) > 0.1;
+        for (const o of raid.players) {
+          if (o.side === p.side || !o.onMat || o.act === 'blown' || o.act === 'down' || o.act === 'bench' || o.act === 'dejected') continue;
+          const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1;
+          let s = d + (o.id === this.lookAt ? 3.2 : 0) + this.rng.next() * 1.8 - o.intent * 1.8;
+          if (seen) s -= Math.max(0, (dx * raid.threatX + dz * raid.threatZ) / d) * 1.6;
+          if (s < best) { best = s; at = o.id; }
+        }
+        this.lookAt = at >= 0 && at < others.length ? at : -1;
+        this.lookFor = this.rng.range(0.28, 0.75);
+      }
+      if (this.lookAt >= 0) { const o = others[this.lookAt].body.p; tx = o[head]; ty = o[head + 1] - 0.15; tz = o[head + 2]; some = true; }
+    } else if (raid.players[p.id]?.side !== raid.raidingSide) {
+      for (const o of raid.players) if (o.raider && o.id < others.length) { const q = others[o.id].body.p; tx = q[J.chest * 3]; ty = q[J.chest * 3 + 1] + 0.1; tz = q[J.chest * 3 + 2]; some = true; }
+    }
+    this.lookWeight += ((some && !busy ? 1 : 0) - this.lookWeight) * damp(0.09, dt);
+    let dx = tx - b.p[head], dy = ty - b.p[head + 1], dz = tz - b.p[head + 2];
+    qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
+    const steep = Math.abs(v0[1]) * 1.6, chest = Math.atan2(v0[0] + Math.sin(this.facing) * steep, v0[2] + Math.cos(this.facing) * steep);
+    if (!some || Math.hypot(dx, dz) < 0.05) { dx = Math.sin(chest); dy = 0; dz = Math.cos(chest); }
+    const flat = Math.hypot(dx, dz), pitch = clamp(Math.atan2(dy, flat), -0.7, 0.35);
+    let off = wrap(Math.atan2(dx, dz) - chest);
+    if (Math.abs(off) > 2.2 && off * this.lookYaw < 0) off = -off;
+    off = clamp(off, -1.45, 1.45);
+    const k = damp(p.raider ? 0.032 : 0.05, dt), most = 17 * dt;
+    this.lookYaw += clamp((off - this.lookYaw) * k, -most, most);
+    this.lookPitch += (pitch - this.lookPitch) * k;
+    const yaw = chest + this.lookYaw, lx = Math.sin(yaw) * Math.cos(this.lookPitch), ly = Math.sin(this.lookPitch), lz = Math.cos(yaw) * Math.cos(this.lookPitch);
+    this.lookPower += ((p.act === 'hold' ? 0.4 : 0.92) - this.lookPower) * damp(0.05, dt);
+    if (this.lookWeight < 0.02) return;
+    for (let i = 0; i < 3; i++) {
+      const j = i === 0 ? J.chest : i === 1 ? J.neck : J.head, f = (i === 0 ? 0.18 : i === 1 ? 0.45 : 1) * this.lookWeight * this.lookPower;
+      if (i === 0 && (p.act === 'strike' || p.act === 'hold')) continue;
+      qrot(v0, 0, b.g, J.head * 4, 0, 0, 1);
+      qbetween(q0, 0, v0[0], v0[1], v0[2], lx, ly, lz);
+      qlog(v0, 0, q0, 0);
+      qexp(q0, 0, v0[0] * f, v0[1] * f, v0[2] * f);
+      if (i === 0) b.swing(J.chest, J.thighL, q0); else b.swing(j, J.clavL, q0);
+    }
+    qrot(v0, 0, b.g, J.head * 4, 1, 0, 0);
+    const roll = Math.asin(clamp(v0[1], -1, 1));
+    if (Math.abs(roll) > 0.12) {
+      qrot(v0, 0, b.g, J.head * 4, 0, 0, 1);
+      qaxis(q0, 0, v0[0], v0[1], v0[2], -(roll - Math.sign(roll) * 0.12) * 0.7 * this.lookWeight);
+      b.swing(J.head, J.clavL, q0);
+    }
+  }
+
+  /** Nothing sinks into the mat when a body is on it. */
+  private floor() {
+    const b = this.body;
+    let up = 0;
+    for (const [j, r] of SOLID) up = Math.max(up, r * b.scale - b.p[j * 3 + 1]);
+    if (up > 0) b.shift(0, JOINTS, 0, up, 0);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3;
+      const elbow = b.p[(a + 1) * 3 + 1];
+      if (elbow < 0.055) b.limb(a, b.p[h], Math.max(0.035, b.p[h + 1]), b.p[h + 2], 0, 1, 0, clamp((0.055 - elbow) * 14, 0, 0.9));
+      else if (b.p[h + 1] < 0.035) b.limb(a, b.p[h], 0.035, b.p[h + 2], 0, 1, 0, 0.3);
+      const t = J.thighL + e * 4, f = (t + 2) * 3;
+      if (b.p[f + 1] < 0.05) {
+        b.limb(t, b.p[f], 0.05, b.p[f + 2], 0, 1, 0, 0.1);
+        const k = t + 3;
+        qrot(v0, 0, b.g, (t + 2) * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
+        b.p[k * 3] = b.p[f] + v0[0]; b.p[k * 3 + 1] = b.p[f + 1] + v0[1]; b.p[k * 3 + 2] = b.p[f + 2] + v0[2];
+      }
+    }
+  }
+
+  private fingers(p: PlayerView, dt: number) {
+    const k = damp(0.05, dt), run = smooth(Math.hypot(p.vx, p.vz), 3, 6);
+    for (let e = 0; e < 2; e++) {
+      const h = this.hands[e];
+      let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.35, thumb = 0.2;
+      if (p.act === 'move' || p.act === 'windup' || p.act === 'ready') { curl = lerp(p.raider ? 0.3 : 0.22, 0.75, run); spread = lerp(0.85, 0.2, run); }
+      if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
+      if (p.act === 'charge' || p.act === 'celebrate') { curl = 1.25; spread = 0; thumb = 0.7; }
+      if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
+      if (p.act === 'hold') { curl = 0.95; spread = 0.3; thumb = 0.5; }
+      if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
+      h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k;
+    }
+  }
+}
+
+const ECHO: readonly number[] = [J.neck, J.head, J.upperArmL, J.foreArmL, J.handL, J.upperArmR, J.foreArmR, J.handR];
+const TOUCHED: readonly (readonly [number, number])[] = [[J.handL, 0.03], [J.handR, 0.03], [J.chest, 0.13], [J.spine2, 0.12], [J.upperArmL, 0.07], [J.upperArmR, 0.07], [J.foreArmL, 0.05], [J.foreArmR, 0.05], [J.hips, 0.13], [J.head, 0.12]];
+const KICKED: readonly (readonly [number, number])[] = [[J.hips, 0.14], [J.spine2, 0.13], [J.calfL, 0.07], [J.calfR, 0.07], [J.chest, 0.14]];
+const SOLID: readonly (readonly [number, number])[] = [[J.hips, 0.115], [J.spine2, 0.105], [J.chest, 0.115], [J.head, 0.1], [J.upperArmL, 0.06], [J.upperArmR, 0.06], [J.calfL, 0.055], [J.calfR, 0.055]];
+

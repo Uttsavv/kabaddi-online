@@ -1,0 +1,209 @@
+use crate::kinds::*;
+use crate::math::*;
+use crate::tune::{Gait, T, TICK};
+use crate::world::*;
+
+pub(crate) fn locomote(p: &mut Player, stick: V2, face: f32, gait: &Gait, boost: f32, dt: f32) {
+    let stick = stick.clamp_len(1.0);
+    let speed = p.vel.len();
+    p.yaw = turn(p.yaw, face, lerp(gait.turn_still, gait.turn_run, sat(speed / gait.forward)) * dt);
+    let way = stick.norm_or(V2::ZERO);
+    let c = way.dot(p.facing());
+    let top = if c >= 0.0 { lerp(gait.side, gait.forward, c * c) } else { lerp(gait.side, gait.back, c * c) };
+    let goal = stick * (top * boost);
+    let dv = goal - p.vel;
+    let accel = if goal.len() < 0.05 || dv.dot(p.vel) < 0.0 && way.dot(p.vel) < 0.3 * speed {
+        gait.brake
+    } else if speed > 2.5 && way.dot(p.vel) < 0.8 * speed {
+        gait.cut
+    } else {
+        gait.accel
+    };
+    p.vel += dv.clamp_len(accel * dt);
+}
+
+pub(crate) fn slide_to_rest(p: &mut Player, friction: f32, dt: f32) {
+    let l = p.vel.len();
+    p.vel = p.vel.norm_or(V2::ZERO) * (l - friction * dt).max(0.0);
+}
+
+impl Sim {
+    /// Advances one 60 Hz tick. `None` leaves that player to the robots.
+    pub fn step(&mut self, people: &[Option<Input>; PLAYERS]) {
+        self.event_count = 0;
+        if self.phase == Phase::Over {
+            return;
+        }
+        self.tick += 1;
+        self.run_clock();
+        let dt = TICK * self.flow;
+        let lead_dt = TICK * self.pace;
+        self.time += dt;
+        self.phase_t += dt;
+        self.remember(self.w.flow);
+        self.squad_think(dt);
+        let mirror = if self.raiding == 1 { -1.0 } else { 1.0 };
+        for (i, person) in people.iter().enumerate() {
+            let input = match person {
+                Some(h) => {
+                    let ok = h.stick.x.is_finite() && h.stick.z.is_finite();
+                    Input { stick: if ok { (h.stick * mirror).clamp_len(1.0) } else { V2::ZERO }, ..*h }
+                }
+                None if self.p[i].raider => self.pilot_think(lead_dt),
+                None if self.p[i].side != self.raiding => self.defender_think(i, dt),
+                None => Input::default(),
+            };
+            let p = &mut self.p[i];
+            p.human = person.is_some();
+            latch(p, &input);
+            if self.p[i].raider {
+                self.raider_act(&input, lead_dt);
+            } else if self.p[i].side != self.raiding {
+                self.defender_act(i, &input, dt);
+            } else {
+                self.teammate_act(i, dt);
+            }
+        }
+        self.pile_step(dt);
+        self.bodies();
+        self.rules_step(dt);
+        self.sense_step(dt);
+    }
+
+    fn run_clock(&mut self) {
+        let w = &mut self.w;
+        if w.stop > 0 {
+            w.stop -= 1;
+            w.flow = T.stop_flow;
+            w.pace = T.stop_flow;
+            return;
+        }
+        let (flow, pace) = if w.phantom > 0 {
+            w.phantom -= 1;
+            (T.phantom_flow, T.phantom_raider)
+        } else if w.slow > 0 {
+            w.slow -= 1;
+            (w.slow_flow, w.slow_flow)
+        } else {
+            (1.0, 1.0)
+        };
+        let settle = |x: f32, to: f32| if x <= T.stop_flow || to < x { to } else { toward(x, to, 0.07) };
+        w.flow = settle(w.flow, flow);
+        w.pace = settle(w.pace, pace);
+    }
+
+    pub(crate) fn hit_stop(&mut self, ticks: u8) {
+        self.stop = self.stop.max(ticks);
+    }
+
+    fn remember(&mut self, flow: f32) {
+        let w = &mut self.w;
+        w.seen_acc += flow;
+        if w.seen_acc < 1.0 {
+            return;
+        }
+        w.seen_acc -= 1.0;
+        let open = w.raider_open();
+        let r = w.r();
+        let g = Glimpse { pos: r.pos, vel: r.vel, yaw: r.yaw, act: r.act, act_t: r.act_t, charge: r.charge, open };
+        w.seen_at = (w.seen_at + 1) % MEMORY as u8;
+        w.seen[w.seen_at as usize] = g;
+    }
+
+    fn teammate_act(&mut self, i: usize, dt: f32) {
+        let p = &mut self.p[i];
+        if p.act == Act::Bench {
+            return;
+        }
+        p.act_t += dt;
+        slide_to_rest(p, 20.0, dt);
+        p.pos += p.vel * dt;
+    }
+
+    fn bodies(&mut self) {
+        let w = &mut self.w;
+        let ri = w.raider as usize;
+        let foes = w.defenders();
+        for _ in 0..2 {
+            for i in foes.clone() {
+                if !w.p[i].solid() {
+                    continue;
+                }
+                for j in i + 1..foes.end {
+                    if w.p[j].solid() {
+                        push_apart(&mut w.p, i, j, 0.5);
+                    }
+                }
+            }
+        }
+        let free = !matches!(w.p[ri].act, Act::Struggle | Act::Pinned) && w.p[ri].y < 0.45 && !(w.p[ri].act == Act::Strike && w.p[ri].live && w.p[ri].charge > 0.0);
+        if !free || !matches!(w.phase, Phase::Intro | Phase::Raid) {
+            return;
+        }
+        let mut brushed = None;
+        let mut caught = None;
+        for i in foes {
+            if !w.p[i].solid() || w.p[i].spent {
+                continue;
+            }
+            let closing = w.p[ri].vel.dot((w.p[i].pos - w.p[ri].pos).norm_or(V2::ZERO));
+            if push_apart(&mut w.p, ri, i, 0.35) && closing > 1.5 {
+                match w.p[i].act {
+                    Act::Windup if w.p[i].act_t > 0.1 && !w.immune(w.p[i].tackle) => caught = Some(i),
+                    Act::Tackle | Act::Windup => {}
+                    _ if closing > T.brush_speed => brushed = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        // Running into a man who is set for it is as good as being tackled.
+        if let Some(i) = caught
+            && self.phase == Phase::Raid
+        {
+            let p = &mut self.p[i];
+            p.dir = p.facing();
+            self.grab(i);
+        } else if let Some(i) = brushed
+            && self.phase == Phase::Raid
+        {
+            let limb = self.limb_for(i);
+            self.tag(i, 0.15, limb);
+        }
+    }
+
+    pub(crate) fn raider_can_act(&self) -> bool {
+        self.phase == Phase::Raid
+    }
+}
+
+/// Presses are remembered for a few ticks so an early thumb still counts.
+fn latch(p: &mut Player, input: &Input) {
+    let edge = |now: bool, was: bool, buf: u8| if now && !was { T.buffer_ticks } else { buf.saturating_sub(1) };
+    p.buf_attack = edge(input.attack, p.was_attack, p.buf_attack);
+    p.buf_evade = edge(input.evade, p.was_evade, p.buf_evade);
+    p.buf_awaken = edge(input.awaken, p.was_awaken, p.buf_awaken);
+    p.held_ticks = if input.attack { p.held_ticks.saturating_add(1) } else { 0 };
+    p.wish = input.stick;
+    p.was_attack = input.attack;
+    p.was_evade = input.evade;
+    p.was_awaken = input.awaken;
+}
+
+fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32) -> bool {
+    let d = p[b].pos - p[a].pos;
+    let l = d.len();
+    let gap = T.body * 2.0;
+    if l >= gap {
+        return false;
+    }
+    let n = d.norm_or(v2(1.0, 0.0));
+    let over = gap - l;
+    p[a].pos += n * (-over * share);
+    p[b].pos += n * (over * (1.0 - share));
+    let closing = (p[a].vel - p[b].vel).dot(n);
+    if closing > 0.0 {
+        p[a].vel += n * (-closing * share);
+        p[b].vel += n * (closing * (1.0 - share));
+    }
+    true
+}

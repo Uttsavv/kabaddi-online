@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07080c">
+<title>Kabaddi Online: Super Raid</title>
+<meta name="claude:search" content="A 3D kabaddi action game played sideways on a phone or with a keyboard. One raider sprints into seven defenders, touches them, charges up dash strikes, dodges in slow motion and gets home on one breath. Realistic athletes in a night arena with anime-style energy effects. Also known as: kabaddi game, raid game, arena sports game.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="load">
+<div id="app">
+  <canvas id="view"></canvas>
+  <div id="field"></div>
+  <div id="hud">
+    <div id="breath" role="img" aria-label="Breath"><b>KABADDI KABADDI KABADDI KABADDI KABADDI</b><b id="breath-fill">KABADDI KABADDI KABADDI KABADDI KABADDI</b></div>
+    <div id="tags"><b></b><span>if you get home</span></div>
+    <div id="call"><b></b><span></span></div>
+    <div id="hint"></div>
+    <div id="mark"></div>
+    <div id="pull"><i id="pull-fill"></i></div>
+    <div id="stick"><i id="knob"></i></div>
+    <div id="awaken" class="pad"><span>Awaken</span></div>
+    <div id="evade" class="pad"><span>Evade</span></div>
+    <div id="attack" class="pad"><span>Attack</span></div>
+  </div>
+  <section id="title">
+    <h1><span lang="hi">कबड्डी</span>Super Raid</h1>
+    <button id="play">Raid</button>
+    <p class="keys">WASD to move. J or click to attack, hold to charge. Space or right click to evade. E to awaken.</p>
+  </section>
+  <section id="after">
+    <p id="streak"></p>
+    <button id="again"><span id="again-label">Next raid</span></button>
+  </section>
+  <div id="load"><div><i id="load-fill"></i></div><p id="load-note"></p></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
