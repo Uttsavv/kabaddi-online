@@ -50,10 +50,17 @@ export const EFFECTS: readonly Effect[] = [
     s.at(0.3, () => { r.stickX = 0.7; r.stickZ = -0.4; }).at(1.2, () => { r.stickX = 0; r.stickZ = 0.9; }).at(2.4, () => { r.stickZ = 0; });
     return { focus: 0, length: 3.4 };
   }) },
+  { id: 'lines', name: 'Crossing a line', group: 'On the mat', note: 'The midline and the baulk line ripple as he goes over them.', script: make((s) => {
+    const r = s.add(-0.6, 0, 0, true);
+    for (const z of [-1.8, 1.8]) s.add(6.8, z, Math.PI, false, watch(r));
+    r.stickX = 1;
+    s.at(3, () => { r.stickX = 0; });
+    return { focus: 0, length: 4 };
+  }) },
   { id: 'warning', name: 'Tackle warning', group: 'On the mat', note: 'Red under the man about to go. The ring fills until he does, and points where he will come.', script: SCENES.dash },
   { id: 'stake', name: 'The line lights up', group: 'On the mat', note: 'The midline glows once he has something to carry home.', script: SCENES.touch },
   { id: 'running', name: 'Running dust', group: 'On the mat', note: 'A little dust at each hard step.', script: SCENES.home },
-  { id: 'bonus', name: 'Bonus', group: 'On the mat', note: 'Nothing on the mat. The stands lift.', script: SCENES.bonus },
+  { id: 'bonus', name: 'Bonus', group: 'On the mat', note: 'The bonus line ripples and the stands lift.', script: SCENES.bonus },
   { id: 'touch', name: 'Hand touch', group: 'Touch', note: 'One small spark where the hand lands, and a breath of dust.', script: SCENES.hand },
   { id: 'toe', name: 'Toe touch', group: 'Touch', note: 'The same from a foot, low down.', script: SCENES.foot },
   { id: 'cut', name: 'Cut', group: 'Dodge', note: 'Dust from the planted foot.', script: SCENES.cut },
@@ -71,13 +78,13 @@ export const EFFECTS: readonly Effect[] = [
   { id: 'free', name: 'Breaks free', group: 'Tackle', note: 'Dust as they lose him, and a body hits the mat.', script: SCENES.shake },
   { id: 'home', name: 'Gets home', group: 'End of a raid', note: 'The camera cuts to him. No more than that for a plain raid.', script: finish({ over: {}, won: true, tags: 1, out: 1 }) },
   { id: 'caught', name: 'Caught', group: 'End of a raid', note: 'The camera cuts to the man who held him.', script: finish({ over: { points: 1 }, won: false, tags: 0 }) },
-  { id: 'super-raid', name: 'Super raid', group: 'End of a raid', note: 'Earned: low camera, slow time, aura, embers, brush strokes and paper from the roof.', script: finish({ over: { superRaid: true }, won: true, tags: 3, out: 2 }) },
+  { id: 'super-raid', name: 'Super raid', group: 'End of a raid', note: 'Earned: low camera, slow time, flames, embers, brush strokes and paper from the roof.', script: finish({ over: { superRaid: true }, won: true, tags: 3, out: 2 }) },
   { id: 'all-out', name: 'All out', group: 'End of a raid', note: 'The last men are out. It gets the same as a super raid.', script: finish({ over: {}, won: true, tags: 2, out: 3 }) },
   { id: 'super-tackle', name: 'Super tackle', group: 'End of a raid', note: 'Three or fewer hold him. The same for the defence, in its colour.', script: finish({ over: { points: 2, superTackle: true }, won: false, tags: 0 }) },
 ];
 
 /** Which effect shows each game event, or null for one that only has a sound. A new event does not compile until it is listed. */
 export const SHOWS: Record<Kind, string | null> = {
-  feint: null, dodge: 'cut', leapOver: 'hop', dubki: 'dubki', crossedMidline: null, baulk: null, bonus: 'bonus', strike: null, tag: 'touch', perfect: 'clean', telegraph: 'warning', tackleMiss: 'miss',
+  feint: null, dodge: 'cut', leapOver: 'hop', dubki: 'dubki', crossedMidline: 'lines', baulk: 'lines', bonus: 'bonus', strike: 'touch', tag: 'touch', perfect: 'clean', telegraph: 'warning', tackleMiss: 'miss',
   grab: 'grab', breakFree: 'free', land: 'free', play: null, raidEnd: 'home',
 };
