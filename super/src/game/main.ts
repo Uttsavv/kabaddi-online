@@ -9,6 +9,10 @@ import { Sound } from '../sound/index.ts';
 import { Stage } from '../stage/index.ts';
 import { Controls } from './input.ts';
 import { Hud } from './hud.ts';
+import { openPack } from './pack.ts';
+import { Report } from './report.ts';
+
+declare const PACK_SIZE: number;
 
 const TICK = 1 / 60;
 const REST: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
@@ -43,6 +47,7 @@ class Game {
   readonly controls: Controls;
   readonly hud = new Hud();
   readonly sound = new Sound();
+  private readonly report = new Report();
   raid!: Raid;
   private sim!: SimModule;
   private motion!: MotionDb;
@@ -71,7 +76,8 @@ class Game {
   async load(progress: (share: number) => void): Promise<void> {
     const q = quality();
     let done = 0;
-    const count = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 5); return v; });
+    await openPack('assets.bin', PACK_SIZE, (share) => progress(share * 0.8));
+    const count = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(0.8 + (++done / 5) * 0.2); return v; });
     const [kit, motion, wasm] = await Promise.all([
       count(loadAthletes('assets/athletes', q)), count(bytes('assets/motion.bin')), count(bytes('assets/sim.wasm')),
       count(this.stage.load('assets/stage/')), count(this.sound.load('assets/sound/')),
@@ -111,6 +117,7 @@ class Game {
     });
     this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed);
     this.flash.fill(0);
+    this.report.begin();
     this.controls.clear();
     this.hud.teach = this.best < 3;
     this.hud.show(mode === 'play');
@@ -126,6 +133,7 @@ class Game {
     this.height = turned ? innerWidth : innerHeight;
     this.app.style.width = `${this.width}px`;
     this.app.style.height = `${this.height}px`;
+    this.app.style.setProperty('--h', `${this.height / 100}px`);
     this.stage.resize(this.width, this.height, devicePixelRatio);
   }
 
@@ -159,6 +167,7 @@ class Game {
 
   private finish(real: number): void {
     for (const e of this.happened) if (e.kind === 'raidEnd' && this.mode === 'play') {
+      void this.report.send(quality(), this.stage.stats.scale, e.result, this.raid.view.tags);
       const won = e.result === 'escape';
       this.streak = won ? this.streak + 1 : 0;
       if (this.streak > this.best) localStorage.setItem('super.best', String((this.best = this.streak)));
@@ -178,6 +187,7 @@ class Game {
     requestAnimationFrame(this.frame);
     if (this.paused) return;
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : TICK;
+    if (this.last) this.report.frame(now - this.last);
     this.last = now;
     this.owed += Math.abs(dt - TICK) < 0.003 ? TICK : dt;
     const ticks = Math.min(4, Math.floor(this.owed / TICK + 0.01));
