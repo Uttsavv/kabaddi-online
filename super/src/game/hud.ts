@@ -61,6 +61,8 @@ export class Hud {
   private readonly lined = new Flag(this.line);
   private readonly urgent = new Flag(this.line, 'now');
   private readonly plus = el('plus');
+  private readonly missed = el('missed');
+  private readonly behind = [...el('behind').querySelectorAll('i')].map((at) => ({ at, on: new Flag(at) }));
   private readonly pull = new Flag(el('free'));
   private readonly steps = [...el('steps').querySelectorAll('li')].map((li) => ({ on: new Flag(li), done: new Flag(li, 'done') }));
   private readonly homeStep = new Words(el('step-home'));
@@ -94,7 +96,7 @@ export class Hud {
     writer.say('touch-cap', '{touch}');
     writer.say('dodge-cap', '{dodge}');
     writer.say('swap-cap', '{swap}');
-    writer.say('free-how', 'Hold {back} and tap {touch}');
+    writer.say('free-how', 'Push {ahead} to the line and tap {touch}');
   }
 
   /** `match` is a whole match, `session` the last five raids, neither a lesson. */
@@ -183,6 +185,7 @@ export class Hud {
     this.double.set(v.superTackleOn);
     for (const p of v.players) this.men[p.side][p.side ? 6 - p.slot : p.slot].className = this.standing(p) ? '' : 'out';
     for (const e of events) if (!guards && (e.kind === 'tag' || e.kind === 'bonus')) this.pop(e.x, e.kind === 'tag' ? e.y + 0.5 : 1.8, e.z, camera, width, height);
+      else if (e.kind === 'tackleMiss' && guards && e.actor === v.me) replay(this.missed);
       else if (e.kind === 'raidEnd' && !match) this.root.classList.add('quiet');
     const odds = chance(me.hold), has = me.act === 'hold';
     this.touchName.set(guards ? (has ? 'Pull' : 'Tackle') : held ? 'Lunge' : 'Touch');
@@ -190,6 +193,7 @@ export class Hud {
     this.ready.touch.set(live && line.want !== 'dodge' && (guards ? has || odds === 'open' : held || v.mark >= 0));
     this.ready.dodge.set(live && (guards ? v.mark === me.id : v.tackler >= 0));
     this.ready.swap.set(live && line.want === 'swap');
+    this.warn(v, me, live && !guards && !held, camera);
     this.name(v, me, guards, camera, width, height, dt);
     this.pull.set(held && !guards);
     if (held) this.pullFill.style.scale = `${v.struggle.toFixed(3)} 1`;
@@ -209,10 +213,22 @@ export class Hud {
     this.odds.set(guards && show && v.phase === 'raid' ? ODDS[chance(me.hold)] : '');
     if (!show) return;
     this.who.set(nameOf(me.id));
-    // At his feet, on the near side, where it hides neither him nor the man he is watching.
-    const near = Math.sign(camera.position.x - me.x);
-    V.set(me.x + near * 0.95, 0, me.z).project(camera);
+    V.set(me.x, (me.act === 'down' || me.act === 'whiff' ? 0.8 : 2.25) + me.y, me.z).project(camera);
     this.you.style.translate = `${((V.x * 0.5 + 0.5) * width).toFixed(1)}px ${((0.5 - V.y * 0.5) * height).toFixed(1)}px`;
+  }
+
+  /** An arrow round the middle of the screen for every man who comes at him from where he cannot see. */
+  private warn(v: SimView, me: SimPlayer, on: boolean, camera: PerspectiveCamera): void {
+    let n = 0;
+    if (on) for (const p of v.players) {
+      if (n >= this.behind.length || p.side === me.side || (p.act !== 'windup' && p.act !== 'tackle')) continue;
+      V.set(p.x, 1, p.z).project(camera);
+      if (V.z < 1 && Math.abs(V.x) < 0.92) continue;
+      const e = camera.matrixWorld.elements, dx = p.x - me.x, dz = p.z - me.z, { at, on: flag } = this.behind[n++];
+      at.style.rotate = `${Math.atan2(dx * e[0] + dz * e[2], -(dx * e[8] + dz * e[10])).toFixed(2)}rad`;
+      flag.set(true);
+    }
+    for (; n < this.behind.length; n++) this.behind[n].on.set(false);
   }
 
   private standing(p: PlayerView): boolean {

@@ -200,6 +200,7 @@ impl Human {
             };
         }
         Input {
+            aim: V2::ZERO,
             stick: self.point,
             touch: self.touch_for > 0,
             dodge: self.dodge_for > 0,

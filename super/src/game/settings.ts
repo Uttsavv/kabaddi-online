@@ -3,6 +3,8 @@ import type { Quality } from '../contract.ts';
 interface Saved {
   volume: number;
   music: number;
+  /** Share of the usual speed the view turns at. */
+  sense: number;
   quality: Quality | null;
   /** The guided raid has been finished or skipped. */
   taught: boolean;
@@ -21,7 +23,7 @@ interface Saved {
 }
 
 const KEY = 'super.settings';
-const FRESH: Saved = { volume: 0.8, music: 0.8, quality: null, taught: false, guarded: false, match: { level: 'easy', minutes: 3, raider: 3 }, level: 0, hints: {}, moves: {}, words: [] };
+const FRESH: Saved = { volume: 0.8, music: 0.8, sense: 1, quality: null, taught: false, guarded: false, match: { level: 'easy', minutes: 3, raider: 3 }, level: 0, hints: {}, moves: {}, words: [] };
 
 function read(): Saved {
   try {

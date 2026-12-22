@@ -24,17 +24,26 @@ export const RIG = {
   nearest: 0.62,
 } as const;
 
-/** The view from behind his own defence. Higher and further back than the raid's, so that he, the raider and the midline are all on the mat in front of it. */
-export const GUARD = {
-  height: 4.7, back: 6.5,
-  /** Metres from the midline of the point it looks at when he and the raider are in their usual places. */
-  at: 4.8,
-  /** Share of his movement and of the raider's that the lens makes with them, along the court and across it. */
-  mine: [0.3, 0.34], his: [0.16, 0.3],
-  /** On a phone the right thumb covers a corner, so everybody stands this much further up the picture and to the left. */
-  thumb: { from: 1.9, up: 1.1, across: 1.1 },
-  /** Metres of mat kept in frame behind him. */
-  behind: 0.5,
+/** The view of somebody who plays: low behind his own man, over the right shoulder, and he turns it himself. */
+export const CHASE = {
+  /** Metres behind the shoulder, the height of the shoulder, and how far right of it the lens stands. */
+  back: 3.2, height: 1.5, shoulder: 0.62,
+  /** The same while he defends: further aside and higher, or his own back would hide the raider. */
+  guard: { back: 3.7, height: 1.75, shoulder: 1.05 },
+  /** The same while hands are on him, when who holds him matters more than where he looks. */
+  held: { back: 3.9, shoulder: 0.15, tilt: 0.3 },
+  /** Half the width of the picture over its distance. */
+  spread: 0.86,
+  /** Radians the view looks down by itself, and how far it can be tipped. */
+  tilt: 0.17, tip: [-0.12, 0.75],
+  /** Seconds without a hand on the view before it helps: raiding, and defending, where it stays on the raider. */
+  patience: [1.6, 0.5],
+  /** How fast it helps, per second: towards the men near him, home when he runs, and onto the raider. */
+  help: { near: 1.3, home: 5, raider: 5 },
+  /** Radians a second it never turns faster than by itself. */
+  fastest: 4.2,
+  /** Metres from the lens inside which a body in the way is all but gone. */
+  clear: 1.5,
 } as const;
 
 /** The walls of boards the lens must stay inside. */
@@ -70,7 +79,7 @@ class Spring {
 const UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4();
 interface Lens { far: number; cos: number; sin: number }
 const lens = ({ height, back }: { height: number; back: number }): Lens => { const far = Math.hypot(back, height - RIG.aim); return { far, cos: back / far, sin: (height - RIG.aim) / far }; };
-const RAID = lens(RIG), DEFEND = lens(GUARD);
+const RAID = lens(RIG);
 const defender = (raid: RaidView, p: PlayerView): boolean => p.onMat && p.side !== raid.raidingSide && p.act !== 'touched' && p.act !== 'bench';
 const low = (p: PlayerView): boolean => p.act === 'down' || p.act === 'pinned';
 const stature = (p: PlayerView): number => (low(p) ? 0.5 : p.act === 'slide' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold' ? 1.2 : 1.85);
@@ -87,7 +96,7 @@ export class Director {
   readonly veil = new Float32Array(SEATS);
   /** Which way each chest points, in the order of `raid.players`; NaN falls back on the yaw. */
   readonly chest = new Float32Array(SEATS).fill(NaN);
-  /** Contract yaw of the view, the same for the whole raid. The stick is read against it. */
+  /** Contract yaw of the view. The stick is read against it. */
   yaw = 0;
   /** Degrees, top to bottom. */
   fov = 32;
@@ -116,12 +125,32 @@ export class Director {
   private clean = false;
   /** False while one raid runs straight into the next: only an earned moment gets a composed shot. */
   portraits = true;
-  /** He is defending, so the view is from behind his own men. */
+  /** Somebody plays, so the view is from behind his man. */
+  private chasing = false;
   private guarding = false;
+  private readonly pivot = [new Spring(0), new Spring(0), new Spring(0)] as const;
+  private readonly boom = new Spring(CHASE.back);
+  private readonly over = new Spring(CHASE.shoulder);
+  private readonly swing = new Spring(0);
+  private tilt: number = CHASE.tilt;
+  private onto = -1;
+  /** Seconds since he last turned the view, and how long he has been running for home. */
+  private idle = 60;
+  private homeFor = 0;
+  /** The view is turning by itself faster than a thumb could follow, so a stick already held keeps its meaning. */
+  swinging = false;
 
   get staged(): ShotKind | null { return this.shot?.kind ?? null; }
   /** Id of the man a composed shot is about, or -1. */
   get star(): number { return this.shot?.subject ?? -1; }
+
+  /** Turns the view by hand, in radians: right and down. */
+  turn(right: number, down: number): void {
+    if (!right && !down) return;
+    this.yaw = wrap(this.yaw + right);
+    this.tilt = clamp(this.tilt + down, CHASE.tip[0], CHASE.tip[1]);
+    this.swing.v = this.idle = 0;
+  }
 
   reset(): void {
     this.started = this.clean = this.earned = false;
@@ -142,8 +171,11 @@ export class Director {
     const fresh = !this.started;
     if (fresh) {
       this.started = this.cut = true;
+      this.chasing = mine(raid) !== null;
       this.guarding = mine(raid)?.side === 1 - raid.raidingSide;
       this.yaw = (headingOf(raid) > 0) === this.guarding ? Math.PI : 0;
+      this.tilt = CHASE.tilt;
+      this.homeFor = 0;
     }
     for (const e of events) {
       if (e.kind === 'perfect') this.clean = true;
@@ -155,7 +187,7 @@ export class Director {
     if (earned) this.earned = true;
     if (raid.flow > 0.8) this.clean = false;
     this.hush = damp(this.hush, this.clean ? 1 : 0, this.clean ? 18 : 7, dt);
-    if (this.guarding) this.guard(raid, r, mine(raid) ?? r, dt, fresh); else this.rig(raid, r, dt, fresh);
+    if (this.chasing) this.chase(raid, r, mine(raid) ?? r, dt, fresh); else this.rig(raid, r, dt, fresh);
     if (this.sinceEnd >= 0 && raid.phase !== 'raid') {
       this.sinceEnd += dt;
       this.stage(raid, r, dt);
@@ -190,25 +222,59 @@ export class Director {
     this.pace = 1;
   }
 
-  /** From behind his own men, looking at the raider and the midline. It leans with both but never turns, so left stays left. */
-  private guard(raid: RaidView, r: PlayerView, me: PlayerView, dt: number, fresh: boolean): void {
-    const f = Math.cos(this.yaw), held = r.act === 'struggle' || r.act === 'pinned', mine = -me.x * f, his = -r.x * f;
-    const phone = this.aspect > GUARD.thumb.from ? 1 : 0;
-    const x = -f * (GUARD.at + phone * GUARD.thumb.up + (mine - 6.6) * GUARD.mine[0] + (clamp(his, 0, 7) - 4) * GUARD.his[0]), z = me.z * GUARD.mine[1] + r.z * GUARD.his[1] + f * phone * GUARD.thumb.across;
-    const hold = this.holder(DEFEND, x, z, f, 0.8);
-    for (const p of raid.players) if (defender(raid, p)) { hold(p.x, 0, p.z); hold(p.x, 1.85, p.z); }
-    hold(me.x - f * GUARD.behind, 0, me.z);
-    hold(r.x, 0, r.z);
-    hold(r.x, 1.9, r.z);
-    hold(0, 0, r.z);
-    const wide = Math.min(RIG.widest, this.need);
-    if (fresh) { this.x.set(x); this.z.set(z); this.away.set(wide); this.close.set(0); }
-    this.x.to(x, 3.2, dt);
-    this.z.to(z, 3.2, dt);
-    this.away.to(held ? 1 : wide, wide > this.away.x ? 4 : 1.6, dt);
-    const near = this.close.to(held ? 1 : 0, 2.6, dt);
-    this.look.set(this.x.x + (r.x - this.x.x) * near * 0.6, RIG.aim, this.z.x + (r.z - this.z.x) * near * 0.7);
-    this.place(DEFEND, f, DEFEND.far * this.away.x * (1 - 0.22 * near));
+  private chase(raid: RaidView, r: PlayerView, me: PlayerView, dt: number, fresh: boolean): void {
+    const held = r.act === 'struggle' || r.act === 'pinned', gripped = held && (me === r || me.act === 'hold');
+    const [px, py, pz] = this.pivot, at = me === r ? CHASE : CHASE.guard, y = at.height * (low(me) ? 0.6 : 1) + me.y * 0.55;
+    if (fresh) { px.set(me.x); py.set(y); pz.set(me.z); this.boom.set(at.back); this.over.set(at.shoulder); }
+    const quick = me.id === this.onto || fresh ? 22 : 9;
+    if (Math.hypot(me.x - px.x, me.z - pz.x) < 0.12) this.onto = me.id;
+    if (fresh) this.onto = me.id;
+    // Leading by the spring's own lag keeps a man at full tilt where he stands in the picture.
+    px.to(me.x + (me.vx * 1.4) / quick, quick, dt); py.to(y, 12, dt); pz.to(me.z + (me.vz * 1.4) / quick, quick, dt);
+    this.idle += dt;
+    this.help(raid, r, me, held, dt);
+    const d = this.boom.to(gripped ? CHASE.held.back : at.back + 0.5 * this.hush, 4, dt), o = this.over.to(gripped ? CHASE.held.shoulder : at.shoulder, 4, dt);
+    const tilt = clamp(this.tilt + (gripped ? CHASE.held.tilt - CHASE.tilt : 0), CHASE.tip[0], CHASE.tip[1]);
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), flat = Math.cos(tilt);
+    this.look.set(px.x - s * o, py.x, pz.x + c * o);
+    this.position.set(this.look.x - c * flat * d, Math.max(ROOM.floor, py.x + Math.sin(tilt) * d), this.look.z - s * flat * d);
+    this.position.x = clamp(this.position.x, -ROOM.x, ROOM.x);
+    this.position.z = clamp(this.position.z, -ROOM.z, ROOM.z);
+    this.look.x += c * 2; this.look.z += s * 2; this.look.y -= Math.tan(tilt) * 2;
+    this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(clamp(CHASE.spread / this.aspect, 0.38, 0.75)));
+    this.focus = 0;
+    this.pace = 1;
+  }
+
+  /** Points the view where it is needed once he has left it alone: at the raider, at the men near him, or home. */
+  private help(raid: RaidView, r: PlayerView, me: PlayerView, held: boolean, dt: number): void {
+    const home = headingOf(raid) > 0 ? Math.PI : 0, up = wrap(home + Math.PI), fast = Math.hypot(me.vx, me.vz);
+    let want = this.yaw, rate = 0;
+    if (me !== r) {
+      if (Math.hypot(r.x - me.x, r.z - me.z) > 0.8) { want = Math.atan2(r.z - me.z, r.x - me.x); rate = CHASE.help.raider; }
+    } else if (held) { want = home; rate = CHASE.help.home; }
+    else {
+      const runs = fast > 1.2 && (raid.tags > 0 || raid.bonusTaken) && Math.abs(wrap(Math.atan2(me.vz, me.vx) - home)) < 1.1 && me.x * Math.cos(home) < -0.3;
+      this.homeFor = runs ? this.homeFor + dt : Math.max(0, this.homeFor - 2 * dt);
+      if (this.homeFor > 0.3) { want = home; rate = CHASE.help.home; }
+      else if (!runs) {
+        let x = Math.cos(up) * 1.2, z = 0;
+        for (const p of raid.players) {
+          if (!defender(raid, p)) continue;
+          const dx = p.x - me.x, dz = p.z - me.z, far = Math.max(0.6, Math.hypot(dx, dz)), w = (p.act === 'windup' ? 3 : 1) / (far * far);
+          x += (dx / far) * w; z += (dz / far) * w;
+        }
+        want = up + clamp(wrap(Math.atan2(z, x) - up), -0.8, 0.8);
+        rate = CHASE.help.near;
+      }
+    }
+    if (held ? this.idle < 0.4 : this.idle < CHASE.patience[me === r ? 0 : 1]) rate = 0;
+    const off = wrap(want - this.yaw);
+    this.swinging = rate === CHASE.help.home && Math.abs(off) > 0.15;
+    if (!rate) { this.swing.v = 0; return; }
+    this.swing.x = 0;
+    this.yaw = wrap(this.yaw + clamp(this.swing.to(off, rate, dt), -CHASE.fastest * dt, CHASE.fastest * dt));
+    this.tilt += (CHASE.tilt - this.tilt) * (1 - Math.exp(-dt));
   }
 
   /** Metres a tall screen looks further down, so what it gains is mat and not seats. */
@@ -317,14 +383,17 @@ export class Director {
 
   /** Thins a body that covers the raider's head and chest, or stands in the lens of a portrait. */
   private thin(raid: RaidView, r: PlayerView, dt: number): void {
-    const p = this.position, P = raid.players, me = this.guarding && !this.shot ? mine(raid) : null;
-    let s = r;
+    const p = this.position, P = raid.players, near = this.chasing && !this.shot;
+    let s = near ? mine(raid) ?? r : r;
     if (this.shot) for (const q of P) if (q.id === this.shot.subject) s = q;
     const dx = s.x - p.x, dz = s.z - p.z, run = Math.max(0.1, Math.hypot(dx, dz)), ux = dx / run, uz = dz / run, chest = s.y + (low(s) ? 0.3 : 1.15);
     for (let i = 0; i < P.length && i < SEATS; i++) {
       const q = P[i]!, ex = q.x - p.x, ez = q.z - p.z, along = ex * ux + ez * uz, across = Math.abs(ex * uz - ez * ux);
       let want = 0;
-      if (q !== s && q !== me && along > 0.1 && along < run - 0.25) {
+      if (near && q !== s && Math.hypot(ex, ez) < run + 0.3) {
+        const body = across - Math.max(0, along - run) * 9;
+        want = Math.max(smooth(CHASE.clear, 0.9, Math.hypot(ex, ez)), along > 0 && along < run - 0.45 && q.act !== 'hold' ? smooth(0.7, 0.4, body) * smooth(-0.2, 0.2, q.y + stature(q) - 0.9) * 0.9 : 0);
+      } else if (!near && q !== s && along > 0.1 && along < run - 0.25) {
         const ray = p.y + (chest - p.y) * (along / run);
         if (this.shot) want = Math.max(smooth(1.6, 0.9, Math.hypot(ex, ez)), along < run - 0.8 ? smooth(0.8, 0.45, across) : 0);
         else if (q.act !== 'hold') want = 0.42 * smooth(0.5, 0.25, across) * smooth(-0.05, 0.25, q.y + stature(q) - ray);

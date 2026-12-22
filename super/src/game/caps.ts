@@ -21,9 +21,9 @@ export const thumb = (face: string): Cap => ({ face, shape: 'thumb' });
 
 /** Everything a player can do, with every way to do it, for the lists on the start and pause screens. */
 export const WAYS: Record<Device, Record<'move' | Action, string>> = {
-  keys: { move: '[W][A][S][D] or arrow keys', touch: '[J] or left click', dodge: '[K], [Space] or right click', swap: '[L] or [Tab]' },
-  touch: { move: 'Left thumb, anywhere on the left', touch: '[Touch] button, right thumb', dodge: '[Dodge] button, right thumb', swap: '[Switch] button, right thumb' },
-  pad: { move: 'Left stick', touch: '{touch}', dodge: '{dodge}', swap: '{swap}' },
+  keys: { move: '[W][A][S][D] or arrow keys, look with the mouse', touch: '[J] or left click', dodge: '[K], [Space] or right click', swap: '[L] or [Tab]' },
+  touch: { move: 'Left thumb moves, right thumb looks', touch: '[Touch] button, right thumb', dodge: '[Dodge] button, right thumb', swap: '[Switch] button, right thumb' },
+  pad: { move: 'Left stick, look with the right', touch: '{touch}', dodge: '{dodge}', swap: '{swap}' },
 };
 
 function draw(cap: Cap): HTMLElement {
@@ -34,7 +34,7 @@ function draw(cap: Cap): HTMLElement {
   return k;
 }
 
-/** Writes text in which {touch}, {dodge}, {swap}, {move}, {back} and {enter} are the caps of the device in hand, and [X] is a cap reading X. Redraws all of it when the device changes. */
+/** Writes text in which {touch}, {dodge}, {swap}, {move}, {ahead} and {enter} are the caps of the device in hand, and [X] is a cap reading X. Redraws all of it when the device changes. */
 export class Writer {
   private readonly said = new Map<HTMLElement, string>();
   private caps: Caps | null = null;
@@ -62,7 +62,7 @@ export class Writer {
       if (part === '{swap}') return [draw(caps.swap)];
       if (part === '{enter}') return caps.device === 'keys' ? [draw(key('Enter'))] : caps.device === 'pad' ? [draw(caps.touch)] : [];
       if (part === '{move}') return caps.move.map(draw);
-      if (part === '{back}') return caps.device === 'keys' ? [draw(caps.move[2]!)] : [draw(caps.move[0]!), ' back'];
+      if (part === '{ahead}') return caps.device === 'keys' ? [draw(caps.move[0]!)] : [draw(caps.move[0]!), ' up'];
       return [part];
     }));
   }

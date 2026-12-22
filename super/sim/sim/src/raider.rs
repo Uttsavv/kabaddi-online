@@ -74,17 +74,18 @@ impl World {
         1.0 - (T.level(self.config.difficulty).slip * spread * wary * ramp(gap.len(), 0.8, 1.4) * (1.0 - 0.5 * pinned)).min(0.95)
     }
 
-    /// Whom a touch thrown now would go for: the man off balance first, then the nearest along the stick.
+    /// Whom a touch thrown now would go for: the man off balance first, then the nearest along his look or the stick.
     pub(crate) fn touchable(&self) -> Option<usize> {
         // One touch is the lesson, so a player who keeps pressing cannot clear the mat and be left waiting for nobody.
         if self.guided() && self.tags > 0 {
             return None;
         }
         let r = self.r();
-        let aim = r.wish.norm_or(V2::ZERO);
+        // A person touches the man he looks at.
+        let (aim, pull) = if r.aim == V2::ZERO { (r.wish.norm_or(V2::ZERO), 0.35) } else { (r.aim, 0.9) };
         let score = |i: usize| {
             let gap = self.p[i].pos - r.pos;
-            gap.len() - gap.norm_or(V2::ZERO).dot(aim) * 0.35 - if self.p[i].act == Act::Stagger { 0.6 } else { 0.0 }
+            gap.len() - gap.norm_or(V2::ZERO).dot(aim) * pull - if self.p[i].act == Act::Stagger { 0.6 } else { 0.0 }
         };
         self.defenders().filter(|&i| self.opening(i) > 0.0 && (self.p[i].pos - r.pos).len() < T.touch_range).min_by(|&a, &b| score(a).total_cmp(&score(b)))
     }
@@ -201,11 +202,19 @@ impl Sim {
         let guided = self.guided();
         let push = stick.len();
         let homeward = push > 0.5 && stick.x < -0.4 * push;
-        let ahead = self.eyes();
+        let looks = self.r().aim;
+        let ahead = if looks == V2::ZERO { self.eyes() } else { looks.yaw() };
         let r = self.rm();
         r.home_t = if homeward { r.home_t + dt } else { 0.0 };
         // A short pull back is a step back with his eyes on them; holding it turns him round. Once he runs he may bend his run either way.
-        r.running = if r.running { push > 0.5 && stick.x < 0.35 * push } else { r.home_t > T.turn_home };
+        // Somebody who says where he looks runs when he goes where he looks, and backs away with his eyes on them when he does not.
+        r.running = if looks != V2::ZERO {
+            homeward && stick.dot(looks) > 0.5 * push
+        } else if r.running {
+            push > 0.5 && stick.x < 0.35 * push
+        } else {
+            r.home_t > T.turn_home
+        };
         let (gait, face) = if r.running { (&T.sprint, stick.yaw()) } else { (&T.prowl, ahead) };
         locomote(r, stick, face, gait, 9.0, dt);
         let mut lean = 0.0f32;
