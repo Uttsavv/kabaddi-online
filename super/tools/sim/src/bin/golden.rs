@@ -5,7 +5,10 @@ use super_sim_tools::{NOBODY, config, scripted};
 
 fn main() {
     for seed in 1..=12u32 {
-        let mut s = Sim::new(super_sim::Config { mode: Mode::Match, ..config(seed, Difficulty::ALL[seed as usize % 3], 7) });
+        let mut s = Sim::new(super_sim::Config {
+            mode: Mode::Match,
+            ..config(seed, Difficulty::ALL[seed as usize % 3], 7)
+        });
         for t in 0..6000 {
             let mut inputs = NOBODY;
             if seed % 2 == 1 {

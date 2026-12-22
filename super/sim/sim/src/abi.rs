@@ -33,6 +33,7 @@ pub fn typescript(o: &mut dyn Write) -> Result {
     list(o, "MODE", Mode::NAMES)?;
     list(o, "DIFFICULTY", Difficulty::NAMES)?;
     list(o, "SKILL", Skill::NAMES)?;
+    list(o, "STYLE", Style::NAMES)?;
     list(o, "EVENT", EventKind::NAMES)?;
     offsets(o, "HEAD", view::HEAD)?;
     offsets(o, "PLAYER", view::PLAYER)?;

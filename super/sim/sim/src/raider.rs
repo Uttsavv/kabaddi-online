@@ -20,7 +20,7 @@ impl World {
         let mut best: Option<Incoming> = None;
         for i in self.defenders() {
             let d = &self.p[i];
-            if !d.active() || d.sham {
+            if !d.active() {
                 continue;
             }
             let hold = T.hold(d.tackle);
@@ -55,8 +55,12 @@ impl World {
         }
         let sees = d.facing().dot(gap.norm_or(d.facing())) > 0.2;
         // A man already going for him will take hold of the hand that touches him.
-        if matches!(d.act, Act::Tackle) || d.act == Act::Windup && !d.sham {
+        if matches!(d.act, Act::Windup | Act::Tackle) {
             return 0.3;
+        }
+        // A person who is already stepping away from the hand may get out of its reach; standing there he will not.
+        if d.human && d.act == Act::Move && sees && d.vel.dot(gap.norm_or(V2::ZERO)) < -1.0 {
+            return lerp(1.0, 0.3, ramp(gap.len(), 1.1, 1.6));
         }
         if d.human || self.guided() || d.act != Act::Move || !sees {
             return 1.0;
@@ -225,6 +229,12 @@ impl Sim {
     /// Where a prowling raider looks: up the court, and at the men nearest him.
     fn eyes(&self) -> f32 {
         let r = self.r();
+        if self.guided()
+            && let Some(h) = self.captain()
+        {
+            let to = (self.p[h].pos - r.pos).yaw();
+            return if self.lesson == Lesson::Open { to + PI } else { to };
+        }
         let mut look = v2(1.6, 0.0);
         for i in self.defenders() {
             let d = &self.p[i];
@@ -271,6 +281,10 @@ impl Sim {
     fn strike_step(&mut self, input: &Input, dt: f32) {
         let r = *self.r();
         let target = r.target.max(0) as usize;
+        if self.lesson == Lesson::Reach && self.p[target].act != Act::Dodge && !r.live && !r.hit {
+            self.lesson_reach(target);
+            return;
+        }
         if !r.live && r.act_t < r.act_hit {
             self.raider_run(input.stick * 0.7, dt);
             return;
@@ -296,7 +310,7 @@ impl Sim {
             r.travel -= r.vel.len() * dt;
             self.glide(dt);
             let gap = self.p[target].pos - self.r().pos;
-            let slipped = self.opening(target) == 0.0;
+            let slipped = self.opening(target) == 0.0 || self.guided() && self.led();
             if gap.len() < reach_of(self.r().limb) + 0.05 && !slipped {
                 self.tag(target);
                 let r = self.rm();
@@ -351,7 +365,7 @@ impl Sim {
         // A man already going for him does not stop for a hand, he takes hold of it: he is out only if the raider gets home.
         let p = &mut self.p[i];
         match p.act {
-            Act::Windup if !p.sham => p.act_t = p.act_span,
+            Act::Windup => p.act_t = p.act_span,
             Act::Tackle => {}
             _ => p.stand_down(dir),
         }
@@ -468,15 +482,15 @@ fn dodge_shape(act: Act) -> Evade {
     }
 }
 
-/// A set man sees the hand coming and jumps out of its reach.
+/// He jumps out of reach of a hand: a set man because he sees it coming, a person because he thinks it is.
 pub(crate) fn hop_back(p: &mut Player, from: V2) {
     let away = (p.pos - from).norm_or(v2(1.0, 0.0));
     p.dir = if p.human && p.wish.len() > 0.3 { p.wish.norm_or(away) } else { away };
     p.buf_dodge = 0;
-    p.stamina = (p.stamina - 0.3).max(0.0);
-    p.safe_t = 0.22;
+    // Tired legs still move him, but no longer out of a hand that is already there.
+    p.safe_t = if p.stamina > 0.25 { T.hop_safe } else { 0.0 };
+    p.stamina = (p.stamina - T.hop_stamina).max(0.0);
     p.live = false;
-    p.sham = false;
     p.start(Act::Dodge, 0.3, 0.0);
 }
 
@@ -486,7 +500,6 @@ impl Player {
         self.spent = true;
         self.live = false;
         self.clasp = 0;
-        self.sham = false;
         self.baiting = false;
         self.intent = 0.0;
         self.dir = dir;

@@ -14,7 +14,7 @@ fn mat(men: usize) -> u8 {
 }
 
 fn config(seed: u32, mode: Mode, men: usize) -> Config {
-    Config { seed, difficulty: Difficulty::Normal, skill: Skill::Expert, mode, mat: [0x7f, mat(men)], ..Config::default() }
+    Config { seed, difficulty: Difficulty::Normal, skill: Skill::Expert, mode, mat: [0x7f, mat(men)], captain: [1, 0], ..Config::default() }
 }
 
 /// A raid under way where nobody moves unless told to.
@@ -479,7 +479,7 @@ fn a_dash_near_the_line_shoves_him_out() {
 
 #[test]
 fn a_person_defends_with_the_same_two_buttons() {
-    for (gap, touch, stick, grab, told) in [(1.6, true, 0.0, true, true), (3.4, true, 0.0, false, true), (1.6, false, 0.0, false, true), (1.6, false, 1.0, false, false)] {
+    for (gap, touch, stick, grab, told) in [(1.6, true, 0.0, true, true), (3.4, true, 0.0, false, true), (1.6, false, 0.0, false, false), (1.6, false, 1.0, false, false)] {
         let mut s = quiet(Mode::Raid, 7);
         cross(&mut s);
         put(&mut s, 0, v2(4.0, 0.0));
@@ -591,14 +591,20 @@ fn hammering_every_button_cannot_strand_the_guided_raid() {
     let mut s = Sim::new(Config { mode: Mode::Lesson, difficulty: Difficulty::Easy, ..config(3, Mode::Lesson, 7) });
     let mut stage = Lesson::Wait;
     for n in 0..60 * 60 {
-        let next = if s.tags > 0 { Lesson::Tackle } else if s.baulk { Lesson::Offer } else { Lesson::Wait };
+        let next = if s.tags > 0 {
+            Lesson::Tackle
+        } else if s.baulk {
+            Lesson::Offer
+        } else {
+            Lesson::Wait
+        };
         if stage != Lesson::Home && next != stage {
             stage = next;
             s.teach(stage);
         }
         let mut inputs = ROBOTS;
         let stick = if stage == Lesson::Home { v2(-1.0, 0.0) } else { V2::from_yaw(n as f32 * 0.013) + v2(0.35, 0.0) };
-        inputs[0] = Some(Input { stick, touch: n % 14 < 3, dodge: n % 90 < 3, ..Input::default() });
+        inputs[0] = Some(Input { stick, touch: n % 14 < 3, dodge: n % 90 < 3 });
         let events = run(&mut s, &inputs, 1);
         if has(&events, EventKind::Perfect) && stage == Lesson::Tackle {
             stage = Lesson::Home;
@@ -617,4 +623,125 @@ fn typescript_names_and_offsets_are_current() {
     let mut now = String::new();
     super_sim::abi::typescript(&mut now).unwrap();
     assert_eq!(now, include_str!("../../../src/sim/abi.ts"), "run super/sim/build.mjs");
+}
+
+fn on_the_clock(seed: u32, half: u16) -> Sim {
+    Sim::new(Config { half, side: (seed % 2) as u8, ..config(seed, Mode::Match, 7) })
+}
+
+#[test]
+fn two_halves_on_the_clock_with_the_ends_and_the_first_raid_changing() {
+    for seed in 0..8 {
+        let mut s = on_the_clock(seed, 45);
+        let (mut last, mut clock, mut starts) = ((1, seed % 2, false), 45.0, vec![]);
+        while s.phase != Phase::Over {
+            let phase = s.phase;
+            s.step(&ROBOTS);
+            assert!(phase == Phase::Raid || s.clock == clock || s.half_no as u32 != last.0, "the clock ran in {phase:?}");
+            clock = s.clock;
+            let now = (s.half_no as u32, s.raiding as u32, s.turned);
+            if now.0 != last.0 || starts.is_empty() {
+                starts.push((s.raiding as u32, s.mirrored()));
+            }
+            last = now;
+        }
+        let first = seed % 2;
+        assert_eq!(starts, [(first, first == 1), (1 - first, first == 1)], "the side at the right-hand end raids first in both halves");
+        assert!(s.half_no == 2 && s.clock == 0.0);
+        assert!(s.score[0] != s.score[1] || s.extra == T.extra);
+        assert!(s.extra.is_multiple_of(2), "each side gets the same number of extra raids");
+    }
+}
+
+#[test]
+fn a_raid_under_way_is_played_out_when_the_time_is_up() {
+    let mut s = on_the_clock(0, 45);
+    while s.phase != Phase::Raid {
+        s.step(&ROBOTS);
+    }
+    s.w.clock = 0.5;
+    run(&mut s, &STILL, 120);
+    assert_eq!((s.phase, s.clock), (Phase::Raid, 0.0));
+}
+
+#[test]
+fn a_level_match_goes_to_pairs_of_extra_raids() {
+    for (lead, more) in [(0, true), (1, false)] {
+        let mut s = on_the_clock(0, 45);
+        s.w.half_no = 2;
+        s.w.clock = 0.0;
+        s.w.score = [9 + lead, 9];
+        s.w.phase = Phase::Result;
+        s.w.raid_no = 20;
+        while s.phase == Phase::Result {
+            s.step(&ROBOTS);
+        }
+        assert_eq!((s.phase == Phase::Intro, s.extra), (more, more as u8));
+    }
+}
+
+#[test]
+fn half_time_waits_for_a_press_but_not_for_ever() {
+    for pressed in [true, false] {
+        let mut s = on_the_clock(0, 45);
+        s.w.clock = 0.0;
+        s.w.phase = Phase::Result;
+        while !s.interval {
+            s.step(&ROBOTS);
+        }
+        let mut waited = 0;
+        while s.interval {
+            s.step(&if pressed && waited > 60 { press(3, waited % 2 == 0, false) } else { STILL });
+            waited += 1;
+        }
+        assert_eq!(waited < 80, pressed);
+        assert!(waited as f32 <= T.half_time * 60.0 + 2.0 && s.half_no == 2);
+    }
+}
+
+#[test]
+fn the_chosen_raider_goes_and_the_best_one_left_stands_in() {
+    let start = |out: usize| {
+        let mut s = Sim::new(Config { captain: [4, 0], ..config(1, Mode::Match, 7) });
+        s.w.outs[0][0] = out as i8;
+        s.w.out_count[0] = 1;
+        s.w.raiding = 1;
+        s.w.phase = Phase::Result;
+        while s.phase == Phase::Result {
+            s.step(&ROBOTS);
+        }
+        s.raider
+    };
+    assert_eq!((start(5), start(3)), (3, 1));
+}
+
+#[test]
+fn a_match_resumes_from_a_snapshot_at_any_point() {
+    let (mut a, mut b, mut spare) = (on_the_clock(4, 45), on_the_clock(4, 45), on_the_clock(9, 60));
+    let mut buf = [0; SNAPSHOT_MAX];
+    while a.phase != Phase::Over {
+        a.step(&ROBOTS);
+        b.step(&ROBOTS);
+        if a.tick.is_multiple_of(97) {
+            let n = b.snapshot(&mut buf);
+            assert!(spare.restore(&buf[..n]));
+            std::mem::swap(&mut b, &mut spare);
+        }
+        assert_eq!(a.hash(), b.hash());
+    }
+}
+
+#[test]
+fn a_tackle_from_a_good_place_shows_better_odds_than_a_hopeless_one() {
+    let odds = |gap: f32, turned: bool, depth: f32| {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(depth, 0.0));
+        s.w.time = 8.0;
+        s.w.p[0].yaw = if turned { std::f32::consts::PI } else { 0.0 };
+        put(&mut s, 9, v2(depth + gap, 0.0));
+        s.hold_odds(9)
+    };
+    assert!(odds(1.4, true, 6.0) > 0.6 && odds(1.4, true, 5.0) > odds(1.4, false, 5.0) + 0.2);
+    assert!(odds(1.4, false, 2.0) < 0.3 && odds(3.6, true, 5.0) < 0.3);
 }

@@ -114,6 +114,7 @@ impl Sim {
             self.lesson_think();
             return;
         }
+        self.follow_lead();
         if self.r().act == Act::Struggle {
             self.pile_in(level, dt);
             return;
@@ -129,7 +130,9 @@ impl Sim {
         if self.squad.deep_t > level.deep && matches!(self.squad.play, Play::Shape | Play::Bait) && self.going() == 0 {
             self.squad.deep_t = 0.0;
             self.call(Play::Gate, NOBODY);
-            if let Some(i) = self.best_man(g.pos, 3.2) {
+            if !self.waits()
+                && let Some(i) = self.best_man(g.pos, 3.2)
+            {
                 let kind = self.choose_tackle(i);
                 self.send(i, kind, 0.0);
             }
@@ -243,7 +246,7 @@ impl Sim {
     /// The moment he touches one, the man nearest him goes.
     pub(crate) fn answer_touch(&mut self) {
         let level = self.level();
-        if self.guided() || self.going() > 0 || !self.rng.chance(level.punish) {
+        if self.guided() || self.going() > 0 || !self.rng.chance(level.punish) || self.waits() {
             return;
         }
         if let Some(i) = self.best_man(self.r().pos, 3.2) {
@@ -254,7 +257,7 @@ impl Sim {
 
     /// One man goes for a mistake, and on a good side a second goes with him.
     fn strike_back(&mut self, g: &Glimpse, level: &Level, within: f32) {
-        let Some(first) = self.best_man(g.pos, within) else {
+        let Some(first) = self.best_man(g.pos, within).filter(|_| !self.waits()) else {
             return;
         };
         self.call(Play::Dash, first as i8);
@@ -300,7 +303,7 @@ impl Sim {
         if !sprung && (reach < 1.95 || g.act == Act::Strike) {
             self.squad.sprung = true;
             self.squad.play_t = 0.0;
-            if self.free_to_go(mate) && self.rng.chance(level.punish) {
+            if self.free_to_go(mate) && self.rng.chance(level.punish) && !self.waits() {
                 self.send(mate, TackleKind::Dash, 0.0);
             }
         }
@@ -355,7 +358,10 @@ impl Sim {
             }
         }
         let line = self.side_line() - 0.4;
-        let limit = level.guards as usize;
+        // With a person beside them the rest shut the way and leave him the first go.
+        let led = self.led();
+        let limit = if led { 1 } else { level.guards as usize };
+        let late = if led { T.led_delay } else { 0.0 };
         for (k, &i) in guard[..n].iter().enumerate() {
             let lane = (k as f32 - (n as f32 - 1.0) * 0.5) * T.gate_gap * way;
             let b = &mut self.p[i].brain;
@@ -366,7 +372,7 @@ impl Sim {
             b.haste = level.run;
             let gap = self.p[i].pos - g.pos;
             let coming = g.vel.x < -0.8 || gap.len() < 1.7;
-            if owed && coming && gap.x < 0.3 && gap.len() < 2.5 && self.free_to_go(i) && self.going() < limit {
+            if owed && coming && self.squad.play_t > late && gap.x < 0.3 && gap.len() < 2.5 && self.free_to_go(i) && self.going() < limit {
                 let kind = self.choose_tackle(i);
                 self.send(i, kind, 0.0);
             }
@@ -383,7 +389,7 @@ impl Sim {
             b.job = Job::Chase;
             b.haste = level.run * 0.92;
             b.post = g.pos + g.vel * 0.2 + gap.norm_or(v2(1.0, 0.0)) * 1.55;
-            if gap.len() < 2.0 && self.going() < limit && self.squad.play_t > level.join_delay {
+            if gap.len() < 2.0 && self.going() < limit && self.squad.play_t > level.join_delay + late {
                 let kind = self.choose_tackle(i);
                 self.send(i, kind, 0.0);
             }
@@ -410,6 +416,9 @@ impl Sim {
         self.squad.loiter_t = 0.0;
         self.squad.feints = 0.0;
         self.squad.cool = level.rest;
+        if self.waits() {
+            return;
+        }
         for i in self.defenders() {
             if self.free_to_go(i) {
                 let kind = self.choose_tackle(i);
@@ -424,17 +433,78 @@ impl Sim {
         if self.squad.play == Play::Squeeze {
             return;
         }
+        let led = self.led();
         for i in self.defenders() {
             let close = (self.p[i].pos - g.pos).len() < 1.6 && self.p[i].act == Act::Move;
             let b = &mut self.p[i].brain;
             b.close_t = if close { b.close_t + dt } else { 0.0 };
-            if b.close_t > 0.35 && self.free_to_go(i) && self.going() == 0 {
+            if b.close_t > if led { 0.35 + T.led_delay } else { 0.35 } && self.free_to_go(i) && self.going() == 0 {
                 let kind = self.choose_tackle(i);
                 self.send(i, kind, 0.0);
                 if self.squad.play == Play::Shape {
                     self.call(Play::Dash, i as i8);
                 }
             }
+        }
+    }
+
+    /// Beside a person, the others mostly let him make the first move.
+    fn waits(&mut self) -> bool {
+        self.led() && !self.rng.chance(T.follow)
+    }
+
+    /// The man who stands beside `i`: the one whose hand he holds, or the nearest place to his.
+    fn partner(&self, i: usize) -> Option<usize> {
+        let chain = self.chains().into_iter().flatten().find_map(|(a, b)| {
+            if a == i {
+                Some(b)
+            } else if b == i {
+                Some(a)
+            } else {
+                None
+            }
+        });
+        chain.or_else(|| {
+            let home = self.place(self.p[i].role, self.squad.anchor);
+            let far = |j: usize| (self.place(self.p[j].role, self.squad.anchor) - home).len();
+            self.defenders().filter(|&j| j != i && self.p[j].active() && !self.p[j].human).min_by(|&a, &b| far(a).total_cmp(&far(b)))
+        })
+    }
+
+    /// His partner keeps his place beside a person who moves, as far as the shape can bear it.
+    fn follow_lead(&mut self) {
+        let Some(h) = self.captain() else {
+            return;
+        };
+        let Some(mate) = self.partner(h).filter(|&m| self.p[m].brain.job != Job::Go) else {
+            return;
+        };
+        let home = self.place(self.p[h].role, self.squad.anchor);
+        let beside = (self.place(self.p[mate].role, self.squad.anchor) - home).clamp_len(1.45);
+        let pull = 0.85 * (1.0 - ramp((self.p[h].pos - home).len(), 1.8, 3.4));
+        let to = self.p[h].pos + beside;
+        let b = &mut self.p[mate].brain;
+        b.post = b.post.lerp(to, pull);
+        b.haste = b.haste.max(3.4);
+    }
+
+    /// When a person goes at a fair moment his partner goes with him, and at a good one so does another.
+    pub(crate) fn follow_in(&mut self, i: usize, odds: f32) {
+        // Nobody follows a man who throws himself away.
+        if odds < T.join_odds[0] {
+            return;
+        }
+        let at = self.r().pos;
+        let partner = self.partner(i).filter(|&m| self.free_to_go(m) && (self.p[m].pos - at).len() < 3.6);
+        if let Some(m) = partner {
+            let kind = self.choose_tackle(m);
+            self.send(m, kind, 0.12);
+        }
+        if odds > T.join_odds[1]
+            && let Some(m) = self.best_man(at, 3.4)
+        {
+            let kind = self.choose_tackle(m);
+            self.send(m, kind, 0.3);
         }
     }
 
@@ -571,7 +641,7 @@ impl Sim {
         let far = if g.running { 2.2 } else { 1.95 };
         if near < if chained { 1.75 } else { far } {
             let kind = if chained { TackleKind::Block } else { self.choose_tackle(i) };
-            self.wind_up(i, kind, if held { 0.16 } else { level.windup }, false);
+            self.wind_up(i, kind, if held { 0.16 } else { level.windup });
             return Input::default();
         }
         Input { stick: to.norm_or(V2::ZERO), ..Input::default() }
@@ -579,6 +649,10 @@ impl Sim {
 
     /// The guided first raid: they stand and wait, one steps up to be touched, one shows a slow tackle and holds it until he dodges.
     fn lesson_think(&mut self) {
+        if self.led() {
+            self.follow_lead();
+            return;
+        }
         let at = self.r().pos;
         let step = self.lesson;
         let base = v2(1.0, 0.0);
@@ -615,7 +689,7 @@ impl Sim {
         p.brain.haste = 2.2;
         if step == Lesson::Tackle {
             match p.act {
-                Act::Move if ready && !done => self.wind_up(i, TackleKind::Thigh, 1.0, false),
+                Act::Move if ready && !done => self.wind_up(i, TackleKind::Thigh, 1.0),
                 Act::Windup => p.act_t = p.act_t.min(p.act_span - 2.0 * TICK),
                 _ => {}
             }

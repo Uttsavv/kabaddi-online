@@ -1,4 +1,4 @@
-import { COURT } from '../contract.ts';
+import { COURT, headingOf } from '../contract.ts';
 import type { Act, Limb, PlayerView, RaidView, Skeleton } from '../contract.ts';
 import { Body } from './body.ts';
 import type { Hand } from './body.ts';
@@ -1041,7 +1041,7 @@ export class Actor {
 
   /** One foot down past the bonus line while the other is in the air. */
   private bonusStep(raid: RaidView, p: PlayerView, dt: number) {
-    const b = this.body, { foot } = this, way = raid.raidingSide === 0 ? 1 : -1, deep = p.x * way - COURT.bonus, had = raid.bonusTaken;
+    const b = this.body, { foot } = this, way = headingOf(raid), deep = p.x * way - COURT.bonus, had = raid.bonusTaken;
     this.bonusTime += dt;
     if (raid.bonusOn && p.act === 'move' && this.bonusTime > 1 && ((had && !this.bonusHad && deep < 0.5) || (!had && p.vx * way > 0.4 && deep > -0.42 && deep < 0.3))) {
       this.bonusTime = 0;
@@ -1107,7 +1107,7 @@ export class Actor {
       this.pushTurn = 0.7;
     }
     const low = grabber >= 0 && raid.players[grabber].tackle === 'ankle';
-    const home = raid.raidingSide === 0 ? -1 : 1, line = smooth(-this.x * home, 1.7, 0.7) * this.wrestleWeight, lead = 1 - this.pushSide;
+    const home = -headingOf(raid), line = smooth(-this.x * home, 1.7, 0.7) * this.wrestleWeight, lead = 1 - this.pushSide;
     if (line > 0.01) {
       qaxis(q0, 0, 0, 0, 1, -home * 0.5 * line);
       b.swing(J.spine1, J.thighL, q0);
@@ -1417,7 +1417,7 @@ export class Actor {
       qexp(q0, 0, v0[0] * f, v0[1] * f, v0[2] * f);
       b.swing(J.spine1, J.thighL, q0);
     }
-    const away = raid.raidingSide === 0 ? 1 : -1, haul = (prone ? 0 : 0.2 + 0.07 * Math.sin(this.clock * 4.3 + this.seed * 7)) * w;
+    const away = headingOf(raid), haul = (prone ? 0 : 0.2 + 0.07 * Math.sin(this.clock * 4.3 + this.seed * 7)) * w;
     qaxis(q0, 0, 0, 0, 1, -away * haul);
     b.swing(J.spine1, J.thighL, q0);
     const reach = prone ? b.arm * 0.86 : b.arm * 0.64;
@@ -1460,7 +1460,7 @@ export class Actor {
     const busy = p.act === 'celebrate' || p.act === 'touched' || p.act === 'dejected' || p.act === 'bench' || p.act === 'slide' || (p.act === 'whiff' && this.clip.style === 'low');
     let tx = 0, ty = 0, tz = 0, some = false;
     if (p.raider) {
-      const home = raid.raidingSide === 0 ? -1 : 1, flees = p.act === 'move' && p.vx * home > 1.8 && Math.sin(this.theta) * home > 0.3;
+      const home = -headingOf(raid), flees = p.act === 'move' && p.vx * home > 1.8 && Math.sin(this.theta) * home > 0.3;
       if (flees !== this.fleeing) { this.fleeing = flees; this.lookFor = flees ? 0.12 : 0; this.glancing = false; this.lookAt = flees ? -1 : this.lookAt; }
       if (flees && this.lookFor <= 0) { this.glancing = !this.glancing; this.lookFor = this.glancing ? this.rng.range(0.4, 0.6) : this.rng.range(0.35, 0.6); this.lookAt = this.glancing ? this.chaser(raid, p) : -1; }
       if (p.act === 'strike' && p.target >= 0) { this.lookAt = p.target; this.lookFor = 0.25; }

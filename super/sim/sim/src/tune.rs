@@ -140,7 +140,28 @@ pub struct Tune {
     pub walk_in_ticks: u8,
     pub human_windup: f32,
     pub human_steer: f32,
-    pub sham: f32,
+    /// Grip a person adds with each pull while he holds on, and the least time between two that count.
+    pub haul: f32,
+    pub haul_beat: f32,
+    /// Extra grip at the start for a hold taken at a good moment.
+    pub sure_grip: f32,
+    pub hop_safe: f32,
+    pub hop_stamina: f32,
+    /// What each thing the raider gives away adds to the odds of a hold: his back, depth, standing still, short breath, the side line, tired legs,
+    /// each team mate close to him, a chain, and nothing at all.
+    pub odds: [f32; 9],
+    /// How much of that a raider of each skill can still get away with, how much finishes him, and the best odds there are.
+    pub odds_span: [[f32; 2]; 4],
+    pub odds_top: f32,
+    /// What is left of the odds while he has only just come in, and the raid seconds over which that wears off.
+    pub fresh: [f32; 3],
+    /// Seconds longer a person lies stretched out after a hopeless tackle.
+    pub rash: f32,
+    /// Odds at which his partner, and then a third man, goes with a person.
+    pub join_odds: [f32; 2],
+    /// How much of the first move the robots leave to a person who defends with them, 1 for none of it.
+    pub follow: f32,
+    pub led_delay: f32,
     pub sprawl_time: f32,
     pub rise_time: f32,
     pub shove_room: f32,
@@ -159,6 +180,11 @@ pub struct Tune {
 
     pub intro: f32,
     pub result: f32,
+    pub result_earned: f32,
+    pub result_skip: f32,
+    pub half_time: f32,
+    /// Raids at most after full time when the scores stay level.
+    pub extra: u8,
     pub raids: u8,
     pub super_tackle: u8,
 
@@ -254,9 +280,21 @@ pub const GAME: Tune = Tune {
     clasp_ticks: 4,
     walk_in_speed: 3.1,
     walk_in_ticks: 9,
-    human_windup: 0.12,
-    human_steer: 2.0,
-    sham: 0.22,
+    human_windup: 0.2,
+    human_steer: 4.0,
+    haul: 0.045,
+    haul_beat: 0.13,
+    sure_grip: 0.2,
+    hop_safe: 0.24,
+    hop_stamina: 0.3,
+    odds: [0.62, 0.32, 0.3, 0.35, 0.35, 0.2, 0.06, 0.08, 0.04],
+    odds_span: [[0.0, 0.6], [0.18, 0.86], [0.27, 0.95], [0.32, 1.0]],
+    odds_top: 0.94,
+    fresh: [0.45, 2.5, 7.0],
+    rash: 0.6,
+    join_odds: [0.4, 0.65],
+    follow: 0.35,
+    led_delay: 0.9,
     sprawl_time: 0.8,
     rise_time: 0.5,
     shove_room: 1.0,
@@ -274,7 +312,11 @@ pub const GAME: Tune = Tune {
     super_grip: 1.05,
 
     intro: 1.0,
-    result: 2.6,
+    result: 2.8,
+    result_earned: 3.8,
+    result_skip: 1.2,
+    half_time: 20.0,
+    extra: 6,
     raids: 30,
     super_tackle: 3,
 

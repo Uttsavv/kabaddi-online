@@ -1,44 +1,43 @@
+import type { SimModule } from '../sim/index.ts';
+
 export interface Knob { name: string; group: string; min: number; max: number; step: number; unit?: string }
 const m = ' m', s = ' s', ms = ' m/s', tk = ' ticks', x = '\u00d7';
 type Row = readonly [key: string, name: string, min: number, max: number, step: number, unit?: string];
+const LEVEL: readonly Row[] = [
+  ['reaction_ticks', 'See it this late', 0, 40, 1, tk], ['windup', 'Show a tackle for', 0.15, 1.2, 0.01, s], ['perfect', 'Clean beat window', 0, 0.5, 0.01, s], ['bite', 'Fall for a feint', 0, 2, 0.01], ['slip', 'Slip a long reach', 0, 1, 0.01],
+  ['punish', 'Punish a mistake', 0, 1, 0.01], ['together', 'Second man goes too', 0, 1, 0.01], ['guards', 'Men who shut the gate', 0, 5, 1], ['run', 'Speed across', 2, 7, 0.05, ms], ['rest', 'Rest between plays', 0, 5, 0.1, s],
+  ['still', 'He may stand still', 0.3, 6, 0.1, s], ['side', 'He may hug a line', 0.2, 5, 0.01, s], ['deep', 'He may stay deep', 0.05, 4, 0.01, s], ['loiter', 'He may hang about', 0.5, 12, 0.1, s], ['wait', 'The same against three', 0.5, 15, 0.1, s], ['rush', 'He may walk at a man', 0.1, 2, 0.01, s],
+];
 const GROUPS: Record<string, readonly Row[]> = {
-  'Raider runs': [
-    ['raider.forward', 'Top speed', 3, 12, 0.1, ms], ['raider.side', 'Sideways speed', 2, 10, 0.1, ms], ['raider.back', 'Backwards speed', 2, 9, 0.1, ms], ['raider.accel', 'Acceleration', 8, 70, 1], ['raider.brake', 'Braking', 10, 90, 1],
-    ['raider.turn_run', 'Turn rate running', 2, 20, 0.5], ['awake_speed', 'Awakened speed', 1, 2, 0.05, x],
+  'Raider moves': [
+    ['prowl.forward', 'Prowl, forward', 1, 6, 0.05, ms], ['prowl.side', 'Prowl, sideways', 1, 6, 0.05, ms], ['prowl.back', 'Prowl, back', 1, 6, 0.05, ms], ['prowl.accel', 'Prowl acceleration', 5, 60, 1], ['prowl.brake', 'Prowl braking', 5, 60, 1],
+    ['sprint.forward', 'Run home', 3, 9, 0.05, ms], ['sprint.accel', 'Run acceleration', 5, 40, 1], ['turn_home', 'Turns to run after', 0, 0.6, 0.01, s],
   ],
-  'Tap': [
-    ['tap_range', 'Range', 1, 4, 0.05, m], ['tap_lunge', 'Lunge length', 0.3, 3, 0.05, m], ['tap_speed', 'Lunge speed', 4, 25, 0.5, ms], ['hand_reach', 'Hand reach', 0.5, 2, 0.02, m], ['foot_reach', 'Foot reach', 0.5, 2, 0.02, m],
-    ['tap_recover_hit', 'Recovery after a hit', 0.05, 0.8, 0.01, s], ['tap_recover_miss', 'Recovery after a miss', 0.05, 1, 0.01, s],
+  'Touch': [
+    ['touch_range', 'Range', 1, 3, 0.05, m], ['touch_startup', 'Before the hand goes', 0, 0.3, 0.01, s], ['touch_speed', 'Lean speed', 2, 15, 0.5, ms], ['touch_recover[0]', 'Recovery after a touch', 0.05, 1, 0.01, s], ['touch_recover[1]', 'Recovery after a miss', 0.05, 1.5, 0.01, s],
+    ['hand_reach', 'Hand reach', 0.5, 1.6, 0.01, m], ['foot_reach', 'Foot reach', 0.5, 1.8, 0.01, m],
   ],
-  'Charge and dash': [
-    ['charge_time', 'Time to full', 0.2, 2, 0.05, s], ['charge_speed', 'Speed while charging', 0, 1, 0.02, x], ['dash_min', 'Shortest dash', 1, 5, 0.1, m], ['dash_max', 'Longest dash', 2, 10, 0.1, m], ['dash_speed', 'Dash speed', 6, 35, 0.5, ms],
-    ['dash_width', 'Dash width', 0.3, 1.6, 0.05, m], ['dash_steer', 'Dash steering', 0, 6, 0.1], ['dash_recover_miss', 'Recovery after a miss', 0.05, 1, 0.01, s],
+  'Feint': [
+    ['feint_span', 'Length', 0.1, 1, 0.01, s], ['feint_sight', 'Seen from', 1, 8, 0.1, m], ['feint_tired', 'Wears off with use', 0, 3, 0.05], ['feint_fade', 'Forgotten per second', 0, 2, 0.05], ['nerve[0]', 'Nerve starts to go', 0, 25, 0.5, s], ['nerve[1]', 'Nerve is gone', 1, 30, 0.5, s],
+    ['lure_time', 'Off balance for', 0.1, 2.5, 0.05, s], ['lure_speed', 'Steps out at', 1, 9, 0.1, ms],
   ],
-  'Evade': [
-    ['step.distance', 'Sidestep length', 0.5, 4, 0.05, m], ['step.span', 'Sidestep time', 0.12, 0.8, 0.01, s], ['spin.distance', 'Spin length', 0.5, 4, 0.05, m], ['leap.distance', 'Leap length', 1, 5, 0.05, m], ['leap.height', 'Leap height', 0.3, 2, 0.05, m],
-    ['slide.distance', 'Slide length', 1, 5, 0.05, m], ['evade_stamina', 'Stamina cost', 0, 1, 0.01], ['stamina_regen', 'Stamina back per second', 0, 1, 0.01],
+  'Dodge': [
+    ['cut.distance', 'Cut length', 0.5, 3.5, 0.05, m], ['cut.span', 'Cut time', 0.15, 0.8, 0.01, s], ['cut.safe', 'Cut safe for', 0, 0.6, 0.01, s], ['hop.distance', 'Hop length', 0.5, 3.5, 0.05, m], ['hop_height', 'Hop height', 0.2, 1.2, 0.02, m], ['dubki.distance', 'Dubki length', 0.5, 4, 0.05, m],
+    ['dodge_stamina', 'Stamina cost', 0, 1, 0.01], ['stamina_regen', 'Stamina per second', 0, 1, 0.01],
   ],
-  'Slow motion': [
-    ['phantom_ticks', 'Phantom length', 0, 150, 1, tk], ['phantom_flow', 'Phantom flow', 0.05, 1, 0.01, x], ['phantom_raider', 'Raider speed in it', 0.1, 1, 0.01, x], ['stop_tap', 'Hit stop, tap', 0, 20, 1, tk], ['stop_dash', 'Hit stop, dash', 0, 20, 1, tk],
-    ['stop_grab', 'Hit stop, grab', 0, 20, 1, tk], ['stop_burst', 'Hit stop, burst', 0, 20, 1, tk], ['finish_ticks', 'Finish length', 0, 120, 1, tk], ['finish_flow', 'Finish flow', 0.05, 1, 0.01, x], ['charge_flow', 'Flow while charging', 0.3, 1, 0.01, x],
+  'Slow time': [
+    ['slow_ticks', 'Clean beat length', 0, 90, 1, tk], ['slow_flow', 'Clean beat, everyone', 0.05, 1, 0.01, x], ['slow_pace', 'Clean beat, raider', 0.05, 1, 0.01, x], ['stop_touch', 'Hit stop, touch', 0, 15, 1, tk], ['stop_grab', 'Hit stop, grab', 0, 15, 1, tk],
+    ['finish_ticks', 'End of raid length', 0, 120, 1, tk], ['finish_flow', 'End of raid flow', 0.05, 1, 0.01, x],
   ],
-  'Breath and meter': [
-    ['breath', 'Breath', 5, 40, 0.5, s], ['breath_tag', 'Back per touch', 0, 8, 0.1, s], ['charge_burn', 'Burn while charging', 1, 5, 0.1, x], ['held_burn', 'Burn while held', 0.5, 4, 0.1, x], ['awake_burn', 'Burn while awakened', 0, 2, 0.05, x],
-    ['meter_tag', 'Meter per touch', 0, 1, 0.01], ['meter_phantom', 'Meter per phantom', 0, 1, 0.01], ['awake_time', 'Awakened time', 1, 15, 0.5, s], ['awake_range', 'Awakened range', 1, 2, 0.05, x], ['awake_strength', 'Awakened strength', 1, 4, 0.1, x],
+  'Breath and grip': [
+    ['breath', 'Breath', 8, 45, 0.5, s], ['grip_start', 'First grip', 0, 1, 0.01], ['grip_join', 'Grip per extra man', 0, 0.5, 0.01], ['grip_rate[0]', 'Grip growth, one man', 0, 2, 0.01], ['grip_rate[1]', 'Grip growth, two men', 0, 2, 0.01], ['heave', 'Each press', 0, 0.5, 0.01],
+    ['lunge', 'Lunge length', 0.3, 4, 0.05, m], ['drag_speed[0]', 'Drag, one man', 0, 3, 0.05, ms], ['drag_speed[1]', 'Drag, two men', 0, 3, 0.05, ms], ['clasp_ticks', 'Late slip window', 0, 15, 1, tk], ['max_holders', 'Most holders', 1, 7, 1], ['shove', 'Dash shove', 1, 12, 0.1, ms],
   ],
-  'Held': [
-    ['grip_start', 'First grip', 0, 1, 0.01], ['grip_join', 'Grip per extra man', 0, 0.5, 0.01], ['grip_rate', 'Grip growth', 0, 1.5, 0.005], ['pull', 'Pulling', 0, 1, 0.01], ['heave', 'Heave', 0, 1, 0.01], ['drag_speed', 'Drag speed', 0, 4, 0.05, ms],
-    ['clasp_ticks', 'Late slip window', 0, 20, 1, tk], ['max_holders', 'Most holders', 1, 6, 1],
+  'Shape and gate': [
+    ['defend.forward', 'Defender forward', 2, 8, 0.05, ms], ['defend.side', 'Defender sideways', 1, 7, 0.05, ms], ['defend.back', 'Defender back', 1, 7, 0.05, ms], ['defend.accel', 'Defender acceleration', 5, 40, 1], ['keep', 'Mat they keep', 1, 4, 0.05, m], ['bait_keep', 'Mat the bait keeps', 1, 4, 0.05, m],
+    ['anchor_speed', 'Shape follows at', 0.5, 6, 0.1, ms], ['gate_depth', 'Gate behind him', 0.5, 5, 0.1, m], ['gate_gap', 'Gap in the gate', 0.5, 4, 0.05, m],
   ],
-  'Defenders': [
-    ['defender.forward', 'Top speed', 3, 12, 0.1, ms], ['defender.accel', 'Acceleration', 8, 70, 1], ['defender.turn_run', 'Turn rate running', 2, 20, 0.5], ['near_radius', 'First row distance', 1.5, 6, 0.05, m], ['creep_radius', 'Creep distance', 0.8, 4, 0.05, m],
-    ['spacing', 'Spacing', 0.5, 3.5, 0.05, m], ['anger', 'Bolder per touch', 0, 2, 0.05], ['charge_fear', 'Fear of a charge', 0, 5, 0.1, m], ['last_stand', 'Last stand from', 0, 7, 1, ' men'], ['stand_speed', 'Last stand speed', 1, 2, 0.02, x],
-    ['stand_windup', 'Last stand wind-up', 0.4, 1.2, 0.02, x], ['stand_grip', 'Last stand grip', 1, 3, 0.05, x],
-  ],
-  ...Object.fromEntries(['Easy', 'Normal', 'Hard'].map((name, i): [string, readonly Row[]] => [`Difficulty: ${name}`, [
-    [`levels[${i}].reaction_ticks`, 'Reaction', 0, 40, 1, tk], [`levels[${i}].windup`, 'Tackle wind-up', 0.1, 1, 0.01, s], [`levels[${i}].coordination`, 'Coordination', 0, 1, 0.01], [`levels[${i}].aim_error`, 'Aim error', 0, 1, 0.01, m],
-    [`levels[${i}].feint`, 'Feints', 0, 1, 0.01], [`levels[${i}].phantom_window`, 'Phantom window', 0, 0.6, 0.01, s],
-  ]])),
+  ...Object.fromEntries(['Easy', 'Normal', 'Hard'].map((name, i): [string, readonly Row[]] => [`Defence: ${name}`, LEVEL.map(([key, ...rest]): Row => [`levels[${i}].${key}`, ...rest])])),
 };
 
 /** How each number the lab build lets us change is shown. */
@@ -57,9 +56,12 @@ interface LabExports {
 export class Tuning {
   readonly names: readonly string[];
   readonly base: ReadonlyMap<string, number>;
+  private readonly raw: LabExports;
   private readonly at: ReadonlyMap<string, number>;
 
-  constructor(private readonly raw: LabExports) {
+  constructor(sim: SimModule) {
+    const raw = sim.raw as unknown as LabExports;
+    this.raw = raw;
     const text = new TextDecoder();
     this.names = Array.from({ length: raw.knob_count() }, (_, i) => text.decode(new Uint8Array(raw.memory.buffer, raw.knob_name_at(i), raw.knob_name_length(i))).replace(/\s/g, ''));
     this.at = new Map(this.names.map((n, i) => [n, i]));

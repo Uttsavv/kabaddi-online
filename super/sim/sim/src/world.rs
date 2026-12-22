@@ -27,6 +27,7 @@ wire! {
     }
 
     pub struct Pilot {
+        pub style: Style,
         pub stage: u8,
         pub stage_t: f32,
         pub side: f32,
@@ -69,7 +70,11 @@ wire! {
         pub stamina: f32,
         pub live: bool,
         pub hit: bool,
-        pub sham: bool,
+        /// How sure the hold he went for was, when he went.
+        pub odds: f32,
+        pub pull_t: f32,
+        /// How far a person's dive bends after the raider, radians a second.
+        pub steer: f32,
         pub sprawl: bool,
         pub wish: V2,
         pub travel: f32,
@@ -128,6 +133,11 @@ wire! {
         pub raider_slot: u8,
         pub raids: u8,
         pub empties: u8,
+        /// Seconds in each half of a match, or 0 for a match of `raids` raids.
+        pub half: u16,
+        /// For each side, 1 + the slot who raids whenever he is on the mat, or 0 to take turns.
+        pub captain: [u8; 2],
+        pub style: Style,
     }
 
     pub struct World {
@@ -171,6 +181,17 @@ wire! {
         pub do_or_die: bool,
         pub raid_no: u8,
         pub next_raider: [u8; 2],
+        /// Seconds left in this half. A raid under way when it runs out is played to its end.
+        pub clock: f32,
+        pub half_no: u8,
+        /// The sides have changed ends.
+        pub turned: bool,
+        /// The result being shown is the last of the first half.
+        pub interval: bool,
+        /// The raid that has just ended was a super raid, a super tackle or an all out.
+        pub earned: bool,
+        /// Raids past full time, two at a time, while the scores are level.
+        pub extra: u8,
         pub outcome: Outcome,
         pub points: u8,
         pub squad: Squad,
@@ -189,7 +210,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0004;
+const VERSION: u32 = 0x5355_0005;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {
@@ -226,6 +247,8 @@ impl Sim {
             }
         }
         w.empties[side as usize] = config.empties;
+        w.clock = config.half as f32;
+        w.half_no = 1;
         let mut s = Sim { w, events: [Event::default(); MAX_EVENTS], event_count: 0 };
         s.begin_raid(side);
         s
@@ -321,6 +344,17 @@ impl World {
     pub fn room(&self) -> f32 {
         self.side_line() - self.r().pos.z.abs()
     }
+    /// Side 1 raids the other way, and so does everybody after half time.
+    pub fn mirrored(&self) -> bool {
+        (self.raiding == 1) != self.turned
+    }
+    /// A person is defending, so the robots beside him leave the first move to him.
+    pub fn led(&self) -> bool {
+        self.captain().is_some()
+    }
+    pub(crate) fn captain(&self) -> Option<usize> {
+        self.defenders().find(|&i| self.p[i].human && self.p[i].active())
+    }
     /// The man a person on `side` should be steering in defence: `current` while he is up, then whoever can best cut the raider off.
     pub fn best_placed(&self, side: u8, current: i8) -> i8 {
         let able = |p: &Player| p.active() && !matches!(p.act, Act::Down | Act::Rise);
@@ -331,11 +365,18 @@ impl World {
         if usize::try_from(current).is_ok_and(|c| own.contains(&c) && able(&self.p[c])) {
             return current;
         }
+        self.relief(side, NOBODY).unwrap_or_else(|| own.clone().find(|&i| self.p[i].on_mat).map_or(current, |i| i as i8))
+    }
+    /// The best placed man on `side` to take over from `current`: whoever can best cut the raider off.
+    pub fn relief(&self, side: u8, current: i8) -> Option<i8> {
+        let able = |p: &Player| p.active() && !matches!(p.act, Act::Down | Act::Rise);
         let r = self.r();
         let cut = r.pos + v2(if self.tags > 0 { -1.4 } else { 0.0 }, 0.0) + r.vel * 0.25;
         let cost = |i: usize| (self.p[i].pos - cut).len() + if self.p[i].act == Act::Move { 0.0 } else { 1.0 };
-        let on = own.clone().filter(|&i| able(&self.p[i])).min_by(|&a, &b| cost(a).total_cmp(&cost(b)));
-        on.or_else(|| own.clone().find(|&i| self.p[i].on_mat)).map_or(current, |i| i as i8)
+        if side == self.raiding {
+            return None;
+        }
+        self.defenders().filter(|&i| i as i8 != current && able(&self.p[i])).min_by(|&a, &b| cost(a).total_cmp(&cost(b))).map(|i| i as i8)
     }
     pub fn side_line(&self) -> f32 {
         if self.lobbies { T.court.half_width } else { T.court.half_width - T.court.lobby }

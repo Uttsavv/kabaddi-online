@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT, type GameEvent, type PlayerView, type RaidView } from '../contract';
+import { COURT, headingOf, type GameEvent, type PlayerView, type RaidView } from '../contract';
 import { clamp, damp, smooth, wrap } from './shared';
 
 /** The play view. It stands in the raider's own half, looks up the court and never turns. */
@@ -20,6 +20,17 @@ export const RIG = {
   widest: 1.35,
   /** How far it may close in when the defence has closed in on him. */
   nearest: 0.66,
+} as const;
+
+/** The view from behind his own defence. Higher and further back than the raid's, so that he, the raider and the midline are all on the mat in front of it. */
+export const GUARD = {
+  height: 7.6, back: 9.8,
+  /** Metres from the midline of the point it looks at when he and the raider are in their usual places. */
+  at: 4.1,
+  /** Share of his movement and of the raider's that the lens makes with them, along the court and across it. */
+  mine: [0.3, 0.34], his: [0.16, 0.16],
+  /** Metres of mat kept in frame behind him. */
+  behind: 0.5,
 } as const;
 
 /** The walls of boards the lens must stay inside. */
@@ -52,9 +63,16 @@ class Spring {
   }
 }
 
-const UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), FAR = Math.hypot(RIG.back, RIG.height - RIG.aim), COS = RIG.back / FAR, SIN = (RIG.height - RIG.aim) / FAR;
+const UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4();
+interface Lens { far: number; cos: number; sin: number }
+const lens = ({ height, back }: { height: number; back: number }): Lens => { const far = Math.hypot(back, height - RIG.aim); return { far, cos: back / far, sin: (height - RIG.aim) / far }; };
+const RAID = lens(RIG), DEFEND = lens(GUARD);
+const defender = (raid: RaidView, p: PlayerView): boolean => p.onMat && p.side !== raid.raidingSide && p.act !== 'touched' && p.act !== 'bench';
 const low = (p: PlayerView): boolean => p.act === 'down' || p.act === 'pinned';
 const stature = (p: PlayerView): number => (low(p) ? 0.5 : p.act === 'slide' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold' ? 1.2 : 1.85);
+
+/** The man the person at this screen steers. */
+const mine = (raid: RaidView): PlayerView | null => (raid.me !== undefined && raid.me >= 0 ? raid.players[raid.me] ?? null : null);
 
 /** Places the camera: one steady rig while the ball is live, and up to two composed shots once play has stopped. */
 export class Director {
@@ -87,10 +105,15 @@ export class Director {
   /** His pace along the court, smoothed, so the lens leads him instead of trailing. */
   private drift = 0;
   private shot: Shot | null = null;
+  private need = 1;
   private sinceEnd = -1;
   private raiderWon = false;
   private earned = false;
   private clean = false;
+  /** False while one raid runs straight into the next: only an earned moment gets a composed shot. */
+  portraits = true;
+  /** He is defending, so the view is from behind his own men. */
+  private guarding = false;
 
   get staged(): ShotKind | null { return this.shot?.kind ?? null; }
   /** Id of the man a composed shot is about, or -1. */
@@ -115,7 +138,8 @@ export class Director {
     const fresh = !this.started;
     if (fresh) {
       this.started = this.cut = true;
-      this.yaw = raid.raidingSide === 0 ? 0 : Math.PI;
+      this.guarding = mine(raid)?.side === 1 - raid.raidingSide;
+      this.yaw = (headingOf(raid) > 0) === this.guarding ? Math.PI : 0;
     }
     for (const e of events) {
       if (e.kind === 'perfect') this.clean = true;
@@ -127,7 +151,7 @@ export class Director {
     if (earned) this.earned = true;
     if (raid.flow > 0.8) this.clean = false;
     this.hush = damp(this.hush, this.clean ? 1 : 0, this.clean ? 18 : 7, dt);
-    this.rig(raid, r, dt, fresh);
+    if (this.guarding) this.guard(raid, r, mine(raid) ?? r, dt, fresh); else this.rig(raid, r, dt, fresh);
     if (this.sinceEnd >= 0 && raid.phase !== 'raid') {
       this.sinceEnd += dt;
       this.stage(raid, r, dt);
@@ -141,7 +165,7 @@ export class Director {
     const f = Math.cos(this.yaw), held = r.act === 'struggle' || r.act === 'pinned', depth = r.x * f;
     const x = f * (Math.max(-2.6, depth) * RIG.followX + RIG.lead[0] + (RIG.lead[1] - RIG.lead[0]) * smooth(-0.5, 4.5, depth)), z = r.z * RIG.followZ;
     const grip = held ? 1 : 0.1 * this.hush;
-    const tall = this.tall(), wide = this.fit(raid, x, z, f, tall);
+    const wide = this.fit(raid, x, z, f);
     if (fresh) {
       this.x.set(x); this.z.set(z); this.away.set(raid.phase === 'intro' ? wide * 1.1 : wide); this.close.set(0);
     }
@@ -149,12 +173,36 @@ export class Director {
     this.x.to(x + this.drift * 0.3, 5, dt);
     this.z.to(z, 4, dt);
     this.away.to(held ? 1 : wide, wide > this.away.x ? 4 : 1.6, dt);
-    const near = this.close.to(grip, held ? 2.6 : 4, dt), d = FAR * this.away.x * (1 - 0.3 * near);
+    const near = this.close.to(grip, held ? 2.6 : 4, dt), d = RAID.far * this.away.x * (1 - 0.3 * near);
     this.look.set(this.x.x + (r.x - this.x.x) * near * 0.6 - f * near * smooth(3.6, 2, depth), RIG.aim, this.z.x + (r.z - this.z.x) * near * 0.85);
-    this.position.set(this.look.x - f * COS * d, this.look.y + SIN * d, this.look.z);
-    this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tall));
+    this.place(RAID, f, d);
+  }
+
+  private place(from: Lens, f: number, d: number): void {
+    this.position.set(this.look.x - f * from.cos * d, this.look.y + from.sin * d, this.look.z);
+    this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(this.tall()));
     this.focus = 0;
     this.pace = 1;
+  }
+
+  /** From behind his own men, looking at the raider and the midline. It leans with both but never turns, so left stays left. */
+  private guard(raid: RaidView, r: PlayerView, me: PlayerView, dt: number, fresh: boolean): void {
+    const f = Math.cos(this.yaw), held = r.act === 'struggle' || r.act === 'pinned', mine = -me.x * f, his = -r.x * f;
+    const x = -f * (GUARD.at + (mine - 6.6) * GUARD.mine[0] + (clamp(his, 0, 7) - 4) * GUARD.his[0]), z = me.z * GUARD.mine[1] + r.z * GUARD.his[1];
+    const hold = this.holder(DEFEND, x, z, f, 0.8);
+    for (const p of raid.players) if (defender(raid, p)) { hold(p.x, 0, p.z); hold(p.x, 1.85, p.z); }
+    hold(me.x - f * GUARD.behind, 0, me.z);
+    hold(r.x, 0, r.z);
+    hold(r.x, 1.9, r.z);
+    hold(0, 0, r.z);
+    const wide = Math.min(RIG.widest, this.need);
+    if (fresh) { this.x.set(x); this.z.set(z); this.away.set(wide); this.close.set(0); }
+    this.x.to(x, 3.2, dt);
+    this.z.to(z, 3.2, dt);
+    this.away.to(held ? 1 : wide, wide > this.away.x ? 4 : 1.6, dt);
+    const near = this.close.to(held ? 1 : 0, 2.6, dt);
+    this.look.set(this.x.x + (r.x - this.x.x) * near * 0.6, RIG.aim, this.z.x + (r.z - this.z.x) * near * 0.7);
+    this.place(DEFEND, f, DEFEND.far * this.away.x * (1 - 0.22 * near));
   }
 
   /** Tangent of half the picture's height. */
@@ -163,25 +211,30 @@ export class Director {
   }
 
   /** How far back, as a share of the usual distance, the lens must stand for every man, both side lines beside the raider and the mat behind him. */
-  private fit(raid: RaidView, x: number, z: number, f: number, tall: number): number {
-    const side = tall * this.aspect;
-    let need: number = RIG.nearest;
-    const hold = (px: number, py: number, pz: number) => {
-      const dx = (px - x) * f, dy = py - RIG.aim, along = dx * COS - dy * SIN, up = dx * SIN + dy * COS;
-      const wide = Math.abs(pz - z) / (side * EDGE.side), high = up > 0 ? up / (tall * EDGE.top) : up / (tall * EDGE.bottom);
-      need = Math.max(need, (Math.max(wide, high) - along) / FAR);
-    };
+  private fit(raid: RaidView, x: number, z: number, f: number): number {
+    const hold = this.holder(RAID, x, z, f, RIG.nearest);
     for (const p of raid.players) {
       if (p.raider) {
         for (const s of [-1, 1]) hold(p.x, 0, Math.abs(p.x) < COURT.baulk ? s * COURT.halfWidth : clamp(s * COURT.halfWidth, p.z - RIG.room, p.z + RIG.room));
         hold(p.x - f * Math.min(RIG.behind, Math.max(0, p.x * f) + 0.4), 0, p.z);
         hold(p.x, 1.9, p.z);
-      } else if (p.onMat && p.side !== raid.raidingSide && p.act !== 'touched' && p.act !== 'bench') {
+      } else if (defender(raid, p)) {
         hold(p.x, 0, p.z);
         hold(p.x, 1.85, p.z);
       }
     }
-    return Math.min(RIG.widest, need);
+    return Math.min(RIG.widest, this.need);
+  }
+
+  /** Returns a function that backs `need` away until a point is inside the frame. */
+  private holder(from: Lens, x: number, z: number, f: number, least: number): (px: number, py: number, pz: number) => void {
+    const tall = this.tall(), side = tall * this.aspect;
+    this.need = least;
+    return (px, py, pz) => {
+      const dx = (px - x) * f, dy = py - RIG.aim, along = dx * from.cos - dy * from.sin, up = dx * from.sin + dy * from.cos;
+      const wide = Math.abs(pz - z) / (side * EDGE.side), high = up > 0 ? up / (tall * EDGE.top) : up / (tall * EDGE.bottom);
+      this.need = Math.max(this.need, (Math.max(wide, high) - along) / from.far);
+    };
   }
 
   private open(kind: ShotKind, span: number, subject: PlayerView, raid: RaidView): void {
@@ -192,7 +245,8 @@ export class Director {
   }
 
   private stage(raid: RaidView, r: PlayerView, dt: number): void {
-    const wait = this.raiderWon ? 0.75 : 1.1;
+    const wait = this.raiderWon ? 0.75 : 1.1, rest = raid.phase === 'over' || (raid as { interval?: boolean }).interval === true;
+    if (!this.portraits && !this.earned && !rest) return;
     if (!this.shot && this.sinceEnd > wait) this.open(this.earned ? 'hero' : 'face', this.earned ? 3.6 : 2.6, this.winner(raid, r), raid);
     else if (this.shot && this.shot.kind !== 'team' && this.shot.t > this.shot.span) this.open('team', Infinity, this.winner(raid, r), raid);
     const s = this.shot;
@@ -250,14 +304,14 @@ export class Director {
 
   /** Thins a body that covers the raider's head and chest, or stands in the lens of a portrait. */
   private thin(raid: RaidView, r: PlayerView, dt: number): void {
-    const p = this.position, P = raid.players;
+    const p = this.position, P = raid.players, me = this.guarding && !this.shot ? mine(raid) : null;
     let s = r;
     if (this.shot) for (const q of P) if (q.id === this.shot.subject) s = q;
     const dx = s.x - p.x, dz = s.z - p.z, run = Math.max(0.1, Math.hypot(dx, dz)), ux = dx / run, uz = dz / run, chest = s.y + (low(s) ? 0.3 : 1.15);
     for (let i = 0; i < P.length && i < SEATS; i++) {
       const q = P[i]!, ex = q.x - p.x, ez = q.z - p.z, along = ex * ux + ez * uz, across = Math.abs(ex * uz - ez * ux);
       let want = 0;
-      if (q !== s && along > 0.1 && along < run - 0.25) {
+      if (q !== s && q !== me && along > 0.1 && along < run - 0.25) {
         const ray = p.y + (chest - p.y) * (along / run);
         if (this.shot) want = Math.max(smooth(1.6, 0.9, Math.hypot(ex, ez)), along < run - 0.8 ? smooth(0.8, 0.45, across) : 0);
         else if (q.act !== 'hold') want = 0.42 * smooth(0.5, 0.25, across) * smooth(-0.05, 0.25, q.y + stature(q) - ray);

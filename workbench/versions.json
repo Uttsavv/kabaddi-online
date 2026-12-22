@@ -262,6 +262,27 @@
    "date": "2026-12-22",
    "file": "super/src/bench/main.ts",
    "note": "Every player, move, effect and sound of the new game in one place, and a raid that can be stopped, wound back, tuned and taken over."
+  },
+  {
+   "id": "v4",
+   "label": "Rebuilt players",
+   "date": "2026-12-22",
+   "file": "super/src/athlete/roster.ts",
+   "note": "All 14 players made again: new faces, hair, beards, bodies and kit. They sweat and flush as they tire, and only glow when they have earned it."
+  },
+  {
+   "id": "v5",
+   "label": "Real kabaddi raid",
+   "date": "2026-12-22",
+   "file": "super/sim/sim/src/squad.rs",
+   "note": "Two buttons and a stick. Seven defenders with roles, joined hands and six plays, each with a tell and an answer. The music builds as breath runs out."
+  },
+  {
+   "id": "v6",
+   "label": "Workbench for the real kabaddi raid",
+   "date": "2026-12-22",
+   "file": "super/src/bench/raid.ts",
+   "note": "Shows what the defence is thinking and why, drills all six plays, and lets you take over at any moment."
   }
  ]
 }

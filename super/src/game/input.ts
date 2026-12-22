@@ -3,23 +3,25 @@ import { ARROWS, KEY, LEFT, RIGHT, WASD, round, thumb } from './caps.ts';
 import type { Action, Cap, Caps, Device } from './caps.ts';
 import { el } from './dom.ts';
 
-const ACTIONS: readonly Action[] = ['touch', 'dodge'];
-const KEYS: Record<string, Action> = { KeyJ: 'touch', KeyK: 'dodge', Space: 'dodge' };
+const ACTIONS: readonly Action[] = ['touch', 'dodge', 'swap'];
+const KEYS: Record<string, Action> = { KeyJ: 'touch', KeyK: 'dodge', Space: 'dodge', KeyL: 'swap', Tab: 'swap' };
 const MOVES: Record<string, readonly [right: number, up: number]> = {
   KeyW: [0, 1], KeyA: [-1, 0], KeyS: [0, -1], KeyD: [1, 0], ArrowUp: [0, 1], ArrowLeft: [-1, 0], ArrowDown: [0, -1], ArrowRight: [1, 0],
 };
-const PAD: Record<Action, readonly number[]> = { touch: [0, 2, 7], dodge: [1, 5] };
-const FACES = { xbox: ['A', 'B'], sony: ['\u2715', '\u25CB'] } as const;
+const PAD: Record<Action, readonly number[]> = { touch: [0, 2, 7], dodge: [1, 5], swap: [3, 4] };
+const FACES = { xbox: ['A', 'B', 'Y'], sony: ['\u2715', '\u25CB', '\u25B3'] } as const;
 const DEAD = 0.12, REACH = 46;
 
-/** Reads touch, mouse, keys and gamepad into one stick and two buttons, in the layout's own space so a turned layout still steers true. */
+/** Reads touch, mouse, keys and gamepad into one stick and three buttons, the third only for a defender, in the layout's own space so a turned layout still steers true. */
 export class Controls {
-  readonly input: Input = { moveX: 0, moveZ: 0, touch: false, dodge: false };
+  readonly input: Input & { swap: boolean } = { moveX: 0, moveZ: 0, touch: false, dodge: false, swap: false };
+  /** He is defending, so the buttons say and do what a defender's do. */
+  guarding = false;
   turned = false;
   private device: Device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   private arrows = false;
-  private readonly lastCap: Record<Action, Cap> = { touch: KEY.KeyJ, dodge: KEY.KeyK };
-  private faces: readonly [string, string] = FACES.xbox;
+  private readonly lastCap: Record<Action, Cap> = { touch: KEY.KeyJ, dodge: KEY.KeyK, swap: KEY.KeyL };
+  private faces: readonly [string, string, string] = FACES.xbox;
   private right = 0;
   private up = 0;
   private stick: { id: number; x: number; y: number } | null = null;
@@ -30,7 +32,7 @@ export class Controls {
   private readonly held = new Set<Action>();
   private readonly base = el('stick');
   private readonly knob = el('knob');
-  private readonly pads: Record<Action, HTMLElement> = { touch: el('touch'), dodge: el('dodge') };
+  private readonly pads: Record<Action, HTMLElement> = { touch: el('touch'), dodge: el('dodge'), swap: el('swap') };
   private readonly moveKeys = [...document.querySelectorAll<HTMLElement>('#moves kbd')];
 
   constructor(private readonly field: HTMLElement, private readonly changed: (caps: Caps) => void) {
@@ -46,7 +48,7 @@ export class Controls {
       if (act) {
         this.tapped.add(act);
         this.hold('keys', act, KEY[e.code as keyof typeof KEY]);
-        if ((e.target as HTMLElement).tagName !== 'BUTTON') e.preventDefault();
+        if ((e.target as HTMLElement).tagName !== 'BUTTON' && (act !== 'swap' || this.guarding)) e.preventDefault();
       } else if (way) {
         const arrows = e.code.startsWith('Arrow');
         if (arrows !== this.arrows || this.device !== 'keys') { this.arrows = arrows; this.device = 'keys'; this.tell(); }
@@ -61,9 +63,15 @@ export class Controls {
 
   get caps(): Caps {
     const { device } = this;
-    if (device === 'touch') return { device, move: [thumb('left thumb')], touch: thumb('Touch'), dodge: thumb('Dodge') };
-    if (device === 'pad') return { device, move: [round('L')], touch: round(this.faces[0]), dodge: round(this.faces[1]) };
-    return { device, move: this.arrows ? ARROWS : WASD, touch: this.lastCap.touch, dodge: this.lastCap.dodge };
+    if (device === 'touch') return { device, move: [thumb('left thumb')], touch: thumb(this.guarding ? 'Tackle' : 'Touch'), dodge: thumb(this.guarding ? 'Hop back' : 'Dodge'), swap: thumb('Switch') };
+    if (device === 'pad') return { device, move: [round('L')], touch: round(this.faces[0]), dodge: round(this.faces[1]), swap: round(this.faces[2]) };
+    return { device, move: this.arrows ? ARROWS : WASD, touch: this.lastCap.touch, dodge: this.lastCap.dodge, swap: this.lastCap.swap };
+  }
+
+  guard(on: boolean): void {
+    if (on === this.guarding) return;
+    this.guarding = on;
+    this.tell();
   }
 
   private hold(device: Device, act?: Action, cap?: Cap): void {
@@ -116,7 +124,8 @@ export class Controls {
       this.knob.style.translate = '0 0';
       return;
     }
-    const act = this.outside('dodge', x, y) < this.outside('touch', x, y) ? 'dodge' : 'touch';
+    let act: Action = 'touch';
+    for (const a of ACTIONS) if ((a !== 'swap' || this.guarding) && this.outside(a, x, y) < this.outside(act, x, y)) act = a;
     this.fingers.set(e.pointerId, act);
     this.tapped.add(act);
   };
@@ -138,7 +147,7 @@ export class Controls {
     this.up = -dy / REACH;
   };
 
-  /** Distance from a button's rim. Every point on the right belongs to the nearer one, so a thumb never misses. */
+  /** Distance from a button's rim. Every point on the right belongs to the nearest one, so a thumb never misses. */
   private outside(act: Action, x: number, y: number): number {
     const p = this.pads[act], r = p.offsetWidth / 2;
     return Math.hypot(x - p.offsetLeft - r, y - p.offsetTop - r) - r;
@@ -199,7 +208,7 @@ export class Controls {
     i.moveZ = s * up + c * right;
     for (const act of ACTIONS) {
       i[act] = this.held.has(act) || this.tapped.has(act);
-      this.pads[act].classList.toggle('down', i[act]);
+      this.pads[act].classList.toggle('down', i[act] === true);
     }
     this.tapped.clear();
     return i;

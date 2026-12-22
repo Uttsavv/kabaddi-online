@@ -51,7 +51,7 @@ export class Reel {
     let dt = 0;
     if (this.playing && this.frames.length) {
       dt = real * this.speed;
-      this.at += dt / TICK;
+      this.at += (dt * world.pace) / TICK;
       while (this.at >= this.last && this.grow?.());
       if (this.at > this.last) {
         if (this.loop && !this.grow) { this.at = this.at - this.last < 2 ? 0 : (this.at % Math.max(1, this.last)); this.shown = -1; this.stale = this.fresh = true; }

@@ -14,9 +14,10 @@ codes! {
     pub enum Phase { Intro = "intro", Raid = "raid", Result = "result", Over = "over" }
     pub enum Outcome { Escape = "escape", Caught = "caught", Breathless = "breathless", Out = "out", Empty = "empty" }
     pub enum Mode { Raid = "raid", Match = "match", Lesson = "lesson" }
-    pub enum Lesson { Wait = "wait", Offer = "offer", Tackle = "tackle", Home = "home" }
+    pub enum Lesson { Wait = "wait", Offer = "offer", Tackle = "tackle", Home = "home", Watch = "watch", Reach = "reach", Guard = "guard", Open = "open" }
     pub enum Difficulty { Easy = "easy", Normal = "normal", Hard = "hard" }
     pub enum Skill { Idle = "idle", Rookie = "rookie", Competent = "competent", Expert = "expert" }
+    pub enum Style { Any = "any", Reach = "reach", Sprinter = "sprinter", Dubki = "dubki", Patient = "patient" }
     pub enum Job { Shape = "shape", Go = "go", Gate = "gate", Chase = "chase" }
     pub enum EventKind {
         Feint = "feint", Dodge = "dodge", LeapOver = "leapOver", Dubki = "dubki", CrossedMidline = "crossedMidline", Baulk = "baulk", Bonus = "bonus",

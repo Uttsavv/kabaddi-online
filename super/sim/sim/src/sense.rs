@@ -18,7 +18,7 @@ impl World {
         let dist = gap.len();
         let hold = T.hold(d.tackle);
         match d.act {
-            Act::Windup if !d.sham => ramp(dist, hold.range + 1.4, hold.range) * lerp(0.35, 0.78, sat(d.act_t / d.act_span.max(0.05))),
+            Act::Windup => ramp(dist, hold.range + 1.4, hold.range) * lerp(0.35, 0.78, sat(d.act_t / d.act_span.max(0.05))),
             Act::Tackle if d.live => {
                 let miss = (-gap - d.dir * (-gap).dot(d.dir)).len();
                 ramp(miss, 1.7, 0.8) * lerp(0.9, 1.0, ramp(dist, hold.range, hold.reach))

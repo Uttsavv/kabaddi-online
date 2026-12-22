@@ -2,16 +2,21 @@ import { Vector3 } from 'three';
 import type { PerspectiveCamera } from 'three';
 import { RAID_SECONDS } from '../contract.ts';
 import type { GameEvent, PlayerView } from '../contract.ts';
-import type { SimView } from '../sim/index.ts';
+import type { SimPlayer, SimView } from '../sim/index.ts';
 import type { Writer } from './caps.ts';
 import { el } from './dom.ts';
+import { chance } from '../stage/floor.ts';
+import { nameOf } from './guard.ts';
+import { clockText } from './match.ts';
 import { RAIDS } from './session.ts';
 import type { Session } from './session.ts';
 
 /** A line of text for the player, and which control it is about. */
-export interface Line { text: string; now: boolean; want: 'moves' | 'touch' | 'dodge' | null }
+export interface Line { text: string; now: boolean; want: 'moves' | 'touch' | 'dodge' | 'swap' | null }
 
 const V = new Vector3();
+/** The tackle odds in a word, shown under the name of the man he steers. */
+const ODDS = { no: '', risky: 'Risky', open: 'Open!' } as const;
 
 class Flag {
   private was = false;
@@ -48,50 +53,114 @@ export class Hud {
   private readonly pull = new Flag(el('pull'));
   private readonly pullFill = el('pull-fill');
   private readonly touchName = new Words(el('touch-name'));
-  private readonly ready = { touch: new Flag(el('touch'), 'ready'), dodge: new Flag(el('dodge'), 'ready') };
-  private readonly want = { moves: new Flag(el('moves'), 'want'), touch: new Flag(el('touch'), 'want'), dodge: new Flag(el('dodge'), 'want') };
-  private readonly men: HTMLElement[];
+  private readonly dodgeName = new Words(el('dodge-name'));
+  private readonly air = new Words(el('air-name'));
+  private readonly count = new Words(el('count'));
+  private readonly mine = new Words(el('mine'));
+  private readonly theirs = new Words(el('theirs'));
+  private readonly guards = new Flag(this.root, 'guards');
+  private readonly you = el('you');
+  private readonly yours = new Flag(this.you);
+  private readonly who = new Words(el('you-name'));
+  private readonly call = el('call');
+  private readonly called = new Flag(this.call);
+  private readonly odds = new Words(el('odds'));
+  private onto = -1;
+  private since = 0;
+  private readonly ready = { touch: new Flag(el('touch'), 'ready'), dodge: new Flag(el('dodge'), 'ready'), swap: new Flag(el('swap'), 'ready') };
+  private readonly want = { moves: new Flag(el('moves'), 'want'), touch: new Flag(el('touch'), 'want'), dodge: new Flag(el('dodge'), 'want'), swap: new Flag(el('swap'), 'want') };
+  private readonly men: readonly [HTMLElement[], HTMLElement[]];
 
   constructor(private readonly writer: Writer) {
-    this.men = Array.from({ length: 7 }, () => el('men').appendChild(document.createElement('i')));
+    const row = (id: string): HTMLElement[] => Array.from({ length: 7 }, () => el(id).appendChild(document.createElement('i')));
+    this.men = [row('men-0'), row('men-1')];
     writer.say('touch-cap', '{touch}');
     writer.say('dodge-cap', '{dodge}');
+    writer.say('swap-cap', '{swap}');
   }
 
-  begin(session: Session | null): void {
-    this.root.classList.toggle('lesson', !session);
+  /** `match` is a whole match, `session` the last five raids, neither a lesson. */
+  begin(session: Session | null, match: boolean): void {
+    this.root.classList.toggle('lesson', !session && !match);
+    this.root.classList.toggle('match', match);
+    this.clear();
     this.root.classList.remove('quiet');
     this.plus.classList.remove('on');
-    el('count').textContent = session ? `Raid ${session.number} of ${RAIDS}` : 'Guided raid';
-    el('mine').textContent = String(session?.score[0] ?? 0);
-    el('theirs').textContent = String(session?.score[1] ?? 0);
+    if (match) return;
+    this.count.set(session ? `Raid ${session.number} of ${RAIDS}` : 'Guided');
+    this.mine.set(String(session?.score[0] ?? 0));
+    this.theirs.set(String(session?.score[1] ?? 0));
   }
 
-  update(v: SimView, events: readonly GameEvent[], line: Line, camera: PerspectiveCamera, width: number, height: number): void {
-    const live = v.phase === 'raid', held = v.players[v.raider].act === 'struggle' && live;
+  /** The next raid of a match starts on a clean screen. */
+  clear(): void {
+    this.root.classList.remove('quiet');
+    this.plus.classList.remove('on');
+    this.onto = -1;
+    this.since = 0;
+  }
+
+  /** The one big line between raids, and the small one under it. */
+  announce(title: string, why: string, tone: 'plain' | 'good' | 'bad', low = false): void {
+    this.called.set(title !== '');
+    if (!title) return;
+    this.call.dataset.tone = tone;
+    this.call.toggleAttribute('data-low', low);
+    this.writer.say('call-title', title);
+    this.writer.say('call-why', why);
+  }
+
+  update(v: SimView, events: readonly GameEvent[], line: Line, camera: PerspectiveCamera, width: number, height: number, dt: number): void {
+    const live = v.phase === 'raid', me = v.players[v.me >= 0 ? v.me : v.raider], guards = me.side !== v.raidingSide, held = v.players[v.raider].act === 'struggle' && live, match = this.root.classList.contains('match');
+    this.guards.set(guards);
+    this.air.set(guards ? 'His breath' : 'Breath');
+    if (match) {
+      this.count.set(clockText(v));
+      this.mine.set(String(v.score[0]));
+      this.theirs.set(String(v.score[1]));
+    }
     this.fill.style.scale = `${v.breath.toFixed(3)} 1`;
     this.seconds.set(String(Math.ceil(v.breath * RAID_SECONDS)));
     this.low.set(v.breath < 0.34);
     this.last.set(v.breath < 0.17);
     const worth = v.stake;
-    this.stake.set(`+${worth} if you get home`);
+    this.stake.set(guards ? `${worth} to them if he gets home` : `+${worth} if you get home`);
     this.staked.set(worth > 0);
     this.must.set(v.doOrDie && !worth);
     this.bonus.set(v.bonusOn && !v.bonusTaken);
     this.double.set(v.superTackleOn);
-    let n = 0;
-    for (const p of v.players) if (p.side !== v.raidingSide) this.men[6 - n++].className = this.standing(p) ? '' : 'out';
-    for (const e of events) if (e.kind === 'tag' || e.kind === 'bonus') this.pop(e.x, e.kind === 'tag' ? e.y + 0.5 : 1.8, e.z, camera, width, height);
-      else if (e.kind === 'raidEnd') this.root.classList.add('quiet');
-    this.touchName.set(held ? 'Lunge' : 'Touch');
-    this.ready.touch.set(live && line.want !== 'dodge' && (held || v.mark >= 0));
-    this.ready.dodge.set(live && v.tackler >= 0);
+    for (const p of v.players) this.men[p.side][p.side ? 6 - p.slot : p.slot].className = this.standing(p) ? '' : 'out';
+    for (const e of events) if (!guards && (e.kind === 'tag' || e.kind === 'bonus')) this.pop(e.x, e.kind === 'tag' ? e.y + 0.5 : 1.8, e.z, camera, width, height);
+      else if (e.kind === 'raidEnd' && !match) this.root.classList.add('quiet');
+    const odds = chance(me.hold), has = me.act === 'hold';
+    this.touchName.set(guards ? (has ? 'Pull' : 'Tackle') : held ? 'Lunge' : 'Touch');
+    this.dodgeName.set(guards ? 'Hop back' : 'Dodge');
+    this.ready.touch.set(live && line.want !== 'dodge' && (guards ? has || odds === 'open' : held || v.mark >= 0));
+    this.ready.dodge.set(live && (guards ? v.mark === me.id : v.tackler >= 0));
+    this.ready.swap.set(live && line.want === 'swap');
+    this.name(v, me, guards, camera, width, height, dt);
     this.pull.set(held);
     if (held) this.pullFill.style.scale = `${v.struggle.toFixed(3)} 1`;
     if (line.text) this.writer.say(this.line, line.text);
     this.lined.set(line.text !== '');
     this.urgent.set(line.now);
-    for (const k of ['moves', 'touch', 'dodge'] as const) this.want[k].set(line.want === k);
+    for (const k of ['moves', 'touch', 'dodge', 'swap'] as const) this.want[k].set(line.want === k);
+  }
+
+  /** His name over the man he steers: for the whole of a defence, and for a moment when a raid begins. */
+  private name(v: SimView, me: SimPlayer, guards: boolean, camera: PerspectiveCamera, width: number, height: number, dt: number): void {
+    const changed = me.id !== this.onto;
+    this.onto = me.id;
+    this.since = changed ? 0 : this.since + dt;
+    const show = v.me >= 0 && (v.phase === 'raid' || v.phase === 'intro') && me.onMat && me.act !== 'touched' && me.act !== 'hold' && (guards || this.since < 2.8 && this.root.classList.contains('match'));
+    this.yours.set(show);
+    this.odds.set(guards && show && v.phase === 'raid' ? ODDS[chance(me.hold)] : '');
+    if (!show) return;
+    this.who.set(nameOf(me.id));
+    // At his feet, on the near side, where it hides neither him nor the man he is watching.
+    const near = Math.sign(camera.position.x - me.x);
+    V.set(me.x + near * 0.95, 0, me.z).project(camera);
+    this.you.style.translate = `${((V.x * 0.5 + 0.5) * width).toFixed(1)}px ${((0.5 - V.y * 0.5) * height).toFixed(1)}px`;
   }
 
   private standing(p: PlayerView): boolean {

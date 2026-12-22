@@ -4,12 +4,30 @@ use super_sim_tools::human::{Human, Style};
 use super_sim_tools::{Tally, play, raid};
 
 fn row(name: &str, level: Difficulty, men: usize, n: u32, style: Option<Style>) {
-    let all: Vec<Tally> = (0..n).map(|k| play(raid(k + 1, level, men), style.map(|s| Human::new(s, k + 1)).as_mut())).collect();
-    let share = |f: &dyn Fn(&Tally) -> bool| all.iter().filter(|t| f(t)).count() as f32 * 100.0 / n as f32;
+    let all: Vec<Tally> = (0..n)
+        .map(|k| {
+            play(
+                raid(k + 1, level, men),
+                style.map(|s| Human::new(s, k + 1)).as_mut(),
+            )
+        })
+        .collect();
+    let share =
+        |f: &dyn Fn(&Tally) -> bool| all.iter().filter(|t| f(t)).count() as f32 * 100.0 / n as f32;
     let mean = |f: &dyn Fn(&Tally) -> f32| all.iter().map(f).sum::<f32>() / n as f32;
     let mut secs: Vec<f32> = all.iter().map(|t| t.seconds).collect();
     secs.sort_by(f32::total_cmp);
-    let plays: String = Play::ALL[1..].iter().map(|p| format!(" {}{:.0}/{:.0}", &p.name()[..2], share(&|t| t.plays.contains(p)), share(&|t| t.fell_to == Some(*p)))).collect();
+    let plays: String = Play::ALL[1..]
+        .iter()
+        .map(|p| {
+            format!(
+                " {}{:.0}/{:.0}",
+                &p.name()[..2],
+                share(&|t| t.plays.contains(p)),
+                share(&|t| t.fell_to == Some(*p))
+            )
+        })
+        .collect();
     let mut tells: Vec<u32> = all.iter().flat_map(|t| t.tells.clone()).collect();
     tells.sort_unstable();
     println!(
@@ -35,7 +53,10 @@ fn row(name: &str, level: Difficulty, men: usize, n: u32, style: Option<Style>) 
 }
 
 fn main() {
-    let n = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(400);
+    let n = std::env::args()
+        .nth(1)
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(400);
     for level in Difficulty::ALL {
         for (style, name) in Style::ALL.iter().zip(Style::NAMES) {
             row(name, *level, 7, n, Some(*style));

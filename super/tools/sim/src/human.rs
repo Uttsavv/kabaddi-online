@@ -28,7 +28,13 @@ pub struct Answers {
     pub round: bool,
 }
 
-pub const ALL_ANSWERS: Answers = Answers { feint: true, dodge: true, leave_edge: true, go_early: true, round: true };
+pub const ALL_ANSWERS: Answers = Answers {
+    feint: true,
+    dodge: true,
+    leave_edge: true,
+    go_early: true,
+    round: true,
+};
 
 #[derive(Clone, Copy)]
 struct Hands {
@@ -187,9 +193,17 @@ impl Human {
         if self.tick >= self.next_point || stick.dot(self.point) < 0.0 {
             self.next_point = self.tick + self.rng.range(4.0, 9.0) as u32;
             let off = self.rng.signed() * 0.12;
-            self.point = if stick.len() < 0.15 { V2::ZERO } else { V2::from_yaw(stick.yaw() + off) * stick.len().min(1.0) };
+            self.point = if stick.len() < 0.15 {
+                V2::ZERO
+            } else {
+                V2::from_yaw(stick.yaw() + off) * stick.len().min(1.0)
+            };
         }
-        Input { stick: self.point, touch: self.touch_for > 0, dodge: self.dodge_for > 0 }
+        Input {
+            stick: self.point,
+            touch: self.touch_for > 0,
+            dodge: self.dodge_for > 0,
+        }
     }
 
     fn press_touch(&mut self, rest: f32) {
@@ -220,7 +234,9 @@ impl Human {
         if s.r().act == Act::Struggle || s.tags > 0 || s.time > 14.0 {
             return v2(-1.0, 0.0);
         }
-        self.nearest(s).map_or(v2(1.0, 0.0), |(i, _)| (s.p[i].pos - s.r().pos).norm_or(V2::ZERO))
+        self.nearest(s).map_or(v2(1.0, 0.0), |(i, _)| {
+            (s.p[i].pos - s.r().pos).norm_or(V2::ZERO)
+        })
     }
 
     /// Runs at the first man he sees, touches, runs back. No reading, no dodging.
@@ -239,7 +255,10 @@ impl Human {
     }
 
     fn nearest(&self, w: &World) -> Option<(usize, f32)> {
-        w.defenders().filter(|&i| w.p[i].active()).map(|i| (i, (w.p[i].pos - w.r().pos).len())).min_by(|a, b| a.1.total_cmp(&b.1))
+        w.defenders()
+            .filter(|&i| w.p[i].active())
+            .map(|i| (i, (w.p[i].pos - w.r().pos).len()))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     fn think(&mut self, s: &Sim, old: &World) -> V2 {
@@ -259,12 +278,18 @@ impl Human {
                 return self.dodge_way;
             }
         }
-        let gone = s.time > self.patience && (s.baulk && !s.do_or_die || s.stake() > 0) || s.breath < me.x / 3.0 + 3.0;
+        let gone = s.time > self.patience && (s.baulk && !s.do_or_die || s.stake() > 0)
+            || s.breath < me.x / 3.0 + 3.0;
         let owed = s.tags > 0 || s.bonus;
         if (owed || gone) && self.leave_at.is_none() {
             let wait = self.hands.dawdle;
-            let wait = if self.knows.go_early { self.rng.range(wait[0], wait[1]) } else { 1.1 };
-            self.leave_at = Some(self.tick + ((wait + self.react as f32 * TICK * 0.5) / TICK) as u32);
+            let wait = if self.knows.go_early {
+                self.rng.range(wait[0], wait[1])
+            } else {
+                1.1
+            };
+            self.leave_at =
+                Some(self.tick + ((wait + self.react as f32 * TICK * 0.5) / TICK) as u32);
         }
         if let Some(at) = self.leave_at
             && self.tick >= at
@@ -278,10 +303,13 @@ impl Human {
     fn probe(&mut self, s: &Sim, old: &World, me: V2) -> V2 {
         let near = self.nearest(old);
         // Somebody fell for it: take him before he has his feet back.
-        let lured = old.defenders().filter(|&i| old.p[i].active() && old.p[i].act == Act::Stagger).min_by(|&a, &b| {
-            let d = |i: usize| (old.p[i].pos - me).len();
-            d(a).total_cmp(&d(b))
-        });
+        let lured = old
+            .defenders()
+            .filter(|&i| old.p[i].active() && old.p[i].act == Act::Stagger)
+            .min_by(|&a, &b| {
+                let d = |i: usize| (old.p[i].pos - me).len();
+                d(a).total_cmp(&d(b))
+            });
         if let Some(i) = lured.filter(|&i| (old.p[i].pos - me).len() < 2.4) {
             let gap = s.p[i].pos - me;
             if gap.len() < T.touch_range * self.eye.min(1.0) {
@@ -294,12 +322,17 @@ impl Human {
         {
             // The marker at a man's feet tells him who is in reach now.
             let mark = usize::try_from(old.mark_now()).ok();
-            if mark.is_some_and(|t| old.opening(t) > 0.8) || mark.is_some() && self.rng.chance(self.hands.gamble * 0.08) {
+            if mark.is_some_and(|t| old.opening(t) > 0.8)
+                || mark.is_some() && self.rng.chance(self.hands.gamble * 0.08)
+            {
                 self.press_touch(1.0);
                 return (old.p[i].pos - me).norm_or(V2::ZERO);
             }
             if mark.is_none() && dist < 3.1 * self.eye {
-                if self.knows.feint && self.fake_rest <= 0 && self.rng.chance(self.hands.feints * 0.04) {
+                if self.knows.feint
+                    && self.fake_rest <= 0
+                    && self.rng.chance(self.hands.feints * 0.04)
+                {
                     self.fake_rest = (self.rng.range(1.8, 3.4) / TICK) as i32;
                     self.press_touch(0.3);
                     return V2::ZERO;
@@ -315,12 +348,18 @@ impl Human {
             wide = self.side * (line - 0.6);
         }
         // Two men coming hand in hand while he is out wide: he cuts inside before they are across.
-        let chain = old.defenders().any(|i| old.p[i].link >= 0 && old.p[i].role.inner() && (old.p[i].pos - old.r().pos).len() < 2.3);
+        let chain = old.defenders().any(|i| {
+            old.p[i].link >= 0 && old.p[i].role.inner() && (old.p[i].pos - old.r().pos).len() < 2.3
+        });
         if self.knows.leave_edge && chain && me.z.abs() > 2.3 {
             self.side = -me.z.signum();
             return v2(-0.5, -me.z.signum() * 0.9);
         }
-        let mut deep = if s.baulk { 4.3 + (self.sway * 0.8).sin() * 0.6 } else { 5.0 };
+        let mut deep = if s.baulk {
+            4.3 + (self.sway * 0.8).sin() * 0.6
+        } else {
+            5.0
+        };
         if self.wants_bonus && s.bonus_open && s.time > 3.0 && !s.bonus && s.time < 12.0 {
             deep = 6.5;
         }
@@ -335,8 +374,16 @@ impl Human {
         let line = old.side_line() - 0.4;
         let cost = |k: i32| {
             let way = V2::from_yaw(std::f32::consts::PI + k as f32 * 0.25);
-            let mut c = k.abs() as f32 * 0.14 + if (me + way * 1.5).z.abs() > line { 1.0 } else { 0.0 };
-            for i in old.defenders().filter(|&i| old.p[i].active() && !matches!(old.p[i].act, Act::Down | Act::Rise)) {
+            let mut c = k.abs() as f32 * 0.14
+                + if (me + way * 1.5).z.abs() > line {
+                    1.0
+                } else {
+                    0.0
+                };
+            for i in old
+                .defenders()
+                .filter(|&i| old.p[i].active() && !matches!(old.p[i].act, Act::Down | Act::Rise))
+            {
                 let gap = old.p[i].pos + old.p[i].vel * 0.3 - me;
                 let along = gap.dot(way);
                 if (0.0..3.5).contains(&along) {
@@ -345,7 +392,9 @@ impl Human {
             }
             c
         };
-        let k = (-5..=5).min_by(|&a, &b| cost(a).total_cmp(&cost(b))).unwrap_or(0);
+        let k = (-5..=5)
+            .min_by(|&a, &b| cost(a).total_cmp(&cost(b)))
+            .unwrap_or(0);
         V2::from_yaw(std::f32::consts::PI + k as f32 * 0.25)
     }
 
@@ -364,14 +413,25 @@ impl Human {
                 continue;
             }
             // He has learnt the beat: hands drop, then the man comes. He goes as the man leaves the ground.
-            let left = if d.act == Act::Windup { (d.act_span - d.act_t) / TICK - self.react as f32 } else { 0.0 };
+            let left = if d.act == Act::Windup {
+                (d.act_span - d.act_t) / TICK - self.react as f32
+            } else {
+                0.0
+            };
             let wait = left + 3.0 + (self.rng.signed() + self.rng.signed()) * self.hands.timing;
             self.dodge_in = wait.max(0.0) as i32;
             let away = (s.r().pos - d.pos).norm_or(v2(-1.0, 0.0));
             let side = away.right();
-            let open = v2(if self.leave_at.is_some() { -1.0 } else { -0.4 }, -s.r().pos.z * 0.25);
+            let open = v2(
+                if self.leave_at.is_some() { -1.0 } else { -0.4 },
+                -s.r().pos.z * 0.25,
+            );
             let side = if side.dot(open) < 0.0 { -side } else { side };
-            self.dodge_way = if self.leave_at.is_some() { (side * 0.9 + v2(-0.6, 0.0)).norm_or(side) } else { side };
+            self.dodge_way = if self.leave_at.is_some() {
+                (side * 0.9 + v2(-0.6, 0.0)).norm_or(side)
+            } else {
+                side
+            };
         }
     }
 }

@@ -1,3 +1,4 @@
+import { headingOf } from '../contract.ts';
 import type { GameEvent, RaidView } from '../contract.ts';
 import { FILES } from './bank.ts';
 import { Mixer } from './mixer.ts';
@@ -72,7 +73,7 @@ export class Sound {
   }
 
   /** `yaw` is where the camera looks, so a threat on the left is heard on the left. */
-  update(raid: RaidView, events: readonly GameEvent[], realDt: number, yaw = raid.raidingSide ? Math.PI : 0): void {
+  update(raid: RaidView, events: readonly GameEvent[], realDt: number, yaw = headingOf(raid) < 0 ? Math.PI : 0): void {
     if (!this.mixer || !this.score || (this.ctx && this.ctx.state !== 'running')) return;
     const now = this.mixer.ctx.currentTime;
     this.mixer.out.to(this.volume ** 1.6, now, 0.03);

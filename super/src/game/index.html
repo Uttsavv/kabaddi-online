@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0e1014">
 <title>Kabaddi Online: Super Raid</title>
-<meta name="claude:search" content="A 3D kabaddi game played with a keyboard, a gamepad or sideways on a phone. One raider reads seven defenders, feints, touches one of them and gets home on a single breath. Guided first raid, then the last five raids of a match. Also known as: kabaddi game, raid game, Indian sports game.">
+<meta name="claude:search" content="A 3D kabaddi game played with a keyboard, a gamepad or sideways on a phone. One raider reads seven defenders, feints, touches one of them and gets home on a single breath. Whole matches on the clock: raid, then defend. Guided first raid and defence, or just the last five raids of a match. Also known as: kabaddi game, raid game, Indian sports game.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="load">
@@ -15,23 +15,26 @@
   <div id="hud">
     <div id="state"><p id="count"></p><p id="score"><b id="mine"></b><i>&ndash;</i><b id="theirs"></b></p><p id="badges"><span id="stake"></span><span id="must">Do-or-die</span><span id="bonus">Bonus on</span><span id="double">Super tackle on</span></p></div>
     <div id="air">
-      <div id="breath" role="meter" aria-label="Breath left"><span>Breath</span><div><i id="breath-fill"></i></div><b id="seconds"></b></div>
+      <div id="breath" role="meter" aria-label="Breath left"><span id="air-name">Breath</span><div><i id="breath-fill"></i></div><b id="seconds"></b></div>
       <p id="line" role="status"></p>
     </div>
-    <div id="men"></div>
+    <div id="men"><p id="men-0"></p><p id="men-1"></p></div>
+    <div id="you"><b id="you-name"></b><span id="odds"></span></div>
+    <div id="call" role="status"><b id="call-title"></b><span id="call-why"></span></div>
     <b id="plus">+1</b>
     <div id="pull"><i id="pull-fill"></i></div>
     <div id="moves" aria-hidden="true"><kbd></kbd><kbd></kbd><kbd></kbd><kbd></kbd><span>Move</span></div>
     <div id="stick"><i id="knob"></i></div>
-    <div id="dodge" class="act"><span>Dodge</span><i id="dodge-cap"></i></div>
+    <div id="dodge" class="act"><span id="dodge-name">Dodge</span><i id="dodge-cap"></i></div>
+    <div id="swap" class="act"><span>Switch</span><i id="swap-cap"></i></div>
     <div id="touch" class="act"><span id="touch-name">Touch</span><i id="touch-cap"></i></div>
   </div>
   <button id="halt" class="quiet" aria-label="Pause"><i></i><i></i></button>
 
   <section id="title">
     <h1><span lang="hi">कबड्डी</span>Super Raid</h1>
-    <p class="lead">One raider, seven defenders, one breath.</p>
-    <div class="row"><button id="play" class="main">Play</button><button id="learn" class="plain">How to raid</button><button id="setup" class="plain">Settings</button></div>
+    <p class="lead">One raider, seven defenders, one breath. Then it is their turn.</p>
+    <div class="row"><button id="play" class="main">Quick match</button><button id="five" class="plain">Last five raids</button><button id="learn" class="plain">How to play</button><button id="settings" class="plain">Settings</button></div>
   </section>
 
   <section id="brief">
@@ -49,7 +52,19 @@
       <h2>Cross the line, touch a man, and get back before your breath runs out.</h2>
       <ol><li>Go over the middle line into their half, and past the baulk line.</li><li>Get close to one of the seven and touch him. He is out, and you have a point.</li><li>The rest try to hold you there. Get back over the middle line to keep it.</li></ol>
       <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch</dt><dd data-way="touch"></dd><dt>Dodge</dt><dd data-way="dodge"></dd></dl>
-      <div class="row"><button id="guide" class="main">Guided raid</button><button id="skip" class="plain">Skip to the match</button></div>
+      <p>When they raid, the same two buttons tackle and hop back.</p>
+      <div class="row"><button id="guide" class="main">Guided raid</button><button id="drill" class="plain">Guided defence</button><button id="skip" class="plain">Skip</button></div>
+    </div>
+  </section>
+
+  <section id="setup">
+    <div class="card">
+      <h2>Quick match</h2>
+      <fieldset id="set-level"><legend>They play</legend><button value="easy">Easy</button><button value="normal">Normal</button><button value="hard">Hard</button></fieldset>
+      <fieldset id="set-minutes"><legend>Each half</legend><button value="2">2 min</button><button value="3">3 min</button><button value="5">5 min</button></fieldset>
+      <fieldset id="set-raider"><legend>You raid as</legend></fieldset>
+      <p id="set-note">Raid, then defend, turn about. If your raider is out, the best man left goes. Level at full time? One more raid each.</p>
+      <div class="row"><button id="start" class="main"></button><button id="back" class="plain">Back</button></div>
     </div>
   </section>
 
@@ -69,6 +84,7 @@
       <h2 id="end-title"></h2>
       <p id="end-score"><b></b><i>&ndash;</i><b></b></p>
       <ol id="end-raids"></ol>
+      <table id="end-tale"><tbody></tbody></table>
       <p id="end-note"></p>
       <div class="row"><button id="again" class="main"></button><button id="leave" class="plain">Menu</button></div>
     </div>
@@ -78,7 +94,7 @@
     <div class="card">
       <h2 id="pause-title">Paused</h2>
       <div class="cols">
-        <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch</dt><dd data-way="touch"></dd><dt>Dodge</dt><dd data-way="dodge"></dd><dt>When held</dt><dd>Push for your line, keep pressing Touch</dd><dt>Pause</dt><dd class="keyed"></dd></dl>
+        <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch, tackle</dt><dd data-way="touch"></dd><dt>Dodge, hop back</dt><dd data-way="dodge"></dd><dt>Switch defender</dt><dd data-way="swap"></dd><dt>When held</dt><dd>Push for your line, keep pressing Touch</dd><dt>Pause</dt><dd class="keyed"></dd></dl>
         <div class="set">
           <label>Sound<input id="volume" type="range" min="0" max="100"></label>
           <label>Music<input id="music" type="range" min="0" max="100"></label>

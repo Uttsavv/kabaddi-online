@@ -97,7 +97,8 @@ export class Score {
       const pan = this.pan(raid, e.x, e.z) * 0.6;
       this.m.play(this.one(SLAP), 'hits', 1, this.vary(0.05), pan);
       this.m.play(this.one(OUCH), 'others', 0.5, this.vary(0.1), pan, 0.04);
-      this.cheer(this.one(ROAR), 0.7 + 0.12 * Math.min(3, e.combo), 0.45);
+      if (home(raid) === raid.players[e.target].side) this.cheer('gasp', 0.7, 0.2);
+      else this.cheer(this.one(ROAR), 0.7 + 0.12 * Math.min(3, e.combo), 0.45);
     },
     bonus: () => this.cheer(this.one(ROAR), 0.5, 0.25),
     telegraph: (e, raid) => {
@@ -116,7 +117,9 @@ export class Score {
       this.m.play(this.one(GRAB), 'hits', 0.9, this.vary(0.05) - 0.04 * (e.holders - 1), pan);
       this.m.play(this.one(STRAIN), 'voice', 0.7, this.vary(), 0, 0.05);
       if (e.holders > 1) this.m.play('pack', 'others', 0.55, this.vary(), pan, 0.08);
-      this.cheer('gasp', 0.8, 0.3);
+      // The house is with the player: a hold on his raider takes its breath away, a hold by his side brings it to its feet.
+      if (home(raid) === raid.players[e.actor].side) this.cheer(this.one(ROAR), 0.7, 0.4);
+      else this.cheer('gasp', 0.8, 0.3);
     },
     breakFree: () => {
       this.m.play(this.one(CLOTH), 'body', 0.8);
@@ -136,12 +139,16 @@ export class Score {
       this.m.play(this.one(CLOTH), 'body', 0.8, 0.9);
       this.ohh(0.8);
     },
+    play: (e, raid) => {
+      // His own side calling the play. When he raids he has to see it instead.
+      if (home(raid) === 1 - raid.raidingSide && e.play !== 'shape') this.m.play('pack', 'others', 0.3, this.vary(0.08), this.pan(raid, e.x, e.z));
+    },
     land: (e, raid) => {
       const f = clamp(e.force);
       this.m.play(this.one(LAND), 'hits', (0.25 + 0.6 * f) * (0.5 + 0.5 * this.near(raid, e.x, e.z)), this.vary(0.08), this.pan(raid, e.x, e.z));
     },
     raidEnd: (e, raid) => {
-      const human = raid.players.find((p) => p.human), good = e.side === (human?.side ?? 0);
+      const good = e.side === (home(raid) ?? 0);
       this.m.hush('voice', 0.02);
       this.m.play('whistle', 'desk', 0.4, 1, 0, 0.1);
       if (e.result === 'escape' || e.result === 'empty') this.m.play('relief', 'voice', 0.8, 1, 0, 0.35);
@@ -230,6 +237,9 @@ export class Score {
     this.nextWord = at + long * 0.97 + rest;
   }
 }
+
+/** The side of the person at this screen, or null when nobody is. */
+const home = (raid: RaidView): 0 | 1 | null => raid.players[raid.me ?? -1]?.side ?? raid.players.find((p) => p.human)?.side ?? null;
 
 function hero(raid: RaidView): PlayerView {
   for (const p of raid.players) if (p.raider) return p;

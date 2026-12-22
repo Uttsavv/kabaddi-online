@@ -36,15 +36,31 @@ fn colour(p: &Player) -> &'static str {
 
 fn line(o: &mut String, a: V2, b: V2, c: &str, w: f32) {
     let ((x1, y1), (x2, y2)) = (at(a), at(b));
-    let _ = write!(o, "<line x1='{x1:.1}' y1='{y1:.1}' x2='{x2:.1}' y2='{y2:.1}' stroke='{c}' stroke-width='{w}'/>");
+    let _ = write!(
+        o,
+        "<line x1='{x1:.1}' y1='{y1:.1}' x2='{x2:.1}' y2='{y2:.1}' stroke='{c}' stroke-width='{w}'/>"
+    );
 }
 
 fn frame(o: &mut String, s: &Sim, trail: &[[V2; 14]], notes: &str, k: usize, columns: usize) {
     let (w, h) = (13.0 * S, 9.6 * S);
-    let (x, y) = ((k % columns) as f32 * (w + 8.0), (k / columns) as f32 * (h + 30.0));
-    let _ = write!(o, "<g transform='translate({x:.0} {y:.0})'><g transform='translate(0 {:.0})'><rect y='{:.0}' width='{w}' height='{h}' fill='#1d2733'/>", h - H, H - h);
+    let (x, y) = (
+        (k % columns) as f32 * (w + 8.0),
+        (k / columns) as f32 * (h + 30.0),
+    );
+    let _ = write!(
+        o,
+        "<g transform='translate({x:.0} {y:.0})'><g transform='translate(0 {:.0})'><rect y='{:.0}' width='{w}' height='{h}' fill='#1d2733'/>",
+        h - H,
+        H - h
+    );
     let hw = T.court.half_width;
-    for (a, c) in [(0.0, "#fff"), (T.court.baulk, "#567"), (T.court.bonus, "#a75"), (T.court.half_length, "#fff")] {
+    for (a, c) in [
+        (0.0, "#fff"),
+        (T.court.baulk, "#567"),
+        (T.court.bonus, "#a75"),
+        (T.court.half_length, "#fff"),
+    ] {
         line(o, V2 { x: a, z: -hw }, V2 { x: a, z: hw }, c, 1.5);
     }
     for z in [-hw, T.court.lobby - hw, hw - T.court.lobby, hw] {
@@ -56,16 +72,32 @@ fn frame(o: &mut String, s: &Sim, trail: &[[V2; 14]], notes: &str, k: usize, col
         }
         let i = p.id as usize;
         for pair in trail.windows(2) {
-            line(o, pair[0][i], pair[1][i], if p.raider { "#4aa8ff88" } else { "#ffffff33" }, 2.0);
+            line(
+                o,
+                pair[0][i],
+                pair[1][i],
+                if p.raider { "#4aa8ff88" } else { "#ffffff33" },
+                2.0,
+            );
         }
         if p.link > p.id as i8 {
             line(o, p.pos, s.p[p.link as usize].pos, "#ffd9a0", 3.0);
         }
         let (cx, cy) = at(p.pos);
-        let _ = write!(o, "<circle cx='{cx:.1}' cy='{cy:.1}' r='{:.1}' fill='{}'/>", 0.3 * S, colour(p));
+        let _ = write!(
+            o,
+            "<circle cx='{cx:.1}' cy='{cy:.1}' r='{:.1}' fill='{}'/>",
+            0.3 * S,
+            colour(p)
+        );
         line(o, p.pos, p.pos + p.facing() * 0.55, "#000", 3.0);
         if !p.raider && !p.spent {
-            let _ = write!(o, "<text x='{cx:.0}' y='{:.0}' fill='#9ab' font-size='8' text-anchor='middle'>{}</text>", cy - 10.0, p.role.name());
+            let _ = write!(
+                o,
+                "<text x='{cx:.0}' y='{:.0}' fill='#9ab' font-size='8' text-anchor='middle'>{}</text>",
+                cy - 10.0,
+                p.role.name()
+            );
         }
     }
     let r = s.r();
@@ -90,7 +122,8 @@ fn main() {
     let mut hands = named(Style::ALL, Style::NAMES, &get(3, "robot")).map(|k| Human::new(k, seed));
     let every: u32 = get(4, "20").parse().unwrap_or(20);
     let mut s = raid(seed, level, get(5, "7").parse().unwrap_or(7));
-    let (mut o, mut trail, mut notes, mut k, mut tail) = (String::new(), vec![], String::new(), 0, 0);
+    let (mut o, mut trail, mut notes, mut k, mut tail) =
+        (String::new(), vec![], String::new(), 0, 0);
     let columns = 6;
     while tail < 24 {
         let mut inputs = NOBODY;

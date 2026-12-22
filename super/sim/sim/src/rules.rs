@@ -4,6 +4,9 @@ use crate::tune::T;
 use crate::world::*;
 
 const HOME: [V2; TEAM] = [v2(-3.6, 3.6), v2(-4.8, 2.4), v2(-5.6, 1.2), v2(-6.0, 0.0), v2(-5.6, -1.2), v2(-4.8, -2.4), v2(-3.6, -3.6)];
+/// Slots from the best raider to the last one anybody would send, and how many of them take turns.
+const RAIDERS: [usize; TEAM] = [3, 1, 5, 4, 2, 0, 6];
+const REGULARS: usize = 4;
 /// Rest bench beside the court for those who are out.
 const BENCH: f32 = 7.4;
 
@@ -22,6 +25,22 @@ impl World {
         self.out_count[side] -= back as u8;
         let left = self.out_count[side] as usize;
         self.outs[side][left..].fill(NOBODY);
+    }
+
+    /// The one who was chosen, or else the best on the mat, taking turns when nobody was chosen.
+    fn pick_raider(&mut self, side: usize) -> usize {
+        let mat = self.mat(side);
+        let on = |slot: usize| mat >> slot & 1 == 1;
+        let best = RAIDERS.into_iter().find(|&k| on(k)).unwrap_or(0);
+        if let Some(slot) = (self.config.captain[side] as usize).checked_sub(1) {
+            return if on(slot) { slot } else { best };
+        }
+        let turn = self.next_raider[side] as usize;
+        let Some(k) = (turn..turn + REGULARS).find(|&k| on(RAIDERS[k % REGULARS])) else {
+            return best;
+        };
+        self.next_raider[side] = ((k + 1) % REGULARS) as u8;
+        RAIDERS[k % REGULARS]
     }
 
     fn all_out(&mut self, side: usize) -> bool {
@@ -64,11 +83,11 @@ impl Sim {
         w.do_or_die = w.empties[side as usize] >= 2;
         let mats = [w.mat(0), w.mat(1)];
         let on = |s: usize, slot: usize| mats[s] >> slot & 1 == 1;
-        let mut slot = w.next_raider[side as usize] as usize;
-        while !on(side as usize, slot) {
-            slot = (slot + 1) % TEAM;
-        }
-        w.next_raider[side as usize] = if w.config.mode == Mode::Match { ((slot + 1) % TEAM) as u8 } else { slot as u8 };
+        let slot = if w.config.mode == Mode::Match {
+            w.pick_raider(side as usize)
+        } else {
+            (0..TEAM).map(|k| (w.next_raider[side as usize] as usize + k) % TEAM).find(|&k| on(side as usize, k)).unwrap_or(0)
+        };
         w.raider = (side as usize * TEAM + slot) as u8;
         for i in 0..PLAYERS {
             let (s, k) = (i / TEAM, i % TEAM);
@@ -109,7 +128,7 @@ impl Sim {
         w.squad = Squad { lead: NOBODY, mate: NOBODY, anchor: start, way: 1.0, ..Squad::default() };
         let r = *w.r();
         w.seen = [Glimpse { pos: r.pos, ..Glimpse::default() }; MEMORY];
-        self.pilot_reset();
+        self.pilot_reset(slot);
     }
 
     pub(crate) fn touch(&mut self, i: usize) {
@@ -133,17 +152,56 @@ impl Sim {
                     }
                 }
             }
-            Phase::Raid => self.raid_rules(lead_dt),
-            Phase::Result if self.phase_t >= T.result => {
-                if self.config.mode != Mode::Match || self.raid_no >= self.raids() {
-                    self.phase = Phase::Over;
-                } else {
-                    let next = 1 - self.raiding;
-                    self.begin_raid(next);
+            Phase::Raid => {
+                self.clock = (self.clock - lead_dt).max(0.0);
+                self.raid_rules(lead_dt);
+            }
+            Phase::Result => {
+                let span = match (self.interval, self.earned && self.config.mode == Mode::Match) {
+                    (true, _) => T.half_time,
+                    (_, true) => T.result_earned,
+                    _ => T.result,
+                };
+                let hurried = self.config.mode == Mode::Match && (self.interval || self.phase_t > T.result_skip) && self.p.iter().any(|p| p.human && p.buf_touch == T.buffer_ticks);
+                if self.phase_t >= span || hurried {
+                    self.next_raid();
                 }
             }
             _ => {}
         }
+    }
+
+    fn next_raid(&mut self) {
+        let other = 1 - self.raiding;
+        let level = self.score[0] == self.score[1];
+        let more = match (self.config.mode, self.config.half) {
+            (Mode::Match, 0) => self.raid_no < self.raids(),
+            (Mode::Match, _) if self.extra > 0 => self.extra % 2 == 1 || level && self.extra < T.extra,
+            (Mode::Match, _) if self.clock > 0.0 => true,
+            (Mode::Match, _) if self.half_no == 1 => {
+                if self.interval {
+                    self.interval = false;
+                    self.half_no = 2;
+                    self.clock = self.config.half as f32;
+                    self.turned = true;
+                    self.begin_raid(1 - self.config.side.min(1));
+                } else {
+                    self.interval = true;
+                    self.phase_t = 0.0;
+                }
+                return;
+            }
+            (Mode::Match, _) => level,
+            _ => false,
+        };
+        if !more {
+            self.phase = Phase::Over;
+            return;
+        }
+        if self.config.half > 0 && self.clock <= 0.0 && self.half_no == 2 {
+            self.extra += 1;
+        }
+        self.begin_raid(other);
     }
 
     fn raid_rules(&mut self, lead_dt: f32) {
@@ -233,12 +291,9 @@ impl Sim {
         }
         let super_raid = outcome == Outcome::Escape && raid_points >= 3;
         let super_tackle = outcome == Outcome::Caught && stand;
-        if w.all_out(defend) {
-            raid_points += 2;
-        }
-        if w.all_out(raid) {
-            defend_points += 2;
-        }
+        let (defend_out, raid_out) = (w.all_out(defend), w.all_out(raid));
+        raid_points += 2 * defend_out as u8;
+        defend_points += 2 * raid_out as u8;
         w.empties[raid] = if outcome == Outcome::Empty { w.empties[raid] + 1 } else { 0 };
         w.score[raid] = w.score[raid].saturating_add(raid_points);
         w.score[defend] = w.score[defend].saturating_add(defend_points);
@@ -250,6 +305,7 @@ impl Sim {
         w.phase_t = 0.0;
         w.threat = V2::ZERO;
         w.slow = 0;
+        w.earned = super_raid || super_tackle || raid_out || defend_out;
         if super_raid || super_tackle {
             w.slow = T.finish_ticks;
             w.slow_flow = T.finish_flow;

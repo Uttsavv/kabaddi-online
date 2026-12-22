@@ -9,7 +9,7 @@ const LINKS = BONES.flatMap(([n, p]) => (p === null ? [] : [[INDEX.get(p)!, INDE
 const A = new THREE.Vector3(), B = new THREE.Vector3(), W = new THREE.Vector3();
 
 export type Rgb = readonly [number, number, number];
-export const TINT = { bone: [1.6, 1.5, 1.3], reach: [1.5, 0.75, 0.1], threat: [2, 0.12, 0.1], danger: [1.8, 0.3, 0.12], target: [1.7, 1.2, 0.2], line: [0.5, 1.1, 1.6] } as const satisfies Record<string, Rgb>;
+export const TINT = { bone: [1.6, 1.5, 1.3], threat: [2, 0.12, 0.1], danger: [1.8, 0.3, 0.12], target: [1.7, 1.2, 0.2], line: [0.5, 1.1, 1.6], gate: [1.5, 0.75, 0.1], chain: [1.5, 1.5, 1.4] } as const satisfies Record<string, Rgb>;
 
 /** Flat strokes drawn over everything, rebuilt each frame. */
 export class Marks {
@@ -56,6 +56,11 @@ export class Marks {
   skeleton(pose: Pose): void {
     const w = pose.world;
     for (const [a, b] of LINKS) this.line(w[a * 3], w[a * 3 + 1], w[a * 3 + 2], w[b * 3], w[b * 3 + 1], w[b * 3 + 2], 0.022, TINT.bone, 0.35);
+  }
+
+  clear(): void {
+    this.count = 0;
+    this.end();
   }
 
   end(): void {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { headingOf } from '../contract';
 import type { GameEvent, Pose, Quality, RaidView, Side } from '../contract';
 import { Arena, parseArena } from './arena';
 import { Aura } from './aura';
@@ -310,7 +311,7 @@ export class Stage {
     }
     d.update(raid, events, dt, p.effects.earned !== null);
     this.frameCamera();
-    this.lights();
+    this.lights(headingOf(raid));
     const earned = p.effects.earned, star = earned ? raid.players.findIndex((q) => q.id === earned.id) : -1;
     p.aura.update(star >= 0 ? poses[star]?.world : undefined, ramp(earned?.side ?? 0), d.staged === 'hero' ? 0.55 : 0, this.camera, dt);
     p.floor.update(raid, poses, dt, d.staged !== null);
@@ -354,11 +355,11 @@ export class Stage {
     c.updateMatrixWorld();
   }
 
-  private lights(): void {
+  private lights(heading: number): void {
     const { director: d, camera: c, key, fill } = this;
     // The patch of shadow stands still through play, so its edges never crawl.
     if (d.staged) key.target.position.set(d.look.x, 0, d.look.z);
-    else key.target.position.set(Math.cos(d.yaw) * SHADE_AT, 0, 0);
+    else key.target.position.set(heading * SHADE_AT, 0, 0);
     key.position.copy(KEY);
     key.position.x *= Math.cos(d.yaw);
     key.position.multiplyScalar(16).add(key.target.position);

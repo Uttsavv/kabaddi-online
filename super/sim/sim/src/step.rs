@@ -36,7 +36,7 @@ impl Sim {
         self.remember();
         let frozen = self.stop > 0;
         self.squad_think(dt);
-        let mirror = if self.raiding == 1 { -1.0 } else { 1.0 };
+        let mirror = if self.mirrored() { -1.0 } else { 1.0 };
         for (i, person) in people.iter().enumerate() {
             self.p[i].human = person.is_some();
             let input = match person {

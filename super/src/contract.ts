@@ -78,6 +78,10 @@ export interface RaidView {
   flow: number;
   phase: 'intro' | 'raid' | 'result' | 'over';
   raidingSide: Side;
+  /** World x the raid goes toward. Side 0 raids toward +1 and side 1 toward -1 unless they have changed ends. */
+  heading?: 1 | -1;
+  /** Id of the player the person at this screen steers now, or -1. */
+  me?: number;
   /** 1 a full chest to 0 the chant breaks, over RAID_SECONDS. */
   breath: number;
   play: Play;
@@ -116,9 +120,15 @@ export interface Input {
   /** World-space stick, length 0 to 1. */
   moveX: number;
   moveZ: number;
+  /** Touch when he raids, tackle when he defends. */
   touch: boolean;
+  /** Dodge when he raids, hop back when he defends. */
   dodge: boolean;
+  /** Take over the best placed team mate. Only while defending. */
+  swap?: boolean;
 }
+
+export const headingOf = (raid: Pick<RaidView, 'heading' | 'raidingSide'>): 1 | -1 => raid.heading ?? (raid.raidingSide ? -1 : 1);
 
 /** Rest pose is a T-pose facing +z with +x to the athlete's left and every bone's rest rotation identity. */
 export const BONES = [

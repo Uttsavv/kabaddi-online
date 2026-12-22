@@ -12,6 +12,8 @@ impl Sim {
         let r = self.p[ri];
         let p = &mut self.p[i];
         let hold = T.hold(p.tackle);
+        let sure = if p.human { p.odds } else { 0.0 };
+        p.pull_t = 0.0;
         p.offset = (p.pos - r.pos).norm_or(-p.dir) * hold.offset;
         p.intent = 1.0;
         p.live = false;
@@ -22,7 +24,7 @@ impl Sim {
         let shove = if edge { v2(p.dir.x * 1.2, out * T.shove) } else { p.dir * (hold.speed * 0.25) };
         let e = Event { kind: EventKind::Grab, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos.lerp(r.pos, 0.6), y: hold.height, ..Event::default() };
         if first {
-            self.grip = T.grip_start;
+            self.grip = T.grip_start + T.sure_grip * sure;
             self.held_t = 0.0;
             self.heave_t = 0.4;
         } else {
@@ -52,11 +54,16 @@ impl Sim {
             return;
         }
         let mut n = 0usize;
-        let (mut hold, mut drag) = (0.0, 1.0);
+        let (mut hold, mut drag, mut pulled) = (0.0, 1.0, 0.0);
         for i in self.defenders() {
             let p = &mut self.w.p[i];
             if p.act == Act::Hold {
                 p.act_t += dt;
+                p.pull_t += dt;
+                if p.human && p.buf_touch == T.buffer_ticks && p.pull_t > T.haul_beat {
+                    p.pull_t = 0.0;
+                    pulled += T.haul;
+                }
                 hold += T.hold(p.tackle).grip;
                 drag *= T.hold(p.tackle).drag;
                 n += 1;
@@ -67,6 +74,7 @@ impl Sim {
             self.rm().go(Act::Move);
             return;
         }
+        self.grip = (self.grip + pulled).min(1.0);
         let k = (n - 1).min(3);
         let base = if self.super_on() { T.super_grip } else { 1.0 };
         self.held_t += dt;

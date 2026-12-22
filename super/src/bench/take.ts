@@ -1,13 +1,13 @@
-import { BONES, BONE_COUNT } from '../contract.ts';
-import type { GameEvent, Limb, PlayerView, Pose, RaidView, Side, Skeleton } from '../contract.ts';
+import { BONES, BONE_COUNT, COURT } from '../contract.ts';
+import type { Act, GameEvent, Limb, PlayerView, Pose, RaidView, Side, Skeleton } from '../contract.ts';
 import { Choreographer } from '../motion/index.ts';
 import type { MotionDb } from '../motion/index.ts';
 import type { Scene } from '../../tools/motion/view/scenes.ts';
+import { blankMan } from './blank.ts';
 import type { Say } from './effects.ts';
 
 export const TEAM = 7;
 export const TICK = 1 / 60;
-const FALL = 9.81;
 const FPS = 30;
 const HAND = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Limb, number>;
 
@@ -46,53 +46,51 @@ export function readActors(troupe: Choreographer, poses: readonly Pose[], slotOf
   return full;
 }
 
-const parked = (slot: number): PlayerView => ({
-  id: slot, side: sideOf(slot), slot: slot % TEAM, raider: false, human: false, onMat: false, x: slot < TEAM ? -60 : 60, y: 0, z: slot * 2, vx: 0, vz: 0, yaw: 0, act: 'bench', actTime: 0, actSpan: 0, actHit: 0,
-  dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1,
-});
+const parked = (slot: number): PlayerView => blankMan(slot, { onMat: false, act: 'bench', x: slot < TEAM ? -60 : 60, z: slot * 2 });
+const LINES = [['crossedMidline', 0], ['baulk', COURT.baulk], ['bonus', COURT.bonus]] as const;
 
 /** Works out from the acts what the simulation would have reported. */
 class Witness {
-  private readonly was: { act: string; time: number; charge: number }[] = [];
+  private readonly was: { act: Act; time: number; x: number }[] = [];
   private combo = 0;
+  private readonly passed = new Set<string>();
 
+  /** `men` are in court space, turned so that the raid goes toward +x. */
   look(men: readonly PlayerView[], poses: readonly Pose[], say: Say): void {
+    let shaken = 0;
     men.forEach((m, i) => {
       const b = this.was[i], fresh = b ? m.act !== b.act || m.actTime < b.time - 1e-4 : m.act !== 'move', { x, z } = m, actor = m.id;
-      if (m.act === 'charge' && m.charge >= 1 && (b?.charge ?? 0) < 1) say({ kind: 'chargeFull', actor, x, z });
-      this.was[i] = { act: m.act, time: m.actTime, charge: m.charge };
+      this.was[i] = { act: m.act, time: m.actTime, x };
+      if (m.raider && b) for (const [kind, line] of LINES) if (b.x < line && x >= line && !this.passed.has(kind)) { this.passed.add(kind); say({ kind, actor, x, z }); }
       if (!fresh) return;
-      const holders = men.filter((o) => o.act === 'hold').length;
+      if (b?.act === 'hold' && m.act === 'blown') shaken++;
+      const { target, tackle, limb } = m;
       switch (m.act) {
-        case 'charge': say({ kind: 'chargeStart', actor, x, z }); break;
-        case 'strike': say({ kind: 'strike', actor, target: m.target, limb: m.limb, power: Math.max(0.3, m.charge), x, z }); break;
-        case 'blown': {
+        case 'strike': say({ kind: 'strike', actor, target, limb, power: 0.5, x, z }); break;
+        case 'feint': say({ kind: 'feint', actor, x, z }); break;
+        case 'touched': {
           const by = men.find((o) => o.act === 'strike' && o.side !== m.side);
           if (!by) break;
-          const w = poses[by.id].world, h = HAND[by.limb] * 3, power = Math.max(0.3, Math.min(1, ((m.actSpan * FALL) / 2 - 1.9) / 3.3));
-          say({ kind: 'tag', actor: by.id, target: actor, limb: by.limb, power, combo: ++this.combo, x: (w[h] + x) / 2, y: Math.max(0.5, w[h + 1]), z: (w[h + 2] + z) / 2, dirX: m.dirX, dirZ: m.dirZ });
+          const w = poses[by.id].world, h = HAND[by.limb] * 3, far = Math.hypot(x - by.x, z - by.z) || 1;
+          say({ kind: 'tag', actor: by.id, target: actor, limb: by.limb, power: 0.5, combo: ++this.combo, x: x - ((x - by.x) / far) * 0.25, y: Math.max(0.5, w[h + 1]), z: z - ((z - by.z) / far) * 0.25, dirX: (x - by.x) / far, dirZ: (z - by.z) / far });
           break;
         }
-        case 'dodge': case 'slide': say({ kind: 'dodge', actor, x, z }); break;
+        case 'dodge': say({ kind: 'dodge', actor, x, z }); break;
         case 'leap': say({ kind: 'leapOver', actor, x, z }); break;
-        case 'burst': {
-          say({ kind: 'burst', actor, x, z });
-          const thrown = men.filter((o) => o.act === 'blown' && o.actTime < 0.05).length;
-          if (thrown) say({ kind: 'breakFree', actor, holders: thrown, x, z });
-          break;
-        }
-        case 'awaken': say({ kind: 'awaken', actor, x, z }); break;
-        case 'windup': say({ kind: 'telegraph', actor, target: m.target, tackle: m.tackle, x, z }); break;
-        case 'whiff': say({ kind: 'tackleMiss', actor, target: m.target, tackle: m.tackle, x, z }); break;
+        case 'slide': say({ kind: 'dubki', actor, x, z }); break;
+        case 'windup': say({ kind: 'telegraph', actor, target, tackle, x, z }); break;
+        case 'whiff': say({ kind: 'tackleMiss', actor, target, tackle, x, z }); break;
         case 'hold': {
-          const held = men[m.target];
-          say({ kind: 'grab', actor, target: m.target, tackle: m.tackle, holders, x: (x + held.x) / 2, y: m.tackle === 'ankle' ? 0.3 : m.tackle === 'thigh' ? 0.7 : 1.1, z: (z + held.z) / 2 });
+          const held = men[target];
+          say({ kind: 'grab', actor, target, tackle, holders: men.filter((o) => o.act === 'hold').length, x: (x + held.x) / 2, y: tackle === 'ankle' ? 0.3 : tackle === 'thigh' ? 0.7 : 1.1, z: (z + held.z) / 2 });
           break;
         }
         case 'down': say({ kind: 'land', actor, force: 0.7, x, z }); break;
         default:
       }
     });
+    const r = men.find((m) => m.raider);
+    if (shaken && r) say({ kind: 'breakFree', actor: r.id, holders: shaken, x: r.x, z: r.z });
   }
 }
 
@@ -126,25 +124,23 @@ export interface Shoot {
   scene: (say: Say) => Scene;
   cast: Cast;
   seed: number;
-  /** Metres into the defenders' half. */
-  at: number;
   clip?: string | undefined;
   from?: number | undefined;
 }
 
 /** Runs a scene once through the real choreographer and keeps every frame, so it can be scrubbed both ways. */
-export function shoot(db: MotionDb, skeletons: readonly Skeleton[], { scene: make, cast, seed, at, clip, from = 0 }: Shoot): Take {
+export function shoot(db: MotionDb, skeletons: readonly Skeleton[], { scene: make, cast, seed, clip, from = 0 }: Shoot): Take {
   for (let tried = 0; ; tried++) {
     const said: GameEvent[] = [], scene = make((e) => said.push(e)), { stage, focus, length } = scene, slots = assign(scene, cast);
     const troupe = new Choreographer(db, slots.map((s) => skeletons[s]), seed + tried * 97), witness = new Witness(), frames: Frame[] = [];
-    const raidingSide = sideOf(slots[stage.men.findIndex((m) => m.raider)]), flip = raidingSide === 0 ? 1 : -1;
+    const lead = stage.men.findIndex((m) => m.raider), raidingSide = lead < 0 ? (1 - sideOf(slots[focus])) as Side : sideOf(slots[lead]), flip = raidingSide === 0 ? 1 : -1;
     let total = 0, refused = false;
     while (total < length) {
       said.length = 0;
       stage.step(TICK);
       total += TICK;
       const men: PlayerView[] = stage.men.map((m, i) => ({
-        ...m, side: sideOf(slots[i]), x: (m.x + at) * flip, z: m.z * flip, vx: m.vx * flip, vz: m.vz * flip, dirX: m.dirX * flip, dirZ: m.dirZ * flip, yaw: flip > 0 ? m.yaw : m.yaw + Math.PI,
+        ...m, side: sideOf(slots[i]), x: m.x * flip, z: m.z * flip, vx: m.vx * flip, vz: m.vz * flip, dirX: m.dirX * flip, dirZ: m.dirZ * flip, yaw: flip > 0 ? m.yaw : m.yaw + Math.PI,
       }));
       const v = stage.view, view: RaidView = { ...v, raidingSide, threatX: v.threatX * flip, threatZ: v.threatZ * flip, players: men };
       const dt = TICK * stage.flow, poses = troupe.update(view, dt), events: GameEvent[] = [];
@@ -152,15 +148,16 @@ export function shoot(db: MotionDb, skeletons: readonly Skeleton[], { scene: mak
         const o = { ...e };
         if ('actor' in o) o.actor = slots[o.actor];
         if ('target' in o && o.target >= 0) o.target = slots[o.target];
-        if ('side' in o) o.side = raidingSide;
+        if ('side' in o) o.side = o.side === 0 ? raidingSide : (1 - raidingSide) as Side;
         events.push(o);
       };
-      for (const e of said) cue('x' in e ? { ...e, x: (e.x + at) * flip, z: e.z * flip } : e);
-      witness.look(men, poses, cue);
+      const turned = (e: GameEvent): void => cue('dirX' in e ? { ...e, x: e.x * flip, z: e.z * flip, dirX: e.dirX * flip, dirZ: e.dirZ * flip } : 'x' in e ? { ...e, x: e.x * flip, z: e.z * flip } : e);
+      for (const e of said) turned(e);
+      witness.look(stage.men, poses, turned);
       const own = troupe.actors[focus].clip;
       if (clip && own.style !== clip && own.take !== clip) { refused = true; break; }
       const players = Array.from({ length: TEAM * 2 }, (_, s) => parked(s));
-      men.forEach((m, i) => { players[slots[i]] = { ...m, id: slots[i], slot: slots[i] % TEAM, target: m.target >= 0 ? slots[m.target] : -1 }; });
+      men.forEach((m, i) => { players[slots[i]] = { ...m, id: slots[i], slot: slots[i] % TEAM, target: m.target >= 0 ? slots[m.target] : -1, link: m.link >= 0 ? slots[m.link] : -1 }; });
       frames.push({ view: { ...view, players }, events, dt, ...readActors(troupe, poses, (i) => slots[i]) });
     }
     if (!refused) return { frames, focus: cast.lead, from: Math.round(from / TICK) };

@@ -6,7 +6,7 @@ import { HERO, ROSTER } from '../athlete/roster.ts';
 import { Choreographer, loadMotion } from '../motion/index.ts';
 import type { MotionDb } from '../motion/index.ts';
 import { loadSim, Raid } from '../sim/index.ts';
-import type { RaidOptions, SimModule, SimView } from '../sim/index.ts';
+import type { RaidOptions, SimModule, SimPlayer, SimView } from '../sim/index.ts';
 import { Sound } from '../sound/index.ts';
 import { Stage } from '../stage/index.ts';
 import { WAYS, Writer } from './caps.ts';
@@ -14,7 +14,9 @@ import type { Action } from './caps.ts';
 import { el } from './dom.ts';
 import { Hud } from './hud.ts';
 import type { Line } from './hud.ts';
+import { Caller, Drill, Watch, nameOf } from './guard.ts';
 import { Controls } from './input.ts';
+import { HALVES, LEVELS, Match, RAIDERS, STYLES } from './match.ts';
 import { openPack } from './pack.ts';
 import { Report } from './report.ts';
 import { Session } from './session.ts';
@@ -26,7 +28,9 @@ import { Coach, Lesson } from './teach.ts';
 
 declare const PACK_SIZE: number;
 
-const REST: Input = { moveX: 0, moveZ: 0, touch: false, dodge: false };
+const REST: Input = { moveX: 0, moveZ: 0, touch: false, dodge: false }, PRESS: Input = { ...REST, touch: true };
+/** Seconds the line that says whose raid it is stays up once play has begun. */
+const CALL = 0.9;
 /** Seconds the end of a raid is left alone before the card comes up. */
 const BOW = 1.5;
 
@@ -42,8 +46,8 @@ const quality = (): Quality => {
   return settings.quality ?? (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high');
 };
 
-type Screen = 'title' | 'brief' | 'play' | 'after' | 'end';
-const MAIN: Record<Exclude<Screen, 'play'>, string> = { title: 'play', brief: 'guide', after: 'next', end: 'again' };
+type Screen = 'title' | 'brief' | 'setup' | 'play' | 'after' | 'end';
+const MAIN: Record<Exclude<Screen, 'play'>, string> = { title: 'play', brief: 'guide', setup: 'start', after: 'next', end: 'again' };
 
 class Game {
   private readonly app = el('app');
@@ -67,6 +71,16 @@ class Game {
   private playing = false;
   private session: Session | null = null;
   lesson: Lesson | null = null;
+  drill: Drill | null = null;
+  match: Match | null = null;
+  /** What the player asked for before the guided raids came in between. */
+  private goal: 'match' | 'five' = 'match';
+  private raidNo = 0;
+  private watch = new Watch();
+  private caller = new Caller();
+  private verdict: { title: string; why: string; tone: 'good' | 'bad' | 'plain' } | null = null;
+  /** Leaving half time: the button is pressed for him until the sim has moved on. */
+  private pressing = false;
   private coach = new Coach();
   private story = new Story(false);
   private ended: RaidEnd | null = null;
@@ -120,10 +134,10 @@ class Game {
 
   private wire(): void {
     const press: Record<string, () => void> = {
-      play: () => { if (settings.taught) this.match(); else this.show('brief'); },
-      learn: () => this.show('brief'), setup: () => this.halt(true), guide: () => this.teach(),
-      skip: () => { save({ taught: true }); this.match(); },
-      next: () => this.onward(), again: () => this.match(), leave: () => this.menu(), halt: () => this.halt(true),
+      play: () => this.choose('match'), five: () => this.choose('five'),
+      learn: () => this.show('brief'), settings: () => this.halt(true), guide: () => this.teach(), drill: () => this.practise(),
+      skip: () => { save({ taught: true, guarded: true }); this.choose(this.goal); }, start: () => this.kickOff(), back: () => this.show('title'),
+      next: () => this.onward(), again: () => { if (!this.match) this.five(); else if (this.raid.view.phase === 'over') this.setup(); else this.onward(); }, leave: () => this.menu(), halt: () => this.halt(true),
       resume: () => this.halt(false), quit: () => { this.halt(false); this.menu(); },
     };
     for (const [id, run] of Object.entries(press)) el(id).addEventListener('click', () => { this.sound.wake(); this.sound.tap(); run(); });
@@ -134,11 +148,21 @@ class Game {
       this.sound[id] = settings[id];
       slide.addEventListener('input', () => { this.sound[id] = Number(slide.value) / 100; save({ [id]: this.sound[id] }); });
     }
+    el('set-raider').append(...RAIDERS.map((slot) => { const b = document.createElement('button'); b.value = String(slot); b.textContent = nameOf(slot); return b; }));
+    const pick = (id: string, now: () => string, set: (value: string) => void): void => {
+      const all = [...el(id).querySelectorAll('button')], mark = (): void => all.forEach((b) => { b.classList.toggle('on', b.value === now()); b.setAttribute('aria-pressed', String(b.value === now())); });
+      for (const b of all) b.addEventListener('click', () => { this.sound.wake(); this.sound.tap(); set(b.value); mark(); b.blur(); });
+      mark();
+    };
+    const choice = (): (typeof settings)['match'] => settings.match;
+    pick('set-level', () => choice().level, (v) => save({ match: { ...choice(), level: LEVELS.find((l) => l === v) ?? 'easy' } }));
+    pick('set-minutes', () => String(choice().minutes), (v) => save({ match: { ...choice(), minutes: HALVES.find((m) => String(m) === v) ?? 3 } }));
+    pick('set-raider', () => String(choice().raider), (v) => save({ match: { ...choice(), raider: Number(v) } }));
     for (const b of el('quality').querySelectorAll('button')) {
       b.classList.toggle('on', b.value === quality());
       b.addEventListener('click', () => { if (b.value !== quality()) { save({ quality: b.value as Quality }); location.reload(); } });
     }
-    for (const [id, name] of [['play', 'Play{enter}'], ['guide', 'Guided raid{enter}']] as const) this.writer.say(id, name);
+    for (const [id, name] of [['play', 'Quick match{enter}'], ['guide', 'Guided raid{enter}'], ['start', 'Start{enter}']] as const) this.writer.say(id, name);
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (e.code === 'Escape' || e.code === 'KeyP') { if (this.halted) this.halt(false); else if (this.screen === 'play') this.halt(true); }
@@ -173,20 +197,68 @@ class Game {
   }
 
   menu(): void {
-    this.session = this.lesson = null;
+    this.leave();
     this.sound.sleep();
     this.demo();
     this.show('title');
   }
 
-  match(): void {
-    this.lesson = null;
+  private leave(): void {
+    this.session = this.lesson = this.drill = this.match = null;
+  }
+
+  /** The guided raids come first, once, each before the kind of play it is for. */
+  private choose(goal: 'match' | 'five'): void {
+    this.goal = goal;
+    if (!settings.taught) this.show('brief');
+    else if (goal === 'five') this.five();
+    else this.show('setup');
+  }
+
+  five(): void {
+    this.leave();
     this.session = new Session(settings.level);
     this.begin();
   }
 
+  private setup(): void {
+    this.leave();
+    this.sound.sleep();
+    this.demo();
+    this.goal = 'match';
+    this.show('setup');
+    for (const b of el('set-level').querySelectorAll('button')) b.classList.toggle('on', b.value === settings.match.level);
+  }
+
+  private kickOff(): void {
+    if (settings.guarded) this.play();
+    else this.practise();
+  }
+
+  /** A whole match, on the clock. */
+  play(minutes = settings.match.minutes): void {
+    this.leave();
+    const { level, raider } = settings.match;
+    this.match = new Match(level, minutes, raider);
+    this.playing = true;
+    this.stand({ ...this.match.options(this.seed++), humanSide: query.has('auto') ? -1 : 0 });
+    this.stage.director.portraits = false;
+    this.hud.begin(null, true);
+    this.show('play');
+  }
+
+  practise(): void {
+    this.leave();
+    this.drill = new Drill();
+    this.playing = true;
+    this.stand({ seed: this.seed++, difficulty: 'easy', humanSide: 0, humanSlot: HERO, mode: 'lesson', raidingSide: 1, raiderSlot: HERO });
+    this.hud.begin(null, false);
+    this.show('play');
+    this.raid.teach('watch');
+  }
+
   teach(): void {
-    this.session = null;
+    this.leave();
     this.lesson = new Lesson();
     this.begin();
   }
@@ -205,22 +277,35 @@ class Game {
       seed: this.seed++, difficulty: s?.difficulty ?? 'easy', humanSide: query.has('auto') ? -1 : 0, humanSlot: HERO, raiderSlot: HERO, mode: s ? 'raid' : 'lesson',
       ...s?.carry,
     });
-    this.hud.begin(s);
+    this.hud.begin(s, false);
     this.show('play');
   }
 
   private stand(options: RaidOptions): void {
-    this.over = 0;
-    this.ended = null;
     this.raid?.dispose();
     this.raid = new Raid(this.sim, options);
-    this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed);
-    this.report.begin();
+    this.stage.director.portraits = true;
+    this.fresh();
     this.controls.clear();
   }
 
+  /** Everything that starts over with each raid, whether it follows a card or the raid before it. */
+  private fresh(): void {
+    this.over = 0;
+    this.ended = this.verdict = null;
+    this.pressing = false;
+    this.raidNo = this.raid.view.raidNumber;
+    this.watch = new Watch();
+    this.caller = new Caller();
+    this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed + this.raidNo);
+    this.report.begin();
+  }
+
   private onward(): void {
-    if (this.lesson) { if (this.ended?.result === 'escape') this.match(); else this.teach(); }
+    const { goal } = this;
+    if (this.match) { this.pressing = true; this.show('play'); }
+    else if (this.drill) { if (this.ended?.result === 'caught') { if (goal === 'match' && settings.taught) this.play(); else this.choose(goal); } else this.practise(); }
+    else if (this.lesson) { if (this.ended?.result !== 'escape') this.teach(); else if (goal === 'five') this.five(); else if (settings.guarded) this.show('setup'); else this.practise(); }
     else if (this.session?.over) this.close(this.session);
     else this.begin();
   }
@@ -240,14 +325,16 @@ class Game {
 
   /** Advances whole ticks, then poses and draws once. */
   advance(ticks: number, draw = true): void {
-    const { raid, stage } = this, v = raid.view;
+    const { raid, stage } = this, v = raid.view, side = raid.options.humanSide;
+    this.controls.guard(this.playing && side >= 0 && v.raidingSide !== side);
     this.happened.length = 0;
     let dilated = 0;
     for (let i = 0; i < ticks; i++) {
-      raid.step(this.playing ? this.controls.read(stage.cameraYaw) : REST);
+      raid.step(!this.playing ? REST : this.pressing && v.tick % 2 ? PRESS : this.controls.read(stage.cameraYaw));
       for (const e of raid.events) this.happened.push(ticks > 1 ? { ...e } : e);
       dilated += v.flow * stage.pace * TICK;
     }
+    if (v.raidNumber !== this.raidNo) this.follow(v);
     const real = ticks * TICK, poses = this.troupe.update(v, dilated);
     stage.update(v, this.happened, poses, real);
     this.athletes.forEach((a, i) => {
@@ -259,18 +346,54 @@ class Game {
     if (this.playing) {
       this.sound.update(v, this.happened, real, stage.cameraYaw);
       this.guide(v, real);
-      this.hud.update(v, this.happened, this.line, stage.camera, this.width, this.height);
+      this.hud.update(v, this.happened, this.line, stage.camera, this.width, this.height, real);
       this.story.update(v, this.happened, ticks);
     }
     this.finish(real);
     if (draw) stage.render();
   }
 
+  /** The next raid of a match has begun by itself. */
+  private follow(v: SimView): void {
+    this.fresh();
+    this.happened.length = 0;
+    this.coach = new Coach();
+    this.story = new Story(v.doOrDie);
+    this.hud.clear();
+    if (this.screen === 'end') this.show('play');
+  }
+
+  /** Whose raid it is as it begins, and what came of it as it ends. */
+  private announce(v: SimView): void {
+    const { hud, verdict } = this;
+    if (!this.match) { hud.announce('', '', 'plain'); return; }
+    if (v.phase === 'intro' || (v.phase === 'raid' && v.time < CALL)) {
+      const guards = v.players[v.me >= 0 ? v.me : v.raider].side !== v.raidingSide, man = nameOf(v.raider);
+      const must = v.doOrDie ? ' Do-or-die: he must score.' : '';
+      hud.announce(guards ? 'You defend' : 'You raid', guards ? `${man}: ${STYLES[v.style].toLowerCase()}.${must}` : v.doOrDie ? `${man}. Do-or-die: you must score.` : `${man} goes in.`, 'plain', guards);
+    } else if (verdict && this.screen === 'play') hud.announce(verdict.title, verdict.why, verdict.tone);
+    else hud.announce('', '', 'plain');
+  }
+
   /** What the one line on the screen says now. */
   private guide(v: SimView, dt: number): void {
-    const { lesson, line, coach } = this, me = v.players[v.raider];
+    const { lesson, drill, line, coach } = this, me = v.players[v.raider], own: SimPlayer | undefined = v.players[v.me];
     line.now = false;
     line.want = null;
+    if (drill && own) {
+      const step = drill.update(v, this.happened, own, dt);
+      if (step) this.raid.teach(step);
+      line.text = drill.say;
+      line.now = drill.now;
+      line.want = drill.want;
+      return;
+    }
+    if (own && own.side !== v.raidingSide) {
+      this.watch.update(v, this.happened, own, dt);
+      this.caller.update(v, this.happened, own, dt);
+      line.text = this.caller.say;
+      return;
+    }
     if (lesson) {
       const step = lesson.update(v, this.happened, me, dt);
       if (step) this.raid.teach(step);
@@ -284,12 +407,52 @@ class Game {
   }
 
   private finish(real: number): void {
-    for (const e of this.happened) if (e.kind === 'raidEnd') this.ended = { ...e };
-    const { phase } = this.raid.view;
+    const v = this.raid.view, { phase } = v;
+    for (const e of this.happened) if (e.kind === 'raidEnd') { this.ended = { ...e }; if (this.playing && this.match) this.settle(this.match, this.ended, v); }
+    if (this.playing) this.announce(v);
     if (phase !== 'result' && phase !== 'over') return;
     this.over += real;
     if (!this.playing) { if (this.over > 3.5) this.demo(); }
+    else if (this.match) { if (this.screen === 'play' && !this.pressing && this.over > BOW && (v.interval || phase === 'over')) this.pause(this.match, v); }
     else if (this.screen === 'play' && this.over > BOW && this.ended) this.tell(this.ended);
+  }
+
+  /** Counts a raid of a match and finds the words for it. */
+  private settle(match: Match, end: RaidEnd, v: SimView): void {
+    const down = v.players.filter((p) => p.onMat && p.side !== v.raidingSide), lost = end.result !== 'escape' && end.result !== 'empty';
+    const swept = lost ? v.players.filter((p) => p.onMat && p.side === v.raidingSide).length === 1 : end.result === 'escape' && down.every((p) => p.touched);
+    const got = match.finish(end, v, swept), guards = v.raidingSide !== 0, mine = got[0], theirs = got[1];
+    const said = guards ? this.watch.explain(end, v) : explain(this.story, end, { result: end.result, mine, theirs, allOut: swept && mine > theirs, back: 0 });
+    const title = swept && !said.title.startsWith('All out') ? `All out! ${Math.max(mine, theirs)} to ${mine > theirs ? 'you' : 'them'}` : said.title;
+    const why = !guards && end.result === 'empty' ? `No touch, and nobody is out.${this.raid.aftermath.empties === 2 ? ' Your next raid must score.' : ''}` : said.why;
+    this.verdict = { title, why, tone: mine > theirs || (guards && end.result === 'empty') ? 'good' : theirs > mine ? 'bad' : 'plain' };
+    void this.report.send(quality(), this.stage.stats.scale, end.result, this.story, { ...said, title, tip: '', word: null }, v.raidNumber);
+  }
+
+  /** Half time and full time. */
+  private pause(match: Match, v: SimView): void {
+    const [mine, theirs] = v.score, full = v.phase === 'over', gap = Math.abs(mine - theirs), { level } = match;
+    el('end-match').textContent = full ? 'Full time' : 'Half time';
+    el('end-title').textContent = full ? (mine > theirs ? 'You win!' : mine < theirs ? 'They win' : 'A draw') : mine > theirs ? `You lead by ${gap}` : mine < theirs ? `${gap} behind` : 'All level';
+    this.scores(mine, theirs);
+    el('end-raids').replaceChildren();
+    const [a, b] = match.tale;
+    el('end-tale').querySelector('tbody')!.replaceChildren(...([['Raid points', 'raidPoints'], ['Tackle points', 'tacklePoints'], ['Raiders stopped', 'stops'], ['All outs', 'allOuts']] as const).map(([name, key]) => {
+      const row = document.createElement('tr');
+      for (const text of [a[key], name, b[key]]) row.insertCell().textContent = String(text);
+      return row;
+    }));
+    const up = LEVELS[LEVELS.indexOf(level) + 1], won = full && mine > theirs;
+    if (won && up) save({ match: { ...settings.match, level: up } });
+    el('end-note').textContent = [match.best?.text ?? (full ? '' : 'Nothing big yet.'), full ? (won && up ? `Next match: ${up}.` : mine === theirs ? 'Three extra raids each could not split you.' : '') : 'You change ends now. Your half is still the near one.'].filter(Boolean).join(' ');
+    this.writer.say('again', full ? 'Play again{enter}' : 'Second half{enter}');
+    this.show('end');
+  }
+
+  private scores(mine: number, theirs: number): void {
+    const [a, b] = el('end-score').querySelectorAll('b');
+    a.textContent = String(mine);
+    b.textContent = String(theirs);
   }
 
   private tell(end: RaidEnd): void {
@@ -297,12 +460,18 @@ class Game {
     const tally: Tally = session?.finish(end.result, this.raid.view.score, this.raid.aftermath) ?? { result: end.result, mine: end.points, theirs: 0, allOut: false, back: 0 };
     const account = explain(story, end, tally);
     void this.report.send(quality(), this.stage.stats.scale, end.result, story, account, session ? session.raids.length : 0);
-    if (lesson) {
+    if (this.drill) {
+      const got = end.result === 'caught';
+      if (got) save({ guarded: true });
+      this.write(got ? { title: 'That is a tackle', why: 'You stayed out of his reach, waited until he turned his back, and went when the ring was full.', tip: 'He will not turn his back for you in a match. Wait for a miss, a deep step or a short breath, and get round to the side he is not watching.', word: null } : { title: 'He got away', why: 'He was over the line before you had him.', tip: 'One more time.', word: null });
+      el('now').textContent = '';
+      this.writer.say('next-name', got ? (this.goal === 'match' && settings.taught ? 'Start the match{enter}' : 'Go on{enter}') : 'Try again{enter}');
+    } else if (lesson) {
       const home = end.result === 'escape';
       if (home) save({ taught: true });
       this.write(!home ? { title: 'Out of breath', why: 'You had your touch, but the breath ended before you were back over the middle line.', tip: 'One more time: after the dodge, run straight back with {move}', word: null } : { title: 'That is a raid', why: 'Cross, touch, get home on one breath. A point only counts once you are back.', tip: 'Now they play for real: they set bait, close in and shut the way home. Watch them before you go.', word: null });
-      el('now').textContent = home ? `Next: five raids to win a match you are losing 0\u2013${Session.deficit(settings.level)}.` : '';
-      this.writer.say('next-name', home ? 'Start the match{enter}' : 'Try again{enter}');
+      el('now').textContent = home ? (this.goal === 'five' ? `Next: five raids to win a match you are losing 0\u2013${Session.deficit(settings.level)}.` : settings.guarded ? '' : 'Next: how to stop one.') : '';
+      this.writer.say('next-name', home ? (this.goal === 'five' ? 'Start the match{enter}' : 'Go on{enter}') : 'Try again{enter}');
     } else if (session) {
       this.write(account);
       el('now').textContent = this.standing(session, tally);
@@ -333,9 +502,8 @@ class Game {
     save({ level });
     el('end-match').textContent = `Match ${s.level + 1}`;
     el('end-title').textContent = s.won ? 'You turned it round' : s.score[0] === s.score[1] ? 'Level at the whistle' : 'They held on';
-    const [mine, theirs] = el('end-score').querySelectorAll('b');
-    mine.textContent = String(s.score[0]);
-    theirs.textContent = String(s.score[1]);
+    this.scores(s.score[0], s.score[1]);
+    el('end-tale').querySelector('tbody')!.replaceChildren();
     el('end-raids').replaceChildren(...s.raids.map((r) => {
       const li = document.createElement('li'), b = document.createElement('b');
       li.className = r.mine ? 'good' : r.theirs ? 'bad' : '';

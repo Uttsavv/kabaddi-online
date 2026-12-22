@@ -33,6 +33,55 @@ impl World {
         let p = &self.p[i];
         p.active() && !p.human && p.act == Act::Move && p.brain.job != Job::Go
     }
+
+    /// How surely a tackle man `i` started now would hold, 0 to 1: how near he is, and everything the raider is giving away.
+    pub fn hold_odds(&self, i: usize) -> f32 {
+        let (d, r) = (&self.p[i], self.r());
+        if self.phase != Phase::Raid || !d.active() || !self.crossed || r.pos.x < 0.3 {
+            return 0.0;
+        }
+        let gap = r.pos - d.pos;
+        let hold = T.hold(self.choose_tackle(i));
+        let reach = hold.speed * (hold.active + 0.04) + hold.reach;
+        if r.act == Act::Struggle {
+            return ramp(gap.len(), reach, reach - 0.4);
+        }
+        let flight = T.human_windup + (gap.len() - hold.reach).max(0.0) / hold.speed;
+        let near = ramp((gap + r.vel * (flight * 0.6)).len(), reach + 0.05, reach - 0.35) * ramp(gap.len(), reach + 0.3, reach - 0.1);
+        if self.guided() {
+            return near * if self.lesson == Lesson::Open { 1.0 } else { 0.1 };
+        }
+        let busy = match r.act {
+            Act::Dodge | Act::Leap | Act::Slide => return 0.05 * near,
+            Act::Strike if !r.live && !r.hit && r.act_t > r.act_hit => 0.75,
+            Act::Strike => 0.4,
+            // A fake looks like a reach, and his weight is still under him.
+            Act::Feint => 0.3,
+            _ => 0.0,
+        };
+        let sees = r.facing().dot((-gap).norm_or(r.facing()));
+        let mates = self
+            .defenders()
+            .filter(|&j| j != i && self.p[j].active() && (self.p[j].pos - r.pos).len() < 2.5 && matches!(self.p[j].act, Act::Move | Act::Windup | Act::Tackle))
+            .count();
+        let given = [
+            busy,
+            T.odds[0] * ramp(sees, 0.8, -0.1),
+            T.odds[1] * ramp(r.pos.x, 4.7, 6.1),
+            T.odds[2] * ramp(self.squad.still_t, 0.4, 1.4),
+            T.odds[3] * ramp(self.breath, 9.0, 2.0),
+            T.odds[4] * ramp(self.side_line() - r.pos.z.abs(), 1.7, 0.5),
+            T.odds[5] * ramp(r.stamina, 0.8, 0.2),
+            T.odds[6] * mates.min(3) as f32,
+            if d.link >= 0 { T.odds[7] } else { 0.0 },
+        ];
+        let kept = given.into_iter().fold(1.0 - T.odds[8], |k, g| k * (1.0 - g));
+        // So near his own line he only has to step back over it.
+        let far = lerp(0.25, 1.0, ramp(r.pos.x, 1.6, 3.4));
+        // Just in, he is fresh and watching for exactly this.
+        let fresh = lerp(T.fresh[0], 1.0, ramp(self.time, T.fresh[1], T.fresh[2]));
+        near * far * fresh * T.odds_top * ramp(1.0 - kept, T.odds_span[self.config.skill as usize][0], T.odds_span[self.config.skill as usize][1])
+    }
 }
 
 impl Sim {
@@ -56,17 +105,11 @@ impl Sim {
         match p.act {
             Act::Move => {
                 if raid && p.buf_touch > 0 && p.human {
-                    let kind = self.choose_tackle(i);
-                    self.wind_up(i, kind, T.human_windup, false);
+                    self.go_in(i);
                     return;
                 }
                 if raid && p.buf_dodge > 0 && p.human {
-                    if p.wish.len() < 0.3 {
-                        let kind = self.choose_tackle(i);
-                        self.wind_up(i, kind, T.sham + 0.1, true);
-                    } else {
-                        hop_back(p, rpos);
-                    }
+                    hop_back(p, rpos);
                     return;
                 }
                 let mut stick = input.stick;
@@ -85,7 +128,7 @@ impl Sim {
             }
             Act::Windup => {
                 p.intent = toward(p.intent, 1.0, 5.0 * dt);
-                if p.sham && p.act_t > T.sham || p.human && p.buf_dodge > 0 {
+                if p.human && p.buf_dodge > 0 {
                     hop_back(p, rpos);
                     return;
                 }
@@ -93,7 +136,7 @@ impl Sim {
                 let creep = if gap.len() > T.hold(p.tackle).range * 0.8 { 1.7 } else { 0.3 };
                 locomote(p, gap.norm_or(V2::ZERO), gap.yaw(), &T.defend, creep, dt);
                 p.pos += p.vel * dt;
-                if p.act_t >= p.act_span && !p.sham {
+                if p.act_t >= p.act_span {
                     self.launch(i);
                 }
             }
@@ -159,18 +202,35 @@ impl Sim {
         p.pos += p.vel * dt;
     }
 
-    pub(crate) fn wind_up(&mut self, i: usize, kind: TackleKind, span: f32, sham: bool) {
+    pub(crate) fn wind_up(&mut self, i: usize, kind: TackleKind, span: f32) {
         let raider = self.raider as i8;
         let p = &mut self.p[i];
         p.buf_touch = 0;
         p.buf_dodge = 0;
         p.tackle = kind;
         p.target = raider;
-        p.sham = sham;
         p.sprawl = false;
         p.intent = p.intent.max(0.6);
         p.start(Act::Windup, span, 0.0);
         self.telegraph(i);
+    }
+
+    /// A person goes. A robot raider who sees it coming moves in time; one caught at a bad moment does not, as surely as the odds said.
+    fn go_in(&mut self, i: usize) {
+        let odds = self.hold_odds(i);
+        let kind = self.choose_tackle(i);
+        let held = self.r().act == Act::Struggle;
+        self.wind_up(i, kind, if held { 0.1 } else { T.human_windup });
+        self.p[i].odds = odds;
+        self.p[i].steer = T.human_steer * 0.5;
+        if !held && !self.r().human {
+            let flight = ((self.r().pos - self.p[i].pos).len() - T.hold(kind).reach).max(0.0) / T.hold(kind).speed;
+            let sure = if self.guided() { self.lesson == Lesson::Open } else { self.rng.chance(odds) };
+            self.pilot.watch = i as i8;
+            self.pilot.dodge_at = if sure { -1.0 } else { (T.human_windup + flight - 0.12).max(0.0) };
+            self.p[i].steer = if sure { T.human_steer } else { 0.0 };
+        }
+        self.follow_in(i, odds);
     }
 
     fn launch(&mut self, i: usize) {
@@ -223,7 +283,7 @@ impl Sim {
             return;
         }
         if p.human && p.live {
-            p.dir = V2::from_yaw(turn(p.dir.yaw(), (r.pos - p.pos).yaw(), T.human_steer * dt));
+            p.dir = V2::from_yaw(turn(p.dir.yaw(), (r.pos - p.pos).yaw(), p.steer * dt));
             p.vel = p.dir * p.vel.len();
         }
         p.pos += p.vel * dt;
@@ -242,7 +302,17 @@ impl Sim {
         if p.act_t >= p.act_span {
             p.live = false;
             p.vel = p.vel * 0.5;
-            p.start(Act::Whiff, if p.sprawl { 0.25 } else { hold.whiff }, 0.0);
+            p.start(
+                Act::Whiff,
+                if p.sprawl {
+                    0.25
+                } else if p.human {
+                    hold.whiff + T.rash * (1.0 - p.odds)
+                } else {
+                    hold.whiff
+                },
+                0.0,
+            );
             let (tackle, pos) = (p.tackle, p.pos);
             let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: self.raider as i8, tackle, pos, ..Event::default() };
             self.emit(e);

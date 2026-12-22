@@ -105,6 +105,37 @@ test('in real raids the view keeps everybody in it while it moves', async () => 
   assert.ok(tally.raider > 2000 && tally.seen / tally.men > 0.995);
 });
 
+test('defending, the view holds all seven, the raider and the midline, with his own man low and near the middle', async () => {
+  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm'))), n = { ticks: 0, raider: 0, line: 0, men: 0, all: 0, own: 0, low: 0 };
+  for (let seed = 1; seed <= 24; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: 'normal', humanSide: 0, humanSlot: 3, mode: 'match', half: 60, raidingSide: 1 }), d = new kit.Director(), v = raid.view;
+    d.aspect = SCREENS[seed % 3]![0] / SCREENS[seed % 3]![1];
+    let last = d.position.clone();
+    for (let i = 0; i < 60 * 40 && v.phase !== 'result'; i++) {
+      const own = v.players[v.me]!, r = v.players[v.raider]!, near = Math.hypot(own.x - r.x, own.z - r.z);
+      // He shadows the raider across the mat, which carries him as far as a person would go.
+      raid.step({ moveX: 0, moveZ: near > 2.5 ? Math.sign(r.z - own.z) : 0, touch: false, dodge: near < 1.7 && i % 40 < 3 });
+      d.update(v, raid.events, DT);
+      if (v.phase !== 'raid') { last = d.position.clone(); continue; }
+      const me = v.players[v.me]!, at = seen(d, me.x, 0.9, me.z);
+      assert.equal(d.cut, false);
+      assert.ok(d.position.distanceTo(last) < 0.25, `seed ${seed} tick ${v.tick}: the view jumped`);
+      assert.ok(d.position.clone().set(1, 0, 0).applyQuaternion(d.quaternion).z > 0.9999, 'turned');
+      last = d.position.clone();
+      n.ticks++;
+      if (inFrame(seen(d, r.x, 0, r.z), 1) && inFrame(seen(d, r.x, 1.8, r.z), 1)) n.raider++;
+      if (inFrame(seen(d, 0, 0, 0), 1)) n.line++;
+      if (inFrame(at, 0.35)) n.own++;
+      if (at && Math.abs(at[0]) < 0.6) n.low++;
+      for (const p of v.players) if (p.side !== r.side && p.onMat && !p.touched) { n.all++; if (inFrame(seen(d, p.x, 0.9, p.z), 1)) n.men++; }
+    }
+    raid.dispose();
+  }
+  const part = (k: number, of: number): string => ((100 * k) / of).toFixed(1);
+  console.log(`defending, ${n.ticks} ticks: raider ${part(n.raider, n.ticks)}%, midline ${part(n.line, n.ticks)}%, defenders ${part(n.men, n.all)}%, own man low ${part(n.own, n.ticks)}% and central ${part(n.low, n.ticks)}%`);
+  assert.ok(n.ticks > 3000 && n.raider / n.ticks > 0.995 && n.line / n.ticks > 0.97 && n.men / n.all > 0.97 && n.own / n.ticks > 0.9 && n.low / n.ticks > 0.9);
+});
+
 test('the midline comes into view by the time he is two thirds of the way home', () => {
   const d = new kit.Director(), raid = kit.blank(), r = raid.players[0]!;
   for (const x of [2.7, 2, 1, 0.2]) { r.x = x; settle(d, raid); for (const z of [-3, 0, 3]) assert.ok(inFrame(seen(d, 0, 0, z)), `from ${x}`); }

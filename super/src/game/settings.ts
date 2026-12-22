@@ -8,6 +8,10 @@ interface Saved {
   taught: boolean;
   /** Which match of the ladder comes next, counted from 0. */
   level: number;
+  /** The guided defence has been finished or skipped. */
+  guarded: boolean;
+  /** How the player last set up a quick match. */
+  match: { level: 'easy' | 'normal' | 'hard'; minutes: number; raider: number };
   /** How often each one-line hint has been shown. */
   hints: Record<string, number>;
   /** Kabaddi words already explained. */
@@ -15,7 +19,7 @@ interface Saved {
 }
 
 const KEY = 'super.settings';
-const FRESH: Saved = { volume: 0.8, music: 0.8, quality: null, taught: false, level: 0, hints: {}, words: [] };
+const FRESH: Saved = { volume: 0.8, music: 0.8, quality: null, taught: false, guarded: false, match: { level: 'easy', minutes: 3, raider: 3 }, level: 0, hints: {}, words: [] };
 
 function read(): Saved {
   try {

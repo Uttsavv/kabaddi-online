@@ -15,8 +15,12 @@ struct Record {
 }
 
 fn record(style: Style, level: Difficulty) -> Record {
-    let all: Vec<Tally> = (1..=RAIDS).map(|k| play(raid(k + 5000, level, 7), Some(&mut Human::new(style, k)))).collect();
-    let share = |f: &dyn Fn(&Tally) -> bool| all.iter().filter(|t| f(t)).count() as f32 * 100.0 / RAIDS as f32;
+    let all: Vec<Tally> = (1..=RAIDS)
+        .map(|k| play(raid(k + 5000, level, 7), Some(&mut Human::new(style, k))))
+        .collect();
+    let share = |f: &dyn Fn(&Tally) -> bool| {
+        all.iter().filter(|t| f(t)).count() as f32 * 100.0 / RAIDS as f32
+    };
     let mut seconds: Vec<f32> = all.iter().map(|t| t.seconds).collect();
     seconds.sort_by(f32::total_cmp);
     Record {
@@ -31,11 +35,25 @@ fn record(style: Style, level: Difficulty) -> Record {
 
 #[test]
 fn a_decent_player_gets_what_the_design_says() {
-    for (level, want) in [(Difficulty::Easy, [55.0, 25.0, 20.0]), (Difficulty::Normal, [42.0, 30.0, 28.0]), (Difficulty::Hard, [34.0, 33.0, 33.0])] {
+    for (level, want) in [
+        (Difficulty::Easy, [55.0, 25.0, 20.0]),
+        (Difficulty::Normal, [42.0, 30.0, 28.0]),
+        (Difficulty::Hard, [34.0, 33.0, 33.0]),
+    ] {
         let r = record(Style::Decent, level);
         let got = [r.scored, r.empty, r.lost];
-        println!("{} {got:?} hands {:.2} super {:.1} median {:.1}", level.name(), r.hands, r.super_raids, r.median);
-        assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 7.0), "{}: {got:?}, wanted {want:?}", level.name());
+        println!(
+            "{} {got:?} hands {:.2} super {:.1} median {:.1}",
+            level.name(),
+            r.hands,
+            r.super_raids,
+            r.median
+        );
+        assert!(
+            got.iter().zip(want).all(|(g, w)| (g - w).abs() < 7.0),
+            "{}: {got:?}, wanted {want:?}",
+            level.name()
+        );
         assert!(r.hands < 1.1 && r.super_raids < 5.0);
         assert!((11.0..20.0).contains(&r.median), "median {}", r.median);
     }
@@ -44,10 +62,27 @@ fn a_decent_player_gets_what_the_design_says() {
 #[test]
 fn brains_beat_thumbs() {
     for level in Difficulty::ALL {
-        let [new, decent, expert, masher, straight] = [Style::Newcomer, Style::Decent, Style::Expert, Style::Masher, Style::Straight].map(|s| record(s, *level));
-        assert!(new.scored + 6.0 < decent.scored && decent.scored + 6.0 < expert.scored, "{}", level.name());
+        let [new, decent, expert, masher, straight] = [
+            Style::Newcomer,
+            Style::Decent,
+            Style::Expert,
+            Style::Masher,
+            Style::Straight,
+        ]
+        .map(|s| record(s, *level));
+        assert!(
+            new.scored + 6.0 < decent.scored && decent.scored + 6.0 < expert.scored,
+            "{}",
+            level.name()
+        );
         for fool in [&masher, &straight] {
-            assert!(fool.scored < decent.scored - 9.0 && fool.lost > decent.lost + 25.0, "{}: {} and {}", level.name(), fool.scored, fool.lost);
+            assert!(
+                fool.scored < decent.scored - 9.0 && fool.lost > decent.lost + 25.0,
+                "{}: {} and {}",
+                level.name(),
+                fool.scored,
+                fool.lost
+            );
         }
     }
 }

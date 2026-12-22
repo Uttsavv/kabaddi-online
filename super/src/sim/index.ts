@@ -1,7 +1,7 @@
 import type { ACTS, COURT, GameEvent, Input, LIMBS, PLAYS, PlayerView, RaidView, ROLES, Side, TACKLES } from '../contract';
 import {
   ACT, DIFFICULTY, EVENT, EVENT_FIELD as E, EVENT_STRIDE, EVENTS_AT, HEAD as H, LESSON, LIMB, MODE, PHASE, PLAY, PLAYER as P, PLAYER_STRIDE,
-  PLAYERS_AT, RESULT, ROLE, SKILL, TACKLE, VIEW_LENGTH,
+  PLAYERS_AT, RESULT, ROLE, SKILL, STYLE, TACKLE, VIEW_LENGTH,
 } from './abi';
 import type { COURT_CHECK } from './abi';
 
@@ -22,6 +22,9 @@ export type ContractAgrees = [
 export type Difficulty = (typeof DIFFICULTY)[number];
 export type Skill = (typeof SKILL)[number];
 
+/** How a robot raider likes to work. */
+export type Style = (typeof STYLE)[number];
+
 export type LessonStep = (typeof LESSON)[number];
 
 export interface SimPlayer extends PlayerView {
@@ -33,6 +36,8 @@ export interface SimPlayer extends PlayerView {
   baiting: boolean;
   /** 0 to 1, how surely a touch thrown at him now would land. 1 when he is off balance; 0 for a man nobody can touch. */
   open: number;
+  /** 0 to 1, how surely a tackle he started now would hold. 0 for the raider and his side. */
+  hold: number;
 }
 
 /** What carries over to the next raid of a run. Both teams are listed as slots on the mat. */
@@ -59,6 +64,18 @@ export interface SimView extends RaidView {
   /** Points he brings home if he gets there now. */
   stake: number;
   lesson: LessonStep;
+  heading: 1 | -1;
+  me: number;
+  /** Who a press of swap would hand over to, or -1. */
+  relief: number;
+  /** Seconds left in this half. */
+  clock: number;
+  half: 1 | 2;
+  /** Half time: the result of the last raid stays up until somebody presses on or the break is over. */
+  interval: boolean;
+  /** Raids past full time, two at a time, while the scores are level. */
+  extra: number;
+  style: Style;
   players: readonly SimPlayer[];
 }
 
@@ -79,15 +96,22 @@ export interface RaidOptions {
   empties?: number;
   /** How well a robot raids. Follows the difficulty when left out. */
   raiderSkill?: Skill;
+  /** Seconds in each half of a match. Without it a match is counted in raids. */
+  half?: number;
+  /** Slot who raids for a side whenever he is on the mat; the others only when he is out. Left out, a side's best men take turns. */
+  captains?: readonly [number | null, number | null];
+  /** How a robot raids. In a match each man has his own way. */
+  style?: Style;
   /** Length of a match in raids, both sides counted. A full match when left out. */
   raids?: number;
 }
 
 interface Exports {
   memory: WebAssembly.Memory;
-  create(seed: number, difficulty: number, skill: number, mode: number, mats: number, side: number, raiderSlot: number, raids: number, empties: number): number;
+  create(seed: number, difficulty: number, skill: number, mode: number, mats: number, side: number, raiderSlot: number, raids: number, empties: number, half: number, captains: number, style: number): number;
   teach(session: number, lesson: number): void;
   seat(session: number, side: number, current: number): number;
+  relief(session: number, side: number, current: number): number;
   destroy(session: number): void;
   control(session: number, player: number, x: number, z: number, buttons: number): void;
   step(session: number): void;
@@ -113,13 +137,14 @@ type MutableView = Omit<Writable<SimView>, 'score' | 'players'> & { score: [numb
 const TEAM = 7;
 const EVERYONE = [0, 1, 2, 3, 4, 5, 6];
 const mask = (slots: readonly number[] | null | undefined): number => (slots ?? EVERYONE).reduce((m, s) => m | (1 << s), 0);
+const captain = (slot: number | null | undefined): number => (slot ?? -1) + 1;
 const slots = (m: number): number[] => EVERYONE.filter((s) => (m >> s) & 1);
 const ROBOT_SKILL: Record<Difficulty, Skill> = { easy: 'rookie', normal: 'competent', hard: 'expert' };
 
 function blankPlayer(): SimPlayer {
   return {
     id: 0, side: 0, slot: 0, role: 'centre', link: -1, raider: false, human: false, onMat: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act: 'ready', actTime: 0,
-    actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', aura: 0, intent: 0, stamina: 1, touched: false, spent: false, baiting: false, open: 0,
+    actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', aura: 0, intent: 0, stamina: 1, touched: false, spent: false, baiting: false, open: 0, hold: 0,
   };
 }
 
@@ -127,7 +152,8 @@ function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, play: 'shape', bonusOn: false, superTackleOn: false, doOrDie: false, danger: 0,
     threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: 0, struggle: 0, score: [0, 0], raider: 0, raidNumber: 1, raids: 1, holders: 0,
-    lobbiesOpen: false, lean: 0, mark: -1, tackler: -1, stake: 0, lesson: 'wait', players: Array.from({ length: TEAM * 2 }, blankPlayer),
+    lobbiesOpen: false, lean: 0, mark: -1, tackler: -1, stake: 0, lesson: 'wait', heading: 1, me: -1, relief: -1, clock: 0, half: 1, interval: false, extra: 0,
+    style: 'any', players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
 
@@ -195,6 +221,8 @@ export class Raid {
   private readonly used = new Map<Kind, number>();
   private floats = new Float32Array(0);
   private seat: number;
+  private seated = 0;
+  private swapped = false;
 
   readonly options: RaidOptions;
 
@@ -207,7 +235,7 @@ export class Raid {
     const raider = options.raiderSlot ?? (humanSide === side ? humanSlot : 0);
     this.session = this.sim.create(
       seed >>> 0, DIFFICULTY.indexOf(difficulty), SKILL.indexOf(skill), MODE.indexOf(mode), mask(onMat?.[0]) | (mask(onMat?.[1]) << TEAM), side, raider,
-      options.raids ?? 0, options.empties ?? 0,
+      options.raids ?? 0, options.empties ?? 0, options.half ?? 0, captain(options.captains?.[0]) | (captain(options.captains?.[1]) << 8), STYLE.indexOf(options.style ?? 'any'),
     );
     this.seat = humanSide === -1 ? -1 : humanSide * TEAM + humanSlot;
     this.read();
@@ -222,6 +250,8 @@ export class Raid {
   get hash(): number { return this.sim.hash(this.session) >>> 0; }
 
   step(input: Input): void {
+    if (input.swap && !this.swapped && this.current.relief >= 0) this.seat = this.current.relief;
+    this.swapped = input.swap === true;
     if (this.seat >= 0) this.control(this.seat, input);
     this.advance();
   }
@@ -266,7 +296,8 @@ export class Raid {
     const own = humanSide * TEAM;
     this.seat = own + humanSlot;
     for (let i = own; i < own + TEAM; i++) if (this.current.players[i].human) this.seat = i;
-    this.takeSeat();
+    this.seated = this.current.raidNumber;
+    this.current.me = this.seat;
   }
 
   dispose(): void {
@@ -318,9 +349,17 @@ export class Raid {
     v.tackler = d[H.tackler];
     v.stake = d[H.stake];
     v.lesson = LESSON[d[H.lesson]];
+    v.heading = d[H.heading] as 1 | -1;
+    v.clock = d[H.clock];
+    v.half = d[H.half] as 1 | 2;
+    v.interval = d[H.interval] !== 0;
+    v.extra = d[H.extra];
+    v.style = STYLE[d[H.style]];
     for (let i = 0; i < v.players.length; i++) readPlayer(v.players[i], d, PLAYERS_AT + i * PLAYER_STRIDE);
     this.readEvents(d);
     this.takeSeat();
+    v.me = this.seat;
+    v.relief = this.seat < 0 ? -1 : this.sim.relief(this.session, this.options.humanSide, this.seat);
   }
 
   private readEvents(d: Float32Array): void {
@@ -348,8 +387,10 @@ export class Raid {
       this.seat = v.raider;
       return;
     }
-    const current = v.phase === 'intro' ? humanSide * TEAM + humanSlot : this.seat;
-    this.seat = this.sim.seat(this.session, humanSide, current);
+    // Every raid starts with his own man, or whoever is nearest when that one is out.
+    if (this.seated !== v.raidNumber) this.seat = humanSide * TEAM + humanSlot;
+    this.seated = v.raidNumber;
+    this.seat = this.sim.seat(this.session, humanSide, this.seat);
   }
 }
 
@@ -384,4 +425,5 @@ function readPlayer(p: SimPlayer, d: Float32Array, at: number): void {
   p.spent = d[at + P.spent] !== 0;
   p.baiting = d[at + P.baiting] !== 0;
   p.open = d[at + P.open];
+  p.hold = d[at + P.hold];
 }

@@ -59,9 +59,15 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "empties0" => out_w.empties[0],
     "empties1" => out_w.empties[1],
     "lesson" => out_w.lesson as u8,
+    "heading" => f.m,
+    "clock" => out_w.clock,
+    "half" => out_w.half_no,
+    "interval" => flag(out_w.interval),
+    "extra" => out_w.extra,
+    "style" => out_w.pilot.style as u8,
 });
 
-fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame, open: f32) {
+fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame, open: f32, hold: f32) {
     "id" => p.id,
     "side" => p.side,
     "slot" => p.slot,
@@ -92,6 +98,7 @@ fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame, open: f32) {
     "spent" => flag(p.spent),
     "baiting" => flag(p.baiting),
     "open" => open,
+    "hold" => hold,
 });
 
 fields!(EVENT, EVENT_LEN, event(e: &Event, f: Frame) {
@@ -118,12 +125,13 @@ pub const PLAYERS_AT: usize = HEAD_LEN;
 pub const EVENTS_AT: usize = PLAYERS_AT + PLAYER_LEN * PLAYERS;
 pub const VIEW_LEN: usize = EVENTS_AT + 1 + EVENT_LEN * MAX_EVENTS;
 
-/// The simulation always raids toward +x; side 1 is shown turned half way round, which keeps left and right true.
+/// The simulation always raids toward +x; a raid the other way is shown turned half way round, which keeps left and right true.
 pub fn write(s: &Sim, out: &mut [f32; VIEW_LEN]) {
-    let f = if s.raiding == 1 { Frame { m: -1.0, turn: PI } } else { Frame { m: 1.0, turn: 0.0 } };
+    let f = if s.mirrored() { Frame { m: -1.0, turn: PI } } else { Frame { m: 1.0, turn: 0.0 } };
     head(out, s, f);
     for (i, p) in s.p.iter().enumerate() {
-        player(&mut out[PLAYERS_AT + i * PLAYER_LEN..], p, f, if s.phase == Phase::Raid && !p.raider && p.side != s.raiding { s.opening(i) } else { 0.0 });
+        let live = s.phase == Phase::Raid && p.side != s.raiding;
+        player(&mut out[PLAYERS_AT + i * PLAYER_LEN..], p, f, if live { s.opening(i) } else { 0.0 }, if live { s.hold_odds(i) } else { 0.0 });
     }
     out[EVENTS_AT] = s.event_count as f32;
     for (i, e) in s.events[..s.event_count].iter().enumerate() {

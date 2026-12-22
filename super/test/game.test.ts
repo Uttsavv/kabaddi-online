@@ -7,12 +7,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import type { GameEvent, Play, PlayerView, RaidView, Tackle } from '../src/contract.ts';
 
-type Kit = typeof import('../src/game/session') & typeof import('../src/game/story') & typeof import('../src/contract');
+type Kit = typeof import('../src/game/session') & typeof import('../src/game/story') & typeof import('../src/contract') & typeof import('../src/game/match') & typeof import('../src/game/guard') & typeof import('../src/sim');
 
 const root = fileURLToPath(new URL('..', import.meta.url)), out = mkdtempSync(join(tmpdir(), 'game-'));
 after(() => rmSync(out, { recursive: true, force: true }));
 await build({
-  stdin: { contents: ['game/session', 'game/story', 'contract'].map((f) => `export * from './src/${f}';`).join('\n'), resolveDir: root, loader: 'ts' },
+  stdin: { contents: ['game/session', 'game/story', 'game/match', 'game/guard', 'sim', 'contract'].map((f) => `export * from './src/${f}';`).join('\n'), resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: join(out, 'kit.mjs'), logLevel: 'error',
 });
 const kit = (await import(pathToFileURL(join(out, 'kit.mjs')).href)) as Kit;
@@ -87,6 +87,61 @@ test('a raid that comes home early, empty or over the edge says which', () => {
   assert.match(told([['shape']], end('out'), { players: [{ ...player(0), x: -0.5 }] }, true).title, /Do-or-die/);
   assert.match(told([['shape']], end('out')).title, /side line/);
   assert.match(told([['shape']], end('empty')).why, /nobody is out/);
+});
+
+test('the clock says which half it is, and that the last raid is played out', () => {
+  assert.equal(kit.clockText({ clock: 124.2, half: 1, extra: 0 }), '1st half 2:05');
+  assert.equal(kit.clockText({ clock: 0, half: 2, extra: 0 }), '2nd half, last raid');
+  assert.equal(kit.clockText({ clock: 0, half: 2, extra: 1 }), 'Extra raids');
+});
+
+test('a match adds up both teams and remembers its biggest moment', () => {
+  const m = new kit.Match('normal', 3, 3), at = (score: [number, number], raidingSide: 0 | 1, raider: number) => ({ score, raidingSide, raider, clock: 60, half: 1, extra: 0 });
+  assert.deepEqual(m.finish(end('escape', 1), at([1, 0], 0, 3), false), [1, 0]);
+  m.finish(end('caught', 2, { side: 0, superTackle: true }), at([3, 0], 1, 10), false);
+  assert.match(m.best!.text, /super tackle on Aman/);
+  m.finish(end('escape', 5, { superRaid: true }), at([3, 5], 1, 10), true);
+  assert.match(m.best!.text, /super raid, 5 points to them/);
+  assert.deepEqual([m.tale[0], m.tale[1]], [{ raidPoints: 1, tacklePoints: 2, stops: 1, allOuts: 0 }, { raidPoints: 5, tacklePoints: 0, stops: 0, allOuts: 1 }]);
+});
+
+test('a defender is told what his own choice did', () => {
+  type V = import('../src/sim').SimView;
+  const seat = { ...player(2), human: true, raider: false, touched: false, spent: false, baiting: false, open: 0, hold: 0 };
+  const scene = (hold: number, act: PlayerView['act']): V => ({ ...view({ raidingSide: 1 }), raider: 10, me: 2, relief: -1, lobbiesOpen: false, players: Array.from({ length: 14 }, (_, i) => ({ ...seat, ...player(i), human: i === 2, raider: i === 10, hold: i === 2 ? hold : 0, act: i === 2 ? act : 'move' })) } as unknown as V);
+  const why = (steps: readonly [number, PlayerView['act'], ...GameEvent[]][], finish: End) => {
+    const w = new kit.Watch();
+    let v = scene(0, 'move');
+    for (const [hold, act, ...events] of steps) { v = scene(hold, act); w.update(v, events, v.players[2]!, 0.5); }
+    return w.explain(finish, v);
+  };
+  const tag: GameEvent = { kind: 'tag', actor: 10, target: 2, limb: 'handR', power: 1, combo: 1, dirX: 0, dirZ: 0, ...at };
+  const early = why([[0.1, 'windup'], [0, 'move', tag]], end('escape', 1, { side: 1 })), stood = why([[0, 'move', tag]], end('escape', 1, { side: 1 })), good = why([[0.8, 'windup'], [0.8, 'tackle', { ...grab(2, 'waist') }]], end('caught', 1));
+  assert.match(early.why, /^You went when .* he touched you/);
+  assert.match(stood.why, /within his reach/);
+  assert.match(good.why, /^You went when/);
+  assert.equal(good.title, 'Tackled! +1');
+});
+
+test('the guided defence always ends in a tackle, for someone who follows it and for someone who hammers everything', async () => {
+  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
+  for (let seed = 1; seed <= 40; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: 'easy', humanSide: 0, humanSlot: 3, mode: 'lesson', raidingSide: 1, raiderSlot: 3 }), d = new kit.Drill(), v = raid.view, follows = seed % 2 === 0, parts = new Set<string>();
+    raid.teach('watch');
+    let result = '';
+    for (let i = 0; i < 60 * 90 && !result; i++) {
+      const me = v.players[v.me]!, r = v.players[v.raider]!, gap = Math.hypot(r.x - me.x, r.z - me.z) || 1, go = d.part === 'go' && gap > 1.3 ? 1 / gap : 0, on = i % 20 < 3;
+      const move = follows ? { moveX: go ? (r.x - me.x) * go : 0, moveZ: go ? (r.z - me.z) * go : d.part === 'move' ? Math.sin(i / 40) : 0 } : { moveX: Math.sin(i * 0.013 + seed), moveZ: Math.cos(i * 0.021 * seed) };
+      raid.step({ ...move, touch: follows ? d.want === 'touch' && on : on, dodge: follows ? d.want === 'dodge' : i % 90 < 3 });
+      const step = d.update(v, raid.events, v.players[v.me]!, 1 / 60);
+      if (step) raid.teach(step);
+      parts.add(d.part);
+      for (const e of raid.events) if (e.kind === 'raidEnd') result = e.result;
+      if (follows) assert.ok(!raid.events.some((e) => e.kind === 'tackleMiss'), `seed ${seed}: the promised tackle missed`);
+    }
+    assert.equal(result, 'caught', `seed ${seed}, ${follows ? 'following' : 'hammering'}: ${[...parts].join(' ')}`);
+    raid.dispose();
+  }
 });
 
 test('every id the game asks for is on the page', () => {
