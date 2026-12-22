@@ -1,0 +1,12 @@
+[package]
+name = "super-sim-tools"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+workspace = "../../sim"
+
+[dependencies]
+super-sim = { path = "../../sim/sim" }
+
+[lints]
+workspace = true

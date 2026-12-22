@@ -1,0 +1,146 @@
+import type { PlayerView, RaidView } from '../contract.ts';
+import type { Body } from './body.ts';
+import { J, JOINTS } from './db.ts';
+import { clamp, damp, len2, lerp, qaxis, qbetween, qexp, qlog, qrot, smooth } from './math.ts';
+import type { Random } from './math.ts';
+
+const q = new Float64Array(4);
+const v = new Float64Array(3);
+const GONE: ReadonlySet<string> = new Set(['touched', 'blown', 'down', 'bench', 'dejected', 'rise']);
+
+const SETTLING: ReadonlySet<string> = new Set(['strike', 'feint', 'whiff', 'dodge', 'rise']);
+
+/** What fear and readiness do to a body that is not going anywhere: it sinks, bounces, feints, probes with the hands and flinches. */
+export class Nerve {
+  /** 0 at ease to 1 within reach of the enemy. */
+  tension = 0;
+  /** How much of the prowl shows: tension, less when running or busy. */
+  weight = 0;
+  /** Counts his feints so that those watching can bite. */
+  feints = 0;
+  /** Metres the head must come down to be low enough. */
+  duck = 0;
+  readonly heel = new Float64Array(2);
+  /** Where the feint has carried him from his place: metres to his left and ahead. */
+  aside = 0;
+  ahead = 0;
+  private readonly rng: Random;
+  private readonly phase: number;
+  private beat = 0;
+  private feintIn = 0.4;
+  private feintSide = 1;
+  private seen = 0;
+  /** Twist and tilt of the shoulders, shift of the hips, and their speeds. */
+  private readonly turn = new Float64Array(4);
+  private readonly turnVel = new Float64Array(4);
+  /** Rotation vector thrown into the trunk by a blow, a bump or a fright, then the head's. */
+  private readonly jolt = new Float64Array(6);
+  private readonly joltVel = new Float64Array(6);
+  private readonly stab = new Float64Array(2);
+  private lead = 0;
+  private guard = 0;
+
+  constructor(rng: Random, phase: number) { this.rng = rng; this.phase = phase; this.beat = phase * 7; }
+
+  update(raid: RaidView, p: PlayerView, watching: Nerve | undefined, dt: number, speed: number) {
+    let near = 99;
+    for (const o of raid.players) if (o.side !== p.side && o.onMat && (p.raider || o.raider) && !GONE.has(o.act)) near = Math.min(near, len2(o.x - p.x, o.z - p.z));
+    const live = raid.phase === 'raid' && p.onMat && !GONE.has(p.act);
+    const goal = !live ? 0 : p.raider ? Math.max(1 - smooth(near, 3.4, 5.6), raid.danger) : near < 90 ? Math.max(0.55, 1 - smooth(near, 3.2, 5.5)) : 0;
+    this.tension += (goal - this.tension) * damp(0.14, dt);
+    const slow = 1 - smooth(speed, 2, 4.8);
+    const want = p.act === 'move' ? this.tension * slow : p.act === 'windup' ? 0.35 * this.tension : SETTLING.has(p.act) && p.actSpan > 0 ? 0.85 * this.tension * slow * smooth(p.actTime / p.actSpan, 0.45, 0.9) : 0;
+    this.weight += (want - this.weight) * damp(want > this.weight ? 0.07 : 0.05, dt);
+    this.guard += ((p.act === 'move' ? this.weight : 0) - this.guard) * damp(0.08, dt);
+    this.beat += dt * ((p.raider ? 14.5 : 11.5) + p.intent * 4 + this.phase * 1.6);
+    this.feintIn -= dt * (0.4 + this.weight);
+    if (watching && watching.feints !== this.seen) {
+      this.seen = watching.feints;
+      if (this.weight > 0.3 && near < 3.6 && this.rng.next() < 0.6) this.feintIn = Math.min(this.feintIn, this.rng.range(0.09, 0.2));
+    }
+    if (this.feintIn <= 0) {
+      this.feintIn = this.rng.range(0.3, p.raider ? 0.85 : 1.3);
+      if (this.weight > 0.25) {
+        this.feintSide = this.rng.next() < 0.75 ? -this.feintSide : this.feintSide;
+        const k = this.feintSide * this.weight * this.rng.range(0.6, 1.15) * (p.raider ? 1 : 0.75);
+        this.turnVel[0] += 9.5 * k; this.turnVel[1] += 7 * k; this.turnVel[2] += 2.3 * k; this.turnVel[3] += 0.9 * this.weight;
+        this.feints++;
+        this.aside = this.feintSide * this.rng.range(0.09, 0.19);
+        this.ahead = this.rng.range(-0.1, 0.1);
+        this.lead = this.rng.next() < 0.6 ? (this.feintSide > 0 ? 0 : 1) : 1 - this.lead;
+        this.stab[this.lead] = 1;
+      }
+    }
+    for (let i = 0; i < 4; i++) { const y = 1.386 / 0.085, a = this.turn, b = this.turnVel, j = b[i] + a[i] * y, e = Math.exp(-y * dt); a[i] = e * (a[i] + j * dt); b[i] = e * (b[i] - j * y * dt); }
+    for (let i = 0; i < 6; i++) {
+      const w = i < 3 ? 17 : 21, a = this.jolt, b = this.joltVel;
+      b[i] += -(w * w * a[i] + 0.9 * w * b[i]) * Math.min(dt, 0.02);
+      a[i] = clamp(a[i] + b[i] * Math.min(dt, 0.02), -0.6, 0.6);
+    }
+    for (let e = 0; e < 2; e++) this.stab[e] *= 1 - damp(0.16, dt);
+  }
+
+  /** Sells a move to one side with the hips and shoulders, then snaps back. */
+  fake(side: number) {
+    this.turnVel[0] += 11 * side; this.turnVel[1] += 9 * side; this.turnVel[2] += 3.4 * side; this.turnVel[3] += 1.6;
+    this.aside = 0.16 * side; this.ahead = 0.08;
+    this.feintIn = 0.8;
+    this.feints++;
+  }
+
+  /** Throws the trunk along (x, z); a fright moves the head first, a blow drags it behind. */
+  hit(x: number, z: number, power: number, fright: boolean) {
+    this.joltVel[0] += z * power * 5; this.joltVel[2] -= x * power * 5; this.joltVel[1] += (this.rng.next() - 0.5) * power * 4;
+    const k = fright ? 7 : -5;
+    this.joltVel[3] += z * power * k; this.joltVel[5] -= x * power * k;
+  }
+
+  /** Sinks, bounces and feints. `theta` is the way he faces. */
+  body(b: Body, p: PlayerView, theta: number, dt: number) {
+    const w = this.weight, sx = Math.cos(theta), sz = -Math.sin(theta), fx = -sz, fz = sx;
+    const stand = b.headRest, head = b.p[J.head * 3 + 1], to = p.raider ? 0.775 : 0.725;
+    this.duck += (clamp(head - lerp(1.02, to, w) * stand, 0, 0.42) * smooth(w, 0, 0.35) - this.duck) * damp(0.09, dt);
+    if (this.duck > 0.004) {
+      b.shift(0, JOINTS, 0, -this.duck * 0.62, 0);
+      qaxis(q, 0, sx, 0, sz, this.duck * 1.15);
+      b.swing(J.spine1, J.thighL, q);
+    }
+    if (w > 0.02) {
+      const slow = Math.sin(this.beat * 0.5), hop = 0.5 + 0.5 * Math.cos(this.beat), side = (slow * 0.05 + 0.02 * Math.sin(this.beat * 0.23 + this.phase * 9)) * w + this.turn[2];
+      b.shift(0, JOINTS, sx * side + fx * this.turn[3] * 0.6, -hop * 0.03 * w, sz * side + fz * this.turn[3] * 0.6);
+      qaxis(q, 0, fx, 0, fz, -side * 1.5 - this.turn[1]);
+      b.swing(J.spine1, J.thighL, q);
+      qaxis(q, 0, 0, 1, 0, this.turn[0] + slow * 0.07 * w);
+      b.swing(J.spine2, J.thighL, q);
+      for (let e = 0; e < 2; e++) this.heel[e] = w * (0.16 + 0.26 * Math.max(0, Math.sin(this.beat * 0.5 + e * Math.PI)));
+    } else this.heel.fill(0);
+    const { jolt } = this;
+    if (Math.abs(jolt[0]) + Math.abs(jolt[1]) + Math.abs(jolt[2]) > 0.004) { qexp(q, 0, jolt[0], jolt[1], jolt[2]); b.swing(J.spine1, J.thighL, q); }
+  }
+
+  head(b: Body) {
+    const { jolt } = this;
+    if (Math.abs(jolt[3]) + Math.abs(jolt[5]) < 0.004) return;
+    qexp(q, 0, jolt[3], 0, jolt[5]);
+    b.swing(J.neck, J.clavL, q);
+  }
+
+  /** Open hands up in front: the raider's reach and poke, a defender's hang wide and low like a net. */
+  hands(b: Body, p: PlayerView, theta: number) {
+    const w = this.guard;
+    if (w < 0.02) return;
+    const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.37 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * 0.018;
+      const poke = this.stab[e], out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.4 + 0.1 * live + poke * 0.24, wide = p.raider ? 0.3 - poke * 0.16 : 0.62 + 0.1 * live - poke * 0.2;
+      const drop = p.raider ? 0.5 + 0.12 * live - poke * 0.3 : 0.5 - 0.14 * live - poke * 0.12;
+      const x = b.p[a * 3] + (fx * out + lx * m * wide) * s, y = b.p[a * 3 + 1] - (drop + shake) * s, z = b.p[a * 3 + 2] + (fz * out + lz * m * wide) * s, k = w * (0.62 + 0.3 * poke);
+      b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx * m * 0.8 - fx * 0.3, -0.8, lz * m * 0.8 - fz * 0.3, 0.45 * w, 0.97);
+      qrot(v, 0, b.g, (a + 2) * 4, m, 0, 0);
+      qbetween(q, 0, v[0], v[1], v[2], fx + lx * m * 0.15, 0.55, fz + lz * m * 0.15);
+      qlog(v, 0, q, 0);
+      qexp(q, 0, v[0] * 0.55 * w, v[1] * 0.55 * w, v[2] * 0.55 * w);
+      b.swing(a + 2, a + 3, q);
+    }
+  }
+}

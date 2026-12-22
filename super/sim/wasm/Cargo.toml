@@ -1,0 +1,17 @@
+[package]
+name = "super-sim-wasm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+super-sim = { path = "../sim" }
+
+[features]
+lab = ["super-sim/lab"]
+
+[lints]
+workspace = true

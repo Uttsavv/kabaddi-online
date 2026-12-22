@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/*.html', 'studio/src/moves_prev.js'] },
+  { ignores: ['**/dist/**', '**/dist-bench/**', '**/node_modules/**', '**/*.html', 'studio/src/moves_prev.js'] },
   js.configs.recommended,
   {
     languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: { ...globals.browser, ...globals.node, THREE: 'readonly' } },

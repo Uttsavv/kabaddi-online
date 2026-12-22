@@ -1,0 +1,39 @@
+import type { RaidView, Tackle } from '../contract.ts';
+import type { Actor } from './actor.ts';
+import { clamp, damp, wrap } from './math.ts';
+
+export type Role = 'ankle' | 'thigh' | 'waist' | 'high';
+const CHOICE: Record<Tackle, readonly Role[]> = {
+  ankle: ['ankle', 'thigh', 'waist', 'high'], thigh: ['thigh', 'ankle', 'waist', 'high'], waist: ['waist', 'high', 'thigh', 'ankle'], block: ['high', 'waist', 'thigh', 'ankle'], dash: ['waist', 'high', 'thigh', 'ankle'],
+};
+/** Metres from the raider's hips to a holder's, for a body of 1.8 m. */
+export const STAND: Record<Role, number> = { ankle: 1.08, thigh: 0.77, waist: 0.71, high: 0.68 };
+
+const men: Actor[] = [];
+const want = new Float64Array(8);
+
+/** Gives every holder a grip of his own and a place round the raider, so a pile is a pile and not one body inside another. */
+export function arrange(raid: RaidView, actors: readonly Actor[], held: number, dt: number) {
+  const r = raid.players[held], n0 = Math.min(raid.players.length, actors.length);
+  men.length = 0;
+  for (let i = 0; i < n0; i++) {
+    const p = raid.players[i], a = actors[i];
+    if (p.act !== 'hold') { a.role = null; a.holds = -1; continue; }
+    a.holds = held;
+    if (men.length < want.length) men.push(a);
+  }
+  for (const a of men) {
+    const p = raid.players[a.index], from = Math.atan2(p.z - r.z, p.x - r.x);
+    if (a.role === null) {
+      a.role = CHOICE[p.tackle].find((c) => men.every((m) => m === a || m.role !== c)) ?? 'thigh';
+      a.ring = from;
+    }
+    want[men.indexOf(a)] = from;
+  }
+  const n = men.length, room = n < 2 ? 0 : n === 2 ? 1.9 : n === 3 ? 1.65 : (Math.PI * 1.9) / n;
+  for (let k = 0; k < 6; k++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const d = wrap(want[j] - want[i]), short = room - Math.abs(d);
+    if (short > 0) { const s = (d >= 0 ? 1 : -1) * short * 0.5; want[i] -= s; want[j] += s; }
+  }
+  for (let i = 0; i < n; i++) men[i].ring += clamp(wrap(want[i] - men[i].ring) * damp(0.07, dt), -5 * dt, 5 * dt);
+}

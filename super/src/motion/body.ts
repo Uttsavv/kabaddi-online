@@ -1,0 +1,298 @@
+import { BONES, BONE_COUNT } from '../contract.ts';
+import type { Bone, Pose, Skeleton } from '../contract.ts';
+import { J, JOINTS, PARENT } from './db.ts';
+import type { MotionDb } from './db.ts';
+import { clamp, len2, len3, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, wrap } from './math.ts';
+
+const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
+const CAPTURED: readonly number[] = (Object.keys(J) as (keyof typeof J)[]).map((n) => BONE[n]);
+const BONE_PARENT: readonly number[] = BONES.map(([, p]) => (p === null ? -1 : BONE[p]));
+const ALIGN: readonly (readonly [number, number])[] = [
+  [J.upperArmL, J.foreArmL], [J.foreArmL, J.handL], [J.upperArmR, J.foreArmR], [J.foreArmR, J.handR],
+  [J.thighL, J.calfL], [J.calfL, J.footL], [J.thighR, J.calfR], [J.calfR, J.footR],
+];
+
+const q0 = new Float64Array(4);
+const q1 = new Float64Array(4);
+const v0 = new Float64Array(3);
+const v1 = new Float64Array(3);
+
+export interface Hand { curl: number; spread: number; thumb: number; point?: number }
+
+/** One athlete's proportions and scratch pose. Globals are on the capture skeleton's axes; output is corrected to the athlete's own rest directions. */
+export class Body {
+  readonly off = new Float64Array(JOINTS * 3);
+  readonly g = new Float64Array(JOINTS * 4);
+  readonly p = new Float64Array(JOINTS * 3);
+  readonly leg: number;
+  readonly legScale: number;
+  readonly arm: number;
+  readonly scale: number;
+  readonly ankle: number;
+  readonly toe: number;
+  readonly ankleRef: number;
+  readonly headRest: number;
+  readonly pose: Pose = { rot: new Float32Array(BONE_COUNT * 4), hips: new Float32Array(3), world: new Float32Array(BONE_COUNT * 3) };
+  /** Where each elbow and knee pointed last frame, and how far it may swing round its limb in this one. */
+  private readonly past = new Float64Array(12);
+  roll = 9;
+  private readonly boneOff = new Float32Array(BONE_COUNT * 3);
+  private readonly fix = new Float64Array(JOINTS * 4);
+  private readonly out = new Float64Array(BONE_COUNT * 4);
+
+  constructor(db: MotionDb, skel: Skeleton) {
+    const r = skel.rest;
+    for (let b = 0; b < BONE_COUNT; b++) for (let k = 0; k < 3; k++) this.boneOff[b * 3 + k] = r[b * 3 + k] - (BONE_PARENT[b] < 0 ? 0 : r[BONE_PARENT[b] * 3 + k]);
+    for (let j = 0; j < JOINTS; j++) {
+      this.fix[j * 4 + 3] = 1;
+      for (let k = 0; k < 3; k++) this.off[j * 3 + k] = PARENT[j] < 0 ? 0 : r[CAPTURED[j] * 3 + k] - r[CAPTURED[PARENT[j]] * 3 + k];
+    }
+    const len = (a: number) => len3(this.off[a * 3], this.off[a * 3 + 1], this.off[a * 3 + 2]);
+    const ref = (j: number, k: number) => db.rest[j * 3 + k] - db.rest[PARENT[j] * 3 + k];
+    const refLen = (j: number) => len3(ref(j, 0), ref(j, 1), ref(j, 2));
+    for (const [j, child] of ALIGN) {
+      qbetween(this.fix, j * 4, this.off[child * 3], this.off[child * 3 + 1], this.off[child * 3 + 2], ref(child, 0), ref(child, 1), ref(child, 2));
+      const k = len(child) / refLen(child);
+      for (let i = 0; i < 3; i++) this.off[child * 3 + i] = ref(child, i) * k;
+    }
+    this.leg = len(J.calfL) + len(J.footL);
+    this.legScale = this.leg / (refLen(J.calfL) + refLen(J.footL));
+    this.arm = len(J.foreArmL) + len(J.handL);
+    this.scale = skel.height / 1.8;
+    this.ankle = r[BONE.footL * 3 + 1];
+    this.toe = r[BONE.toeL * 3 + 1];
+    this.headRest = r[BONE.head * 3 + 1];
+    this.ankleRef = db.rest[J.footL * 3 + 1];
+  }
+
+  /** Hips height for a captured hips height, keeping the soles where they were. */
+  hipHeight(y: number) {
+    return y * this.legScale + (this.ankle - this.ankleRef * this.legScale) * clamp(y * 1.6 - 0.3, 0, 1);
+  }
+
+  fk(rot: Float64Array, hx: number, hy: number, hz: number) {
+    const { g, p } = this;
+    qcopy(g, 0, rot, 0);
+    p[0] = hx; p[1] = hy; p[2] = hz;
+    for (let j = 1; j < JOINTS; j++) this.child(rot, j);
+  }
+
+  private child(rot: Float64Array, j: number) {
+    const { g, p, off } = this, a = PARENT[j];
+    qrot(v0, 0, g, a * 4, off[j * 3], off[j * 3 + 1], off[j * 3 + 2]);
+    p[j * 3] = p[a * 3] + v0[0]; p[j * 3 + 1] = p[a * 3 + 1] + v0[1]; p[j * 3 + 2] = p[a * 3 + 2] + v0[2];
+    qmul(g, j * 4, g, a * 4, rot, j * 4);
+  }
+
+  /** Turns joint `j` and everything it carries (up to joint `end`) by the world rotation in `q`. */
+  swing(j: number, end: number, q: Float64Array) {
+    const { g, p } = this, x = p[j * 3], y = p[j * 3 + 1], z = p[j * 3 + 2];
+    for (let i = j; i < end; i++) {
+      qmul(g, i * 4, q, 0, g, i * 4);
+      if (i === j) continue;
+      qrot(v0, 0, q, 0, p[i * 3] - x, p[i * 3 + 1] - y, p[i * 3 + 2] - z);
+      p[i * 3] = x + v0[0]; p[i * 3 + 1] = y + v0[1]; p[i * 3 + 2] = z + v0[2];
+    }
+  }
+
+  shift(from: number, end: number, x: number, y: number, z: number) {
+    for (let i = from; i < end; i++) { this.p[i * 3] += x; this.p[i * 3 + 1] += y; this.p[i * 3 + 2] += z; }
+  }
+
+  /** Two-bone solve from joint `a`, keeping the present bend plane. The end joint keeps its world rotation. */
+  limb(a: number, tx: number, ty: number, tz: number, poleX: number, poleY: number, poleZ: number, poleW: number, reach = 0.9985) {
+    const { g, p, off } = this, b = a + 1, c = a + 2;
+    const l1 = len3(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]), l2 = len3(off[c * 3], off[c * 3 + 1], off[c * 3 + 2]);
+    const ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
+    let dx = tx - ax, dy = ty - ay, dz = tz - az;
+    const raw = len3(dx, dy, dz) || 1e-6;
+    const ex = p[c * 3] - ax, ey = p[c * 3 + 1] - ay, ez = p[c * 3 + 2] - az, el = len3(ex, ey, ez) || 1e-6;
+    const near = Math.max(0, (l1 + l2) * 0.5 - raw) / el;
+    if (near > 0) {
+      dx += ex * near; dy += ey * near; dz += ez * near;
+      const k = raw / (len3(dx, dy, dz) || 1e-6);
+      dx *= k; dy *= k; dz *= k;
+    }
+    const d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.24, (l1 + l2) * reach);
+    dx /= raw; dy /= raw; dz /= raw;
+    let bx = p[b * 3] - ax, by = p[b * 3 + 1] - ay, bz = p[b * 3 + 2] - az;
+    qbetween(q0, 0, ex / el, ey / el, ez / el, dx, dy, dz);
+    qrot(v1, 0, q0, 0, bx, by, bz);
+    bx = v1[0]; by = v1[1]; bz = v1[2];
+    let k = bx * dx + by * dy + bz * dz;
+    bx -= dx * k; by -= dy * k; bz -= dz * k;
+    qrot(v1, 0, g, a * 4, 0, 0, a >= J.thighL ? 1 : -1);
+    qrot(v1, 0, q0, 0, v1[0], v1[1], v1[2]);
+    k = v1[0] * dx + v1[1] * dy + v1[2] * dz;
+    const hx = v1[0] - dx * k, hy = v1[1] - dy * k, hz = v1[2] - dz * k, hl = len3(hx, hy, hz) || 1;
+    let bl = len3(bx, by, bz) || 1e-6;
+    const side = clamp((bx * hx + by * hy + bz * hz) / (hl * l1 * 0.08), 0, 1), m = (1 - side) / hl;
+    bx = (bx / bl) * side + hx * m; by = (by / bl) * side + hy * m; bz = (bz / bl) * side + hz * m;
+    k = poleX * dx + poleY * dy + poleZ * dz;
+    const px = poleX - dx * k, py = poleY - dy * k, pz = poleZ - dz * k, pl = len3(px, py, pz) || 1, w = poleW;
+    bx = bx * (1 - w) + (px / pl) * w; by = by * (1 - w) + (py / pl) * w; bz = bz * (1 - w) + (pz / pl) * w;
+    bl = len3(bx, by, bz) || 1;
+    bx /= bl; by /= bl; bz /= bl; bl = 1;
+    const o = LIMB_AT[a] * 3, ps = this.past[o] * dx + this.past[o + 1] * dy + this.past[o + 2] * dz;
+    let ox = this.past[o] - dx * ps, oy = this.past[o + 1] - dy * ps, oz = this.past[o + 2] - dz * ps;
+    const ol = len3(ox, oy, oz);
+    if (ol > 0.35) {
+      ox /= ol; oy /= ol; oz /= ol;
+      const tx = dy * oz - dz * oy, ty = dz * ox - dx * oz, tz = dx * oy - dy * ox, turn = Math.atan2(bx * tx + by * ty + bz * tz, bx * ox + by * oy + bz * oz);
+      if (Math.abs(turn) > this.roll) {
+        const c1 = Math.cos(this.roll), s1 = Math.sin(this.roll) * Math.sign(turn);
+        bx = ox * c1 + tx * s1; by = oy * c1 + ty * s1; bz = oz * c1 + tz * s1;
+      }
+    }
+    const ca = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    const mx = ax + (dx * ca + (bx / bl) * sa) * l1, my = ay + (dy * ca + (by / bl) * sa) * l1, mz = az + (dz * ca + (bz / bl) * sa) * l1;
+    const nx = ax + dx * d, ny = ay + dy * d, nz = az + dz * d;
+    this.aim(a, b, mx - ax, my - ay, mz - az);
+    p[b * 3] = mx; p[b * 3 + 1] = my; p[b * 3 + 2] = mz;
+    this.aim(b, c, nx - mx, ny - my, nz - mz);
+    p[c * 3] = nx; p[c * 3 + 1] = ny; p[c * 3 + 2] = nz;
+    this.square(a, b, by * dz - bz * dy, bz * dx - bx * dz, bx * dy - by * dx);
+  }
+
+  private aim(j: number, child: number, x: number, y: number, z: number) {
+    const { g, off } = this;
+    qrot(v0, 0, g, j * 4, off[child * 3], off[child * 3 + 1], off[child * 3 + 2]);
+    qbetween(q0, 0, v0[0], v0[1], v0[2], x, y, z);
+    qmul(g, j * 4, q0, 0, g, j * 4);
+    qnorm(g, j * 4);
+  }
+
+  /** Rolls the upper bone so the joint below bends about its own hinge. */
+  private square(a: number, b: number, nx: number, ny: number, nz: number) {
+    const { g, off } = this, c = b + 1, leg = a >= J.thighL, n = (len3(nx, ny, nz) || 1) * (leg || a !== J.upperArmL ? 1 : -1);
+    nx /= n; ny /= n; nz /= n;
+    for (let j = a; j <= b; j++) {
+      const k = j === a ? b : c;
+      qrot(v0, 0, g, j * 4, leg ? 1 : 0, leg ? 0 : 1, 0);
+      const ox = off[k * 3], oy = off[k * 3 + 1], oz = off[k * 3 + 2], ol = len3(ox, oy, oz);
+      qrot(v1, 0, g, j * 4, ox / ol, oy / ol, oz / ol);
+      const c1 = v0[0] * nx + v0[1] * ny + v0[2] * nz;
+      const s1 = (v0[1] * nz - v0[2] * ny) * v1[0] + (v0[2] * nx - v0[0] * nz) * v1[1] + (v0[0] * ny - v0[1] * nx) * v1[2];
+      qaxis(q0, 0, v1[0], v1[1], v1[2], Math.atan2(s1, c1));
+      qmul(g, j * 4, q0, 0, g, j * 4);
+    }
+  }
+
+  private readonly rolled = new Float64Array(2);
+  private readonly wrist = new Float64Array(2);
+  private readonly shown = new Float64Array(JOINTS * 4);
+  private started = false;
+
+  /** Holds every joint to the turn a body can make in one frame, so the fastest moves pass through poses the eye can catch. */
+  temper(share: number, limbs: number, fresh: boolean) {
+    const { g, p, shown } = this;
+    if (fresh || !this.started) {
+      this.started = true;
+      for (let j = 0; j < JOINTS; j++) if (PARENT[j] < 0) qcopy(shown, 0, g, 0); else qdiv(shown, j * 4, g, PARENT[j] * 4, g, j * 4);
+      return;
+    }
+    let moved = false;
+    for (let j = 0; j < JOINTS; j++) {
+      const o = j * 4, a = PARENT[j];
+      if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
+      qcopy(before4, o, g, o);
+      let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
+      const flip = d < 0 ? -1 : 1;
+      d = Math.min(1, d * flip);
+      const angle = 2 * Math.acos(d), most = MOST[j] * share * ((j >= J.upperArmL && j < J.thighL && j !== J.clavR) || (j >= J.thighL && limbs > 1) ? limbs : 1);
+      if (angle > most) {
+        const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
+        for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;
+        qnorm(local, 0);
+        moved = true;
+      }
+      qcopy(shown, o, local, 0);
+      if (!moved) continue;
+      if (a < 0) { qcopy(g, 0, local, 0); continue; }
+      qmul(g, o, g, a * 4, local, 0);
+      qrot(v0, 0, g, a * 4, this.off[j * 3], this.off[j * 3 + 1], this.off[j * 3 + 2]);
+      p[j * 3] = p[a * 3] + v0[0]; p[j * 3 + 1] = p[a * 3 + 1] + v0[1]; p[j * 3 + 2] = p[a * 3 + 2] + v0[2];
+    }
+  }
+
+  write(hands: readonly [Hand, Hand], jaw: number) {
+    const { g, p, out, pose, boneOff } = this, rot = pose.rot, world = pose.world;
+    for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, 0, 0, i < 2 ? -1 : 1);
+    for (let b = 0; b < BONE_COUNT; b++) qset(out, b * 4, 0, 0, 0, 1);
+    for (let j = 0; j < JOINTS; j++) {
+      const o = CAPTURED[j] * 4;
+      if (PARENT[j] < 0) qcopy(out, o, g, 0); else qdiv(out, o, g, PARENT[j] * 4, g, j * 4);
+    }
+    for (let e = 0; e < 2; e++) {
+      const m = e === 0 ? 1 : -1, up = e === 0 ? BONE.upperArmL : BONE.upperArmR, fore = up + 2, hand = up + 4;
+      qcopy(q0, 0, out, fore * 4);
+      const t = Math.atan2(q0[0], q0[3]);
+      qaxis(q1, 0, 1, 0, 0, 2 * t);
+      qset(v4, 0, -q1[0], 0, 0, q1[3]);
+      qmul(out, fore * 4, q0, 0, v4, 0);
+      qmul(out, hand * 4, q1, 0, out, hand * 4);
+      const h = hand * 4, had = this.rolled[e], tw = 2 * Math.atan2(out[h], out[h + 3]), near = wrap(wrap(tw) - this.wrist[e]) + this.wrist[e], roll = had + clamp(clamp(near, -1.5, 1.5) - had, -0.6, 0.6);
+      this.rolled[e] = roll;
+      this.wrist[e] = Math.abs(near) > Math.PI * 1.2 ? wrap(tw) : near;
+      qaxis(q1, 0, 1, 0, 0, wrap(tw));
+      qset(v4, 0, -q1[0], 0, 0, q1[3]);
+      qmul(q0, 0, out, h, v4, 0);
+      qlog(v0, 0, q0, 0);
+      const n = len3(v0[0], v0[1], v0[2]), k = n > 1.05 ? 1.05 / n : 1;
+      qaxis(q0, 0, n > 1e-6 ? v0[0] / n : 1, n > 1e-6 ? v0[1] / n : 0, n > 1e-6 ? v0[2] / n : 0, n * k);
+      qaxis(q1, 0, 1, 0, 0, roll);
+      qmul(out, h, q0, 0, q1, 0);
+      const f = hands[e], c = -m * f.curl;
+      qaxis(out, (hand + 1) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb);
+      qaxis(out, (hand + 2) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb * 0.7);
+      const index = c * (1 - (f.point ?? 0));
+      this.bend(hand + 3, index * 0.85, -m * f.spread * 0.16);
+      this.bend(hand + 4, index * 1.15, 0);
+      this.bend(hand + 5, c, m * f.spread * 0.12);
+      this.bend(hand + 6, c * 1.25, 0);
+    }
+    qaxis(out, BONE.jaw * 4, 1, 0, 0, jaw);
+    for (let j = 0; j < JOINTS; j++) {
+      const o = CAPTURED[j] * 4, a = PARENT[j];
+      if (a >= 0) { qset(q0, 0, -this.fix[a * 4], -this.fix[a * 4 + 1], -this.fix[a * 4 + 2], this.fix[a * 4 + 3]); qmul(out, o, q0, 0, out, o); }
+      qmul(out, o, out, o, this.fix, j * 4);
+    }
+    for (let e = 0; e < 2; e++) {
+      const arm = e ? BONE.upperArmR : BONE.upperArmL, thigh = e ? BONE.thighR : BONE.thighL;
+      this.twist(arm + 1, arm, 0, -1);
+      this.twist(arm + 3, arm + 4, 0, 1);
+      this.twist(thigh + 1, thigh, 1, -1);
+    }
+    pose.hips[0] = p[0]; pose.hips[1] = p[1]; pose.hips[2] = p[2];
+    for (let b = 0; b < BONE_COUNT; b++) {
+      const o = b * 4, a = BONE_PARENT[b];
+      qnorm(out, o);
+      rot[o] = out[o]; rot[o + 1] = out[o + 1]; rot[o + 2] = out[o + 2]; rot[o + 3] = out[o + 3];
+      if (a < 0) { world[0] = p[0]; world[1] = p[1]; world[2] = p[2]; qcopy(world4, 0, out, 0); continue; }
+      qrot(v0, 0, world4, a * 4, boneOff[b * 3], boneOff[b * 3 + 1], boneOff[b * 3 + 2]);
+      world[b * 3] = world[a * 3] + v0[0]; world[b * 3 + 1] = world[a * 3 + 1] + v0[1]; world[b * 3 + 2] = world[a * 3 + 2] + v0[2];
+      qmul(world4, o, world4, a * 4, out, o);
+    }
+  }
+
+  /** Bone `b` takes the roll of bone `from` about its long axis: undone near the shoulder and hip, passed back along the forearm. */
+  private twist(b: number, from: number, axis: number, sign: number) {
+    const { out } = this, x = out[from * 4 + axis] * sign, w = out[from * 4 + 3], l = len2(x, w) || 1;
+    qset(out, b * 4, axis === 0 ? x / l : 0, axis === 1 ? x / l : 0, 0, w / l);
+  }
+
+  private bend(b: number, curl: number, spread: number) {
+    qaxis(q0, 0, 0, 0, 1, curl);
+    qaxis(q1, 0, 0, 1, 0, spread);
+    qmul(this.out, b * 4, q1, 0, q0, 0);
+  }
+}
+
+const DEG = Math.PI / 180;
+const MOST: readonly number[] = Array.from({ length: JOINTS }, (_, j) => DEG * (j === J.hips ? 32 : j < J.neck ? 20 : j <= J.head ? 26 : j === J.clavL || j === J.clavR ? 20 : j < J.thighL ? 42 : 46));
+const local = new Float64Array(4);
+const before4 = new Float64Array(JOINTS * 4);
+const LIMBS: readonly number[] = [J.upperArmL, J.upperArmR, J.thighL, J.thighR];
+const LIMB_AT: number[] = Array.from({ length: JOINTS }, (_, j) => LIMBS.indexOf(j));
+const v4 = new Float64Array(4);
+const world4 = new Float64Array(BONE_COUNT * 4);
