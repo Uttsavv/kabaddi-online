@@ -1,8 +1,8 @@
 import { COURT, headingOf } from '../contract.ts';
 import type { GameEvent } from '../contract.ts';
-import { ROSTER } from '../athlete/roster.ts';
 import type { LessonStep, SimPlayer, SimView } from '../sim/index.ts';
 import { chance } from '../stage/floor.ts';
+import { nameOf } from './cast.ts';
 import type { RaidEnd } from './session.ts';
 import { save, settings } from './settings.ts';
 
@@ -12,7 +12,6 @@ const sees = (a: SimPlayer, b: SimPlayer): boolean => {
   const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1;
   return (Math.cos(a.yaw) * dx + Math.sin(a.yaw) * dz) / d > 0.3;
 };
-export const nameOf = (id: number): string => ROSTER[id].full.split(' ')[0];
 
 interface Try { readonly odds: number; readonly why: string; readonly at: number }
 

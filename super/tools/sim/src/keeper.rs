@@ -9,7 +9,10 @@ use super_sim::world::{PLAYERS, Sim, TEAM, World};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Guard {
     Newcomer,
+    /// Stays out of reach and goes when the ring is full.
     Decent,
+    /// The same hands, and he gets across the way home.
+    Cutter,
     Expert,
     /// Runs at the raider and hammers the button.
     Masher,
@@ -20,9 +23,10 @@ pub enum Guard {
 }
 
 impl Guard {
-    pub const ALL: [(Guard, &'static str); 6] = [
+    pub const ALL: [(Guard, &'static str); 7] = [
         (Guard::Newcomer, "newcomer"),
         (Guard::Decent, "decent"),
+        (Guard::Cutter, "cutter"),
         (Guard::Expert, "expert"),
         (Guard::Masher, "masher"),
         (Guard::Rash, "rash"),
@@ -43,31 +47,40 @@ struct Eyes {
     keep: f32,
     /// Chance in a second to swap to a man in a better place.
     swap: f32,
+    /// Chance in a second that he makes up his mind once the odds please him.
+    quick: f32,
 }
 
 const NEWCOMER: Eyes = Eyes {
     react: [19.0, 24.0],
-    sure: [0.05, 0.45],
-    round: 0.2,
-    wary: 0.35,
-    keep: 1.95,
+    sure: [0.05, 0.3],
+    round: 0.0,
+    wary: 0.25,
+    keep: 1.9,
     swap: 0.2,
+    quick: 1.0,
 };
 const DECENT: Eyes = Eyes {
     react: [16.0, 20.0],
-    sure: [0.45, 0.55],
-    round: 0.6,
+    sure: [0.55, 0.65],
+    round: 0.0,
     wary: 0.65,
     keep: 2.05,
     swap: 0.7,
+    quick: 25.0,
+};
+const CUTTER: Eyes = Eyes {
+    round: 0.6,
+    ..DECENT
 };
 const EXPERT: Eyes = Eyes {
     react: [14.0, 16.0],
-    sure: [0.5, 0.54],
+    sure: [0.55, 0.6],
     round: 0.5,
     wary: 0.9,
     keep: 2.0,
     swap: 1.2,
+    quick: 40.0,
 };
 
 pub struct Keeper {
@@ -89,13 +102,19 @@ pub struct Keeper {
 
 impl Keeper {
     pub fn new(style: Guard, side: u8, seed: u32) -> Keeper {
+        Keeper::at(style, side as usize * TEAM + 3, seed)
+    }
+
+    /// One who starts every raid as this man.
+    pub fn at(style: Guard, own: usize, seed: u32) -> Keeper {
         let mut rng = Rng::new(seed.wrapping_mul(1301) + 11);
         let eyes = match style {
             Guard::Newcomer => NEWCOMER,
             Guard::Expert => EXPERT,
+            Guard::Cutter => CUTTER,
             _ => DECENT,
         };
-        let own = (side as usize * TEAM + 3) as i8;
+        let own = own as i8;
         Keeper {
             style,
             eyes,
@@ -185,6 +204,23 @@ impl Keeper {
             }
             return gap.norm_or(V2::ZERO);
         }
+        let owed = old.stake() > 0;
+        let cuts = matches!(self.style, Guard::Cutter | Guard::Expert);
+        // Between him and the midline, far enough back to see him turn and run, and there he stays.
+        if cuts && (owed || old.r().pos.x > 4.4 && dist > self.eyes.keep) && me.x < old.r().pos.x {
+            if odds > self.sure {
+                self.press(0.8);
+                return gap.norm_or(V2::ZERO);
+            }
+            let r = old.r();
+            let ahead = r.vel * (self.react as f32 * TICK);
+            let line = old.side_line() - 0.4;
+            let to = v2(
+                (r.pos.x + ahead.x - 2.9).max(2.2),
+                (r.pos.z + ahead.z * 1.5).clamp(-line, line),
+            );
+            return ((to - me) * 2.0).clamp_len(1.0);
+        }
         if let Some(other) = s.relief(self.own as u8 / TEAM as u8, self.seat)
             && s.p[i].act == Act::Move
             && (s.p[other as usize].pos - old.r().pos).len() + 1.2 < dist
@@ -193,10 +229,7 @@ impl Keeper {
             self.seat = other;
             return V2::ZERO;
         }
-        let owed = old.stake() > 0;
-        let short = old.breath < 7.0;
-        let sure = self.sure - if owed { 0.15 } else { 0.0 } - if short { 0.1 } else { 0.0 };
-        if odds > sure && self.rng.chance(0.25) {
+        if odds > self.sure && self.rng.chance(self.eyes.quick * TICK) {
             self.press(0.8);
             return gap.norm_or(V2::ZERO);
         }
@@ -212,11 +245,6 @@ impl Keeper {
             self.dodge_for = 4;
         }
         self.warned = near;
-        if owed && old.r().vel.x < 0.5 {
-            // Across his way home, a step ahead of him.
-            return (v2(old.r().pos.x - 1.2, old.r().pos.z) + old.r().vel * 0.4 - me)
-                .clamp_len(1.0);
-        }
         let keep = self.eyes.keep;
         if dist < keep {
             return -gap.norm_or(v2(-1.0, 0.0));

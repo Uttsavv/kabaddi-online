@@ -24,9 +24,31 @@ struct Mind {
     pace: f32,
     /// Chance that he goes for the bonus line when it pays.
     bonus: f32,
+    /// How much more often than that his skill makes him try it.
+    bold: f32,
+    /// Chance in a tick that he takes another man who is within reach on his way home.
+    grab: f32,
+    /// Chance in a tick that he takes a person who has come out to meet him on his way in.
+    pounce: f32,
 }
 
-const PLAIN: Mind = Mind { react: 0, notice: 0.0, slack: 0.0, feints: 0.0, patience: [0.0; 2], greed: 0.0, gamble: 0.0, beat: 0.0, deep: 0.0, wide: 1.0, pace: 1.0, bonus: 0.0 };
+const PLAIN: Mind = Mind {
+    react: 0,
+    notice: 0.0,
+    slack: 0.0,
+    feints: 0.0,
+    patience: [0.0; 2],
+    greed: 0.0,
+    gamble: 0.0,
+    beat: 0.0,
+    deep: 0.0,
+    wide: 1.0,
+    pace: 1.0,
+    bonus: 0.0,
+    bold: 1.0,
+    grab: 0.0,
+    pounce: 0.03,
+};
 
 impl Mind {
     /// What a man's own way of raiding makes of his skill.
@@ -36,9 +58,9 @@ impl Mind {
         match style {
             Style::Any => m,
             // Long arms: he stays at the edge of the mat and tries a set man from full stretch.
-            Style::Reach => Mind { gamble: m.gamble * 2.5, feints: m.feints * 0.7, patience: wait(0.85), deep: -0.1, bonus: 0.15, ..m },
+            Style::Reach => Mind { gamble: m.gamble * 4.0, feints: m.feints * 0.7, patience: wait(1.0), deep: 0.1, bonus: 0.15, ..m },
             // Quick feet: side to side at speed, one touch and gone.
-            Style::Sprinter => Mind { gamble: m.gamble * 1.6, patience: wait(0.7), greed: 0.0, wide: 1.5, pace: 1.6, bonus: 0.1, ..m },
+            Style::Sprinter => Mind { gamble: m.gamble * 4.0, patience: wait(0.9), greed: 0.0, deep: 0.35, wide: 1.3, pace: 1.6, bonus: 0.1, ..m },
             // He goes in deep and wide where the chains are, and trusts himself to go under them.
             Style::Dubki => Mind { notice: (m.notice + 0.1).min(0.95), deep: 0.4, wide: 1.4, bonus: 0.3, ..m },
             // He fakes and waits for somebody to lose his nerve.
@@ -48,9 +70,9 @@ impl Mind {
 }
 
 const MINDS: [Mind; 3] = [
-    Mind { react: 21, notice: 0.55, slack: 0.12, feints: 0.5, patience: [7.0, 13.0], greed: 0.2, gamble: 1.2, beat: 0.2, ..PLAIN },
-    Mind { react: 17, notice: 0.75, slack: 0.07, feints: 0.8, patience: [9.0, 16.0], greed: 0.2, gamble: 1.0, beat: 0.27, ..PLAIN },
-    Mind { react: 14, notice: 0.92, slack: 0.04, feints: 1.0, patience: [9.0, 16.0], greed: 0.25, gamble: 0.6, beat: 0.28, ..PLAIN },
+    Mind { react: 24, notice: 0.3, slack: 0.18, feints: 0.5, patience: [8.0, 14.0], greed: 0.1, gamble: 0.8, beat: 0.24, bold: 0.5, grab: 0.0, pounce: 0.03, ..PLAIN },
+    Mind { react: 17, notice: 0.75, slack: 0.07, feints: 0.8, patience: [9.0, 16.0], greed: 0.2, gamble: 1.0, beat: 0.27, bold: 1.25, grab: 0.16, ..PLAIN },
+    Mind { react: 14, notice: 0.92, slack: 0.04, feints: 1.0, patience: [9.0, 16.0], greed: 0.25, gamble: 0.6, beat: 0.28, bold: 1.8, grab: 0.3, ..PLAIN },
 ];
 
 const ENTER: u8 = 0;
@@ -89,9 +111,12 @@ impl Sim {
         if r.act == Act::Struggle {
             let press = g.tap_t <= 0.0;
             if press {
-                g.tap_t = mind.beat;
+                g.tap_t = mind.beat * self.w.rng.range(1.0, T.fumble);
             }
             return Input { stick: v2(-1.0, 0.0), touch: press && !r.was_touch, dodge: false };
+        }
+        if self.booked() != NOBODY {
+            return Input { stick: r.wish, ..Input::default() };
         }
         let dodge = self.pilot_dodge(mind, dt);
         if let Some(stick) = dodge {
@@ -107,8 +132,9 @@ impl Sim {
                 self.pilot.stage_t = 0.0;
             }
         }
-        match self.pilot.stage {
-            ENTER if self.config.skill != Skill::Rookie && self.touchable().is_some_and(|t| self.p[t].human && self.opening(t) > 0.85) => {
+        let stage = self.pilot.stage;
+        match stage {
+            ENTER if self.touchable().is_some_and(|t| self.p[t].human && self.opening(t) > 0.85) && self.w.rng.chance(mind.pounce) => {
                 Input { stick: V2::ZERO, touch: !r.was_touch, dodge: false }
             }
             ENTER => {
@@ -117,7 +143,12 @@ impl Sim {
                     self.pilot.stage = PROBE;
                     self.pilot.stage_t = 0.0;
                 }
-                Input { stick: to.clamp_len(1.0), ..Input::default() }
+                // Some stroll in and some stride in.
+                Input { stick: to.clamp_len(lerp(0.65, 1.0, self.pilot.patience * 3.3 % 1.0)), ..Input::default() }
+            }
+            // On his way he takes whoever stands within reach and is not set for it.
+            HOME if stake < 3 && self.touchable().is_some_and(|t| self.opening(t) > 0.8) && self.w.rng.chance(mind.grab) => {
+                Input { stick: self.way_home(r.pos), touch: !r.was_touch, dodge: false }
             }
             HOME => Input { stick: self.way_home(r.pos), ..Input::default() },
             _ => self.pilot_probe(mind),
@@ -159,7 +190,7 @@ impl Sim {
         // He never stands still, works both sides, and steps deeper as the raid goes on.
         let mut deep = lerp(4.2, 5.7, ramp(self.time, 4.0, 10.0)) + mind.deep + sin(self.pilot.sway * 1.7 * mind.pace) * 0.5;
         let wide = self.pilot.side * 1.7 * mind.wide + sin(self.pilot.sway * 1.1 * mind.pace) * 1.1 * mind.wide;
-        if self.bonus_open && !self.bonus && self.time > 3.0 && self.pilot.patience * 7.7 % 1.0 < mind.bonus {
+        if self.bonus_open && !self.bonus && self.time > 3.0 && self.pilot.patience * 7.7 % 1.0 < mind.bonus * mind.bold {
             deep = 6.4;
         }
         if self.squad.play == Play::Squeeze && r.pos.z.abs() > 2.2 {

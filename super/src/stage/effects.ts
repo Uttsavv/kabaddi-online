@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import type { GameEvent, PlayerView, Pose, RaidView, Side } from '../contract';
 import { CELL, FACE, FADE, SLOT, look, type Particles } from './particles';
+import { SETTINGS, type Setting } from './settings';
 import { JOINT, clamp, damp, hash, ramp, type Shared } from './shared';
 
-const INK = new THREE.Color(0.02, 0.02, 0.025);
 const WHITE = new THREE.Color(1, 0.96, 0.88);
-const CHALK = new THREE.Color(0.52, 0.5, 0.46);
 
 const K = {
   dustA: look({ cell: CELL.dustA, drag: 3.6, grow: 2.4, add: 0 }),
@@ -40,7 +39,18 @@ export class Effects {
   private readonly stepAt = new Float32Array(16);
   private readonly skidAt = new Float32Array(16);
 
+  private is: Setting = SETTINGS.arena;
+  private readonly powder = new THREE.Color(...SETTINGS.arena.dust.colour);
+  private readonly ink = new THREE.Color(...SETTINGS.arena.skid);
+
   constructor(private readonly p: Particles, private readonly shared: Shared) {}
+
+  /** What feet raise from the ground, and the marks they leave on it. */
+  ground(is: Setting): void {
+    this.is = is;
+    this.powder.setRGB(...is.dust.colour);
+    this.ink.setRGB(...is.skid);
+  }
 
   reset(): void {
     this.p.clear();
@@ -60,10 +70,11 @@ export class Effects {
   }
 
   private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0): void {
+    const { size: big, opacity } = this.is.dust;
     for (let i = 0; i < n; i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a);
-      const o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, CHALK, x + c * 0.1, 0.07, z + s * 0.1, size * this.r(0.6, 1.1), this.r(0.35, 0.75), c * v + dx, this.r(0.05, 0.3), s * v + dz, this.r(0, 6.28), this.r(-0.8, 0.8));
-      this.p.data[o + SLOT.opacity] = 0.2;
+      const o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, this.powder, x + c * 0.1, 0.07, z + s * 0.1, size * big * this.r(0.6, 1.1), big * this.r(0.35, 0.75), c * v + dx, this.r(0.05, 0.3), s * v + dz, this.r(0, 6.28), this.r(-0.8, 0.8));
+      this.p.data[o + SLOT.opacity] = opacity;
     }
   }
 
@@ -114,7 +125,7 @@ export class Effects {
 
   private feet(p: PlayerView, i: number, w: Float32Array): void {
     const k = i & 15, now = this.shared.worldTime.value, speed = Math.hypot(p.vx, p.vz);
-    if (p.act === 'move' && speed > 3.6 && now > this.stepAt[k]!) {
+    if (p.act === 'move' && speed > this.is.dust.from && now > this.stepAt[k]!) {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
       if (w[f + 1]! < 0.13) {
         this.stepAt[k] = now + 0.2;
@@ -122,7 +133,7 @@ export class Effects {
       }
     } else if ((p.act === 'slide' || p.act === 'whiff') && w[JOINT.hips + 1]! < 0.6 && speed > 1.4 && now > this.skidAt[k]!) {
       this.skidAt[k] = now + 0.09;
-      this.p.emit(K.skid, INK, p.x, 0.012, p.z, 0.2, 4, 0, 0, 0, Math.atan2(-p.vz, -p.vx));
+      this.p.emit(K.skid, this.ink, p.x, 0.012, p.z, 0.2, 4, 0, 0, 0, Math.atan2(-p.vz, -p.vx));
       this.dust(p.x, p.z, 1, 0.6, 0.2, p.vx * 0.2, p.vz * 0.2);
     }
   }

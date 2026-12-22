@@ -362,10 +362,10 @@ impl Sim {
             dir,
             ..Event::default()
         });
-        // A man already going for him does not stop for a hand, he takes hold of it: he is out only if the raider gets home.
+        // A man already going for him does not stop for a hand, he takes hold of it: he is out only if the raider gets home. One who threw himself in at a bad moment has no hands free.
         let p = &mut self.p[i];
         match p.act {
-            Act::Windup => p.act_t = p.act_span,
+            Act::Windup if !p.human || p.odds >= T.join_odds[0] => p.act_t = p.act_span,
             Act::Tackle => {}
             _ => p.stand_down(dir),
         }

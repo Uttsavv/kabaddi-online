@@ -42,6 +42,27 @@ pub fn scripted(tick: u32, k: u32) -> Input {
     }
 }
 
+/// Runs `f` for every seed from 1 to `n` on a few cores, in order.
+pub fn spread<R: Send>(n: u32, f: impl Fn(u32) -> R + Sync) -> Vec<R> {
+    const CORES: u32 = 3;
+    let part = n.div_ceil(CORES).max(1);
+    std::thread::scope(|s| {
+        let f = &f;
+        let work: Vec<_> = (0..CORES)
+            .map(|c| {
+                s.spawn(move || {
+                    (c * part + 1..=((c + 1) * part).min(n))
+                        .map(f)
+                        .collect::<Vec<R>>()
+                })
+            })
+            .collect();
+        work.into_iter()
+            .flat_map(|w| w.join().expect("a raid panicked"))
+            .collect()
+    })
+}
+
 pub fn named<T: Copy>(all: &[T], names: &[&str], word: &str) -> Option<T> {
     names.iter().position(|n| *n == word).map(|i| all[i])
 }
@@ -67,6 +88,8 @@ pub struct Tally {
     pub fell_to: Option<Play>,
     /// Ticks from the tell to the hands landing.
     pub tells: Vec<u32>,
+    /// Each tackle a person went for on a free raider: the odds it had, and whether it held.
+    pub tries: Vec<(f32, bool)>,
 }
 
 impl Tally {
@@ -160,6 +183,7 @@ fn run(mut s: Sim, hands: &mut dyn FnMut(&Sim, &mut [Option<Input>; PLAYERS])) -
     let mut t = Tally::default();
     let mut told = [0u32; PLAYERS];
     let mut start = 0;
+    let mut going = -1;
     while !matches!(s.phase, Phase::Over | Phase::Result) {
         let mut inputs = NOBODY;
         hands(&s, &mut inputs);
@@ -179,11 +203,21 @@ fn run(mut s: Sim, hands: &mut dyn FnMut(&Sim, &mut [Option<Input>; PLAYERS])) -
                 EventKind::Telegraph => {
                     t.tackles += 1;
                     told[e.actor as usize] = s.tick;
+                    let p = &s.p[e.actor as usize];
+                    if p.human && free && p.act == Act::Windup {
+                        t.tries.push((p.odds, false));
+                        going = e.actor;
+                    }
                 }
                 EventKind::TackleMiss => t.misses += 1,
                 EventKind::Grab => {
                     t.grabs += 1;
                     t.fell_to.get_or_insert(play);
+                    if going == e.actor
+                        && let Some(last) = t.tries.last_mut()
+                    {
+                        last.1 = true;
+                    }
                     if free {
                         t.tells.push(s.tick - told[e.actor as usize]);
                     }

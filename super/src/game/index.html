@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0e1014">
 <title>Kabaddi Online: Super Raid</title>
-<meta name="claude:search" content="A 3D kabaddi game played with a keyboard, a gamepad or sideways on a phone. One raider reads seven defenders, feints, touches one of them and gets home on a single breath. Whole matches on the clock: raid, then defend. Guided first raid and defence, or just the last five raids of a match. Also known as: kabaddi game, raid game, Indian sports game.">
+<meta name="claude:search" content="A 3D kabaddi game played with a keyboard, a gamepad or sideways on a phone. One raider reads seven defenders, feints, touches one of them and gets home on a single breath. Whole matches on the clock: raid, then defend. A ten-match campaign from a village mud ground to the national final. Guided first raid and defence, or just the last five raids of a match. Also known as: kabaddi game, raid game, Indian sports game.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="load">
@@ -34,7 +34,7 @@
   <section id="title">
     <h1><span lang="hi">कबड्डी</span>Super Raid</h1>
     <p class="lead">One raider, seven defenders, one breath. Then it is their turn.</p>
-    <div class="row"><button id="play" class="main">Quick match</button><button id="five" class="plain">Last five raids</button><button id="learn" class="plain">How to play</button><button id="settings" class="plain">Settings</button></div>
+    <div class="row"><button id="play" class="main">Quick match</button><button id="campaign" class="plain">Campaign</button><button id="five" class="plain">Last five raids</button><button id="learn" class="plain">How to play</button><button id="settings" class="plain">Settings</button><button id="credits" class="plain">Credits</button></div>
   </section>
 
   <section id="brief">
@@ -54,6 +54,32 @@
       <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch</dt><dd data-way="touch"></dd><dt>Dodge</dt><dd data-way="dodge"></dd></dl>
       <p>When they raid, the same two buttons tackle and hop back.</p>
       <div class="row"><button id="guide" class="main">Guided raid</button><button id="drill" class="plain">Guided defence</button><button id="skip" class="plain">Skip</button></div>
+    </div>
+  </section>
+
+  <section id="road">
+    <header><h2>Campaign</h2><p id="road-lead"></p><fieldset id="road-level"><legend>They play</legend><button value="easy">Easy</button><button value="normal">Normal</button><button value="hard">Hard</button></fieldset></header>
+    <div id="road-map"></div>
+    <div class="row"><button id="road-go" class="main"></button><button id="road-back" class="plain">Menu</button><p class="legend"><i></i> a side goal reached</p></div>
+  </section>
+
+  <section id="scout">
+    <div class="card">
+      <header><p id="scout-round"></p><h2 id="scout-team"></h2><p id="scout-story"></p></header>
+      <div class="cols">
+        <dl><dt>They raid</dt><dd id="scout-raid"></dd><dt>They defend</dt><dd id="scout-guard"></dd></dl>
+        <div><p id="scout-win"></p><h3>Side goals</h3><ul id="scout-goals" class="goals"></ul></div>
+      </div>
+      <fieldset><legend>You raid as</legend><div id="scout-raider"></div></fieldset>
+      <div class="row"><button id="scout-go" class="main"></button><button id="scout-back" class="plain">Back</button></div>
+    </div>
+  </section>
+
+  <section id="thanks">
+    <div class="card">
+      <h2>Credits</h2>
+      <div id="credit-list" tabindex="0"></div>
+      <div class="row"><button id="thanks-back" class="main"></button></div>
     </div>
   </section>
 
@@ -85,6 +111,7 @@
       <p id="end-score"><b></b><i>&ndash;</i><b></b></p>
       <ol id="end-raids"></ol>
       <table id="end-tale"><tbody></tbody></table>
+      <ul id="end-goals" class="goals"></ul>
       <p id="end-note"></p>
       <div class="row"><button id="again" class="main"></button><button id="leave" class="plain">Menu</button></div>
     </div>
@@ -94,12 +121,13 @@
     <div class="card">
       <h2 id="pause-title">Paused</h2>
       <div class="cols">
-        <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch, tackle</dt><dd data-way="touch"></dd><dt>Dodge, hop back</dt><dd data-way="dodge"></dd><dt>Switch defender</dt><dd data-way="swap"></dd><dt>When held</dt><dd>Push for your line, keep pressing Touch</dd><dt>Pause</dt><dd class="keyed"></dd></dl>
+        <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch, tackle</dt><dd data-way="touch"></dd><dt>Dodge, hop back</dt><dd data-way="dodge"></dd><dt>Switch defender</dt><dd data-way="swap"></dd><dt>When held</dt><dd>Push for your line, keep pressing Touch</dd><dt>After a raid</dt><dd>Touch goes on to the next one</dd><dt>Pause</dt><dd class="keyed"></dd></dl>
         <div class="set">
           <label>Sound<input id="volume" type="range" min="0" max="100"></label>
           <label>Music<input id="music" type="range" min="0" max="100"></label>
           <fieldset id="quality"><legend>Quality</legend><button value="low">Low</button><button value="medium">Medium</button><button value="high">High</button></fieldset>
           <p id="reload">Changing the quality reloads the game.</p>
+          <ul id="pause-goals" class="goals"></ul>
         </div>
       </div>
       <div class="row"><button id="resume" class="main">Resume</button><button id="quit" class="plain">Leave match</button></div>

@@ -1,4 +1,4 @@
-// node super/tools/film.mjs <out> [--shape phone|upright|desktop] [--seed n] [--quality q] [--scale 1] [--auto] [--lesson | --match | --drill] [--page] [--dist dir] [--script file.js] from-to/step ...
+// node super/tools/film.mjs <out> [--shape phone|upright|desktop] [--seed n] [--quality q] [--scale 1] [--auto] [--lesson | --match | --drill] [--page] [--dist dir] [--script file.js] [--ground mud|hall|arena] from-to/step ...
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,7 +9,7 @@ const { values: o, positionals: [out = 'film', ...spans] } = parseArgs({
   allowPositionals: true,
   options: {
     shape: { type: 'string', default: 'phone' }, seed: { type: 'string', default: '5' }, quality: { type: 'string', default: 'medium' }, scale: { type: 'string', default: '1' },
-    auto: { type: 'boolean', default: false }, lesson: { type: 'boolean', default: false }, match: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, script: { type: 'string' }, page: { type: 'boolean', default: false }, dist: { type: 'string' },
+    auto: { type: 'boolean', default: false }, lesson: { type: 'boolean', default: false }, match: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, script: { type: 'string' }, page: { type: 'boolean', default: false }, dist: { type: 'string' }, ground: { type: 'string' },
   },
 });
 const SHAPES = { phone: [844, 390], upright: [390, 844], desktop: [1440, 900] };
@@ -32,8 +32,9 @@ try {
   tab.on('pageerror', (e) => console.log(e.stack));
   await tab.goto(`http://127.0.0.1:${server.address().port}/?step&seed=${o.seed}&quality=${o.quality}${o.auto ? '&auto' : ''}`);
   await tab.waitForFunction(() => 'ready' in document.body.dataset, null, { timeout: 120_000 });
-  await tab.evaluate(([code, start]) => {
+  await tab.evaluate(async ([code, start, ground]) => {
     const g = window.game;
+    if (ground) await g.stage.ground(ground);
     g.stage.adaptive = false;
     window.log = [];
     window.now = 0;
@@ -48,7 +49,7 @@ try {
     let card = 0;
     window.run = (to) => { while (window.now < to) { window.now++; g.advance(1, false); if (g.screen === 'after' && ++card > 90) { card = 0; document.getElementById('next').click(); } for (const e of g.raid.events) window.log.push(`${window.now} ${e.kind}${e.target >= 0 ? ` ${e.actor}>${e.target}` : ''}${e.result ? ` ${e.result} ${e.points}` : ''}`); } };
     g[start]();
-  }, [pilot, o.lesson ? 'teach' : o.match ? 'play' : o.drill ? 'practise' : 'five']);
+  }, [pilot, o.lesson ? 'teach' : o.match ? 'play' : o.drill ? 'practise' : 'five', o.ground ?? null]);
   await mkdir(out, { recursive: true });
   for (const span of spans) {
     const [, from, to = from, step = 1] = span.match(/^(\d+)(?:-(\d+))?(?:\/(\d+))?$/).map((v) => (v === undefined ? v : Number(v) || v));

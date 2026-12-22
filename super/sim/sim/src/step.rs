@@ -35,10 +35,16 @@ impl Sim {
         self.phase_t += dt;
         self.remember();
         let frozen = self.stop > 0;
+        for (p, person) in self.p.iter_mut().zip(people) {
+            p.human = person.is_some();
+            if p.human {
+                p.brain.job = Job::Shape;
+                p.brain.bite_t = 0.0;
+            }
+        }
         self.squad_think(dt);
         let mirror = if self.mirrored() { -1.0 } else { 1.0 };
         for (i, person) in people.iter().enumerate() {
-            self.p[i].human = person.is_some();
             let input = match person {
                 Some(h) => {
                     let ok = h.stick.x.is_finite() && h.stick.z.is_finite();
@@ -142,7 +148,10 @@ impl Sim {
             && self.phase == Phase::Raid
             && !self.guided()
         {
+            let odds = self.hold_odds(i);
             let p = &mut self.p[i];
+            p.odds = odds;
+            p.steer = 0.0;
             p.tackle = TackleKind::Waist;
             p.dir = p.facing();
             p.vel = V2::ZERO;

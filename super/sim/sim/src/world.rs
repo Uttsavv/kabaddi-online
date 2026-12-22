@@ -48,6 +48,8 @@ wire! {
         pub link: i8,
         pub raider: bool,
         pub human: bool,
+        /// A person who has pressed to go on while a result is up.
+        pub ready: bool,
         pub on_mat: bool,
         /// Has touched the raider or been touched, so he is out if the raider gets home.
         pub touched: bool,
@@ -210,7 +212,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0005;
+const VERSION: u32 = 0x5355_0006;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {
@@ -355,17 +357,17 @@ impl World {
     pub(crate) fn captain(&self) -> Option<usize> {
         self.defenders().find(|&i| self.p[i].human && self.p[i].active())
     }
-    /// The man a person on `side` should be steering in defence: `current` while he is up, then whoever can best cut the raider off.
+    /// The man a person on `side` should be steering in defence: `current` while he is up, then whoever can best cut the raider off and has nobody else's hands on him.
     pub fn best_placed(&self, side: u8, current: i8) -> i8 {
         let able = |p: &Player| p.active() && !matches!(p.act, Act::Down | Act::Rise);
         let own = side as usize * TEAM..(side as usize + 1) * TEAM;
         if side == self.raiding {
-            return self.raider as i8;
+            return if self.r().human { current } else { self.raider as i8 };
         }
         if usize::try_from(current).is_ok_and(|c| own.contains(&c) && able(&self.p[c])) {
             return current;
         }
-        self.relief(side, NOBODY).unwrap_or_else(|| own.clone().find(|&i| self.p[i].on_mat).map_or(current, |i| i as i8))
+        self.relief(side, current).unwrap_or(current)
     }
     /// The best placed man on `side` to take over from `current`: whoever can best cut the raider off.
     pub fn relief(&self, side: u8, current: i8) -> Option<i8> {
@@ -376,7 +378,7 @@ impl World {
         if side == self.raiding {
             return None;
         }
-        self.defenders().filter(|&i| i as i8 != current && able(&self.p[i])).min_by(|&a, &b| cost(a).total_cmp(&cost(b))).map(|i| i as i8)
+        self.defenders().filter(|&i| i as i8 != current && !self.p[i].human && able(&self.p[i])).min_by(|&a, &b| cost(a).total_cmp(&cost(b))).map(|i| i as i8)
     }
     pub fn side_line(&self) -> f32 {
         if self.lobbies { T.court.half_width } else { T.court.half_width - T.court.lobby }

@@ -6,14 +6,14 @@ import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
-type Kit = typeof import('../src/stage/director') & typeof import('../src/stage/particles') & typeof import('../src/stage/shared') & typeof import('../src/stage/arena') & typeof import('../src/stage/effects') & typeof import('../src/stage/pace') & typeof import('../src/stage/floor') & typeof import('../src/sim') & typeof import('../tools/stage/view/script');
+type Kit = typeof import('../src/stage/director') & typeof import('../src/stage/particles') & typeof import('../src/stage/shared') & typeof import('../src/stage/arena') & typeof import('../src/stage/place') & typeof import('../src/stage/settings') & typeof import('../src/stage/ground') & typeof import('../src/stage/effects') & typeof import('../src/stage/pace') & typeof import('../src/stage/floor') & typeof import('../src/sim') & typeof import('../tools/stage/view/script');
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const assets = join(root, 'assets/stage');
 const out = mkdtempSync(join(tmpdir(), 'stage-'));
 after(() => rmSync(out, { recursive: true, force: true }));
 await build({
-  stdin: { contents: ['director', 'particles', 'shared', 'arena', 'effects', 'pace', 'floor'].map((f) => `export * from './src/stage/${f}';`)
+  stdin: { contents: ['director', 'particles', 'shared', 'arena', 'place', 'settings', 'ground', 'effects', 'pace', 'floor'].map((f) => `export * from './src/stage/${f}';`)
     .concat(`export * from './src/sim';`, `export * from './tools/stage/view/script';`).join('\n'), resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: join(out, 'kit.mjs'), logLevel: 'error',
 });
@@ -21,11 +21,11 @@ const kit = (await import(pathToFileURL(join(out, 'kit.mjs')).href)) as Kit;
 const DT = 1 / 60;
 
 test('stage assets stay inside the download budget', () => {
-  const files = readdirSync(assets);
+  const files = readdirSync(assets, { withFileTypes: true }).filter((f) => f.isFile()).map((f) => f.name);
   const total = files.reduce((n, f) => n + statSync(join(assets, f)).size, 0);
   assert.ok(total < 4 * 1024 * 1024, `${total} bytes`);
   for (const f of files) assert.ok(statSync(join(assets, f)).size < 2 * 1024 * 1024, f);
-  for (const f of kit.TEXTURE_FILES) assert.ok(files.includes(`${f}.webp`), f);
+  for (const f of [...kit.COMMON_FILES, ...kit.ARENA_FILES]) assert.ok(files.includes(`${f}.webp`), f);
 });
 
 test('the arena file parses into geometry a phone can draw', () => {
@@ -37,7 +37,59 @@ test('the arena file parses into geometry a phone can draw', () => {
   assert.ok([...a.heads].every(Number.isFinite));
 });
 
-const fakeTextures = () => Object.fromEntries(kit.TEXTURE_FILES.map((f) => [f, null])) as unknown as import('../src/stage/shared').StageTextures;
+const AWAY = kit.GROUNDS.filter((g) => g !== 'arena');
+const placeOf = (name: string) => { const b = readFileSync(join(assets, name, 'place.bin')); return kit.parsePlace(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); };
+
+test('the other grounds travel on their own and stay small', async () => {
+  const { APART, pack } = (await import(pathToFileURL(join(root, 'pack.mjs')).href)) as { APART: string[]; pack: (dir: string) => Promise<Buffer> };
+  assert.deepEqual([...APART].sort(), AWAY.map((g) => `stage/${g}`).sort());
+  const packed = await pack(join(root, 'assets')), index = packed.subarray(4, 4 + packed.readUInt32LE(0)).toString();
+  for (const g of AWAY) {
+    const files = readdirSync(join(assets, g)), total = files.reduce((n, f) => n + statSync(join(assets, g, f)).size, 0), a = placeOf(g);
+    assert.ok(total < 1.5e6, `${g}: ${total} bytes`);
+    for (const f of kit.PLACE_FILES) assert.ok(files.includes(`${f}.webp`), `${g}/${f}`);
+    assert.ok(!index.includes(`stage/${g}/`), `${g} is in the first download`);
+    assert.ok(a.index.length / 3 < 29000 && a.index.every((i) => i < a.position.length / 3), g);
+    assert.ok(a.seats.length / 4 > 250 && a.seats.length / 4 < 900, `${g}: ${a.seats.length / 4} people`);
+  }
+});
+
+test('nothing on any ground stands on the mat, in the room of the close shots, or between the lens and the court', () => {
+  const cast = (p: Float32Array, n: number, o: readonly number[], d: readonly number[]): number => {
+    let near = 1;
+    for (let i = 0; i < n; i += 9) {
+      const ax = p[i]!, ay = p[i + 1]!, az = p[i + 2]!, ux = p[i + 3]! - ax, uy = p[i + 4]! - ay, uz = p[i + 5]! - az, vx = p[i + 6]! - ax, vy = p[i + 7]! - ay, vz = p[i + 8]! - az;
+      const px = d[1]! * vz - d[2]! * vy, py = d[2]! * vx - d[0]! * vz, pz = d[0]! * vy - d[1]! * vx, det = ux * px + uy * py + uz * pz;
+      if (Math.abs(det) < 1e-9) continue;
+      const tx = o[0]! - ax, ty = o[1]! - ay, tz = o[2]! - az, u = (tx * px + ty * py + tz * pz) / det;
+      if (u < 0 || u > 1) continue;
+      const qx = ty * uz - tz * uy, qy = tz * ux - tx * uz, qz = tx * uy - ty * ux, v = (d[0]! * qx + d[1]! * qy + d[2]! * qz) / det, t = (vx * qx + vy * qy + vz * qz) / det;
+      if (v >= 0 && u + v <= 1 && t > 0 && t < near) near = t;
+    }
+    return near;
+  };
+  const eyes: number[][] = [];
+  for (const [w, h] of SCREENS) for (const heading of [1, -1] as const) for (const me of [-1, 3]) for (const x of [0, 4, 8]) for (const z of [-6, 0, 6]) {
+    const d = new kit.Director(), raid = kit.blank();
+    raid.heading = heading; raid.raidingSide = me < 0 ? 0 : 1; raid.me = me; d.aspect = w / h;
+    for (const p of raid.players) { p.raider = p.id === (me < 0 ? 0 : 7); p.x = heading * (p.raider ? x : 6); p.z = p.raider ? z : ((p.id % 7) - 3) * 1.7; }
+    settle(d, raid);
+    eyes.push([...d.position.toArray(), Math.cos(d.yaw)]);
+  }
+  for (const g of AWAY) {
+    const a = placeOf(g), p = new Float32Array(a.index.length * 3);
+    a.index.forEach((v, i) => { for (let k = 0; k < 3; k++) p[i * 3 + k] = a.position[v * 3 + k]! / kit.SCALE; });
+    for (let i = 0; i < p.length; i += 3) assert.ok(Math.abs(p[i]!) > 12.6 || Math.abs(p[i + 2]!) > 9.3 || p[i + 1]! > 6 || p[i + 1]! < 0.01, `${g}: something at ${[...p.slice(i, i + 3)]}`);
+    for (let i = 0; i < a.seats.length; i += 4) assert.ok(Math.abs(a.seats[i]! / kit.SCALE) > 12.9 || Math.abs(a.seats[i + 2]! / kit.SCALE) > 9.4, `${g}: a man in the way`);
+    for (const o of eyes) for (const x of [-9, -4, 0, 4, 9]) for (const y of [0.02, 1.9]) for (const z of [-6.6, 0, 6.6]) {
+      if ((x - o[0]!) * o[3]! <= 0.5) continue;
+      const t = cast(p, p.length, o, [x - o[0]!, y - o[1]!, z - o[2]!]);
+      assert.ok(t > 0.995, `${g}: from ${o.map((v) => v.toFixed(1))} something hides ${x},${y},${z}`);
+    }
+  }
+});
+
+const fakeTextures = () => Object.fromEntries(kit.COMMON_FILES.map((f) => [f, null])) as unknown as import('../src/stage/shared').StageTextures;
 
 const noise = (seed: number) => (): number => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 type Rig = InstanceType<Kit['Director']>;

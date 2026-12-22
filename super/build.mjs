@@ -2,7 +2,7 @@ import { cp, mkdir, rm, stat, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
-import { pack } from './pack.mjs';
+import { APART, pack } from './pack.mjs';
 
 const { values } = parseArgs({ options: { dev: { type: 'boolean', default: false }, out: { type: 'string' } } });
 const here = import.meta.dirname, out = values.out ? resolve(values.out) : join(here, 'dist'), fonts = join(here, '../node_modules');
@@ -11,6 +11,7 @@ await mkdir(out, { recursive: true });
 const minify = !values.dev;
 const assets = await pack(join(here, 'assets'));
 await writeFile(join(out, 'assets.bin'), assets);
+for (const f of APART) await cp(join(here, 'assets', f), join(out, 'assets', f), { recursive: true });
 await build({ entryPoints: [join(here, 'src/game/main.ts')], outfile: join(out, 'main.js'), bundle: true, minify, format: 'esm', target: 'es2022', define: { PACK_SIZE: String(assets.length) }, logLevel: 'warning' });
 await build({ entryPoints: [join(here, 'src/game/style.css')], outfile: join(out, 'style.css'), bundle: true, minify, external: ['*.woff2'], logLevel: 'warning' });
 await cp(join(here, 'src/game/index.html'), join(out, 'index.html'));

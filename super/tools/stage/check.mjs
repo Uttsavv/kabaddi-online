@@ -28,7 +28,7 @@ try {
       const loaded = stage.renderer.info.programs.length, seen = new Set(), late = [], sum = {}, peak = {};
       let frames = 0;
       const known = new Set(stage.renderer.info.programs.map((p) => p.cacheKey));
-      g.match();
+      g.play();
       for (let t = 0, over = 0; t < 1800; t++) {
         g.advance(1, false);
         if (g.screen === 'after' && ++over > 150) { over = 0; document.getElementById('next').click(); }

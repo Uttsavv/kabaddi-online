@@ -3,21 +3,24 @@ import { headingOf } from '../contract';
 import type { GameEvent, Pose, Quality, RaidView, Side } from '../contract';
 import { Arena, parseArena } from './arena';
 import { Aura } from './aura';
-import { Crowd } from './crowd';
 import { Director } from './director';
 import { Effects } from './effects';
 import { Floor } from './floor';
+import type { Ground } from './ground';
+import { HALL } from './hall';
+import { MUD } from './mud';
 import { Pacer } from './pace';
 import { Particles } from './particles';
+import { PLACE_FILES, Place, parsePlace, type PlaceTextures, type Scenery } from './place';
 import { Post } from './post';
-import { ALPHA, JOINT, TEXTURE_FILES, TIERS, clamp, makeShared, ramp, uniform, type Shared, type StageTextures, type Tier } from './shared';
+import { SETTINGS, type Setting } from './settings';
+import { ALPHA, ARENA_FILES, COMMON_FILES, JOINT, TIERS, clamp, makeShared, ramp, uniform, type Shared, type ArenaTextures, type StageTextures, type Tier } from './shared';
 
 export type { Shared } from './shared';
 export { TEAM } from './shared';
+export { GROUNDS, type Ground } from './ground';
 
 const MAX_ATHLETES = 14;
-/** Towards the big lights over the raider's half, so the defence is lit in the face. */
-const KEY = new THREE.Vector3(-0.5, 1.25, 0.42).normalize();
 /** Half the side of the square of mat that throws shadows, and how far up the court its middle sits in play. */
 const SHADE = 8.6, SHADE_AT = 3.4;
 
@@ -30,8 +33,7 @@ interface Body {
 }
 
 interface Loaded {
-  arena: Arena;
-  crowd: Crowd;
+  tex: StageTextures;
   particles: Particles;
   aura: Aura;
   floor: Floor;
@@ -53,6 +55,33 @@ function shrink(tex: THREE.Texture, size: number): THREE.Texture {
   return new THREE.CanvasTexture(canvas);
 }
 
+/** The same for a picture with holes in it, whose colours a canvas would lose where it is clear. */
+async function shrinkClear(tex: THREE.Texture, size: number): Promise<THREE.Texture> {
+  const image = tex.image as HTMLImageElement;
+  if (image.width <= size) return tex;
+  const small = new THREE.Texture(await createImageBitmap(image, { resizeWidth: size, resizeHeight: Math.round((image.height * size) / image.width), resizeQuality: 'high', premultiplyAlpha: 'none', imageOrientation: 'flipY' }));
+  small.flipY = false;
+  small.needsUpdate = true;
+  tex.dispose();
+  return small;
+}
+
+const bytes = (url: string): Promise<ArrayBuffer> => fetch(url).then((r) => {
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.arrayBuffer();
+});
+
+/** Fetches pictures by name. If one is missing, those that came are given back. */
+async function pictures<K extends string>(base: string, names: readonly K[]): Promise<Record<K, THREE.Texture>> {
+  const got = await Promise.allSettled(names.map((n) => new THREE.TextureLoader().loadAsync(`${base}${n}.webp`)));
+  const lost = got.find((g) => g.status === 'rejected');
+  if (lost) {
+    for (const g of got) if (g.status === 'fulfilled') g.value.dispose();
+    throw lost.reason;
+  }
+  return Object.fromEntries(names.map((n, i) => [n, (got[i] as PromiseFulfilledResult<THREE.Texture>).value])) as Record<K, THREE.Texture>;
+}
+
 export class Stage {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 844 / 390, 0.1, 90);
@@ -62,11 +91,11 @@ export class Stage {
   /** Hold the frame rate by shrinking the rendered area. */
   adaptive = true;
   private readonly tier: Tier;
-  private readonly key = new THREE.DirectionalLight(0xfff4e6, 3.3);
-  private readonly rim = new THREE.DirectionalLight(0xe6eeff, 1.1);
+  private readonly key = new THREE.DirectionalLight();
+  private readonly rim = new THREE.DirectionalLight();
   /** Rides with the lens, so faces never fall into the dark. */
-  private readonly fill = new THREE.DirectionalLight(0xfff6ec, 0.55);
-  private readonly sky = new THREE.HemisphereLight(0xf2f5ff, 0x3a4a42, 0.35);
+  private readonly fill = new THREE.DirectionalLight();
+  private readonly sky = new THREE.HemisphereLight();
   private readonly athletes: Body[] = [];
   private readonly order = new Float32Array(MAX_ATHLETES);
   private readonly pacer: Pacer;
@@ -75,6 +104,14 @@ export class Stage {
   private lost = false;
   private frames = 0;
   private parts: Loaded | null = null;
+  private base = '';
+  private scenery: Scenery | null = null;
+  private where: Ground = 'arena';
+  private setting: Setting = SETTINGS.arena;
+  private readonly from = new THREE.Vector3();
+  private panorama: THREE.WebGLRenderTarget | null = null;
+  /** Counts requests for a ground, so that only the last one asked for is shown. */
+  private asked = 0;
   private width = 844;
   private height = 390;
   private dpr = 1;
@@ -136,55 +173,88 @@ export class Stage {
   }
 
   async load(baseUrl: string): Promise<void> {
-    const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-    const loader = new THREE.TextureLoader();
-    const [bin, ...images] = await Promise.all([
-      fetch(`${base}arena.bin`).then((r) => {
-        if (!r.ok) throw new Error(`arena.bin: ${r.status}`);
-        return r.arrayBuffer();
-      }),
-      ...TEXTURE_FILES.map((f) => loader.loadAsync(`${base}${f}.webp`)),
-    ]);
-    const tex = Object.fromEntries(TEXTURE_FILES.map((f, i) => [f, images[i]!])) as unknown as StageTextures;
-    tex.crowd.premultiplyAlpha = false;
+    this.base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+    const [tex, scenery] = await Promise.all([pictures(this.base, COMMON_FILES), this.build(this.where)]);
     tex.noise.premultiplyAlpha = false;
-    tex.signs = shrink(tex.signs, this.tier.signs);
-    const data = parseArena(bin);
-    const arena = new Arena(data, tex, this.shared, Math.min(this.tier.anisotropy, this.renderer.capabilities.getMaxAnisotropy()));
-    const crowd = new Crowd(data.seats, tex, this.shared, this.tier.crowd);
-    const particles = new Particles(this.tier.particles, tex, this.shared);
-    const aura = new Aura(tex, this.shared);
-    const floor = new Floor(this.shared);
-    const effects = new Effects(particles, this.shared);
-    const post = new Post(this.renderer, tex, this.tier, this.shared.time);
-    crowd.mesh.renderOrder = -2;
-    this.scene.add(arena.group, crowd.mesh);
-    this.light();
+    tex.noise.wrapS = tex.noise.wrapT = THREE.RepeatWrapping;
+    const particles = new Particles(this.tier.particles, tex, this.shared), aura = new Aura(tex, this.shared), floor = new Floor(this.shared);
+    const effects = new Effects(particles, this.shared), post = new Post(this.renderer, tex, this.tier, this.shared.time);
     this.scene.add(floor.mesh, aura.mesh, particles.mesh);
-    this.parts = { arena, crowd, particles, aura, floor, effects, post };
+    this.parts = { tex, particles, aura, floor, effects, post };
+    this.show(this.where, scenery(tex));
     this.resize(this.width, this.height, this.dpr);
   }
 
-  /** One panorama of the finished arena lights every athlete, so skin and cloth pick up the boards, stands and rigs. */
+  /** Where the next raid is played. Fetches what it needs, builds it out of sight, then takes the old one away. If two are asked for, the last wins. */
+  async ground(name: Ground): Promise<void> {
+    const turn = ++this.asked, p = this.parts;
+    if (!p) throw new Error('load the stage first');
+    if (name === this.where) return;
+    const next = (await this.build(name))(p.tex);
+    if (turn === this.asked) await this.renderer.compileAsync(next.group, this.camera, this.scene);
+    if (turn === this.asked) this.show(name, next);
+    else next.dispose();
+  }
+
+  get place(): Ground {
+    return this.where;
+  }
+
+  private async build(name: Ground): Promise<(tex: StageTextures) => Scenery> {
+    const { tier, shared, base } = this, sharp = Math.min(tier.anisotropy, this.renderer.capabilities.getMaxAnisotropy());
+    if (name === 'arena') {
+      const [bin, tex] = await Promise.all([bytes(`${base}arena.bin`), pictures(base, ARENA_FILES)]);
+      tex.crowd.premultiplyAlpha = false;
+      tex.signs = shrink(tex.signs, tier.signs);
+      return () => new Arena(parseArena(bin), tex as ArenaTextures, shared, sharp, tier.crowd);
+    }
+    const own = `${base}${name}/`, is = name === 'mud' ? MUD : HALL;
+    const [bin, tex, people] = await Promise.all([bytes(`${own}place.bin`), pictures(own, PLACE_FILES), pictures(is.people === 'own' ? own : base, [is.people === 'own' ? 'people' : 'crowd'])]);
+    const all: PlaceTextures = { ...tex, people: Object.values(people)[0]! };
+    all.atlas = await shrinkClear(all.atlas, tier.signs);
+    all.people.premultiplyAlpha = all.atlas.premultiplyAlpha = false;
+    return (common) => new Place(parsePlace(bin), all, common.noise, shared, is, sharp, tier.crowd);
+  }
+
+  private show(name: Ground, next: Scenery): void {
+    if (this.scenery) this.scene.remove(this.scenery.group);
+    this.scenery?.dispose();
+    this.scenery = next;
+    this.where = name;
+    const is = this.setting = SETTINGS[name];
+    for (const k of ['key', 'rim', 'fill', 'sky'] as const) {
+      this[k].color.set(is[k].colour);
+      this[k].intensity = is[k].power;
+    }
+    this.sky.groundColor.set(is.sky.ground);
+    this.from.set(...is.key.from).normalize();
+    this.scene.add(next.group);
+    this.parts!.post.look.exposure.value = is.exposure;
+    this.parts!.effects.ground(is);
+    this.light();
+  }
+
+  /** One panorama of the finished place lights every athlete, so skin and cloth pick up what stands round them. */
   private light(): void {
-    this.scene.environment?.dispose();
+    const old = this.panorama, { roof, round } = this.setting;
     this.scene.environment = null;
-    const hidden = this.scene.children.filter((o) => o.visible && !(o as THREE.Light).isLight && o !== this.parts?.arena.group && o !== this.parts?.crowd.mesh && this.parts);
+    const hidden = this.scene.children.filter((o) => o.visible && !(o as THREE.Light).isLight && o !== this.scenery?.group);
     for (const o of hidden) o.visible = false;
-    const box = new THREE.Mesh(new THREE.PlaneGeometry(20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.15, 3.05), side: THREE.DoubleSide }));
+    const box = new THREE.Mesh(new THREE.PlaneGeometry(20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(...(roof ?? [0, 0, 0])), side: THREE.DoubleSide }));
     box.position.set(-1, 12, 0);
     box.rotation.x = Math.PI / 2;
-    this.scene.add(box);
+    if (roof) this.scene.add(box);
     this.scene.position.y = -1.1;
     const gen = new THREE.PMREMGenerator(this.renderer);
-    const env = gen.fromScene(this.scene, 0.02, 0.1, 80);
+    this.panorama = gen.fromScene(this.scene, 0.02, 0.1, 90);
+    old?.dispose();
     this.scene.position.y = 0;
     this.scene.remove(box);
     box.geometry.dispose();
     box.material.dispose();
     gen.dispose();
-    this.scene.environment = env.texture;
-    this.scene.environmentIntensity = 0.4;
+    this.scene.environment = this.panorama.texture;
+    this.scene.environmentIntensity = round;
     for (const o of hidden) o.visible = true;
   }
 
@@ -360,8 +430,8 @@ export class Stage {
     // The patch of shadow stands still through play, so its edges never crawl.
     if (d.staged) key.target.position.set(d.look.x, 0, d.look.z);
     else key.target.position.set(heading * SHADE_AT, 0, 0);
-    key.position.copy(KEY);
-    key.position.x *= Math.cos(d.yaw);
+    key.position.copy(this.from);
+    if (this.setting.key.turns) key.position.x *= Math.cos(d.yaw);
     key.position.multiplyScalar(16).add(key.target.position);
     this.rim.position.set(9 * Math.cos(d.yaw), 7, -5);
     fill.position.copy(c.position).setY(c.position.y + 1.5);

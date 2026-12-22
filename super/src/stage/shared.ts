@@ -48,15 +48,11 @@ export function makeShared() {
 }
 export type Shared = ReturnType<typeof makeShared>;
 
-export interface StageTextures {
-  crowd: THREE.Texture;
-  fx: THREE.Texture;
-  mat: THREE.Texture;
-  noise: THREE.Texture;
-  signs: THREE.Texture;
-  wear: THREE.Texture;
-}
-export const TEXTURE_FILES = ['crowd', 'fx', 'mat', 'noise', 'signs', 'wear'] as const satisfies readonly (keyof StageTextures)[];
+/** Pictures every ground needs. */
+export const COMMON_FILES = ['fx', 'noise'] as const;
+export type StageTextures = Record<(typeof COMMON_FILES)[number], THREE.Texture>;
+export const ARENA_FILES = ['crowd', 'mat', 'signs', 'wear'] as const;
+export type ArenaTextures = Record<(typeof ARENA_FILES)[number], THREE.Texture>;
 
 /** Colour blends as premultiplied; destination alpha is left alone because the post pass reads it as the athlete mask. */
 export const OVERLAY = {

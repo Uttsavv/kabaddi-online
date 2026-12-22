@@ -1,0 +1,28 @@
+[package]
+name = "super-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio", "query"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+rand = "0.9"
+super-sim = { path = "../sim/sim" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.28"
+
+[profile.release]
+lto = true
+codegen-units = 1

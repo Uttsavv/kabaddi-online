@@ -34,6 +34,17 @@ impl World {
         p.active() && !p.human && p.act == Act::Move && p.brain.job != Job::Go
     }
 
+    /// The man whose tackle the robot raider has already failed to read, or nobody.
+    pub(crate) fn booked(&self) -> i8 {
+        let sure = |p: &Player| p.human && p.steer >= T.human_steer && matches!(p.act, Act::Windup | Act::Tackle);
+        self.defenders().find(|&i| sure(&self.p[i])).map_or(NOBODY, |i| i as i8)
+    }
+
+    /// How long a person sets himself before he goes. A robot raider reads it as well as his skill lets him; another person needs time to see it.
+    fn set_time(&self) -> f32 {
+        if self.r().human { T.duel_windup } else { T.human_windup }
+    }
+
     /// How surely a tackle man `i` started now would hold, 0 to 1: how near he is, and everything the raider is giving away.
     pub fn hold_odds(&self, i: usize) -> f32 {
         let (d, r) = (&self.p[i], self.r());
@@ -46,8 +57,10 @@ impl World {
         if r.act == Act::Struggle {
             return ramp(gap.len(), reach, reach - 0.4);
         }
-        let flight = T.human_windup + (gap.len() - hold.reach).max(0.0) / hold.speed;
-        let near = ramp((gap + r.vel * (flight * 0.6)).len(), reach + 0.05, reach - 0.35) * ramp(gap.len(), reach + 0.3, reach - 0.1);
+        let flight = self.set_time() + (gap.len() - hold.reach).max(0.0) / hold.speed;
+        // A man running at him is as good as nearer.
+        let rush = if r.running { r.vel.dot((-gap).norm_or(V2::ZERO)).max(0.0) * T.meet } else { 0.0 };
+        let near = ramp((gap + r.vel * (flight * 0.6)).len(), reach + 0.05, reach - 0.35) * ramp(gap.len() - rush, reach + 0.3, reach - 0.1);
         if self.guided() {
             return near * if self.lesson == Lesson::Open { 1.0 } else { 0.1 };
         }
@@ -74,13 +87,18 @@ impl World {
             T.odds[5] * ramp(r.stamina, 0.8, 0.2),
             T.odds[6] * mates.min(3) as f32,
             if d.link >= 0 { T.odds[7] } else { 0.0 },
+            T.odds[9] * ramp(r.vel.dot((-gap).norm_or(V2::ZERO)), 1.2, 3.2) * ramp(-r.vel.x, 1.0, 2.5),
         ];
         let kept = given.into_iter().fold(1.0 - T.odds[8], |k, g| k * (1.0 - g));
         // So near his own line he only has to step back over it.
         let far = lerp(0.25, 1.0, ramp(r.pos.x, 1.6, 3.4));
         // Just in, he is fresh and watching for exactly this.
         let fresh = lerp(T.fresh[0], 1.0, ramp(self.time, T.fresh[1], T.fresh[2]));
-        near * far * fresh * T.odds_top * ramp(1.0 - kept, T.odds_span[self.config.skill as usize][0], T.odds_span[self.config.skill as usize][1])
+        let skill = if r.human { Skill::Competent } else { self.config.skill };
+        let [least, most] = T.odds_span[skill as usize];
+        let ripe = ramp(1.0 - kept, least, most);
+        // Half a chance is worth less than half a hold, so waiting for a whole one pays.
+        near * far * fresh * T.odds_top * ripe * ripe / (ripe * ripe + (1.0 - ripe) * (1.0 - ripe))
     }
 }
 
@@ -220,10 +238,10 @@ impl Sim {
         let odds = self.hold_odds(i);
         let kind = self.choose_tackle(i);
         let held = self.r().act == Act::Struggle;
-        self.wind_up(i, kind, if held { 0.1 } else { T.human_windup });
+        self.wind_up(i, kind, if held { 0.1 } else { self.set_time() });
         self.p[i].odds = odds;
-        self.p[i].steer = T.human_steer * 0.5;
-        if !held && !self.r().human {
+        self.p[i].steer = T.human_steer * if self.r().human && !held { odds } else { 0.5 };
+        if !held && !self.r().human && self.booked() == NOBODY {
             let flight = ((self.r().pos - self.p[i].pos).len() - T.hold(kind).reach).max(0.0) / T.hold(kind).speed;
             let sure = if self.guided() { self.lesson == Lesson::Open } else { self.rng.chance(odds) };
             self.pilot.watch = i as i8;

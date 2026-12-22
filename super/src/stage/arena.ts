@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { COURT } from '../contract';
-import { ALPHA, OVERLAY, type Shared, type StageTextures, uniform } from './shared';
+import { ARENA_MANNER, Crowd, arenaFans } from './crowd';
+import { COURT_LINES } from './lines';
+import { scrap, type Scenery } from './place';
+import { ALPHA, OVERLAY, type ArenaTextures, type Shared, uniform } from './shared';
 
 const HALL_X = 15.6;
 const HALL_Z = 13.6;
@@ -50,17 +52,21 @@ vec3 boardAd(float s, float h, float side) {
   return textureGrad(tSigns, uv, vec2(dFdx(s), dFdx(h)) * g, vec2(dFdy(s), dFdy(h)) * g).rgb;
 }`;
 
-export class Arena {
+export class Arena implements Scenery {
   readonly group = new THREE.Group();
-  readonly mat: THREE.Mesh;
 
-  constructor(data: ArenaData, tex: StageTextures, private readonly shared: Shared, anisotropy: number) {
-    for (const t of [tex.mat, tex.noise, tex.signs]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  constructor(data: ArenaData, private readonly tex: ArenaTextures, private readonly shared: Shared, anisotropy: number, density: number) {
+    for (const t of [tex.mat, tex.signs]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     tex.signs.colorSpace = THREE.SRGBColorSpace;
     tex.mat.anisotropy = tex.signs.anisotropy = anisotropy;
-    this.mat = this.buildMat(tex);
-    this.group.add(this.buildShell(data), this.buildSigns(tex), this.mat, this.buildFlares(data));
-    this.mat.renderOrder = -3;
+    const mat = this.buildMat(tex), crowd = new Crowd(arenaFans(data.seats, density), tex.crowd, shared, ARENA_MANNER);
+    mat.renderOrder = -3;
+    crowd.mesh.renderOrder = -2;
+    this.group.add(this.buildShell(data), this.buildSigns(tex), mat, this.buildFlares(data), crowd.mesh);
+  }
+
+  dispose(): void {
+    scrap(this.group, Object.values(this.tex));
   }
 
   private base() {
@@ -92,7 +98,7 @@ export class Arena {
     return m;
   }
 
-  private buildSigns(tex: StageTextures): THREE.Mesh {
+  private buildSigns(tex: ArenaTextures): THREE.Mesh {
     const pos: number[] = [], uv: number[] = [], kind: number[] = [], idx: number[] = [];
     const quad = (a: number[], b: number[], c: number[], d: number[], s0: number, s1: number, k: number, side: number) => {
       const o = pos.length / 3;
@@ -165,7 +171,7 @@ export class Arena {
     return m;
   }
 
-  private buildMat(tex: StageTextures): THREE.Mesh {
+  private buildMat(tex: ArenaTextures): THREE.Mesh {
     const g = new THREE.PlaneGeometry(2 * BOARD_X, 2 * BOARD_Z).rotateX(-Math.PI / 2);
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0 });
     m.envMapIntensity = 0.9;
@@ -176,7 +182,7 @@ export class Arena {
         .replace('#include <common>', /* glsl */ `#include <common>
           varying vec3 vMat;
           uniform sampler2D tMat, tWear, tSigns;
-          float band(float d, float half_) { float w = fwidth(d) * 0.75 + 0.001; return smoothstep(half_ + w, half_ - w, abs(d)); }
+          ${COURT_LINES}
           float label(vec2 at, vec4 cell) {
             vec2 u = at + 0.5;
             float t = texture2D(tSigns, cell.xy + clamp(u, 0.0, 1.0) * cell.zw).g;
@@ -188,7 +194,6 @@ export class Arena {
           gTile = texture2D(tMat, mp * 0.5).rgb;
           gWear = texture2D(tWear, mp / vec2(24.0, 19.0) + 0.5).rgb;
           gFade = 1.0 / (1.0 + dot(vViewPosition, vViewPosition) * 0.006);
-          const float L = ${COURT.halfLength.toFixed(2)}, W = ${COURT.halfWidth.toFixed(2)}, I = ${(COURT.halfWidth - COURT.lobby).toFixed(2)}, BAULK = ${COURT.baulk.toFixed(2)}, BONUS = ${COURT.bonus.toFixed(2)};
           float inPlay = step(am.x, L) * step(am.y, W), lobby = inPlay * step(I, am.y);
           float tint = fract(sin(dot(floor(mp), vec2(12.99, 78.23))) * 43758.5) - 0.5;
           vec3 field = mix(${MAT.near}, ${MAT.deep}, step(BAULK, am.x));
@@ -197,13 +202,7 @@ export class Arena {
           c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * 1.25, (gWear.g * 0.22 + gWear.b * 0.16) * inPlay);
           vec2 hp = vec2(mp.y * sign(mp.x), am.x);
           c *= 1.0 + 0.30 * label((hp - vec2(0.0, 2.25)) / vec2(8.6, 0.54), vec4(0.0, 0.5, 1.0, 0.0625)) * inPlay;
-          float inX = step(am.x, L + 0.03), inZ = step(am.y, W + 0.03), field_ = step(am.y, I);
-          float l = band(mp.x, 0.045) * inZ;
-          l = max(l, band(am.x - BAULK, 0.03) * field_);
-          l = max(l, band(am.x - BONUS, 0.03) * field_);
-          l = max(l, band(am.x - L, 0.035) * inZ);
-          l = max(l, band(am.y - W, 0.035) * inX);
-          l = max(l, band(am.y - I, 0.03) * inX);
+          float l = courtLines(mp, 1.0);
           float names = label((hp - vec2(-3.75, BAULK - 0.24)) / vec2(3.0, 0.375), vec4(0.0, 0.5625, 0.5, 0.0625)) + label((hp - vec2(-3.75, BONUS - 0.24)) / vec2(3.0, 0.375), vec4(0.5, 0.5625, 0.5, 0.0625));
           gPaint = l;
           c = mix(c, vec3(0.80, 0.80, 0.76), max(l * (0.96 - 0.25 * gWear.g), 0.42 * names));

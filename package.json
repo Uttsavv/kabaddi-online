@@ -22,6 +22,7 @@
     "test": "node --test \"test/*.test.mjs\"",
     "test:super": "tsc -p super && node --test \"super/test/*.test.ts\"",
     "test:sim": "cd super/sim && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --release && node build.mjs && git diff --exit-code ../src/sim/abi.ts",
+    "test:server": "cd super/server && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --release && cargo build --release && node --test --test-force-exit \"test/*.test.ts\"",
     "check:assets": "node tools/check-assets.mjs",
     "smoke": "npm run build && node tools/smoke.mjs",
     "test:engine": "cd engine && cargo fmt --all --check && cargo clippy --workspace --all-targets && cargo test --release",

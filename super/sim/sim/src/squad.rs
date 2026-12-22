@@ -51,13 +51,18 @@ impl World {
         })
     }
 
+    /// The chain on that side when it is free to swing: nobody drags a person along by the hand.
+    fn swing(&self, side: f32) -> Option<(usize, usize)> {
+        self.chains()[(side < 0.0) as usize].filter(|&(a, b)| !self.p[a].human && !self.p[b].human)
+    }
+
     /// Where a role stands when the shape has moved to face a raider at `a`. Anchored to the court: it slides and gives ground but never wraps round him.
     pub(crate) fn place(&self, role: Role, a: V2) -> V2 {
         let men = self.active();
         let side = role.side();
         let near = side * a.z > 0.3;
         let (x, z, slide) = match role {
-            Role::CornerL | Role::CornerR if men <= 3 => (6.7, 2.7, 0.5),
+            Role::CornerL | Role::CornerR if men <= 3 => (6.5, 2.2, 0.55),
             Role::CornerL | Role::CornerR => (7.0, 4.3, if near { 0.06 } else { 0.2 }),
             Role::InL | Role::InR => (6.8, 2.95, if near { 0.12 } else { 0.24 }),
             Role::CoverL | Role::CoverR if men <= 4 => (6.2, 1.7, 0.3),
@@ -226,7 +231,7 @@ impl Sim {
             return;
         }
         let s = self.squad;
-        if s.side_t > level.side * hurry && self.chains()[(near < 0.0) as usize].is_some() {
+        if s.side_t > level.side * hurry && self.swing(near).is_some() {
             self.squad.side_t = 0.0;
             let lead = self.neighbour(near).map_or(NOBODY, |i| i as i8);
             self.call(Play::Squeeze, lead);
@@ -279,7 +284,7 @@ impl Sim {
         };
         let sprung = self.squad.sprung;
         let lost = !self.p[lead].active() || !self.p[mate].active() || self.squad.corner_t == 0.0 || self.squad.play_t > 6.0;
-        if !sprung && self.squad.side_t > level.side * 1.3 && self.chains()[(self.p[lead].role.side() < 0.0) as usize].is_some() {
+        if !sprung && self.squad.side_t > level.side * 1.3 && self.swing(self.p[lead].role.side()).is_some() {
             self.squad.side_t = 0.0;
             let lead = self.neighbour(self.p[lead].role.side()).map_or(NOBODY, |i| i as i8);
             self.call(Play::Squeeze, lead);
@@ -314,7 +319,7 @@ impl Sim {
         let side = if g.pos.z > 0.0 { 1.0 } else { -1.0 };
         let sprung = self.squad.sprung;
         let away = self.side_line() - g.pos.z.abs() > 3.0 || g.pos.x < 1.6;
-        let pair = self.chains()[(side < 0.0) as usize];
+        let pair = self.swing(side);
         if sprung && self.going() == 0 || !sprung && (away || self.squad.play_t > 2.8 || pair.is_none()) {
             self.call(Play::Shape, NOBODY);
             return;
@@ -360,7 +365,7 @@ impl Sim {
         let line = self.side_line() - 0.4;
         // With a person beside them the rest shut the way and leave him the first go.
         let led = self.led();
-        let limit = if led { 1 } else { level.guards as usize };
+        let limit = level.guards as usize - led as usize;
         let late = if led { T.led_delay } else { 0.0 };
         for (k, &i) in guard[..n].iter().enumerate() {
             let lane = (k as f32 - (n as f32 - 1.0) * 0.5) * T.gate_gap * way;
@@ -464,7 +469,7 @@ impl Sim {
                 None
             }
         });
-        chain.or_else(|| {
+        chain.filter(|&j| !self.p[j].human).or_else(|| {
             let home = self.place(self.p[i].role, self.squad.anchor);
             let far = |j: usize| (self.place(self.p[j].role, self.squad.anchor) - home).len();
             self.defenders().filter(|&j| j != i && self.p[j].active() && !self.p[j].human).min_by(|&a, &b| far(a).total_cmp(&far(b)))
@@ -473,12 +478,19 @@ impl Sim {
 
     /// His partner keeps his place beside a person who moves, as far as the shape can bear it.
     fn follow_lead(&mut self) {
-        let Some(h) = self.captain() else {
-            return;
-        };
-        let Some(mate) = self.partner(h).filter(|&m| self.p[m].brain.job != Job::Go) else {
-            return;
-        };
+        let mut led = 0u16;
+        for h in self.defenders() {
+            if self.p[h].human
+                && self.p[h].active()
+                && let Some(mate) = self.partner(h).filter(|&m| self.p[m].brain.job != Job::Go && led >> m & 1 == 0)
+            {
+                led |= 1 << mate;
+                self.keep_beside(h, mate);
+            }
+        }
+    }
+
+    fn keep_beside(&mut self, h: usize, mate: usize) {
         let home = self.place(self.p[h].role, self.squad.anchor);
         let beside = (self.place(self.p[mate].role, self.squad.anchor) - home).clamp_len(1.45);
         let pull = 0.85 * (1.0 - ramp((self.p[h].pos - home).len(), 1.8, 3.4));

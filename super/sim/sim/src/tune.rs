@@ -139,6 +139,8 @@ pub struct Tune {
     pub walk_in_speed: f32,
     pub walk_in_ticks: u8,
     pub human_windup: f32,
+    /// The same against a raider who is a person.
+    pub duel_windup: f32,
     pub human_steer: f32,
     /// Grip a person adds with each pull while he holds on, and the least time between two that count.
     pub haul: f32,
@@ -148,11 +150,13 @@ pub struct Tune {
     pub hop_safe: f32,
     pub hop_stamina: f32,
     /// What each thing the raider gives away adds to the odds of a hold: his back, depth, standing still, short breath, the side line, tired legs,
-    /// each team mate close to him, a chain, and nothing at all.
-    pub odds: [f32; 9],
+    /// each team mate close to him, a chain, nothing at all, and a run home straight at the man who has got across his way.
+    pub odds: [f32; 10],
     /// How much of that a raider of each skill can still get away with, how much finishes him, and the best odds there are.
     pub odds_span: [[f32; 2]; 4],
     pub odds_top: f32,
+    /// Seconds early a tackle may start at a man who runs straight at him.
+    pub meet: f32,
     /// What is left of the odds while he has only just come in, and the raid seconds over which that wears off.
     pub fresh: [f32; 3],
     /// Seconds longer a person lies stretched out after a hopeless tackle.
@@ -173,6 +177,8 @@ pub struct Tune {
     pub heave_beat: f32,
     pub heave_width: f32,
     pub lunge: f32,
+    /// How far a robot raider can fall behind the beat of his own pull, times the beat.
+    pub fumble: f32,
     pub drag_speed: [f32; 4],
     pub reach_line: f32,
     pub max_holders: u8,
@@ -281,20 +287,22 @@ pub const GAME: Tune = Tune {
     walk_in_speed: 3.1,
     walk_in_ticks: 9,
     human_windup: 0.2,
+    duel_windup: 0.38,
     human_steer: 4.0,
     haul: 0.045,
     haul_beat: 0.13,
     sure_grip: 0.2,
     hop_safe: 0.24,
     hop_stamina: 0.3,
-    odds: [0.62, 0.32, 0.3, 0.35, 0.35, 0.2, 0.06, 0.08, 0.04],
-    odds_span: [[0.0, 0.6], [0.18, 0.86], [0.27, 0.95], [0.32, 1.0]],
+    odds: [0.62, 0.32, 0.3, 0.35, 0.35, 0.2, 0.06, 0.08, 0.04, 0.9],
+    odds_span: [[0.0, 0.6], [0.05, 0.66], [0.27, 0.95], [0.33, 1.02]],
     odds_top: 0.94,
+    meet: 0.3,
     fresh: [0.45, 2.5, 7.0],
     rash: 0.6,
     join_odds: [0.4, 0.65],
     follow: 0.35,
-    led_delay: 0.9,
+    led_delay: 0.6,
     sprawl_time: 0.8,
     rise_time: 0.5,
     shove_room: 1.0,
@@ -306,6 +314,7 @@ pub const GAME: Tune = Tune {
     heave_beat: 0.28,
     heave_width: 0.16,
     lunge: 2.1,
+    fumble: 1.45,
     drag_speed: [1.1, 0.6, 0.3, 0.15],
     reach_line: 0.7,
     max_holders: 4,

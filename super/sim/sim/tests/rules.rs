@@ -450,7 +450,7 @@ fn a_hand_over_the_line_scores_and_puts_the_holder_out() {
     put(&mut s, 0, v2(1.4, 0.0));
     put(&mut s, 9, v2(2.5, 0.0));
     let mut events = run(&mut s, &press(9, true, false), 2);
-    events.extend(run(&mut s, &STILL, 24));
+    events.extend(run(&mut s, &STILL, 36));
     assert!(has(&events, EventKind::Grab));
     let mut home = hold(0, v2(-1.0, 0.0));
     for t in 0..120 {
@@ -499,6 +499,9 @@ fn the_seat_moves_on_only_when_its_man_is_done() {
     cross(&mut s);
     put(&mut s, 0, v2(3.0, 1.0));
     put(&mut s, 12, v2(3.5, 2.4));
+    let mut inputs = ROBOTS;
+    inputs[8] = STILL[8];
+    s.step(&inputs);
     assert_eq!(s.best_placed(1, 8), 8);
     s.w.p[8].spent = true;
     assert_eq!(s.best_placed(1, 8), 12);
@@ -680,23 +683,124 @@ fn a_level_match_goes_to_pairs_of_extra_raids() {
     }
 }
 
-#[test]
-fn half_time_waits_for_a_press_but_not_for_ever() {
-    for pressed in [true, false] {
-        let mut s = on_the_clock(0, 45);
+/// Ticks a result stays up when these slots are people and the first `pressing` of them press to go on.
+fn result_lasts(people: &[usize], pressing: usize, interval: bool) -> usize {
+    let mut s = on_the_clock(0, 45);
+    s.w.phase = Phase::Result;
+    if interval {
         s.w.clock = 0.0;
-        s.w.phase = Phase::Result;
         while !s.interval {
             s.step(&ROBOTS);
         }
-        let mut waited = 0;
-        while s.interval {
-            s.step(&if pressed && waited > 60 { press(3, waited % 2 == 0, false) } else { STILL });
-            waited += 1;
-        }
-        assert_eq!(waited < 80, pressed);
-        assert!(waited as f32 <= T.half_time * 60.0 + 2.0 && s.half_no == 2);
     }
+    let mut waited = 0;
+    while s.phase == Phase::Result {
+        let mut inputs = ROBOTS;
+        for (k, &who) in people.iter().enumerate() {
+            let at = 90 + k * 5;
+            inputs[who] = Some(Input { touch: k < pressing && (at..at + 3).contains(&waited), ..Input::default() });
+        }
+        s.step(&inputs);
+        waited += 1;
+    }
+    waited
+}
+
+#[test]
+fn a_result_goes_when_everyone_has_pressed_but_not_for_one_of_them_and_not_never() {
+    let crew = [3, 5, 9, 12];
+    for (interval, whole) in [(false, T.result), (true, T.half_time)] {
+        let full = (whole * 60.0) as usize;
+        assert!((90..100).contains(&result_lasts(&[3], 1, interval)));
+        assert!((104..112).contains(&result_lasts(&crew, 4, interval)));
+        for pressing in 0..4 {
+            assert!(result_lasts(&crew, pressing, interval).abs_diff(full) < 4, "{pressing} of four pressed");
+        }
+        assert!(result_lasts(&[], 0, interval).abs_diff(full) < 4);
+    }
+}
+
+#[test]
+fn two_people_on_one_side_are_never_given_the_same_man() {
+    let mut s = Sim::new(config(2, Mode::Match, 7));
+    let mut seats = [8i8, 9, 11];
+    for _ in 0..3000 {
+        let mut inputs = ROBOTS;
+        for &i in &seats {
+            inputs[i as usize] = Some(Input::default());
+        }
+        s.step(&inputs);
+        if s.phase == Phase::Raid && s.raiding == 0 && s.tick.is_multiple_of(90) {
+            let k = (s.tick / 90) as usize % 3;
+            s.w.p[seats[k] as usize].spent = true;
+            let next = s.best_placed(1, seats[k]);
+            assert!(s.relief(1, seats[k]).is_none_or(|r| !seats.contains(&r)));
+            assert!(next == seats[k] || !seats.contains(&next), "{next} is taken: {seats:?}");
+            seats[k] = next;
+        }
+    }
+}
+
+#[test]
+fn a_man_a_person_takes_over_drops_what_he_was_told() {
+    let mut s = Sim::new(config(4, Mode::Raid, 7));
+    while !(s.phase == Phase::Raid && s.defenders().any(|i| s.p[i].brain.job == Job::Go && s.p[i].act == Act::Move)) {
+        s.step(&ROBOTS);
+    }
+    let i = s.defenders().find(|&i| s.p[i].brain.job == Job::Go).unwrap();
+    let mut inputs = ROBOTS;
+    inputs[i] = Some(Input::default());
+    let at = s.p[i].pos;
+    s.step(&inputs);
+    assert!(s.p[i].human && s.p[i].brain.job != Job::Go && (s.p[i].pos - at).len() < 0.2);
+}
+
+#[test]
+fn a_person_raiding_has_time_to_see_a_person_coming() {
+    let tell = |raider: Option<Input>| {
+        let mut s = Sim::new(config(1, Mode::Raid, 7));
+        let mut inputs = ROBOTS;
+        inputs[0] = raider;
+        while s.phase == Phase::Intro {
+            s.step(&inputs);
+        }
+        cross(&mut s);
+        put(&mut s, 0, v2(4.0, 0.0));
+        put(&mut s, 9, v2(5.5, 0.0));
+        inputs[9] = Some(Input { touch: true, ..Input::default() });
+        s.step(&inputs);
+        assert_eq!(s.p[9].act, Act::Windup);
+        s.p[9].act_span
+    };
+    assert_eq!(tell(None), T.human_windup);
+    assert!(tell(Some(Input::default())) >= 0.35);
+}
+
+#[test]
+fn a_clean_dodge_slows_everyone_alike_whoever_is_playing() {
+    let trace = |people: &[usize]| {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(4.0, 0.0));
+        put(&mut s, 7, v2(5.4, 0.5));
+        s.w.p[7].tackle = TackleKind::Thigh;
+        s.w.p[7].start(Act::Windup, 0.05, 0.0);
+        let mut inputs = ROBOTS;
+        for &i in people {
+            inputs[i] = Some(Input::default());
+        }
+        inputs[0] = Some(Input { stick: v2(0.0, 1.0), dodge: true, touch: false });
+        let mut flow = vec![];
+        for _ in 0..T.slow_ticks {
+            s.step(&inputs);
+            flow.push((s.flow, s.pace));
+        }
+        assert!(flow.iter().any(|f| f.0 <= T.slow_flow + 0.01));
+        flow
+    };
+    let alone = trace(&[0]);
+    assert_eq!(alone, trace(&[0, 7]));
+    assert_eq!(alone, trace(&[0, 7, 8, 9, 10, 11, 12, 13]));
 }
 
 #[test]

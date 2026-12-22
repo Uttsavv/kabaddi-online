@@ -105,6 +105,7 @@ impl Sim {
                 target: NOBODY,
                 on_mat: on(s, k),
                 raider: i == w.raider as usize,
+                human: old.human,
                 ..Player::default()
             };
             (p.pos, p.yaw) = match (p.raider, p.on_mat, attack) {
@@ -162,7 +163,13 @@ impl Sim {
                     (_, true) => T.result_earned,
                     _ => T.result,
                 };
-                let hurried = self.config.mode == Mode::Match && (self.interval || self.phase_t > T.result_skip) && self.p.iter().any(|p| p.human && p.buf_touch == T.buffer_ticks);
+                let listening = self.config.mode == Mode::Match && (self.interval || self.phase_t > T.result_skip);
+                for p in self.p.iter_mut().filter(|p| listening && p.human && p.buf_touch == T.buffer_ticks) {
+                    p.ready = true;
+                }
+                // Nobody is hurried on by somebody else's thumb.
+                let mut people = self.p.iter().filter(|p| p.human).peekable();
+                let hurried = people.peek().is_some() && people.all(|p| p.ready);
                 if self.phase_t >= span || hurried {
                     self.next_raid();
                 }
@@ -188,6 +195,9 @@ impl Sim {
                 } else {
                     self.interval = true;
                     self.phase_t = 0.0;
+                    for p in &mut self.p {
+                        p.ready = false;
+                    }
                 }
                 return;
             }

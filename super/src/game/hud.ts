@@ -4,10 +4,11 @@ import { RAID_SECONDS } from '../contract.ts';
 import type { GameEvent, PlayerView } from '../contract.ts';
 import type { SimPlayer, SimView } from '../sim/index.ts';
 import type { Writer } from './caps.ts';
+import { nameOf } from './cast.ts';
 import { el } from './dom.ts';
 import { chance } from '../stage/floor.ts';
-import { nameOf } from './guard.ts';
 import { clockText } from './match.ts';
+import type { Match } from './match.ts';
 import { RAIDS } from './session.ts';
 import type { Session } from './session.ts';
 
@@ -65,6 +66,7 @@ export class Hud {
   private readonly call = el('call');
   private readonly called = new Flag(this.call);
   private readonly odds = new Words(el('odds'));
+  private match: Match | null = null;
   private onto = -1;
   private since = 0;
   private readonly ready = { touch: new Flag(el('touch'), 'ready'), dodge: new Flag(el('dodge'), 'ready'), swap: new Flag(el('swap'), 'ready') };
@@ -80,9 +82,10 @@ export class Hud {
   }
 
   /** `match` is a whole match, `session` the last five raids, neither a lesson. */
-  begin(session: Session | null, match: boolean): void {
+  begin(session: Session | null, match: Match | null): void {
+    this.match = match;
     this.root.classList.toggle('lesson', !session && !match);
-    this.root.classList.toggle('match', match);
+    this.root.classList.toggle('match', match !== null);
     this.clear();
     this.root.classList.remove('quiet');
     this.plus.classList.remove('on');
@@ -111,13 +114,14 @@ export class Hud {
   }
 
   update(v: SimView, events: readonly GameEvent[], line: Line, camera: PerspectiveCamera, width: number, height: number, dt: number): void {
-    const live = v.phase === 'raid', me = v.players[v.me >= 0 ? v.me : v.raider], guards = me.side !== v.raidingSide, held = v.players[v.raider].act === 'struggle' && live, match = this.root.classList.contains('match');
+    const live = v.phase === 'raid', me = v.players[v.me >= 0 ? v.me : v.raider], guards = me.side !== v.raidingSide, held = v.players[v.raider].act === 'struggle' && live, { match } = this;
     this.guards.set(guards);
     this.air.set(guards ? 'His breath' : 'Breath');
     if (match) {
-      this.count.set(clockText(v));
-      this.mine.set(String(v.score[0]));
-      this.theirs.set(String(v.score[1]));
+      const [mine, theirs] = match.score(v);
+      this.count.set(clockText(v, match.plan.last));
+      this.mine.set(String(mine));
+      this.theirs.set(String(theirs));
     }
     this.fill.style.scale = `${v.breath.toFixed(3)} 1`;
     this.seconds.set(String(Math.ceil(v.breath * RAID_SECONDS)));
@@ -152,7 +156,7 @@ export class Hud {
     const changed = me.id !== this.onto;
     this.onto = me.id;
     this.since = changed ? 0 : this.since + dt;
-    const show = v.me >= 0 && (v.phase === 'raid' || v.phase === 'intro') && me.onMat && me.act !== 'touched' && me.act !== 'hold' && (guards || this.since < 2.8 && this.root.classList.contains('match'));
+    const show = v.me >= 0 && (v.phase === 'raid' || v.phase === 'intro') && me.onMat && me.act !== 'touched' && me.act !== 'hold' && (guards || this.since < 2.8 && this.match !== null);
     this.yours.set(show);
     this.odds.set(guards && show && v.phase === 'raid' ? ODDS[chance(me.hold)] : '');
     if (!show) return;
