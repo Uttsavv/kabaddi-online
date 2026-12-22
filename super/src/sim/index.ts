@@ -113,7 +113,7 @@ interface Exports {
   seat(session: number, side: number, current: number): number;
   relief(session: number, side: number, current: number): number;
   destroy(session: number): void;
-  control(session: number, player: number, x: number, z: number, buttons: number): void;
+  control(session: number, player: number, x: number, z: number, aimX: number, aimZ: number, buttons: number): void;
   step(session: number): void;
   view_at(session: number): number;
   bytes_at(session: number): number;
@@ -306,7 +306,7 @@ export class Raid {
   }
 
   private control(id: number, i: Input): void {
-    this.sim.control(this.session, id, i.moveX, i.moveZ, (i.touch ? 1 : 0) | (i.dodge ? 2 : 0));
+    this.sim.control(this.session, id, i.moveX, i.moveZ, i.aim === undefined ? 0 : Math.cos(i.aim), i.aim === undefined ? 0 : Math.sin(i.aim), (i.touch ? 1 : 0) | (i.dodge ? 2 : 0));
   }
 
   private advance(): void {

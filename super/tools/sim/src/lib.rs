@@ -36,6 +36,7 @@ pub fn scripted(tick: u32, k: u32) -> Input {
     let n = (tick >> 3).wrapping_mul(2654435761).wrapping_add(k);
     let axis = |s: u32| ((n >> s) % 5) as f32 / 2.0 - 1.0;
     Input {
+        aim: Default::default(),
         stick: v2(axis(3), axis(9)),
         touch: (n >> 13).is_multiple_of(3),
         dodge: (n >> 17).is_multiple_of(7),

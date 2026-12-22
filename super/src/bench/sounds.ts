@@ -5,7 +5,7 @@ import type { Loop } from '../sound/bank.ts';
 import { SHOTS } from '../sound/bank.ts';
 import type { Sound } from '../sound/index.ts';
 import type { Bus, Mixer } from '../sound/mixer.ts';
-import { layer, LAYERS } from '../sound/score.ts';
+import { music } from '../sound/score.ts';
 import { blankMan, blankRaid } from './blank.ts';
 import type { Bench, Tab } from './tab.ts';
 import { TEAM, TICK } from './take.ts';
@@ -18,8 +18,7 @@ import type { Voice } from './voices.ts';
 type Kind = GameEvent['kind'];
 export const FADERS = [['breath', 'Breath left', 0.9], ['pace', 'Running', 0.4], ['danger', 'Danger', 0.1]] as const;
 type Fader = (typeof FADERS)[number][0];
-const BREATH = Object.keys(LAYERS) as (keyof typeof LAYERS)[];
-const MOST = Math.max(...BREATH.map((n) => LAYERS[n][2]));
+const MOST = music(0).level;
 
 const block = (title: string, note: string, ...rest: (Node | null)[]): HTMLElement => h('section', { class: 'block' }, h('h2', {}, title), note ? h('p', { class: 'note' }, note) : null, ...rest);
 
@@ -33,7 +32,7 @@ export class Sounds implements Tab {
   private readonly solos = new Map<Loop, HTMLElement>();
   private readonly mix: Record<Fader, number> = { breath: 0.9, pace: 0.4, danger: 0.1 };
   private readonly dials = new Map<Fader, Control<number>>();
-  private readonly meters = new Map<keyof typeof LAYERS, HTMLElement>();
+  private readonly gauge = h('i', {});
   private readonly clock = h('output', { class: 'clock' });
   private held = false;
   private draining = false;
@@ -53,13 +52,12 @@ export class Sounds implements Tab {
     for (const [v, [name, bus, group, note]] of Object.entries(VOICES) as [Voice, (typeof VOICES)[Voice]][]) groups.get(group)!.push(this.row(name, note, takesOf(v), bus, v));
     groups.get('Crowd')!.unshift(this.row('Roar', 'A touch, a bonus, breaking free, home', crowdRoar, 'crowd', 'roar'));
     for (const [id, name, at] of FADERS) this.dials.set(id, slider(name, { min: 0, max: 1, step: 0.01 }, at, (v) => { this.mix[id] = v; if (id === 'breath') { this.stopDrain(); this.meter(); } }));
-    const bars = BREATH.map((n) => { const i = h('i', {}); this.meters.set(n, i); return h('div', { class: 'gauge' }, h('span', {}, LAYER_NAMES[n][0]), i); });
     this.page = h('div', { class: 'page' }, h('div', { class: 'sheet' },
-      block('A raid by ear', 'The game\'s own sound, with these numbers in place of a raid. It starts with no music. Move the breath down and the four layers come in one by one, and the chant changes with it.',
-        h('div', { class: 'cols' }, h('div', {}, h('div', { class: 'pair' }, this.go, this.drain), ...[...this.dials.values()].map((d) => d.el), toggle('Held', false, (v) => { this.held = v; }).el, h('div', { class: 'meters' }, h('div', { class: 'facts' }, 'Breath left ', this.clock), ...bars)),
+      block('A raid by ear', 'The game\'s own sound, with these numbers in place of a raid. Move the breath down and the music gets louder, brighter and faster.',
+        h('div', { class: 'cols' }, h('div', {}, h('div', { class: 'pair' }, this.go, this.drain), ...[...this.dials.values()].map((d) => d.el), toggle('Held', false, (v) => { this.held = v; }).el, h('div', { class: 'meters' }, h('div', { class: 'facts' }, 'Breath left ', this.clock), h('div', { class: 'gauge' }, h('span', {}, LAYER_NAMES.raid[0]), this.gauge))),
           h('div', { class: 'chips' }, ...(Object.keys(EVENT_NAMES) as Kind[]).filter((k) => !SILENT.has(k)).map((k) => button(EVENT_NAMES[k], () => void this.fire(k)))))),
-      block('Layers', 'The four breath layers share one tempo and one key, so any of them can play together. The other two are the stands.', h('div', { class: 'layers' }, ...LOOP_NAMES.map((n) => this.layer(n))), h('div', { class: 'pair' }, button('All four breath layers', () => void this.all()), button('Silence', () => this.quiet()))),
-      ...[...groups].map(([name, rows]) => block(name, name === 'Chant' ? 'One word after another on one breath, twelve takes at each of four levels.' : '', h('div', { class: 'shots' }, ...rows)))));
+      block('Layers', 'The raid\'s music and the two layers of the stands.', h('div', { class: 'layers' }, ...LOOP_NAMES.map((n) => this.layer(n))), h('div', { class: 'pair' }, button('Silence', () => this.quiet()))),
+      ...[...groups].map(([name, rows]) => block(name, '', h('div', { class: 'shots' }, ...rows)))));
     this.meter();
   }
 
@@ -72,7 +70,7 @@ export class Sounds implements Tab {
 
   private meter(): void {
     const { breath } = this.mix;
-    for (const [n, i] of this.meters) i.style.setProperty('--at', `${(layer(n, breath) / MOST) * 100}%`);
+    this.gauge.style.setProperty('--at', `${(music(breath).level / MOST) * 100}%`);
     this.clock.textContent = `${Math.ceil(breath * RAID_SECONDS)} s`;
   }
 
@@ -119,12 +117,6 @@ export class Sounds implements Tab {
   }
   private settle(m: Mixer): void { for (const [n, v] of this.heard) m.loop(n, this.solo && this.solo !== n ? 0 : v, 0.06); }
 
-  private async all(): Promise<void> {
-    this.solo = null;
-    for (const n of LOOP_NAMES) { const v = LAYER_NAMES[n][1] === 'Breath' ? 0.6 : 0; this.heard.set(n, v); this.levels.get(n)!.set(v); }
-    await this.level();
-  }
-
   private quiet(): void {
     this.solo = null;
     for (const n of LOOP_NAMES) { this.heard.set(n, 0); this.levels.get(n)!.set(0); }
@@ -133,7 +125,7 @@ export class Sounds implements Tab {
     const m = this.sound?.mixer;
     if (!m) return;
     for (const n of LOOP_NAMES) m.loop(n, 0, 0.04);
-    for (const b of ['hits', 'body', 'voice', 'others', 'crowd', 'desk'] as const) m.hush(b, 0.02);
+    for (const b of ['hits', 'body', 'voice', 'others', 'crowd', 'desk', 'music'] as const) m.hush(b, 0.02);
   }
 
   private async exhale(): Promise<void> {

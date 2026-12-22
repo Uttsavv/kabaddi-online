@@ -65,6 +65,11 @@ kbd.mouse-right::before { left: 50%; border-right: 0; border-left: 1px solid #16
 [data-screen=after] #call { opacity: 0; }
 #plus { position: absolute; left: 0; top: 0; font-size: 26px; font-style: italic; color: var(--haldi); opacity: 0; white-space: nowrap; }
 #plus.on { animation: rise 1.1s ease-out; }
+#missed { position: absolute; left: 50%; top: 34%; font: italic 900 34px/1 Archivo; font-stretch: 62%; color: var(--ink); opacity: 0; }
+#missed.on { animation: rise .9s ease-out; }
+#behind i { position: absolute; left: 50%; top: 52%; width: 0; height: 0; opacity: 0; }
+#behind i.on { opacity: 1; }
+#behind i::before { content: ''; position: absolute; left: -46px; top: -25vh; width: 92px; height: 34px; background: #ff3b30; clip-path: polygon(50% 0, 100% 100%, 50% 62%, 0 100%); animation: want .14s infinite alternate ease-in-out; }
 @keyframes rise { 0% { opacity: 1; transform: translate(-50%, -20%) scale(1.5); } 12% { transform: translate(-50%, -20%); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -140%); } }
 #steps { display: flex; gap: 4px; font: italic 900 19px/1 Archivo; font-stretch: 62%; }
 #steps li { padding: 5px 13px 4px; transform: skewX(-10deg); background: var(--plate); color: #a9b1be; }

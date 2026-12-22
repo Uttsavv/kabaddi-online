@@ -120,6 +120,8 @@ export interface Input {
   /** World-space stick, length 0 to 1. */
   moveX: number;
   moveZ: number;
+  /** Yaw the person looks along. Left out, the raider looks for himself. */
+  aim?: number;
   /** Touch when he raids, tackle when he defends. */
   touch: boolean;
   /** Dodge when he raids, hop back when he defends. */

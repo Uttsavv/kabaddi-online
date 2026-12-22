@@ -100,14 +100,18 @@ test('a telegraph is heard on the side it comes from, wherever the camera looks'
 
 test('music follows the breath and nothing else, and stops dead with the raid', () => {
   const { score, mixer } = rig(), level: Record<string, number> = {}, eases: number[] = [];
-  mixer.loop = (name, value, ease = 0) => { level[name] = value; if (name in kit.LAYERS) eases.push(ease); };
-  const names = Object.keys(kit.LAYERS), sum = (over: Partial<RaidView>): number => { score.update(raidView(over), [], TICK, 0); return names.reduce((n, k) => n + level[k]!, 0); };
-  assert.equal(sum({ breath: 1 }), 0);
-  assert.equal(sum({ breath: 1, danger: 1, tags: 3 }), 0);
-  assert.ok(sum({ breath: 0.6 }) > 0);
-  let last = 0;
-  for (let b = 1; b >= 0; b -= 0.02) { const now = sum({ breath: b }); assert.ok(now >= last, `falls at ${b}`); last = now; }
-  assert.equal(sum({ breath: 5 / 30 - 0.02 }), last);
+  let rate = 0, open = 0, starts = 0;
+  mixer.loop = (name, value, ease = 0) => { level[name] = value; if (name === 'raid') eases.push(ease); };
+  mixer.press = (r, o) => { rate = r; open = o; };
+  mixer.rewind = () => { starts++; };
+  const sum = (over: Partial<RaidView>): number => { score.update(raidView(over), [], TICK, 0); return level.raid!; };
+  const first = sum({ breath: 1 });
+  assert.ok(first > 0);
+  assert.equal(sum({ breath: 1, danger: 1, tags: 3 }), first);
+  let last = [0, 0, 0];
+  for (let b = 1; b >= 0; b -= 0.02) { const now = [sum({ breath: b }), rate, open]; assert.ok(now.every((v, i) => v >= last[i]!), `eases at ${b}`); last = now; }
+  assert.ok(last[0]! > first * 1.8 && last[1]! > 1.1);
+  assert.equal(starts, 1);
   eases.length = 0;
   assert.equal(sum({ breath: 0.05, phase: 'result' }), 0);
   assert.ok(eases.every((e) => e < 0.02));
@@ -135,7 +139,7 @@ test('a frantic minute adds one node a sound and nothing a frame', () => {
     ctx.currentTime += TICK;
   }
   for (const kind of ['gain', 'pan', 'filter', 'compressor', 'shaper']) assert.equal(ctx.made[kind], built[kind], kind);
-  assert.equal(ctx.made.source! - built.source!, mixer.plays);
+  assert.equal(ctx.made.source! - built.source!, mixer.plays + 1);
   assert.ok(Object.values(built).reduce((a, b) => a + b, 0) < 120, JSON.stringify(built));
   assert.ok(mixer.plays / 60 < 80, `${mixer.plays / 60} sounds a second`);
 });

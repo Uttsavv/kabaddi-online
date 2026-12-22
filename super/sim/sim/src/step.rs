@@ -43,8 +43,8 @@ impl Sim {
             self.p[i].human = person.is_some();
             let input = match person {
                 Some(h) => {
-                    let ok = h.stick.x.is_finite() && h.stick.z.is_finite();
-                    Input { stick: if ok { (h.stick * mirror).clamp_len(1.0) } else { V2::ZERO }, ..*h }
+                    let clean = |v: V2| if v.x.is_finite() && v.z.is_finite() { (v * mirror).clamp_len(1.0) } else { V2::ZERO };
+                    Input { stick: clean(h.stick), aim: clean(h.aim), ..*h }
                 }
                 None if self.p[i].raider => self.pilot_think(lead_dt),
                 None if self.p[i].side != self.raiding => self.defender_think(i, dt),
@@ -186,6 +186,7 @@ fn latch(p: &mut Player, input: &Input, frozen: bool) {
     p.buf_touch = edge(input.touch, p.was_touch, p.buf_touch);
     p.buf_dodge = edge(input.dodge, p.was_dodge, p.buf_dodge);
     p.wish = input.stick;
+    p.aim = input.aim;
     p.was_touch = input.touch;
     p.was_dodge = input.dodge;
 }

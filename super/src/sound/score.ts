@@ -1,7 +1,7 @@
 import { RAID_SECONDS } from '../contract.ts';
 import type { GameEvent, PlayerView, RaidView } from '../contract.ts';
 import { SHOTS } from './bank.ts';
-import type { Loop, Shot } from './bank.ts';
+import type { Shot } from './bank.ts';
 import type { Mixer } from './mixer.ts';
 
 type Kind = GameEvent['kind'];
@@ -15,17 +15,11 @@ type Stem<S> = S extends `${infer B}0` ? B : never;
 const takes = (stem: Stem<Shot>): Shot[] => (Object.keys(SHOTS) as Shot[]).filter((n) => new RegExp(`^${stem}\\d$`).test(n));
 const STEP = takes('step'), SQUEAK = takes('squeak'), REACH = takes('reach'), SLAP = takes('slap'), GRAB = takes('grab'), CLOTH = takes('cloth'), LAND = takes('land'),
   GRUNT = takes('grunt'), EFFORT = takes('effort'), STRAIN = takes('strain'), OUCH = takes('ouch'), ROAR = ['roar1', 'roar2'] as const satisfies readonly Shot[];
-export const WORDS = [0, 1, 2, 3].map((level) => (Object.keys(SHOTS) as Shot[]).filter((n) => n.startsWith(`kabaddi${level}`)));
 
-/** Each layer of the music: the breath at which it starts, the breath at which it is all there, and how loud that is. */
-export const LAYERS = { pulse: [0.85, 0.4, 0.6], hands: [0.55, 0.32, 0.6], dhol: [0.36, 0.18, 0.8], peak: [0.24, 0.15, 1.05] } as const satisfies Partial<Record<Loop, readonly [from: number, full: number, level: number]>>;
-export const layer = (name: keyof typeof LAYERS, breath: number): number => {
-  const [from, full, level] = LAYERS[name];
-  return level * ramp(from, full, breath);
-};
-/** How much faster the music runs at the last breath, and the last seconds that are counted out loud. */
-const HURRY = 0.1, COUNTDOWN = 5;
-const LAYER_NAMES = Object.keys(LAYERS) as (keyof typeof LAYERS)[];
+/** The raid's music by the breath that is left: how loud, how fast, and how much of its top end is heard. */
+export const music = (breath: number) => ({ level: 0.62 + 0.6 * ramp(0.75, 0.1, breath), rate: 1 + 0.12 * ramp(0.4, 0, breath), open: 0.45 + 0.55 * ramp(1, 0.55, breath) });
+/** The last seconds that are counted out loud. */
+const COUNTDOWN = 5;
 const ON_FEET = new Set<PlayerView['act']>(['move', 'windup', 'struggle', 'ready']);
 
 interface Feet { stride: number; vx: number; vz: number; rest: number }
@@ -38,10 +32,9 @@ export class Score {
   private tick = -1;
   private yaw = 0;
   private excite = 0;
-  private nextWord = 0;
-  private take = 0;
   private left = Infinity;
   private live = false;
+  private over = false;
   private strainAt = 0;
   private sinceOhh = 9;
 
@@ -90,7 +83,6 @@ export class Score {
   private readonly on: Handlers = {
     strike: () => {
       this.m.play(this.one(REACH), 'body', 0.7, this.vary(0.1));
-      this.interrupt(0.16);
       this.m.play(this.one(EFFORT), 'voice', 0.45, this.vary());
     },
     feint: () => {
@@ -117,7 +109,6 @@ export class Score {
     perfect: () => this.ohh(0.9),
     grab: (e, raid) => {
       const pan = this.pan(raid, e.x, e.z) * 0.5;
-      this.interrupt(0.3);
       this.m.play(this.one(GRAB), 'hits', 0.9, this.vary(0.05) - 0.04 * (e.holders - 1), pan);
       this.m.play(this.one(STRAIN), 'voice', 0.7, this.vary(), 0, 0.05);
       if (e.holders > 1) this.m.play('pack', 'others', 0.55, this.vary(), pan, 0.08);
@@ -127,7 +118,6 @@ export class Score {
     },
     breakFree: () => {
       this.m.play(this.one(CLOTH), 'body', 0.8);
-      this.interrupt(0.3);
       this.m.play(this.one(EFFORT), 'voice', 0.8, 0.95);
       this.cheer(this.one(ROAR), 0.8, 0.4);
     },
@@ -157,16 +147,11 @@ export class Score {
       this.m.play('whistle', 'desk', 0.4, 1, 0, 0.1);
       if (e.result === 'escape' || e.result === 'empty') this.m.play('relief', 'voice', 0.8, 1, 0, 0.35);
       else this.m.play('gasp', 'voice', 0.9, e.result === 'breathless' ? 0.85 : 1, 0, 0.15);
+      if (good && (e.superRaid || e.superTackle)) this.m.play('sting', 'music', 1, 1, 0, 0.15);
       if (e.result === 'empty') this.excite *= 0.3;
       else this.cheer(good ? (e.points > 1 ? 'triumph' : this.one(ROAR)) : 'aww', good ? 1.1 + 0.15 * Math.min(4, e.points) : 1.2, good ? 0.6 : 0.1, 0.12);
     },
   };
-
-  /** Cuts the chant for a shout and lets it pick up again. */
-  private interrupt(seconds: number): void {
-    this.m.hush('voice', 0.012);
-    this.nextWord = this.m.ctx.currentTime + seconds;
-  }
 
   update(raid: RaidView, events: readonly GameEvent[], dt: number, yaw: number): void {
     const { m } = this, live = raid.phase === 'raid';
@@ -175,9 +160,11 @@ export class Score {
       this.live = false;
       m.hush('voice');
     }
+    if (raid.phase === 'over' && !this.over) { const me = home(raid) ?? 0; if (raid.score[me] > raid.score[1 - me]!) m.play('win', 'music', 1, 1, 0, 0.4); }
+    this.over = raid.phase === 'over';
     this.tick = raid.tick;
     this.yaw = yaw;
-    if (live && !this.live) this.nextWord = m.ctx.currentTime + 0.3;
+    if (live && !this.live) m.rewind();
     this.live = live;
     for (const e of events) (this.on[e.kind] as ((e: GameEvent, raid: RaidView) => void) | undefined)?.(e, raid);
 
@@ -189,10 +176,11 @@ export class Score {
     this.voice(raid, live);
   }
 
-  /** Follows the breath and nothing else, and stops dead with the raid. */
+  /** Follows the breath, goes under water while time is slow, and stops dead with the raid. */
   private music(raid: RaidView, live: boolean): void {
-    for (const name of LAYER_NAMES) this.m.loop(name, live ? layer(name, raid.breath) : 0, live ? 0.25 : 0.012);
-    this.m.hurry(1 + HURRY * ramp(0.4, 0, raid.breath));
+    const { level, rate, open } = music(raid.breath);
+    this.m.loop('raid', live ? level : 0, live ? 0.25 : 0.012);
+    this.m.press(rate, live && raid.flow < 0.6 ? 0.1 : open);
     const left = live ? Math.ceil(raid.breath * RAID_SECONDS) : 0;
     if (left && left < this.left && left <= COUNTDOWN) this.m.play('tick', 'desk', 0.5 + 0.12 * (COUNTDOWN - left), 0.8 + 0.05 * (COUNTDOWN - left));
     this.left = left || Infinity;
@@ -227,22 +215,12 @@ export class Score {
     }
   }
 
-  /** Word after word on one breath. As it runs out the words come faster and rougher, and some of them fail. */
+  /** Held, he strains. */
   private voice(raid: RaidView, live: boolean): void {
-    const { m } = this, now = m.ctx.currentTime;
-    if (!live) return;
-    if (hero(raid).act === 'struggle' && now > this.strainAt) {
-      this.strainAt = now + 1.1 + this.random() * 0.7;
-      m.play(this.one(STRAIN), 'voice', 0.6, this.vary(0.08));
-      this.nextWord = Math.max(this.nextWord, now + 0.45);
-    }
-    if (now + 0.05 < this.nextWord) return;
-    const spent = clamp(1 - raid.breath), level = Math.min(3, Math.floor(spent * 4)), ragged = ramp(0.6, 1, spent);
-    const set = WORDS[level], rate = (0.96 + 0.08 * (spent * 4 - level)) * this.vary(0.015 + 0.05 * ragged);
-    this.take = (this.take + (this.random() < 0.12 ? 2 : 1)) % set.length;
-    const at = Math.max(now, this.nextWord), long = m.play(set[this.take], 'voice', (0.55 + 0.42 * spent) * (1 - 0.4 * ragged * this.random()), rate, 0, at - now);
-    const rest = 0.1 * (1 - spent) + (this.random() < 0.3 * ragged ? 0.12 + 0.1 * this.random() : 0);
-    this.nextWord = at + long * 0.97 + rest;
+    const now = this.m.ctx.currentTime;
+    if (!live || hero(raid).act !== 'struggle' || now <= this.strainAt) return;
+    this.strainAt = now + 1.1 + this.random() * 0.7;
+    this.m.play(this.one(STRAIN), 'voice', 0.6, this.vary(0.08));
   }
 }
 

@@ -105,35 +105,48 @@ test('in real raids the view keeps everybody in it while it moves', async () => 
   assert.ok(tally.raider > 2000 && tally.seen / tally.men > 0.95);
 });
 
-test('defending, the view holds all seven, the raider and the midline, with his own man low and near the middle', async () => {
-  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm'))), n = { ticks: 0, raider: 0, line: 0, men: 0, all: 0, own: 0, low: 0 };
-  for (let seed = 1; seed <= 24; seed++) {
-    const raid = new kit.Raid(sim, { seed, difficulty: 'normal', humanSide: 0, humanSlot: 3, mode: 'match', half: 60, raidingSide: 1 }), d = new kit.Director(), v = raid.view;
-    d.aspect = SCREENS[seed % 3]![0] / SCREENS[seed % 3]![1];
-    let last = d.position.clone();
-    for (let i = 0; i < 60 * 40 && v.phase !== 'result'; i++) {
-      const own = v.players[v.me]!, r = v.players[v.raider]!, near = Math.hypot(own.x - r.x, own.z - r.z);
-      // He shadows the raider across the mat, which carries him as far as a person would go.
-      raid.step({ moveX: 0, moveZ: near > 2.5 ? Math.sign(r.z - own.z) : 0, touch: false, dodge: near < 1.7 && i % 40 < 3 });
-      d.update(v, raid.events, DT);
-      if (v.phase !== 'raid') { last = d.position.clone(); continue; }
-      const me = v.players[v.me]!, at = seen(d, me.x, 0.9, me.z);
-      assert.equal(d.cut, false);
-      assert.ok(d.position.distanceTo(last) < 0.25, `seed ${seed} tick ${v.tick}: the view jumped`);
-      assert.ok(d.position.clone().set(1, 0, 0).applyQuaternion(d.quaternion).z > 0.9999, 'turned');
-      last = d.position.clone();
-      n.ticks++;
-      if (inFrame(seen(d, r.x, 0, r.z), 1) && inFrame(seen(d, r.x, 1.8, r.z), 1)) n.raider++;
-      if (inFrame(seen(d, 0, 0, 0), 1)) n.line++;
-      if (inFrame(at, 0.35)) n.own++;
-      if (at && Math.abs(at[0]) < 0.6) n.low++;
-      for (const p of v.players) if (p.side !== r.side && p.onMat && !p.touched) { n.all++; if (inFrame(seen(d, p.x, 0.9, p.z), 1)) n.men++; }
+test('played, the view stays behind his own man with the raider and the nearest men in it, and never jumps', async () => {
+  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
+  for (const guards of [true, false]) {
+    const n = { ticks: 0, own: 0, raider: 0, clear: 0, near: 0, all: 0 };
+    for (let seed = 1; seed <= 24; seed++) {
+      const raid = new kit.Raid(sim, { seed, difficulty: 'normal', humanSide: 0, humanSlot: 3, raiderSlot: 3, mode: 'match', half: 60, raidingSide: guards ? 1 : 0 }), d = new kit.Director(), v = raid.view;
+      d.aspect = SCREENS[seed % 3]![0] / SCREENS[seed % 3]![1];
+      let last = d.position.clone();
+      for (let i = 0; i < 60 * 25 && v.phase !== 'result'; i++) {
+        const own = v.players[v.me]!, r = v.players[v.raider]!, far = Math.hypot(own.x - r.x, own.z - r.z);
+        const go = guards ? (far > 2.5 ? Math.sign(r.z - own.z) : 0) : Math.sin(i / 50);
+        raid.step({ moveX: guards ? 0 : v.tags ? -1 : own.x < 3.4 ? 1 : 0, moveZ: go, touch: !guards && i % 40 < 3, dodge: guards ? far < 1.7 && i % 40 < 3 : i % 70 < 3, aim: d.yaw });
+        d.update(v, raid.events, DT);
+        if (v.phase !== 'raid') { last = d.position.clone(); continue; }
+        const me = v.players[v.me]!, at = seen(d, me.x, 1 + me.y, me.z), him = seen(d, r.x, 1.5, r.z);
+        assert.ok(d.position.distanceTo(last) < 0.45, `seed ${seed} tick ${v.tick}: the view jumped ${d.position.distanceTo(last)}`);
+        assert.ok(Math.abs(d.position.clone().set(1, 0, 0).applyQuaternion(d.quaternion).y) < 1e-4, 'rolled');
+        last = d.position.clone();
+        n.ticks++;
+        if (at && Math.abs(at[0]) < 0.75 && Math.abs(at[1]) < 0.9) n.own++;
+        if (inFrame(him, 1)) n.raider++;
+        if (guards && at && him && Math.hypot(me.x - r.x, me.z - r.z) > 1.2 && me.act === 'move') { n.all++; if (Math.abs(at[0] - him[0]) > 0.09) n.clear++; }
+        if (!guards && r.act === 'move') for (const p of v.players) if (p.side !== r.side && p.onMat && !p.touched && Math.hypot(p.x - r.x, p.z - r.z) < 4.5 && p.x > r.x) { n.all++; if (inFrame(seen(d, p.x, 1, p.z), 1)) n.near++; }
+      }
+      raid.dispose();
     }
-    raid.dispose();
+    const part = (k: number, of: number): string => `${((100 * k) / of).toFixed(1)}%`;
+    console.log(`${guards ? 'defending' : 'raiding'}, ${n.ticks} ticks: own man ${part(n.own, n.ticks)}, raider ${part(n.raider, n.ticks)}, ${guards ? `raider clear of his back ${part(n.clear, n.all)}` : `men ahead ${part(n.near, n.all)}`}`);
+    assert.ok(n.ticks > 1500 && n.own / n.ticks > 0.97 && n.raider / n.ticks > 0.97 && (guards ? n.clear : n.near) / n.all > 0.85);
   }
-  const part = (k: number, of: number): string => ((100 * k) / of).toFixed(1);
-  console.log(`defending, ${n.ticks} ticks: raider ${part(n.raider, n.ticks)}%, midline ${part(n.line, n.ticks)}%, defenders ${part(n.men, n.all)}%, own man low ${part(n.own, n.ticks)}% and central ${part(n.low, n.ticks)}%`);
-  assert.ok(n.ticks > 3000 && n.raider / n.ticks > 0.995 && n.line / n.ticks > 0.97 && n.men / n.all > 0.97 && n.own / n.ticks > 0.9 && n.low / n.ticks > 0.9);
+});
+
+test('a view he has just turned stays where he put it, and one he leaves alone comes round to home once he has points to carry', () => {
+  const d = new kit.Director(), raid = kit.blank(), r = raid.players[0]!;
+  raid.me = 0;
+  Object.assign(r, { x: 4, vx: -2.4 });
+  raid.tags = 1;
+  d.update(raid, [], DT);
+  for (let i = 0; i < 60; i++) { d.turn(0.004, 0); d.update(raid, [], DT); }
+  assert.ok(Math.abs(d.yaw - 0.24) < 1e-6, `drifted to ${d.yaw}`);
+  for (let i = 0; i < 240; i++) d.update(raid, [], DT);
+  assert.ok(Math.abs(Math.abs(d.yaw) - Math.PI) < 0.05, `looks along ${d.yaw}`);
 });
 
 test('the midline comes into view by the time he is two thirds of the way home', () => {

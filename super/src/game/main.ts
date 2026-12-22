@@ -35,6 +35,8 @@ const REST: Input = { moveX: 0, moveZ: 0, touch: false, dodge: false }, PRESS: I
 const CALL = 0.9;
 /** Seconds the end of a raid is left alone before the card comes up. */
 const BOW = 1.5;
+/** Seconds he watches his man lie there after a missed dive, before he is given one who is up. */
+const ON_THE_MAT = 0.6;
 /** The first few times he is held, the world waits this long at this pace, so there is time to read what to do. */
 const HELP = { times: 3, seconds: 2.4, pace: 0.4 } as const;
 
@@ -89,6 +91,8 @@ class Game {
   private run = new Run();
   /** Seconds of slow time left for a player who has just been caught. */
   private help = 0;
+  /** Seconds until he takes over from a man whose dive missed. */
+  private sprawled = 0;
   private story = new Story(false);
   private ended: RaidEnd | null = null;
   private over = 0;
@@ -149,6 +153,11 @@ class Game {
     };
     for (const [id, run] of Object.entries(press)) el(id).addEventListener('click', () => { this.sound.wake(); this.sound.tap(); run(); });
     el('after').addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) el('next').click(); });
+    this.controls.onFree = () => { if (this.screen === 'play' && !this.halted) this.halt(true); };
+    const sense = el<HTMLInputElement>('sense');
+    sense.value = String(settings.sense * 100);
+    this.controls.sense = settings.sense;
+    sense.addEventListener('input', () => { this.controls.sense = Number(sense.value) / 100; save({ sense: this.controls.sense }); });
     for (const id of ['volume', 'music'] as const) {
       const slide = el<HTMLInputElement>(id);
       slide.value = String(settings[id] * 100);
@@ -187,6 +196,7 @@ class Game {
 
   private show(screen: Screen): void {
     this.screen = screen;
+    this.controls.play(screen === 'play');
     document.body.dataset.screen = screen;
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -213,6 +223,7 @@ class Game {
     this.last = 0;
     document.body.toggleAttribute('data-halted', on);
     const playing = this.screen === 'play';
+    this.controls.play(playing && !on);
     el('pause-title').textContent = playing ? 'Paused' : 'Settings';
     this.writer.say('resume', playing ? 'Resume{enter}' : 'Done{enter}');
     el('quit').hidden = !playing;
@@ -320,7 +331,7 @@ class Game {
     this.pressing = false;
     this.raidNo = this.raid.view.raidNumber;
     this.run = new Run();
-    this.help = 0;
+    this.help = this.sprawled = 0;
     this.watch = new Watch();
     this.caller = new Caller();
     this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed + this.raidNo);
@@ -354,9 +365,12 @@ class Game {
     const { raid, stage } = this, v = raid.view, side = raid.options.humanSide;
     this.controls.guard(this.playing && side >= 0 && v.raidingSide !== side);
     this.happened.length = 0;
+    if (this.playing) stage.director.turn(...this.controls.look(ticks * TICK));
     let dilated = 0;
     for (let i = 0; i < ticks; i++) {
-      raid.step(!this.playing ? REST : this.pressing && v.tick % 2 ? PRESS : this.controls.read(stage.cameraYaw));
+      const own = this.controls.read(stage.cameraYaw, stage.director.swinging);
+      if (this.sprawled > 0 && (this.sprawled -= TICK) <= 0) own.swap = true;
+      raid.step(!this.playing ? REST : this.pressing && v.tick % 2 ? PRESS : own);
       for (const e of raid.events) this.happened.push(ticks > 1 ? { ...e } : e);
       dilated += v.flow * stage.pace * TICK;
     }
@@ -391,6 +405,7 @@ class Game {
         save({ hints: { ...settings.hints, held: (settings.hints.held ?? 0) + 1 } });
         this.help = HELP.seconds;
       } else if (e.kind === 'breakFree') this.help = 0;
+      else if (e.kind === 'tackleMiss' && e.actor === v.me && !this.drill) this.sprawled = ON_THE_MAT;
     }
     if (!found.length || guided) return;
     this.hud.praise(found);

@@ -151,7 +151,7 @@ export class Floor {
     const far = Math.hypot(me.x - r.x, me.z - r.z), up = me.onMat && !NEVER.has(me.act), reached = free && up && (raid.mark === me.id || (r.act === 'strike' && r.target === me.id && r.actTime <= r.actHit));
     this.own = damp(this.own, live && up ? 1 : 0, 10, dt);
     this.mark(reached ? KIND.touch : KIND.own, me.x, me.z, 0, 0.6, 0.6, 0, this.own * (reached ? 1 : 0.95), reached ? ALARM : PALE);
-    this.near = damp(this.near, live && up && (free ? far < 4.2 : true) ? 1 : 0, 8, dt);
+    this.near = damp(this.near, up && free && far < 4.2 ? 1 : 0, 12, dt);
     const odds = me.hold ?? 0;
     this.odds = damp(this.odds, odds, 14, dt);
     const word = chance(this.odds);

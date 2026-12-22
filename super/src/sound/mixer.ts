@@ -2,13 +2,14 @@ import { FILES, LOOPS, MARK, SHOTS } from './bank.ts';
 import type { Loop, Shot } from './bank.ts';
 
 export type Buffers = Record<(typeof FILES)[number], AudioBuffer>;
-export const BUSES = { hits: 8, body: 8, voice: 3, others: 4, crowd: 4, desk: 2 } as const;
+export const BUSES = { hits: 8, body: 8, voice: 3, others: 4, crowd: 4, desk: 2, music: 1 } as const;
 export type Bus = keyof typeof BUSES;
-const LOOP_BUS = { pulse: 'music', hands: 'music', dhol: 'music', peak: 'music', bed: 'crowd', heat: 'crowd' } as const satisfies Record<Loop, Bus | 'music'>;
+const LOOP_BUS = { raid: 'music', bed: 'crowd', heat: 'crowd' } as const satisfies Record<Loop, Bus>;
 const LOOP_NAMES = Object.keys(LOOPS) as Loop[];
 const STEAL = 0.005;
+const CLOSED = 1400, OPEN = 19000;
 /** Where each bus sits: blows on top, then the raider's voice and shoes, then the music, then the stands. */
-const TRIM = { hits: 0.62, body: 0.52, voice: 0.62, others: 0.4, crowd: 0.33, music: 0.5, desk: 0.3 } as const;
+const TRIM = { hits: 0.62, body: 0.52, voice: 0.62, others: 0.4, crowd: 0.33, music: 0.62, desk: 0.3 } as const;
 
 /** An audio parameter that is only touched when its target really moves. */
 class Dial {
@@ -53,10 +54,10 @@ export class Mixer {
   private readonly buffers: Buffers;
   private readonly shift: Record<string, number> = {};
   private readonly slots: Record<Bus, Slot[]>;
-  private readonly loops = new Map<Loop, Dial>();
+  private readonly loops = new Map<Loop, { gain: GainNode; level: Dial; source: AudioBufferSourceNode }>();
+  private readonly tone: Dial;
   readonly crowd: Dial;
   readonly music: Dial;
-  private readonly stems: AudioBufferSourceNode[] = [];
   readonly out: Dial;
   plays = 0;
 
@@ -91,27 +92,45 @@ export class Mixer {
       return { gain, pan, source: null, until: 0 };
     })])) as Record<Bus, Slot[]>;
 
-    const start = ctx.currentTime + 0.05;
+    const veil = ctx.createBiquadFilter();
+    veil.type = 'lowpass';
+    veil.Q.value = 0.5;
+    veil.connect(into.music);
+    this.tone = new Dial(veil.frequency, OPEN, 0.02);
     for (const name of LOOP_NAMES) {
-      const [file, from, length] = LOOPS[name], source = ctx.createBufferSource(), gain = ctx.createGain(), at = from + this.shift[file];
-      source.buffer = buffers[file];
-      source.loop = true;
-      source.loopStart = at;
-      source.loopEnd = at + length;
-      source.connect(gain).connect(into[LOOP_BUS[name]]);
-      source.start(start, at);
-      if (LOOP_BUS[name] === 'music') this.stems.push(source);
-      this.loops.set(name, new Dial(gain.gain, 0));
+      const gain = ctx.createGain();
+      gain.connect(name === 'raid' ? veil : into[LOOP_BUS[name]]);
+      this.loops.set(name, { gain, level: new Dial(gain.gain, 0), source: this.spin(name, gain) });
     }
   }
 
-  /** Plays every layer of the music faster, all by the same share so they stay together. */
-  hurry(rate: number): void {
-    for (const s of this.stems) s.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.4);
+  private spin(name: Loop, into: GainNode): AudioBufferSourceNode {
+    const [file, from, length] = LOOPS[name], source = this.ctx.createBufferSource(), at = from + this.shift[file];
+    source.buffer = this.buffers[file];
+    source.loop = true;
+    source.loopStart = at;
+    source.loopEnd = at + length;
+    source.connect(into);
+    source.start(this.ctx.currentTime + 0.02, at);
+    return source;
+  }
+
+  /** Starts the raid's music from its first bar. */
+  rewind(): void {
+    const raid = this.loops.get('raid')!;
+    raid.source.stop(this.ctx.currentTime + 0.02);
+    raid.source = this.spin('raid', raid.gain);
+  }
+
+  /** How fast the raid's music runs, and how much of its top end is let through, 0 to 1. */
+  press(rate: number, open: number): void {
+    const now = this.ctx.currentTime;
+    this.loops.get('raid')!.source.playbackRate.setTargetAtTime(rate, now, 0.4);
+    this.tone.to(CLOSED * (OPEN / CLOSED) ** open, now, 0.2);
   }
 
   loop(name: Loop, level: number, ease = 0.15): void {
-    this.loops.get(name)!.to(level, this.ctx.currentTime, ease);
+    this.loops.get(name)!.level.to(level, this.ctx.currentTime, ease);
   }
 
   /** Returns how long the sound will last. */

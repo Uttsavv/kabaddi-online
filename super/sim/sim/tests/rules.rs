@@ -5,7 +5,7 @@ use super_sim::view::{self, VIEW_LEN};
 use super_sim::world::*;
 use super_sim::{Config, Input};
 
-const STILL: [Option<Input>; PLAYERS] = [Some(Input { stick: V2::ZERO, touch: false, dodge: false }); PLAYERS];
+const STILL: [Option<Input>; PLAYERS] = [Some(Input { stick: V2::ZERO, touch: false, dodge: false, aim: V2::ZERO }); PLAYERS];
 const ROBOTS: [Option<Input>; PLAYERS] = [None; PLAYERS];
 
 /// The first `men` slots to stay on as a team thins out.
@@ -317,7 +317,7 @@ fn he_faces_them_until_he_holds_the_stick_home() {
     run(&mut s, &hold(0, v2(0.0, 1.0)), 30);
     assert!(s.r().yaw.abs() < 0.7 && !s.r().running);
     let sideways = s.r().vel.len();
-    assert!((2.2..2.8).contains(&sideways), "{sideways}");
+    assert!((2.7..3.3).contains(&sideways), "{sideways}");
     run(&mut s, &hold(0, v2(-1.0, 0.0)), 5);
     assert!(s.r().yaw.abs() < 0.9 && s.r().vel.x < -1.0, "a short pull is a step back");
     run(&mut s, &hold(0, v2(-1.0, 0.0)), 25);
@@ -373,7 +373,7 @@ fn a_man_who_falls_for_a_feint_cannot_slip_the_next_touch() {
         fell += 1;
         for t in 0..20 {
             let to = s.p[i].pos - s.r().pos;
-            inputs[0] = Some(Input { stick: to.norm_or(V2::ZERO), touch: t > 4 && t < 8, dodge: false });
+            inputs[0] = Some(Input { stick: to.norm_or(V2::ZERO), touch: t > 4 && t < 8, dodge: false, aim: V2::ZERO });
             s.step(&inputs);
         }
         touched += s.p[i].touched as u32;
@@ -604,7 +604,7 @@ fn hammering_every_button_cannot_strand_the_guided_raid() {
         }
         let mut inputs = ROBOTS;
         let stick = if stage == Lesson::Home { v2(-1.0, 0.0) } else { V2::from_yaw(n as f32 * 0.013) + v2(0.35, 0.0) };
-        inputs[0] = Some(Input { stick, touch: n % 14 < 3, dodge: n % 90 < 3 });
+        inputs[0] = Some(Input { stick, touch: n % 14 < 3, dodge: n % 90 < 3, aim: V2::ZERO });
         let events = run(&mut s, &inputs, 1);
         if has(&events, EventKind::Perfect) && stage == Lesson::Tackle {
             stage = Lesson::Home;
@@ -778,7 +778,7 @@ fn a_dodge_in_the_last_moment_is_free_and_an_idle_one_is_not() {
     cross(&mut s);
     put(&mut s, 0, v2(3.0, 0.0));
     let mut press = STILL;
-    press[0] = Some(Input { stick: V2::ZERO, touch: false, dodge: true });
+    press[0] = Some(Input { stick: V2::ZERO, touch: false, dodge: true, aim: V2::ZERO });
     let full = s.r().stamina;
     s.step(&press);
     assert!(full - s.r().stamina > T.dodge_stamina * 0.9);
