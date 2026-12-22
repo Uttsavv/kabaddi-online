@@ -5,26 +5,28 @@ import { clamp, damp, smooth, wrap } from './shared';
 /** The play view. It stands in the raider's own half, looks up the court and never turns. */
 export const RIG = {
   /** Metres above the mat, metres behind the point it looks at, and the height of that point. */
-  height: 5.9, back: 10.6, aim: 0.8,
+  height: 3.7, back: 6.4, aim: 1.0,
   /** Metres the look point sits ahead of the raider, before he reaches the defence and once he is among them. */
-  lead: [2.6, 1.2],
+  lead: [2.4, 0.9],
   /** Half the width of the picture over its distance, so every screen shape sees the same width of mat. */
-  spread: 0.58,
+  spread: 0.76,
   /** Share of his movement the lens makes with him, along the court and across it. */
-  followX: 0.88, followZ: 0.22,
+  followX: 0.92, followZ: 0.62,
+  /** Metres the look point drops for each unit of picture a tall screen adds. */
+  tip: 5,
   /** Metres of mat kept in frame behind him. */
-  behind: 3,
-  /** Metres of mat kept in frame to each side of him once he is past the baulk line. */
-  room: 4,
+  behind: 2.3,
+  /** Metres of mat kept in frame to each side of him on his way in, and once he is among them. */
+  room: [13, 4.05],
   /** How far it may back away to keep everybody in. */
-  widest: 1.35,
+  widest: 1.6,
   /** How far it may close in when the defence has closed in on him. */
-  nearest: 0.66,
+  nearest: 0.62,
 } as const;
 
 /** The view from behind his own defence. Higher and further back than the raid's, so that he, the raider and the midline are all on the mat in front of it. */
 export const GUARD = {
-  height: 7.6, back: 9.8,
+  height: 5.6, back: 7.4,
   /** Metres from the midline of the point it looks at when he and the raider are in their usual places. */
   at: 4.8,
   /** Share of his movement and of the raider's that the lens makes with them, along the court and across it. */
@@ -174,14 +176,15 @@ export class Director {
     this.drift = fresh ? 0 : damp(this.drift, clamp(r.vx, -5.2, 5.2), 8, dt);
     this.x.to(x + this.drift * 0.3, 5, dt);
     this.z.to(z, 4, dt);
-    this.away.to(held ? 1 : wide, wide > this.away.x ? 4 : 1.6, dt);
-    const near = this.close.to(grip, held ? 2.6 : 4, dt), d = RAID.far * this.away.x * (1 - 0.3 * near);
+    this.away.to(held ? 0.8 + 0.2 * smooth(3.6, 2, depth) : wide, wide > this.away.x ? 4 : 1.6, dt);
+    const near = this.close.to(grip, held ? 2.6 : 4, dt), d = RAID.far * this.away.x * (1 - 0.3 * near * smooth(2, 3.6, depth));
     this.look.set(this.x.x + (r.x - this.x.x) * near * 0.6 - f * near * smooth(3.6, 2, depth), RIG.aim, this.z.x + (r.z - this.z.x) * near * 0.85);
     this.place(RAID, f, d);
   }
 
   private place(from: Lens, f: number, d: number): void {
     this.position.set(this.look.x - f * from.cos * d, this.look.y + from.sin * d, this.look.z);
+    this.look.y -= (this.tip() * d) / from.far;
     this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(this.tall()));
     this.focus = 0;
     this.pace = 1;
@@ -208,6 +211,11 @@ export class Director {
     this.place(DEFEND, f, DEFEND.far * this.away.x * (1 - 0.22 * near));
   }
 
+  /** Metres a tall screen looks further down, so what it gains is mat and not seats. */
+  private tip(): number {
+    return RIG.tip * Math.max(0, this.tall() - 0.35);
+  }
+
   /** Tangent of half the picture's height. */
   private tall(): number {
     return clamp(RIG.spread / this.aspect, 0.25, 0.7);
@@ -216,14 +224,16 @@ export class Director {
   /** How far back, as a share of the usual distance, the lens must stand for every man, both side lines beside the raider and the mat behind him. */
   private fit(raid: RaidView, x: number, z: number, f: number): number {
     const hold = this.holder(RAID, x, z, f, RIG.nearest);
+    const r = raid.players.find((p) => p.raider)!, room = RIG.room[0] + (RIG.room[1] - RIG.room[0]) * smooth(1.2, 4.2, r.x * f);
+    const near = (pz: number): number => clamp(pz, r.z - room, r.z + room);
     for (const p of raid.players) {
       if (p.raider) {
-        for (const s of [-1, 1]) hold(p.x, 0, Math.abs(p.x) < COURT.baulk ? s * COURT.halfWidth : clamp(s * COURT.halfWidth, p.z - RIG.room, p.z + RIG.room));
+        for (const s of [-1, 1]) hold(p.x, 0, near(s * COURT.halfWidth));
         hold(p.x - f * Math.min(RIG.behind, Math.max(0, p.x * f) + 0.4), 0, p.z);
         hold(p.x, 1.9, p.z);
       } else if (defender(raid, p)) {
-        hold(p.x, 0, p.z);
-        hold(p.x, 1.85, p.z);
+        hold(p.x, 0, near(p.z));
+        hold(p.x, 1.85, near(p.z));
       }
     }
     return Math.min(RIG.widest, this.need);
@@ -231,12 +241,12 @@ export class Director {
 
   /** Returns a function that backs `need` away until a point is inside the frame. */
   private holder(from: Lens, x: number, z: number, f: number, least: number): (px: number, py: number, pz: number) => void {
-    const tall = this.tall(), side = tall * this.aspect;
+    const tall = this.tall(), side = tall * this.aspect * EDGE.side, over = tall * EDGE.top, under = -tall * EDGE.bottom;
+    const down = Math.atan2(from.sin * from.far + this.tip(), from.cos * from.far), c = Math.cos(down), s = Math.sin(down), k = from.cos * c + from.sin * s, q = from.cos * s - from.sin * c;
     this.need = least;
     return (px, py, pz) => {
-      const dx = (px - x) * f, dy = py - RIG.aim, along = dx * from.cos - dy * from.sin, up = dx * from.sin + dy * from.cos;
-      const wide = Math.abs(pz - z) / (side * EDGE.side), high = up > 0 ? up / (tall * EDGE.top) : up / (tall * EDGE.bottom);
-      this.need = Math.max(this.need, (Math.max(wide, high) - along) / from.far);
+      const dx = (px - x) * f, dy = py - RIG.aim, along = dx * c - dy * s, up = dx * s + dy * c;
+      this.need = Math.max(this.need, Math.max((Math.abs(pz - z) / side - along) / k, (up - over * along) / (over * k - q), (-up - under * along) / (under * k + q)) / from.far);
     };
   }
 

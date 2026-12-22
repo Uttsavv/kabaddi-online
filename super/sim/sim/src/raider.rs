@@ -422,7 +422,15 @@ impl Sim {
         let r = self.rm();
         r.buf_dodge = 0;
         r.lean = 0.0;
-        r.stamina = (r.stamina - T.dodge_stamina).max(0.0);
+        r.stamina = (r.stamina
+            - if perfect {
+                0.0
+            } else if threat.is_some() {
+                T.dodge_stamina
+            } else {
+                T.dodge_idle
+            })
+        .max(0.0);
         r.dir = dir;
         r.live = false;
         r.travel = 0.0;

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { OVERLAY, type Shared, type StageTextures, uniform } from './shared';
 
-/** Pictures in fx.webp, four to a row. */
-export const CELL = { brush: 0, star: 1, needle: 2, dustA: 3, dustB: 4, shard: 5, skid: 6, ember: 7 } as const;
-export const FACE = { camera: 0, velocity: 1, ground: 2 } as const;
-export const FADE = { erode: 0, soft: 1 } as const;
+export const CELL = {
+  brush: 0, splat: 1, star: 2, needle: 3, dustA: 4, dustB: 5, shard: 6, drops: 7,
+  flame: 8, ring: 9, crack: 10, skid: 11, glow: 12, arc: 13, ember: 14, ripple: 15,
+} as const;
+export const FACE = { camera: 0, velocity: 1, ground: 2, upright: 3 } as const;
+export const FADE = { erode: 0, soft: 1, reveal: 2 } as const;
 
 /** How a kind of mark looks. Made once and reused, so a burst allocates nothing. */
 export interface Look {
@@ -13,6 +15,8 @@ export interface Look {
   /** 0 covers what is behind it, 1 only adds light. */
   add: number;
   cell: number; gravity: number;
+  /** 0 follows the world's dilated clock, 1 real time. */
+  real: number;
   fade: number; face: number; heat: number; opacity: number;
   /** Metres it is pushed away from the lens without moving on screen, so bodies stand in front of it. */
   behind: number;
@@ -20,8 +24,8 @@ export interface Look {
 
 const STRIDE = 28;
 /** Slots that a caller may adjust after `emit`, which returns the mark's place in `data`. */
-export const SLOT = { opacity: 25 } as const;
-const BLANK: Look = { grow: 1, stretch: 1, drag: 0, bright: 1, add: 1, cell: CELL.star, gravity: 0, fade: FADE.erode, face: FACE.camera, heat: 0, opacity: 1, behind: 0 };
+export const SLOT = { delay: 3, grow: 9, stretch: 10, gravity: 19, opacity: 25 } as const;
+const BLANK: Look = { grow: 1, stretch: 1, drag: 0, bright: 1, add: 1, cell: CELL.glow, gravity: 0, real: 0, fade: FADE.erode, face: FACE.camera, heat: 0, opacity: 1, behind: 0 };
 export const look = (over: Partial<Look>): Readonly<Look> => ({ ...BLANK, ...over });
 
 export class Particles {
@@ -34,7 +38,8 @@ export class Particles {
   private dirtyFrom = 0;
   private dirtyCount = 0;
   private used = 0;
-  private last = 0;
+  private lastWorld = 0;
+  private lastReal = 0;
 
   constructor(capacity: number, tex: StageTextures, private readonly shared: Shared) {
     this.capacity = capacity;
@@ -49,13 +54,13 @@ export class Particles {
     g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       ...OVERLAY,
-      uniforms: { tFx: uniform(tex.fx), uWorld: shared.worldTime },
+      uniforms: { tFx: uniform(tex.fx), uTime: shared.time, uWorld: shared.worldTime },
       vertexShader: /* glsl */ `
         attribute vec4 aPos, aVel, aSize, aColor, aForm, aMode, aLook;
-        uniform float uWorld;
+        uniform float uTime, uWorld;
         varying vec2 vUv; varying vec4 vColor; varying vec4 vAge;
         void main() {
-          float t = uWorld - aPos.w;
+          float t = mix(uWorld, uTime, aMode.x) - aPos.w;
           float k = t / aVel.w;
           if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           float drag = aSize.w;
@@ -79,13 +84,17 @@ export class Particles {
             vec3 side = normalize(cross(dir, cameraPosition - p) + 1e-4);
             float st = 1.0 + aSize.z * length(vel) * 0.055;
             mv = viewMatrix * vec4(p + dir * q.x * size * st + side * q.y * size, 1.0);
-          } else {
+          } else if (aMode.z < 2.5) {
             q.x *= aSize.z;
             mv = viewMatrix * vec4(p + vec3(q.x * cos(a) + q.y * sin(a), 0.0, q.x * sin(a) - q.y * cos(a)) * size, 1.0);
             mv.xyz *= 0.998;
+          } else {
+            vec3 toCam = cameraPosition - p; toCam.y = 0.0;
+            vec3 side = normalize(vec3(toCam.z, 0.0, -toCam.x));
+            mv = viewMatrix * vec4(p + side * q.x * size + vec3(0.0, (q.y + 1.0) * size * aSize.z, 0.0), 1.0);
           }
           mv.xyz *= 1.0 + aLook.z / max(0.6, -mv.z);
-          vUv = (vec2(mod(aForm.x, 4.0), 1.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.488) / vec2(4.0, 2.0);
+          vUv = (vec2(mod(aForm.x, 4.0), 3.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.494) / 4.0;
           vColor = vec4(aColor.rgb * aColor.a, aMode.w);
           vAge = vec4(k, aMode.y, aLook.x, aLook.y * (rests && aMode.z < 1.5 ? 0.6 : 1.0));
           gl_Position = projectionMatrix * mv;
@@ -97,7 +106,8 @@ export class Particles {
           vec3 t = texture2D(tFx, vUv).rgb;
           float k = vAge.x, a = t.r;
           if (vAge.y < 0.5) { float th = k * k * 1.12 - 0.06; a *= smoothstep(th - 0.05, th + 0.09, t.g) * (1.0 - pow(k, 6.0)); }
-          else a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
+          else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
+          else a *= smoothstep(1.02 - k * 9.0, 1.12 - k * 9.0, t.g + 0.05) * (1.0 - smoothstep(0.55, 1.0, k + (1.0 - t.g) * 0.25));
           a *= vAge.w;
           if (a < 0.004) discard;
           vec3 c = vColor.rgb * mix(1.0, 0.35 + 1.1 * t.b, step(vColor.a, 0.5));
@@ -113,15 +123,16 @@ export class Particles {
     const at = this.head * STRIDE, d = this.data;
     let o = at;
     d[o++] = x; d[o++] = y; d[o++] = z;
-    d[o++] = this.shared.worldTime.value;
+    d[o++] = k.real ? this.shared.time.value : this.shared.worldTime.value;
     d[o++] = vx; d[o++] = vy; d[o++] = vz; d[o++] = life;
     d[o++] = size; d[o++] = k.grow; d[o++] = k.stretch; d[o++] = k.drag;
     d[o++] = c.r; d[o++] = c.g; d[o++] = c.b; d[o++] = bright;
     d[o++] = k.cell; d[o++] = angle; d[o++] = spin; d[o++] = k.gravity;
-    d[o++] = 0; d[o++] = k.fade; d[o++] = k.face; d[o++] = k.add;
+    d[o++] = k.real; d[o++] = k.fade; d[o++] = k.face; d[o++] = k.add;
     d[o++] = k.heat; d[o++] = k.opacity; d[o] = k.behind;
     const end = d[at + 3]! + life + 0.3;
-    this.last = Math.max(this.last, end);
+    if (k.real) this.lastReal = Math.max(this.lastReal, end);
+    else this.lastWorld = Math.max(this.lastWorld, end);
     if (this.dirtyCount === 0) this.dirtyFrom = this.head;
     this.dirtyCount = Math.min(this.capacity, this.dirtyCount + 1);
     this.head = (this.head + 1) % this.capacity;
@@ -130,21 +141,21 @@ export class Particles {
   }
 
   clear(): void {
-    this.used = this.head = this.last = this.dirtyCount = 0;
+    this.used = this.head = this.lastWorld = this.lastReal = this.dirtyCount = 0;
   }
 
   alive(): number {
     let n = 0;
     for (let i = 0; i < this.used; i++) {
       const o = i * STRIDE;
-      const t = this.shared.worldTime.value - this.data[o + 3]!;
+      const t = (this.data[o + 20] ? this.shared.time.value : this.shared.worldTime.value) - this.data[o + 3]!;
       if (t < this.data[o + 7]!) n++;
     }
     return n;
   }
 
   flush(): void {
-    this.mesh.visible = this.used > 0 && this.last > this.shared.worldTime.value;
+    this.mesh.visible = this.used > 0 && Math.max(this.lastWorld - this.shared.worldTime.value, this.lastReal - this.shared.time.value) > 0;
     this.geometry.instanceCount = this.used;
     if (this.dirtyCount === 0) return;
     const tail = Math.min(this.dirtyCount, this.capacity - this.dirtyFrom);

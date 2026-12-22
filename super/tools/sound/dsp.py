@@ -1,4 +1,6 @@
+import os
 from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
 from scipy import signal
@@ -6,6 +8,7 @@ from scipy.interpolate import interp1d
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
 
 SR = 48000
+LAB = Path(os.environ.get('SOUND_LAB', '/home/user/lab/sound'))
 TAU = 2 * np.pi
 rng = np.random.default_rng(7)
 

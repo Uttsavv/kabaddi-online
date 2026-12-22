@@ -109,7 +109,7 @@ test('builds are those of kabaddi players, not bodybuilders', () => {
       waist: Math.min(...span(at('hips', 1) + 0.12, at('hips', 1) + 0.24, (y) => round(1, y, trunk))),
     };
   });
-  const range = { arm: [27, 38], forearm: [25, 32], calf: [34, 43.5], thigh: [48, 64], chest: [92, 116], waist: [74, 97] } as const;
+  const range = { arm: [27, 38], forearm: [25, 32], calf: [34, 43.5], thigh: [47, 64], chest: [90, 116], waist: [70, 97] } as const;
   for (const m of all) {
     for (const [k, [lo, hi]] of Object.entries(range)) assert.ok(m[k as keyof typeof range] >= lo && m[k as keyof typeof range] <= hi, `${m.id} ${k} ${m[k as keyof typeof range].toFixed(1)}`);
     assert.ok(m.chest / m.waist < 1.34 && m.chest / m.waist > 1.1, `${m.id} chest to waist ${(m.chest / m.waist).toFixed(2)}`);

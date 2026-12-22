@@ -7,12 +7,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import type { GameEvent, Play, PlayerView, RaidView, Tackle } from '../src/contract.ts';
 
-type Kit = typeof import('../src/game/session') & typeof import('../src/game/story') & typeof import('../src/contract') & typeof import('../src/game/match') & typeof import('../src/game/guard') & typeof import('../src/sim');
+type Kit = typeof import('../src/game/session') & typeof import('../src/game/story') & typeof import('../src/contract') & typeof import('../src/game/match') & typeof import('../src/game/guard') & typeof import('../src/game/moves') & typeof import('../src/sim');
 
 const root = fileURLToPath(new URL('..', import.meta.url)), out = mkdtempSync(join(tmpdir(), 'game-'));
 after(() => rmSync(out, { recursive: true, force: true }));
 await build({
-  stdin: { contents: ['game/session', 'game/story', 'game/match', 'game/guard', 'sim', 'contract'].map((f) => `export * from './src/${f}';`).join('\n'), resolveDir: root, loader: 'ts' },
+  stdin: { contents: ['game/session', 'game/story', 'game/match', 'game/guard', 'game/moves', 'sim', 'contract'].map((f) => `export * from './src/${f}';`).join('\n'), resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: join(out, 'kit.mjs'), logLevel: 'error',
 });
 const kit = (await import(pathToFileURL(join(out, 'kit.mjs')).href)) as Kit;
@@ -147,4 +147,47 @@ test('the guided defence always ends in a tackle, for someone who follows it and
 test('every id the game asks for is on the page', () => {
   const page = readFileSync(join(root, 'src/game/index.html'), 'utf8'), has = new Set([...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
   for (const file of ['main', 'hud', 'input']) for (const [, id] of readFileSync(join(root, `src/game/${file}.ts`), 'utf8').matchAll(/\bel(?:<\w+>)?\('([^']+)'\)/g)) assert.ok(has.has(id), `${file}.ts asks for #${id}`);
+});
+
+const raiding = (over: Partial<import('../src/sim').SimView> = {}) => {
+  const players = Array.from({ length: 14 }, (_, id) => ({ id, side: id < 7 ? 0 : 1, act: 'move', vx: 0, vz: 0, yaw: 0 }));
+  return { me: 3, raider: 3, raidingSide: 0, flow: 1, breath: 0.6, players, ...over } as unknown as import('../src/sim').SimView;
+};
+const spot = { actor: 3, target: 8, x: 0, y: 1, z: 0, dirX: 1, dirZ: 0 };
+const tag = (over: object = {}): GameEvent => ({ kind: 'tag', ...spot, limb: 'handR', power: 1, combo: 1, ...over });
+
+test('the more often a move is seen in real highlights, the lower its tier', () => {
+  for (const group of [kit.ALL.slice(0, kit.ALL.indexOf('ankle')), kit.ALL.slice(kit.ALL.indexOf('ankle'))]) {
+    const seen = group.flatMap((m) => { const it: { seen?: number } = kit.MOVES[m]; return it.seen ? [[it.seen, kit.tierOf(m)] as const] : []; });
+    for (const [n, tier] of seen) for (const [k, other] of seen) assert.ok(n <= k || tier <= other, `${n} seen at tier ${tier}, ${k} at ${other}`);
+  }
+});
+
+test('what led up to a touch gives it its name', () => {
+  const v = raiding(), named = (...before: GameEvent[]) => { const r = new kit.Run(); for (const e of before) r.update(v, [e], 0.3); return r.found.at(-1)?.move; };
+  assert.equal(named(tag()), 'hand');
+  assert.equal(named(tag({ limb: 'footR' })), 'toe');
+  assert.equal(named(tag({ limb: 'footR', dirX: -1 })), 'backKick');
+  assert.equal(named({ kind: 'feint', actor: 3, x: 0, z: 0 }, tag()), 'feint');
+  assert.equal(named({ kind: 'perfect', actor: 3, target: 9, x: 0, z: 0 }, tag()), 'counter');
+  assert.equal(named(tag(), tag()), 'double');
+  assert.equal(named(tag(), tag(), tag()), 'triple');
+});
+
+test('a run of different moves is worth more than the same ones apart, and a repeat is worth less', () => {
+  const v = raiding(), dubki: GameEvent = { kind: 'dubki', actor: 3, x: 0, z: 0 }, perfect: GameEvent = { kind: 'perfect', actor: 3, target: 9, x: 0, z: 0 };
+  const style = (gap: number, ...all: GameEvent[][]): number => { const r = new kit.Run(); for (const e of all) r.update(v, e, gap); return r.style; };
+  assert.ok(style(0.5, [dubki, perfect], [tag()]) > style(6, [dubki, perfect], [tag()]));
+  assert.ok(style(6, [tag()], [tag()]) < 2 * style(6, [tag()]));
+  assert.equal(kit.rankOf(0), 'C');
+  assert.equal(kit.rankOf(1e4), 'S+');
+});
+
+test('three perfect dodges in one raid make him untouchable, and defenders have moves of their own', () => {
+  const v = raiding(), r = new kit.Run(), perfect: GameEvent = { kind: 'perfect', actor: 3, target: 9, x: 0, z: 0 };
+  for (let i = 0; i < 3; i++) r.update(v, [{ kind: 'dodge', actor: 3, x: 0, z: 0 }, perfect], 1);
+  assert.equal(r.best, 'untouchable');
+  const d = new kit.Run();
+  d.update(raiding({ me: 3, raider: 10, raidingSide: 1 }), [{ kind: 'grab', ...spot, target: 10, tackle: 'thigh', holders: 1 }], 1);
+  assert.equal(d.best, 'thigh');
 });

@@ -18,6 +18,8 @@ pub struct Gait {
     pub accel: f32,
     pub brake: f32,
     pub turn: f32,
+    /// How fast he closes on the pace he wants, per second. Lower and he rolls into it instead of twitching about it.
+    pub ease: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -120,6 +122,8 @@ pub struct Tune {
     pub hop_height: f32,
     pub dubki: Evade,
     pub dodge_stamina: f32,
+    /// What one costs with nobody coming. One in the last moment is free, so timing strings them together and hammering runs dry.
+    pub dodge_idle: f32,
     pub stamina_regen: f32,
     pub slow_ticks: u16,
     pub slow_flow: f32,
@@ -225,10 +229,10 @@ pub const GAME: Tune = Tune {
     lean_push: 0.8,
     lean_time: 0.75,
 
-    prowl: Gait { forward: 2.7, side: 2.5, back: 2.6, accel: 22.0, brake: 30.0, turn: 9.0 },
-    sprint: Gait { forward: 5.2, side: 4.6, back: 3.2, accel: 14.0, brake: 22.0, turn: 11.0 },
+    prowl: Gait { forward: 2.7, side: 2.5, back: 2.6, accel: 22.0, brake: 30.0, turn: 9.0, ease: 60.0 },
+    sprint: Gait { forward: 5.2, side: 4.6, back: 3.2, accel: 14.0, brake: 22.0, turn: 11.0, ease: 20.0 },
     turn_home: 0.13,
-    defend: Gait { forward: 4.8, side: 3.6, back: 3.0, accel: 14.0, brake: 22.0, turn: 8.0 },
+    defend: Gait { forward: 4.8, side: 3.6, back: 3.0, accel: 14.0, brake: 22.0, turn: 8.0, ease: 8.0 },
     buffer_ticks: 8,
 
     touch_range: 1.75,
@@ -257,6 +261,7 @@ pub const GAME: Tune = Tune {
     hop_height: 0.62,
     dubki: Evade { span: 0.52, distance: 2.3, safe: 0.12 },
     dodge_stamina: 0.3,
+    dodge_idle: 0.5,
     stamina_regen: 0.14,
     slow_ticks: 26,
     slow_flow: 0.38,
@@ -335,7 +340,7 @@ pub const GAME: Tune = Tune {
             lead: 0.55,
             aim_error: 0.12,
             bite: 1.5,
-            slip: 0.78,
+            slip: 0.9,
             punish: 0.9,
             together: 0.45,
             join_delay: 0.9,
@@ -357,7 +362,7 @@ pub const GAME: Tune = Tune {
             lead: 0.8,
             aim_error: 0.08,
             bite: 1.0,
-            slip: 0.78,
+            slip: 0.9,
             punish: 0.9,
             together: 0.6,
             join_delay: 0.55,

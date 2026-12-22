@@ -4,6 +4,8 @@ import { ALPHA, TEAM, hash, type Shared, type StageTextures, uniform } from './s
 export class Crowd {
   readonly mesh: THREE.Mesh;
   readonly count: number;
+  readonly house = uniform(1);
+  readonly wash = uniform(new THREE.Color(0.4, 0.5, 1));
 
   constructor(seats: Int16Array, tex: StageTextures, shared: Shared, density: number) {
     const at: number[] = [], rnd: number[] = [], shirt: number[] = [];
@@ -38,11 +40,11 @@ export class Crowd {
     g.instanceCount = this.count;
     tex.crowd.anisotropy = 2;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { tCrowd: uniform(tex.crowd), uTime: shared.time, uWorld: shared.worldTime, uExcite: shared.excitement },
+      uniforms: { tCrowd: uniform(tex.crowd), uTime: shared.time, uWorld: shared.worldTime, uExcite: shared.excitement, uWash: this.wash, uHouse: this.house },
       vertexShader: /* glsl */ `
         attribute vec4 aAt, aRnd, aShirt;
-        uniform float uTime, uWorld, uExcite;
-        varying vec2 vUv; varying vec3 vShirt, vSkin, vLight; varying float vPhone, vHazeK;
+        uniform float uTime, uWorld, uExcite, uHouse; uniform vec3 uWash;
+        varying vec2 vUv; varying vec3 vShirt, vSkin, vLight, vHaze; varying float vPhone, vHazeK;
         void main() {
           float ang = atan(aAt.z, aAt.x), tier = aAt.w, t = uWorld + aRnd.w * 5.0;
           float wave = pow(0.5 + 0.5 * sin(ang * 2.0 - uTime * 1.9 + aAt.y * 0.12), 6.0);
@@ -66,16 +68,19 @@ export class Crowd {
           vShirt = aShirt.rgb;
           vSkin = mix(vec3(0.42, 0.20, 0.11), vec3(0.13, 0.055, 0.03), aRnd.w);
           float depth = max(abs(aAt.x) - 15.6, abs(aAt.z) - 13.6);
-          float front = tier > 0.5 && tier < 1.5 ? 0.20 : mix(0.62, 0.30, smoothstep(-1.0, 12.0, depth));
-          vLight = vec3(1.0, 0.97, 0.93) * front;
-          vPhone = (row > 7.5 && row < 8.5) ? (0.7 + 2.0 * step(0.985, fract(sin(floor(uTime * 9.0) * 3.7 + aRnd.x * 91.0) * 437.5))) : 0.0;
+          float front = tier > 0.5 && tier < 1.5 ? 0.075 : mix(0.75, 0.12, smoothstep(-1.0, 12.0, depth));
+          float sweep = pow(0.5 + 0.5 * sin(ang * 3.0 + aAt.y * 0.3 - uTime * 0.7), 3.0);
+          vLight = vec3(1.0, 0.93, 0.86) * front + uWash * (0.10 + 0.42 * sweep * (0.5 + uExcite)) * (tier > 0.5 ? 0.45 : 0.8);
+          vLight *= uHouse;
+          vPhone = (row > 7.5 && row < 8.5) ? (3.0 + 3.0 * step(0.985, fract(sin(floor(uTime * 9.0) * 3.7 + aRnd.x * 91.0) * 437.5))) : 0.0;
           vec4 mv = viewMatrix * vec4(p, 1.0);
-          vHazeK = 1.0 - exp(-max(0.0, -mv.z - 18.0) * 0.012);
+          vHazeK = 1.0 - exp(-max(0.0, -mv.z - 8.0) * 0.022);
+          vHaze = mix(vec3(0.010, 0.014, 0.034), uWash * 0.05, 0.35 + 0.3 * sweep) * (0.7 + 0.6 * uExcite);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tCrowd;
-        varying vec2 vUv; varying vec3 vShirt, vSkin, vLight; varying float vPhone, vHazeK;
+        varying vec2 vUv; varying vec3 vShirt, vSkin, vLight, vHaze; varying float vPhone, vHazeK;
         void main() {
           vec4 t = texture2D(tCrowd, vUv, -0.7);
           if (t.a < 0.42) discard;
@@ -83,7 +88,7 @@ export class Crowd {
           float prop = min(t.g, t.b);
           vec3 alb = vShirt * t.g * (1.0 - prop) + vSkin * t.b * (1.0 - prop) + vec3(0.018, 0.016, 0.02) * (1.0 - max(t.g, t.b));
           vec3 c = alb * lum * vLight * 1.7 + vLight * pow(lum, 5.0) * 0.05;
-          c = mix(c, vec3(0.030, 0.033, 0.042), vHazeK);
+          c = mix(c, vHaze, vHazeK);
           c += vec3(0.85, 0.93, 1.0) * step(0.5, prop) * vPhone;
           gl_FragColor = vec4(c, ${ALPHA.stands.toFixed(2)});
         }`,

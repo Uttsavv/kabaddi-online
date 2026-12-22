@@ -5,9 +5,12 @@ import { PALETTE } from './palette.ts';
 
 const u = <T>(value: T): THREE.IUniform<T> => ({ value });
 
+/** Directions in view space and colours of the two lights behind everybody. */
+const RIM = [['vec3(-0.804, 0.422, -0.422)', 'vec3(0.50, 0.78, 1.15)'], ['vec3(0.823, 0.301, -0.482)', 'vec3(1.20, 0.72, 0.36)']] as const;
+
 const TEAM = [
-  { accent: [0.95, 0.17, 0.012], print: [0.86, 0.84, 0.79], edge: [0.014, 0.016, 0.024], chest: [0.014, 0.016, 0.024], shorts: [0.86, 0.84, 0.79] },
-  { accent: [0.0, 0.42, 0.78], print: [0.86, 0.87, 0.88], edge: [0.010, 0.022, 0.09], chest: [0.86, 0.87, 0.88], shorts: [0.014, 0.018, 0.032] },
+  { accent: [0.95, 0.17, 0.012], energy: [1.0, 0.24, 0.02], print: [0.86, 0.84, 0.79], edge: [0.014, 0.016, 0.024], chest: [0.014, 0.016, 0.024], shorts: [0.86, 0.84, 0.79] },
+  { accent: [0.0, 0.42, 0.78], energy: [0.02, 0.46, 1.0], print: [0.86, 0.87, 0.88], edge: [0.010, 0.022, 0.09], chest: [0.86, 0.87, 0.88], shorts: [0.014, 0.018, 0.032] },
 ] as const;
 
 export interface AthleteUniforms {
@@ -22,8 +25,11 @@ export interface AthleteUniforms {
   uGaze: THREE.IUniform<THREE.Vector2>;
   /** Out of breath, 0 to 1. */
   uFlush: THREE.IUniform<number>;
-  /** Rim of light for an earned moment, 0 to 1. */
+  /** Flame along his edges, 0 to 1. */
   uAura: THREE.IUniform<number>;
+  /** One bright frame on contact, 0 to 1. */
+  uFlash: THREE.IUniform<number>;
+  uEnergyColor: THREE.IUniform<THREE.Color>;
   /** Forward crunch, arms raised, twist to the left, twist to the right. */
   uFolds: THREE.IUniform<THREE.Vector4>;
   uHeadMap: THREE.IUniform<THREE.DataArrayTexture>;
@@ -56,7 +62,7 @@ export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: 
   return {
     uBones: u(new Float32Array(PALETTE * 12)), uMorphs: u(null), uMorphCount: u(0), uFace: u(new Float32Array(5)),
     uHairSway: u(new THREE.Vector3()), uHemSway: u(new THREE.Vector3()),
-    uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uFlush: u(0), uAura: u(0), uFolds: u(new THREE.Vector4()),
+    uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uFlush: u(0), uAura: u(0), uFlash: u(0), uEnergyColor: u(rgb(t.energy)), uFolds: u(new THREE.Vector4()),
     uHeadMap: u(maps.head), uHeadSurfaceMap: u(maps.headSurface), uColorMap: u(maps.color), uSmallMap: u(maps.small), uSurfaceMap: u(maps.surface), uHairMap: u(maps.hair), uEyeMap: u(maps.eye), uLabelMap: u(label), uLabel: u(new THREE.Vector4().fromArray(frame)), uShorts: u(new THREE.Vector3().fromArray(shorts)),
     uBuild: u(build), uTeam: u(team), uCurl: u(curl), uSkinTint: u(rgb(tint)), uHairColor: u(rgb(hair)), uIris: u(rgb(iris)), uAccent: u(rgb(t.accent)), uPrint: u(rgb(t.print)), uPrintEdge: u(rgb(t.edge)), uChestPrint: u(rgb(t.chest)), uShortsPrint: u(rgb(t.shorts)), uShoe: u(rgb(shoe)),
   };
@@ -108,6 +114,7 @@ flat varying vec4 vKind;
 varying float vInner;
 varying vec2 vSt;
 varying vec3 vRest;
+varying vec3 vWorld;
 varying vec4 vTan;
 `;
 
@@ -119,6 +126,7 @@ vKind = aKind;
 vInner = aKind.w / 255.0;
 vSt = uv;
 vRest = athleteR;
+vWorld = athleteP;
 vTan = vec4(normalize((viewMatrix * vec4(turn(aTangent.xyz), 0.0)).xyz), aTangent.w);
 `;
 
@@ -127,12 +135,13 @@ uniform highp sampler2DArray uHeadMap, uHeadSurfaceMap, uColorMap, uSmallMap, uS
 uniform sampler2D uLabelMap, uHairMap, uEyeMap;
 uniform vec4 uLabel, uLife, uFolds;
 uniform vec2 uGaze;
-uniform float uBuild, uTeam, uCurl, uFlush, uAura;
-uniform vec3 uShorts, uChestPrint, uShortsPrint, uShoe, uSkinTint, uHairColor, uIris, uAccent, uPrint, uPrintEdge;
+uniform float uBuild, uTeam, uCurl, uFlush, uAura, uFlash;
+uniform vec3 uShorts, uChestPrint, uShortsPrint, uShoe, uSkinTint, uHairColor, uIris, uAccent, uPrint, uPrintEdge, uEnergyColor;
 flat varying vec4 vKind;
 varying float vInner;
 varying vec2 vSt;
 varying vec3 vRest;
+varying vec3 vWorld;
 varying vec4 vTan;
 float furry;
 bool isSkin, isCloth, isHair, isEye;
@@ -335,7 +344,18 @@ if (isEye) {
   vec2 turned = sin(uGaze) * 0.35;
   outgoingLight += vec3(1.7, 1.65, 1.6) * smoothstep(0.10, 0.06, length((eyeAt - turned - vec2(-0.17, 0.17)) * vec2(1.0, 0.8))) + vec3(0.22, 0.24, 0.28) * smoothstep(0.10, 0.04, length(eyeAt - turned - vec2(0.2, -0.2)));
 }
-if (uAura > 0.003 && !isEye) outgoingLight += mix(uAccent, vec3(1.0), 0.35) * (uAura * 0.55 * (1.0 - vInner) * smoothstep(0.55, 1.0, 1.0 - saturate(dot(normalize(mix(softNormal, normal, 0.45)), geometryViewDir))));
+float edge = 1.0 - saturate(dot(normalize(mix(softNormal, normal, 0.45)), geometryViewDir));
+if (!isEye && kind != 5) {
+  vec3 rimN = normalize(mix(softNormal, normal, 0.6));
+  float gloss = isSkin ? 0.42 - 0.36 * furry : isCloth ? 0.22 : isHair ? 0.05 * strandShade : 0.35;
+  outgoingLight += (1.0 - vInner) * smoothstep(0.42, 0.95, edge) * mix(0.35, 1.0, athleteAo) * gloss * (${RIM.map(([dir, colour]) => `${colour} * smoothstep(0.05, 0.75, dot(rimN, ${dir}))`).join(' + ')});
+  if (uAura > 0.003) {
+    float flame = noise31(vec3(vWorld.x * 9.0, vWorld.y * 5.0 - uLife.y * 3.4, vWorld.z * 9.0));
+    float lick = smoothstep(0.92 - 0.40 * uAura, 1.16 - 0.26 * uAura, edge + (flame - 0.5) * 0.7);
+    outgoingLight = outgoingLight * (1.0 - 0.4 * lick * uAura) + uEnergyColor * ((lick + 0.8 * pow3(lick)) * uAura);
+  }
+}
+outgoingLight = mix(outgoingLight, vec3(1.0, 0.96, 0.9) * (0.35 + 0.8 * edge), uFlash);
 #include <opaque_fragment>
 `;
 

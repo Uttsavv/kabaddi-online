@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Quality } from '../contract.ts';
+import type { Bone, Quality } from '../contract.ts';
 import { ROSTER } from './roster.ts';
 
 /** Byte offsets of one level of detail that every player shares: layout, skinning, faces and expressions. */
@@ -152,6 +152,32 @@ function strands(size: number, image: ImageBitmap): THREE.DataTexture {
   return t;
 }
 
+/** How thick each part is worn against the sculpt, across and front to back: the waist, hips and thighs of a runner under a wrestler's shoulders. */
+export const GIRTH: Partial<Record<Bone, readonly [across: number, deep: number]>> = {
+  hips: [0.9, 0.91], spine1: [0.91, 0.92], spine2: [0.93, 0.94], chest: [0.98, 0.96],
+  thighL: [0.89, 0.89], thighTwistL: [0.9, 0.9], thighR: [0.89, 0.89], thighTwistR: [0.9, 0.9], calfL: [0.96, 0.96], calfR: [0.96, 0.96],
+  upperArmL: [0.96, 0.96], upperTwistL: [0.96, 0.96], upperArmR: [0.96, 0.96], upperTwistR: [0.96, 0.96],
+};
+
+/** Draws each vertex towards the bones that carry it. Bones run up the body or, in the arms of the rest pose, across it. */
+function slim(position: Int16Array, joint: Uint8Array, weight: Uint8Array, rest: readonly number[], bones: readonly string[], skip: (i: number) => boolean): void {
+  const unit = 32767 / POSITION_RANGE, girth = bones.map((b) => GIRTH[b as Bone] ?? [1, 1] as const), arm = bones.map((b) => /Arm|upperTwist/.test(b));
+  for (let i = 0; i < position.length / 4; i++) {
+    if (skip(i)) continue;
+    const o = i * 4, x = position[o], y = position[o + 1], z = position[o + 2];
+    let dx = 0, dy = 0, dz = 0;
+    for (let k = 0; k < 4; k++) {
+      const b = joint[o + k], w = weight[o + k] / 255, [across, deep] = girth[b] ?? [1, 1];
+      if (!w || across === 1) continue;
+      if (arm[b]) dy += w * (across - 1) * (y - rest[b * 3 + 1] * unit); else dx += w * (across - 1) * (x - rest[b * 3] * unit);
+      dz += w * (deep - 1) * (z - rest[b * 3 + 2] * unit);
+    }
+    position[o] = Math.round(x + dx);
+    position[o + 1] = Math.round(y + dy);
+    position[o + 2] = Math.round(z + dz);
+  }
+}
+
 /** Lays one player out in full: the shared body in his shape, then only the pieces he wears, with his hair between the parts that expressions move and the rest. */
 export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, level: 0 | 1): Lod {
   const l = manifest.lods[level], info = manifest.builds[build], own = info.lods[level], { hair } = own;
@@ -200,6 +226,7 @@ export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, lev
     tangent[o + 3] = 127;
     kind.set([4, 4, flex[i], cut[i]], o);
   }
+  slim(position, joint, weight, info.rest, manifest.bones, (i) => i >= split && i < split + nh);
   const worn = l.parts.filter((p) => !p.wear || p.wear.includes(build)), triangles = worn.reduce((s, p) => s + p.count, hair.triangles);
   const faces = new Uint16Array(bin, l.index, l.triangles * 3), index = new Uint16Array(triangles * 3);
   let at = 0;

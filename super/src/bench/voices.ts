@@ -27,6 +27,7 @@ export const VOICES: Record<Voice, Row> = {
   strain: ['Raider strains', 'voice', 'Shouts', 'Held'],
   grunt: ['Defender grunt', 'others', 'Shouts', 'A tackle is coming, from where he stands'],
   ouch: ['Touched defender', 'others', 'Shouts', 'He is out'],
+  praise: ['Named move', 'desk', 'Calls', 'Longer and higher the rarer the move'],
   pack: ['The pack shouts', 'others', 'Shouts', 'A second man joins the hold, or your own side calls a play'],
   relief: ['Breath of relief', 'voice', 'Shouts', 'Home'],
   gasp: ['Gasp', 'crowd', 'Crowd', 'He is grabbed'],

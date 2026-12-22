@@ -6,6 +6,8 @@ import type { SimPlayer, SimView } from '../sim/index.ts';
 import type { Writer } from './caps.ts';
 import { el } from './dom.ts';
 import { chance } from '../stage/floor.ts';
+import { MOVES, tierOf } from './moves.ts';
+import type { Found } from './moves.ts';
 import { nameOf } from './guard.ts';
 import { clockText } from './match.ts';
 import { RAIDS } from './session.ts';
@@ -17,6 +19,15 @@ export interface Line { text: string; now: boolean; want: 'moves' | 'touch' | 'd
 const V = new Vector3();
 /** The tackle odds in a word, shown under the name of the man he steers. */
 const ODDS = { no: '', risky: 'Risky', open: 'Open!' } as const;
+
+/** Seconds each move is left alone before the next one takes its place. */
+const POP = 0.8;
+
+function replay(at: HTMLElement): void {
+  at.classList.remove('on');
+  void at.offsetWidth;
+  at.classList.add('on');
+}
 
 class Flag {
   private was = false;
@@ -50,7 +61,13 @@ export class Hud {
   private readonly lined = new Flag(this.line);
   private readonly urgent = new Flag(this.line, 'now');
   private readonly plus = el('plus');
-  private readonly pull = new Flag(el('pull'));
+  private readonly pull = new Flag(el('free'));
+  private readonly steps = [...el('steps').querySelectorAll('li')].map((li) => ({ on: new Flag(li), done: new Flag(li, 'done') }));
+  private readonly homeStep = new Words(el('step-home'));
+  private readonly legs = [...el('legs').querySelectorAll('b')].map((b) => new Flag(b));
+  private readonly popped = el('pop');
+  private readonly waiting: Found[] = [];
+  private popFor = 0;
   private readonly pullFill = el('pull-fill');
   private readonly touchName = new Words(el('touch-name'));
   private readonly dodgeName = new Words(el('dodge-name'));
@@ -77,6 +94,7 @@ export class Hud {
     writer.say('touch-cap', '{touch}');
     writer.say('dodge-cap', '{dodge}');
     writer.say('swap-cap', '{swap}');
+    writer.say('free-how', 'Hold {back} and tap {touch}');
   }
 
   /** `match` is a whole match, `session` the last five raids, neither a lesson. */
@@ -96,8 +114,37 @@ export class Hud {
   clear(): void {
     this.root.classList.remove('quiet');
     this.plus.classList.remove('on');
+    this.rank('');
+    this.popped.classList.remove('on');
+    this.waiting.length = this.popFor = 0;
     this.onto = -1;
     this.since = 0;
+  }
+
+  /** Shows moves one after another. One that waits is dropped for a rarer one. */
+  praise(found: readonly Found[]): void {
+    for (const f of found) {
+      const last = this.waiting.at(-1);
+      if (last && tierOf(last.move) <= tierOf(f.move)) this.waiting.pop();
+      this.waiting.push(f);
+    }
+  }
+
+  private pops(dt: number): void {
+    this.popFor -= dt;
+    if (this.popFor > 0) return;
+    const f = this.waiting.shift();
+    if (!f) return;
+    const { name, tier } = MOVES[f.move];
+    this.popFor = POP;
+    this.popped.dataset.tier = el('pop-tier').textContent = tier;
+    el('pop-name').textContent = name;
+    el('pop-chain').textContent = f.chain > 1 ? `${f.chain} in a row` : '';
+    replay(this.popped);
+  }
+
+  rank(letter: string): void {
+    el('call-rank').textContent = letter;
   }
 
   /** The one big line between raids, and the small one under it. */
@@ -124,8 +171,13 @@ export class Hud {
     this.low.set(v.breath < 0.34);
     this.last.set(v.breath < 0.17);
     const worth = v.stake;
-    this.stake.set(guards ? `${worth} to them if he gets home` : `+${worth} if you get home`);
-    this.staked.set(worth > 0);
+    this.stake.set(`${worth} to them if he gets home`);
+    this.staked.set(guards && worth > 0);
+    const at = worth > 0 ? 2 : v.crossedBaulk ? 1 : 0;
+    this.steps.forEach((s, i) => { s.on.set(live && i === at); s.done.set(i < at); });
+    this.homeStep.set(worth > 0 ? `Get home +${worth}` : 'Get home');
+    this.legs.forEach((l, i) => l.set(me.stamina > (i + 0.8) * 0.3));
+    this.pops(dt);
     this.must.set(v.doOrDie && !worth);
     this.bonus.set(v.bonusOn && !v.bonusTaken);
     this.double.set(v.superTackleOn);
@@ -139,7 +191,7 @@ export class Hud {
     this.ready.dodge.set(live && (guards ? v.mark === me.id : v.tackler >= 0));
     this.ready.swap.set(live && line.want === 'swap');
     this.name(v, me, guards, camera, width, height, dt);
-    this.pull.set(held);
+    this.pull.set(held && !guards);
     if (held) this.pullFill.style.scale = `${v.struggle.toFixed(3)} 1`;
     if (line.text) this.writer.say(this.line, line.text);
     this.lined.set(line.text !== '');
@@ -170,8 +222,6 @@ export class Hud {
   private pop(x: number, y: number, z: number, camera: PerspectiveCamera, width: number, height: number): void {
     V.set(x, y, z).project(camera);
     this.plus.style.translate = `${(V.x * 0.5 + 0.5) * width}px ${(0.5 - V.y * 0.5) * height}px`;
-    this.plus.classList.remove('on');
-    void this.plus.offsetWidth;
-    this.plus.classList.add('on');
+    replay(this.plus);
   }
 }

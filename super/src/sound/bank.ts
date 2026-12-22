@@ -1,14 +1,14 @@
 // Written by super/tools/sound/build.py: file, start and length in seconds.
-export const FILES = ['sfx', 'voice', 'crowd', 'pulse', 'hands', 'dhol', 'peak'] as const;
+export const FILES = ['sfx', 'feet', 'voice', 'crowd', 'pulse', 'hands', 'dhol', 'peak'] as const;
 export const MARK = 0.02;
 export type Place = readonly [file: (typeof FILES)[number], start: number, length: number];
 export const SHOTS = {
-  step0: ['sfx', 0.15000, 0.18000],
-  step1: ['sfx', 0.39000, 0.18000],
-  step2: ['sfx', 0.63000, 0.18000],
-  step3: ['sfx', 0.87000, 0.18000],
-  step4: ['sfx', 1.11000, 0.18000],
-  step5: ['sfx', 1.35000, 0.18000],
+  step0: ['feet', 0.15000, 0.24000],
+  step1: ['feet', 0.45000, 0.24000],
+  step2: ['feet', 0.75000, 0.24000],
+  step3: ['feet', 1.05000, 0.24000],
+  step4: ['feet', 1.35000, 0.24000],
+  step5: ['feet', 1.65000, 0.24000],
   squeak0: ['sfx', 1.59000, 0.09983],
   squeak1: ['sfx', 1.74983, 0.10029],
   squeak2: ['sfx', 1.91013, 0.06877],
@@ -101,6 +101,11 @@ export const SHOTS = {
   triumph: ['crowd', 22.39000, 5.50000],
   ohh: ['crowd', 27.95000, 2.20000],
   aww: ['crowd', 30.21000, 3.00000],
+  praise0: ['feet', 1.95000, 0.90000],
+  praise1: ['feet', 2.91000, 1.12000],
+  praise2: ['feet', 4.09000, 1.34000],
+  praise3: ['feet', 5.49000, 1.56000],
+  praise4: ['feet', 7.11000, 1.78000],
 } as const satisfies Record<string, Place>;
 export const LOOPS = {
   bed: ['crowd', 0.25000, 8.00000],

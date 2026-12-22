@@ -52,11 +52,6 @@ def slam(f0, seconds, decay, tone=0.0, edge=0.5, edge_decay=0.03, top=1800, atta
     return d.drive(d.peak((0.5 * low / low.std() + 1.5 * tone * ring) * e) + 2 * edge * top_ / np.abs(top_).max(), 1.6)
 
 
-def step():
-    scrape = d.band(d.noise(0.1, rng), 900, 5000) * np.sin(np.pi * d.t_of(0.1) / 0.1)
-    return d.peak(d.mix(0.18, (0, 1, slam(rng.uniform(78, 105), 0.16, 0.028, 0.08, rng.uniform(1.1, 1.5), 0.02, 3600, 0.004)), (0.03, rng.uniform(0.05, 0.16), scrape)), -4)
-
-
 def squeak():
     """Rubber letting go of vinyl."""
     s = rng.uniform(0.065, 0.11)
@@ -122,8 +117,6 @@ def voices():
 
 def effects():
     o = {}
-    for i in range(6):
-        o[f'step{i}'] = step()
     for i in range(5):
         o[f'squeak{i}'] = squeak()
     for i in range(3):

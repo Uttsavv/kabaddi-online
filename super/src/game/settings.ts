@@ -14,12 +14,14 @@ interface Saved {
   match: { level: 'easy' | 'normal' | 'hard'; minutes: number; raider: number };
   /** How often each one-line hint has been shown. */
   hints: Record<string, number>;
+  /** How often each named move has been pulled off. */
+  moves: Record<string, number>;
   /** Kabaddi words already explained. */
   words: string[];
 }
 
 const KEY = 'super.settings';
-const FRESH: Saved = { volume: 0.8, music: 0.8, quality: null, taught: false, guarded: false, match: { level: 'easy', minutes: 3, raider: 3 }, level: 0, hints: {}, words: [] };
+const FRESH: Saved = { volume: 0.8, music: 0.8, quality: null, taught: false, guarded: false, match: { level: 'easy', minutes: 3, raider: 3 }, level: 0, hints: {}, moves: {}, words: [] };
 
 function read(): Saved {
   try {

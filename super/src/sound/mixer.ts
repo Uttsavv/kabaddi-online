@@ -56,6 +56,7 @@ export class Mixer {
   private readonly loops = new Map<Loop, Dial>();
   readonly crowd: Dial;
   readonly music: Dial;
+  private readonly stems: AudioBufferSourceNode[] = [];
   readonly out: Dial;
   plays = 0;
 
@@ -99,8 +100,14 @@ export class Mixer {
       source.loopEnd = at + length;
       source.connect(gain).connect(into[LOOP_BUS[name]]);
       source.start(start, at);
+      if (LOOP_BUS[name] === 'music') this.stems.push(source);
       this.loops.set(name, new Dial(gain.gain, 0));
     }
+  }
+
+  /** Plays every layer of the music faster, all by the same share so they stay together. */
+  hurry(rate: number): void {
+    for (const s of this.stems) s.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.4);
   }
 
   loop(name: Loop, level: number, ease = 0.15): void {

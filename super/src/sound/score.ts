@@ -1,3 +1,4 @@
+import { RAID_SECONDS } from '../contract.ts';
 import type { GameEvent, PlayerView, RaidView } from '../contract.ts';
 import { SHOTS } from './bank.ts';
 import type { Loop, Shot } from './bank.ts';
@@ -17,11 +18,13 @@ const STEP = takes('step'), SQUEAK = takes('squeak'), REACH = takes('reach'), SL
 export const WORDS = [0, 1, 2, 3].map((level) => (Object.keys(SHOTS) as Shot[]).filter((n) => n.startsWith(`kabaddi${level}`)));
 
 /** Each layer of the music: the breath at which it starts, the breath at which it is all there, and how loud that is. */
-export const LAYERS = { pulse: [0.74, 0.34, 0.55], hands: [0.5, 0.28, 0.55], dhol: [0.36, 0.18, 0.8], peak: [0.24, 0.15, 1.05] } as const satisfies Partial<Record<Loop, readonly [from: number, full: number, level: number]>>;
+export const LAYERS = { pulse: [0.85, 0.4, 0.6], hands: [0.55, 0.32, 0.6], dhol: [0.36, 0.18, 0.8], peak: [0.24, 0.15, 1.05] } as const satisfies Partial<Record<Loop, readonly [from: number, full: number, level: number]>>;
 export const layer = (name: keyof typeof LAYERS, breath: number): number => {
   const [from, full, level] = LAYERS[name];
   return level * ramp(from, full, breath);
 };
+/** How much faster the music runs at the last breath, and the last seconds that are counted out loud. */
+const HURRY = 0.1, COUNTDOWN = 5;
 const LAYER_NAMES = Object.keys(LAYERS) as (keyof typeof LAYERS)[];
 const ON_FEET = new Set<PlayerView['act']>(['move', 'windup', 'struggle', 'ready']);
 
@@ -37,6 +40,7 @@ export class Score {
   private excite = 0;
   private nextWord = 0;
   private take = 0;
+  private left = Infinity;
   private live = false;
   private strainAt = 0;
   private sinceOhh = 9;
@@ -188,11 +192,15 @@ export class Score {
   /** Follows the breath and nothing else, and stops dead with the raid. */
   private music(raid: RaidView, live: boolean): void {
     for (const name of LAYER_NAMES) this.m.loop(name, live ? layer(name, raid.breath) : 0, live ? 0.25 : 0.012);
+    this.m.hurry(1 + HURRY * ramp(0.4, 0, raid.breath));
+    const left = live ? Math.ceil(raid.breath * RAID_SECONDS) : 0;
+    if (left && left < this.left && left <= COUNTDOWN) this.m.play('tick', 'desk', 0.5 + 0.12 * (COUNTDOWN - left), 0.8 + 0.05 * (COUNTDOWN - left));
+    this.left = left || Infinity;
   }
 
   private stands(raid: RaidView, live: boolean): void {
     this.m.loop('bed', 0.5 + 0.2 * this.excite, 0.4);
-    this.m.loop('heat', 0.6 * ramp(0.2, 1, this.excite + (live ? 0.25 * raid.danger : 0)), 0.3);
+    this.m.loop('heat', 0.6 * ramp(0.2, 1, this.excite + (live ? 0.25 * raid.danger + 0.35 * ramp(0.35, 0.05, raid.breath) : 0)), 0.3);
     this.m.crowd.to(raid.flow < 0.7 && live ? 0.35 : 1, this.m.ctx.currentTime, 0.05);
   }
 
@@ -206,16 +214,16 @@ export class Score {
       f.vz = p.vz;
       f.rest -= dt;
       if (!ON_FEET.has(p.act) || raid.flow < 0.1) continue;
-      const loud = mine ? 0.8 : 0.5 * this.near(raid, p.x, p.z) ** 1.6, pan = mine ? 0 : this.pan(raid, p.x, p.z);
-      if (jolt > 20 && speed > 1.4 && f.rest <= 0 && loud > 0.14) {
+      const loud = mine ? 0.42 : 0.24 * this.near(raid, p.x, p.z) ** 1.6, pan = mine ? 0 : this.pan(raid, p.x, p.z);
+      if (jolt > 32 && speed > 2 && f.rest <= 0 && loud > 0.1) {
         f.rest = 0.3 + 0.3 * this.random();
-        this.m.play(this.one(SQUEAK), 'body', 0.4 * loud * clamp(jolt / 50, 0.5, 1), this.vary(0.12), pan);
+        this.m.play(this.one(SQUEAK), 'body', 0.45 * loud * clamp(jolt / 50, 0.5, 1), this.vary(0.12), pan);
       }
-      if (speed < 0.4) { f.stride = 0.7; continue; }
+      if (speed < (mine ? 0.8 : 2)) { f.stride = 0.7; continue; }
       f.stride += dt * raid.flow * (1.6 + 0.4 * speed);
       if (f.stride < 1) continue;
       f.stride %= 1;
-      if (loud > 0.1) this.m.play(this.one(STEP), 'body', loud * clamp(0.5 + speed / 8), this.vary(0.12), pan);
+      if (loud > 0.1) this.m.play(this.one(STEP), 'body', loud * clamp(0.35 + speed / 8), this.vary(0.12), pan);
     }
   }
 

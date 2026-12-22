@@ -34,7 +34,7 @@ function draw(cap: Cap): HTMLElement {
   return k;
 }
 
-/** Writes text in which {touch}, {dodge}, {swap}, {move} and {enter} are the caps of the device in hand, and [X] is a cap reading X. Redraws all of it when the device changes. */
+/** Writes text in which {touch}, {dodge}, {swap}, {move}, {back} and {enter} are the caps of the device in hand, and [X] is a cap reading X. Redraws all of it when the device changes. */
 export class Writer {
   private readonly said = new Map<HTMLElement, string>();
   private caps: Caps | null = null;
@@ -62,6 +62,7 @@ export class Writer {
       if (part === '{swap}') return [draw(caps.swap)];
       if (part === '{enter}') return caps.device === 'keys' ? [draw(key('Enter'))] : caps.device === 'pad' ? [draw(caps.touch)] : [];
       if (part === '{move}') return caps.move.map(draw);
+      if (part === '{back}') return caps.device === 'keys' ? [draw(caps.move[2]!)] : [draw(caps.move[0]!), ' back'];
       return [part];
     }));
   }

@@ -17,6 +17,8 @@ import type { Line } from './hud.ts';
 import { Caller, Drill, Watch, nameOf } from './guard.ts';
 import { Controls } from './input.ts';
 import { HALVES, LEVELS, Match, RAIDERS, STYLES } from './match.ts';
+import { ALL, MOVES, Run, tierOf } from './moves.ts';
+import type { Move } from './moves.ts';
 import { openPack } from './pack.ts';
 import { Report } from './report.ts';
 import { Session } from './session.ts';
@@ -33,6 +35,8 @@ const REST: Input = { moveX: 0, moveZ: 0, touch: false, dodge: false }, PRESS: I
 const CALL = 0.9;
 /** Seconds the end of a raid is left alone before the card comes up. */
 const BOW = 1.5;
+/** The first few times he is held, the world waits this long at this pace, so there is time to read what to do. */
+const HELP = { times: 3, seconds: 2.4, pace: 0.4 } as const;
 
 const query = new URLSearchParams(location.search);
 const bytes = async (url: string): Promise<ArrayBuffer> => {
@@ -46,8 +50,8 @@ const quality = (): Quality => {
   return settings.quality ?? (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high');
 };
 
-type Screen = 'title' | 'brief' | 'setup' | 'play' | 'after' | 'end';
-const MAIN: Record<Exclude<Screen, 'play'>, string> = { title: 'play', brief: 'guide', setup: 'start', after: 'next', end: 'again' };
+type Screen = 'title' | 'book' | 'brief' | 'setup' | 'play' | 'after' | 'end';
+const MAIN: Record<Exclude<Screen, 'play'>, string> = { title: 'play', book: 'book-shut', brief: 'guide', setup: 'start', after: 'next', end: 'again' };
 
 class Game {
   private readonly app = el('app');
@@ -82,6 +86,9 @@ class Game {
   /** Leaving half time: the button is pressed for him until the sim has moved on. */
   private pressing = false;
   private coach = new Coach();
+  private run = new Run();
+  /** Seconds of slow time left for a player who has just been caught. */
+  private help = 0;
   private story = new Story(false);
   private ended: RaidEnd | null = null;
   private over = 0;
@@ -135,7 +142,7 @@ class Game {
   private wire(): void {
     const press: Record<string, () => void> = {
       play: () => this.choose('match'), five: () => this.choose('five'),
-      learn: () => this.show('brief'), settings: () => this.halt(true), guide: () => this.teach(), drill: () => this.practise(),
+      learn: () => this.show('brief'), settings: () => this.halt(true), 'book-open': () => this.open(), 'book-shut': () => this.show('title'), guide: () => this.teach(), drill: () => this.practise(),
       skip: () => { save({ taught: true, guarded: true }); this.choose(this.goal); }, start: () => this.kickOff(), back: () => this.show('title'),
       next: () => this.onward(), again: () => { if (!this.match) this.five(); else if (this.raid.view.phase === 'over') this.setup(); else this.onward(); }, leave: () => this.menu(), halt: () => this.halt(true),
       resume: () => this.halt(false), quit: () => { this.halt(false); this.menu(); },
@@ -182,6 +189,23 @@ class Game {
     this.screen = screen;
     document.body.dataset.screen = screen;
     (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** Every move by name, the ones he has done in colour. */
+  private open(): void {
+    const had = ALL.filter((m) => settings.moves[m]);
+    el('book-count').textContent = `${had.length} of ${ALL.length}`;
+    el('book-list').replaceChildren(...[...ALL].sort((a, b) => tierOf(a) - tierOf(b)).map((m) => {
+      const li = document.createElement('li'), times = settings.moves[m] ?? 0;
+      li.dataset.tier = MOVES[m].tier;
+      li.classList.toggle('shut', !times);
+      const name = document.createElement('b'), how = document.createElement('span');
+      name.textContent = times > 1 ? `${MOVES[m].name} \u00d7${times}` : MOVES[m].name;
+      how.textContent = MOVES[m].how;
+      li.append(name, how);
+      return li;
+    }));
+    this.show('book');
   }
 
   halt(on: boolean): void {
@@ -295,6 +319,8 @@ class Game {
     this.ended = this.verdict = null;
     this.pressing = false;
     this.raidNo = this.raid.view.raidNumber;
+    this.run = new Run();
+    this.help = 0;
     this.watch = new Watch();
     this.caller = new Caller();
     this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed + this.raidNo);
@@ -336,10 +362,13 @@ class Game {
     }
     if (v.raidNumber !== this.raidNo) this.follow(v);
     const real = ticks * TICK, poses = this.troupe.update(v, dilated);
+    if (this.playing) this.praise(v, real);
+    stage.heat = this.run.heat;
     stage.update(v, this.happened, poses, real);
     this.athletes.forEach((a, i) => {
       const p = v.players[i];
       const { gaze, gazing } = this.troupe.actors[i];
+      a.heat = p.raider ? this.run.heat : 0;
       a.lookAt(gazing ? this.gaze.fromArray(gaze) : null);
       a.apply(poses[i], p, dilated, stage.camera);
     });
@@ -351,6 +380,21 @@ class Game {
     }
     this.finish(real);
     if (draw) stage.render();
+  }
+
+  /** Finds the named moves in what just happened, lights the men up and remembers them. */
+  private praise(v: SimView, dt: number): void {
+    const found = this.run.update(v, this.happened, dt), guided = this.lesson ?? this.drill;
+    for (const e of this.happened) {
+      if (e.kind === 'tag') this.athletes[e.target].flash = 1;
+      else if (e.kind === 'grab' && e.target === v.me && e.holders === 1 && (settings.hints.held ?? 0) < HELP.times && !guided) {
+        save({ hints: { ...settings.hints, held: (settings.hints.held ?? 0) + 1 } });
+        this.help = HELP.seconds;
+      } else if (e.kind === 'breakFree') this.help = 0;
+    }
+    if (!found.length || guided) return;
+    this.hud.praise(found);
+    this.sound.praise(Math.max(...found.map((f) => tierOf(f.move))));
   }
 
   /** The next raid of a match has begun by itself. */
@@ -403,7 +447,7 @@ class Game {
       return;
     }
     coach.update(v, me, dt);
-    line.text = v.phase !== 'raid' ? '' : me.act === 'struggle' ? 'Held! Push for home, keep pressing {touch}' : coach.say;
+    line.text = v.phase !== 'raid' ? '' : me.act === 'struggle' ? '' : coach.say;
   }
 
   private finish(real: number): void {
@@ -425,6 +469,8 @@ class Game {
     const said = guards ? this.watch.explain(end, v) : explain(this.story, end, { result: end.result, mine, theirs, allOut: swept && mine > theirs, back: 0 });
     const title = swept && !said.title.startsWith('All out') ? `All out! ${Math.max(mine, theirs)} to ${mine > theirs ? 'you' : 'them'}` : said.title;
     const why = !guards && end.result === 'empty' ? `No touch, and nobody is out.${this.raid.aftermath.empties === 2 ? ' Your next raid must score.' : ''}` : said.why;
+    const { run } = this;
+    if (run.found.length) { this.keep(); this.hud.rank(run.rank); }
     this.verdict = { title, why, tone: mine > theirs || (guards && end.result === 'empty') ? 'good' : theirs > mine ? 'bad' : 'plain' };
     void this.report.send(quality(), this.stage.stats.scale, end.result, this.story, { ...said, title, tip: '', word: null }, v.raidNumber);
   }
@@ -484,9 +530,28 @@ class Game {
     el('what').textContent = a.title;
     el('why').textContent = a.why;
     this.writer.say('tip', a.tip);
+    const { run } = this, scored = this.session && run.found.length;
+    el('rank').textContent = scored ? run.rank : '';
+    const done = new Map<Move, number>();
+    if (scored) for (const f of run.found) done.set(f.move, (done.get(f.move) ?? 0) + 1);
+    el('found').replaceChildren(...[...done].sort(([x], [y]) => tierOf(y) - tierOf(x)).map(([m, times]) => {
+      const li = document.createElement('li');
+      li.dataset.tier = MOVES[m].tier;
+      li.classList.toggle('new', !settings.moves[m]);
+      li.textContent = times > 1 ? `${MOVES[m].name} \u00d7${times}` : MOVES[m].name;
+      return li;
+    }));
+    this.keep();
     const fresh = a.word && !settings.words.includes(a.word) ? a.word : null;
     if (fresh) save({ words: [...settings.words, fresh] });
     el('word').textContent = fresh ? WORDS[fresh] : '';
+  }
+
+  /** Adds this raid's moves to the ones he has done before. */
+  private keep(): void {
+    const moves = { ...settings.moves };
+    for (const { move } of this.run.found) moves[move] = (moves[move] ?? 0) + 1;
+    save({ moves });
   }
 
   private standing(s: Session, t: Tally): string {
@@ -523,7 +588,8 @@ class Game {
     if (yes && !this.confirmed && (this.halted || this.screen !== 'play')) this.confirm();
     this.confirmed = yes;
     if (this.halted) return;
-    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : TICK;
+    const passed = this.last ? Math.min(0.1, (now - this.last) / 1000) : TICK, dt = this.help > 0 ? passed * HELP.pace : passed;
+    this.help = Math.max(0, this.help - passed);
     if (this.last) this.report.frame(now - this.last);
     this.last = now;
     this.owed += Math.abs(dt - TICK) < 0.003 ? TICK : dt;

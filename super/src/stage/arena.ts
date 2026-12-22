@@ -10,11 +10,6 @@ const BOARD_H = 0.86;
 const RIBBON_OFFSET = 14 * 0.84 + 0.05;
 const RIBBON_Y = 1.05 + 14 * 0.43 + 2.24;
 
-/** Green under both kits keeps orange, blue and skin apart from the ground at a glance. */
-const MAT = {
-  near: 'vec3(0.018, 0.088, 0.070)', deep: 'vec3(0.010, 0.054, 0.046)', lobby: 'vec3(0.170, 0.040, 0.026)', outside: 'vec3(0.017, 0.018, 0.022)',
-} as const;
-
 export interface ArenaData {
   position: Int16Array;
   light: Uint8Array;
@@ -40,31 +35,38 @@ export function parseArena(buffer: ArrayBuffer): ArenaData {
 
 const SIGNS = /* glsl */ `
 uniform sampler2D tSigns;
-uniform float uTime;
-vec3 boardAd(float s, float h, float side) {
-  float turn = uTime / 14.0 + side * 0.37, slot = floor(turn);
-  float wipe = smoothstep(0.0, 0.05, fract(turn) - fract(s * 0.03) * 0.03);
-  float row = mix(mod((slot - 1.0) * 5.0 + side * 2.0, 6.0), mod(slot * 5.0 + side * 2.0, 6.0), step(0.5, wipe));
-  vec2 uv = vec2(fract(s / 13.6), 1.0 - (row + clamp(1.0 - h, 0.03, 0.97)) / 16.0);
+uniform float uTime, uExcite;
+vec3 boardAd(float s, float h, float side, float lod) {
+  float slot = floor(uTime / 14.0 + side * 1.7);
+  float wipe = smoothstep(0.0, 0.09, fract(uTime / 14.0 + side * 1.7) - fract(s * 0.03) * 0.05);
+  float now = mod(slot * 5.0 + side * 2.0, 6.0), was = mod((slot - 1.0) * 5.0 + side * 2.0, 6.0);
+  float row = mix(was, now, step(0.5, wipe));
+  vec2 uv = vec2(fract((s + uTime * 0.35) / 13.6), 1.0 - (row + clamp(1.0 - h, 0.03, 0.97)) / 16.0);
   vec2 g = vec2(1.0 / 13.6, 1.0 / 16.0);
-  return textureGrad(tSigns, uv, vec2(dFdx(s), dFdx(h)) * g, vec2(dFdy(s), dFdy(h)) * g).rgb;
+  vec3 c = textureGrad(tSigns, uv, vec2(dFdx(s), dFdx(h)) * g * lod, vec2(dFdy(s), dFdy(h)) * g * lod).rgb;
+  return c * c * 1.1 + c * 0.25;
 }`;
 
 export class Arena {
   readonly group = new THREE.Group();
   readonly mat: THREE.Mesh;
+  private readonly wash = uniform(new THREE.Color(0.4, 0.5, 1));
+  private readonly house = uniform(1);
+  readonly mirror = uniform<THREE.Texture | null>(null);
+  readonly mirrorSize = uniform(new THREE.Vector2(1, 1));
+  readonly mirrorOn = uniform(0);
 
   constructor(data: ArenaData, tex: StageTextures, private readonly shared: Shared, anisotropy: number) {
     for (const t of [tex.mat, tex.noise, tex.signs]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     tex.signs.colorSpace = THREE.SRGBColorSpace;
     tex.mat.anisotropy = tex.signs.anisotropy = anisotropy;
     this.mat = this.buildMat(tex);
-    this.group.add(this.buildShell(data), this.buildSigns(tex), this.mat, this.buildFlares(data));
+    this.group.add(this.buildShell(data), this.buildSigns(tex), this.mat, this.buildBeams(data, tex), this.buildFlares(data));
     this.mat.renderOrder = -3;
   }
 
   private base() {
-    return { uTime: this.shared.time, uExcite: this.shared.excitement };
+    return { uTime: this.shared.time, uExcite: this.shared.excitement, uWash: this.wash, uHouse: this.house };
   }
 
   private buildShell(data: ArenaData): THREE.Mesh {
@@ -76,12 +78,17 @@ export class Arena {
       uniforms: this.base(),
       vertexShader: /* glsl */ `
         attribute vec4 aBaked;
+        uniform vec3 uWash; uniform float uTime, uExcite, uHouse;
         varying vec3 vC;
         void main() {
           vec3 p = position / 500.0;
-          vC = aBaked.rgb * aBaked.rgb * 0.25 * vec3(4.6, 4.7, 5.0) + aBaked.a * aBaked.a * 0.35 * vec3(0.22, 0.24, 0.28);
+          float a = atan(p.z, p.x);
+          float sweep = pow(0.5 + 0.5 * sin(a * 3.0 + p.y * 0.3 - uTime * 0.7), 3.0);
+          vec3 led = mix(vec3(0.75, 0.85, 1.0), uWash, 0.35 + 0.65 * sweep);
+          vC = aBaked.rgb * aBaked.rgb * 0.25 * uHouse * 2.6 + aBaked.a * aBaked.a * 0.35 * led * (1.1 + uExcite * 1.4);
           vec4 mv = viewMatrix * vec4(p, 1.0);
-          vC = mix(vC, vec3(0.030, 0.033, 0.042), 1.0 - exp(-max(0.0, -mv.z - 18.0) * 0.012));
+          float haze = 1.0 - exp(-max(0.0, -mv.z - 8.0) * 0.022);
+          vC = mix(vC, mix(vec3(0.010, 0.014, 0.034), uWash * 0.05, 0.35 + 0.3 * sweep) * (0.7 + 0.6 * uExcite), haze);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `varying vec3 vC; void main() { gl_FragColor = vec4(vC, ${ALPHA.stands.toFixed(2)}); }`,
@@ -141,22 +148,24 @@ export class Arena {
         void main() {
           vec3 c;
           vec2 dots;
-          float still = step(0.5, vKind.x);
           if (vKind.x < 0.5) {
-            c = boardAd(vUv.x, vUv.y, vKind.y);
-            c = c * c * 0.17 + c * 0.025;
+            c = boardAd(vUv.x, vUv.y, vKind.y, 1.0);
             dots = vec2(vUv.x * 80.0, vUv.y * 66.0);
           } else {
-            float pick = mod(floor(uTime / 8.0) + (vKind.y > 0.0 ? 0.0 : 1.0), 4.0);
+            float beat = floor(uTime / 2.6);
+            float pick = mod(beat + (vKind.y > 0.0 ? 0.0 : 1.0), 4.0);
+            float punch = exp(-fract(uTime / 2.6) * 9.0);
+            vec2 q = (vUv - 0.5) * (1.0 - 0.14 * punch) + 0.5;
+            vec2 base = vec2(mod(pick, 2.0), 1.0 - floor(pick / 2.0));
             vec2 g = vec2(0.5, 0.25);
-            c = textureGrad(tSigns, (vec2(mod(pick, 2.0), 1.0 - floor(pick / 2.0)) + clamp(vUv, 0.005, 0.995)) * g, dFdx(vUv) * g, dFdy(vUv) * g).rgb;
-            c = c * c * 0.75 + c * 0.05;
+            c = textureGrad(tSigns, (base + clamp(q, 0.005, 0.995)) * g, dFdx(vUv) * g, dFdy(vUv) * g).rgb;
+            c = c * c * 1.5 + c * 0.2 + c * punch * 0.7;
             dots = vUv * vec2(520.0, 196.0);
           }
           float fw = max(fwidth(dots.x), fwidth(dots.y));
           vec2 f = abs(fract(dots) - 0.5);
           float led = mix(smoothstep(0.5, 0.22, max(f.x, f.y)) * 1.7, 1.0, smoothstep(0.25, 0.7, fw));
-          gl_FragColor = vec4(c * led, mix(${ALPHA.boards.toFixed(2)}, ${ALPHA.stands.toFixed(2)}, still));
+          gl_FragColor = vec4(c * led * exp(-max(0.0, vDist - 10.0) * 0.012), mix(${ALPHA.boards.toFixed(2)}, ${ALPHA.stands.toFixed(2)}, vKind.x));
         }`,
       side: THREE.DoubleSide,
     }));
@@ -167,60 +176,149 @@ export class Arena {
 
   private buildMat(tex: StageTextures): THREE.Mesh {
     const g = new THREE.PlaneGeometry(2 * BOARD_X, 2 * BOARD_Z).rotateX(-Math.PI / 2);
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0 });
-    m.envMapIntensity = 0.9;
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0 });
+    m.envMapIntensity = 0.7;
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { tSigns: uniform(tex.signs), tMat: uniform(tex.mat), tWear: uniform(tex.wear) });
+      Object.assign(s.uniforms, this.base(), {
+        tSigns: uniform(tex.signs), tMat: uniform(tex.mat), tWear: uniform(tex.wear), tNoise: uniform(tex.noise),
+        uEnergy: this.shared.energy, uEnergyColor: this.shared.energyColor, uEnergyPoint: this.shared.energyPoint,
+        tMirror: this.mirror, uMirrorSize: this.mirrorSize, uMirrorOn: this.mirrorOn,
+      });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = position;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', /* glsl */ `#include <common>
           varying vec3 vMat;
-          uniform sampler2D tMat, tWear, tSigns;
-          float band(float d, float half_) { float w = fwidth(d) * 0.75 + 0.001; return smoothstep(half_ + w, half_ - w, abs(d)); }
+          uniform sampler2D tMat, tWear, tNoise;
+          uniform sampler2D tMirror; uniform vec2 uMirrorSize; uniform float uMirrorOn;
+          uniform float uEnergy, uHouse; uniform vec3 uEnergyColor, uEnergyPoint;
+          ${SIGNS}
+          float band(float d, float half_) { float w = fwidth(d) * 0.75 + 0.002; return smoothstep(half_ + w, half_ - w, abs(d)); }
           float label(vec2 at, vec4 cell) {
-            vec2 u = at + 0.5;
-            float t = texture2D(tSigns, cell.xy + clamp(u, 0.0, 1.0) * cell.zw).g;
-            return t * step(abs(at.x), 0.5) * step(abs(at.y), 0.5) * step(0.0, (vMat.x - cameraPosition.x) * vMat.x);
+            return texture2D(tSigns, cell.xy + clamp(at + 0.5, 0.0, 1.0) * cell.zw).g * step(abs(at.x), 0.5) * step(abs(at.y), 0.5) * step(0.0, (vMat.x - cameraPosition.x) * vMat.x);
           }
-          vec3 gWear, gTile; float gPaint, gFade;`)
+          vec3 gWear; vec3 gTile; float gPaint, inside;`)
         .replace('#include <map_fragment>', /* glsl */ `
-          vec2 mp = vMat.xz, am = abs(mp);
+          vec2 mp = vMat.xz;
           gTile = texture2D(tMat, mp * 0.5).rgb;
           gWear = texture2D(tWear, mp / vec2(24.0, 19.0) + 0.5).rgb;
-          gFade = 1.0 / (1.0 + dot(vViewPosition, vViewPosition) * 0.006);
-          const float L = ${COURT.halfLength.toFixed(2)}, W = ${COURT.halfWidth.toFixed(2)}, I = ${(COURT.halfWidth - COURT.lobby).toFixed(2)}, BAULK = ${COURT.baulk.toFixed(2)}, BONUS = ${COURT.bonus.toFixed(2)};
-          float inPlay = step(am.x, L) * step(am.y, W), lobby = inPlay * step(I, am.y);
-          float tint = fract(sin(dot(floor(mp), vec2(12.99, 78.23))) * 43758.5) - 0.5;
-          vec3 field = mix(${MAT.near}, ${MAT.deep}, step(BAULK, am.x));
-          vec3 c = mix(${MAT.outside}, mix(field, ${MAT.lobby}, lobby), inPlay);
-          c *= (1.0 + 0.07 * tint) * (0.93 + 0.16 * gWear.r) * mix(0.62, 1.0, gTile.b);
-          c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * 1.25, (gWear.g * 0.22 + gWear.b * 0.16) * inPlay);
-          vec2 hp = vec2(mp.y * sign(mp.x), am.x);
-          c *= 1.0 + 0.30 * label((hp - vec2(0.0, 2.25)) / vec2(8.6, 0.54), vec4(0.0, 0.5, 1.0, 0.0625)) * inPlay;
-          float inX = step(am.x, L + 0.03), inZ = step(am.y, W + 0.03), field_ = step(am.y, I);
-          float l = band(mp.x, 0.045) * inZ;
-          l = max(l, band(am.x - BAULK, 0.03) * field_);
-          l = max(l, band(am.x - BONUS, 0.03) * field_);
-          l = max(l, band(am.x - L, 0.035) * inZ);
-          l = max(l, band(am.y - W, 0.035) * inX);
-          l = max(l, band(am.y - I, 0.03) * inX);
-          float names = label((hp - vec2(-3.75, BAULK - 0.24)) / vec2(3.0, 0.375), vec4(0.0, 0.5625, 0.5, 0.0625)) + label((hp - vec2(-3.75, BONUS - 0.24)) / vec2(3.0, 0.375), vec4(0.5, 0.5625, 0.5, 0.0625));
+          vec2 am = abs(mp);
+          float L = ${COURT.halfLength.toFixed(2)}, W = ${COURT.halfWidth.toFixed(2)}, I = ${(COURT.halfWidth - COURT.lobby).toFixed(2)};
+          float inPlay = step(am.x, L) * step(am.y, W);
+          inside = inPlay; float lobby = inPlay * step(I, am.y);
+          vec2 tileId = floor(mp + 0.0);
+          float tint = fract(sin(dot(tileId, vec2(12.99, 78.23))) * 43758.5);
+          vec3 field = mix(vec3(0.044, 0.026, 0.150), vec3(0.050, 0.030, 0.166), tint) * mix(1.0, 0.78, step(${COURT.baulk.toFixed(2)}, am.x));
+          vec3 lane = mix(vec3(0.360, 0.080, 0.016), vec3(0.400, 0.090, 0.019), tint);
+          vec3 outer = mix(vec3(0.006, 0.007, 0.012), vec3(0.008, 0.009, 0.015), tint);
+          vec3 c = mix(outer, mix(field, lane, lobby), inPlay);
+          c *= 0.80 + 0.45 * gWear.r;
+          c += (gWear.g * 0.030 + gWear.b * 0.022) * vec3(1.0, 0.97, 0.9);
+          float l = 0.0;
+          float inX = smoothstep(L + 0.03, L + 0.02, am.x), inZ = smoothstep(W + 0.03, W + 0.02, am.y);
+          l = max(l, band(mp.x, 0.055) * inZ);
+          l = max(l, band(am.x - ${COURT.baulk.toFixed(2)}, 0.025) * inZ * step(am.y, I));
+          l = max(l, band(am.x - ${COURT.bonus.toFixed(2)}, 0.025) * inZ * step(am.y, I));
+          l = max(l, band(am.x - L, 0.03) * inZ);
+          l = max(l, band(am.y - W, 0.03) * inX);
+          l = max(l, band(am.y - I, 0.025) * inX);
+          float chip = smoothstep(0.10, 0.34, texture2D(tNoise, mp * 0.9).r * 0.7 + texture2D(tNoise, mp * 0.21).r * 0.5 - gWear.g * 0.5 - gWear.b * 0.35);
+          l *= mix(0.75, 1.0, chip);
           gPaint = l;
-          c = mix(c, vec3(0.80, 0.80, 0.76), max(l * (0.96 - 0.25 * gWear.g), 0.42 * names));
-          // The big lights hang over the court, so the hall falls away from it.
-          vec2 off = max(am - vec2(L, W), 0.0);
-          diffuseColor.rgb = c * mix(0.90 + 0.22 * exp(-dot(mp, mp) * 0.018), 0.45, smoothstep(0.0, 5.0, length(off)));`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 0.60 - 0.14 * gWear.r + gWear.g * 0.12 - gPaint * 0.06;')
+          c = mix(c, vec3(0.90, 0.89, 0.86), l * 0.96);
+          vec2 hp = vec2(mp.y * sign(mp.x), am.x);
+          c = mix(c, vec3(0.30, 0.34, 0.44), 0.30 * chip * label((hp - vec2(0.0, 2.25)) / vec2(8.6, 0.54), vec4(0.0, 0.5, 1.0, 0.0625)));
+          c = mix(c, vec3(0.55, 0.56, 0.58), 0.6 * (label((hp - vec2(-3.75, ${(COURT.baulk - 0.24).toFixed(2)})) / vec2(3.0, 0.375), vec4(0.0, 0.5625, 0.5, 0.0625)) + label((hp - vec2(-3.75, ${(COURT.bonus - 0.24).toFixed(2)})) / vec2(3.0, 0.375), vec4(0.5, 0.5625, 0.5, 0.0625))));
+          c *= mix(0.35, 1.0, gTile.b);
+          float pool = smoothstep(1.7, 0.0, max(am.x - L, am.y - W));
+          diffuseColor.rgb = c * mix(0.35, 1.0, pool);`)
+        .replace('#include <roughnessmap_fragment>', /* glsl */ `
+          float roughnessFactor = mix(0.56, 0.36, gWear.r) + gWear.g * 0.16 + gWear.b * 0.12 - gPaint * 0.08;`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
-          vec2 nt = (gTile.rg - 0.5) * 0.8 * gFade;
-          normal = normalize((viewMatrix * vec4(-nt.x, 1.0, nt.y, 0.0)).xyz);`)
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.18; reflectedLight.indirectSpecular *= 0.85;')
-        .replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, 0.0);');
+          vec2 nt = (gTile.rg - 0.5) * 0.9;
+          float nf = 1.0 / (1.0 + dot(vViewPosition, vViewPosition) * 0.012);
+          normal = normalize((viewMatrix * vec4(-nt.x * nf, 1.0, nt.y * nf, 0.0)).xyz);`)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 irr = reflectedLight.directDiffuse / max(diffuseColor.rgb, 1e-3); reflectedLight.directDiffuse = diffuseColor.rgb * mix(vec3(dot(irr, vec3(0.45, 0.45, 0.1))), irr, 0.3); reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.75;')
+        .replace('#include <emissivemap_fragment>', /* glsl */ `
+          vec3 I0 = normalize(vMat - cameraPosition);
+          vec3 R = reflect(I0, normalize(vec3(-nt.x * 0.22, 1.0, nt.y * 0.22)));
+          float fres = 0.035 + 0.5 * pow(1.0 - max(0.0, -I0.y), 4.0);
+          vec3 refl = vec3(0.0);
+          float tx = (sign(R.x) * ${BOARD_X.toFixed(2)} - vMat.x) / R.x, tz = (sign(R.z) * ${BOARD_Z.toFixed(2)} - vMat.z) / R.z;
+          float t = min(tx, tz);
+          float hh = R.y * t / ${BOARD_H.toFixed(2)};
+          float blurH = 0.10 + 0.10 * t;
+          float along = tx < tz ? (vMat.z + R.z * t) * sign(R.x) : -(vMat.x + R.x * t) * sign(R.z);
+          float sideId = tx < tz ? (R.x > 0.0 ? 0.0 : 1.0) : (R.z > 0.0 ? 2.0 : 3.0);
+          float vis = smoothstep(-blurH, blurH, hh) * (1.0 - smoothstep(1.0 - blurH, 1.0 + blurH * 1.6, hh));
+          refl += boardAd(along, clamp(hh, 0.0, 1.0), sideId, 5.0) * vis;
+          refl *= 1.5;
+          float polish = mix(0.55, 1.0, gWear.r) * gTile.b;
+          if (uMirrorOn > 0.5) {
+            vec2 muv0 = gl_FragCoord.xy / uMirrorSize; muv0.x = 1.0 - muv0.x;
+            muv0 += vec2(-nt.x, nt.y) * 0.012;
+            vec4 body = vec4(0.0);
+            for (int i = 0; i < 3; i++) {
+              vec4 b = texture2D(tMirror, muv0 + vec2(mod(float(i), 2.0) * 0.004 - 0.002, float(i - 1) * 0.0105));
+              float on = smoothstep(0.1, 0.5, b.a);
+              body += vec4(b.rgb * on, on);
+            }
+            body *= 0.3333;
+            refl = refl * (1.0 - body.a);
+            totalEmissiveRadiance += body.rgb * (0.34 + fres) * 0.9 * polish;
+          }
+          totalEmissiveRadiance += refl * fres * polish;
+          float ed = length(vMat - vec3(uEnergyPoint.x, 0.0, uEnergyPoint.z));
+          totalEmissiveRadiance += uEnergyColor * uEnergy * (0.55 * exp(-ed * ed * 0.9) + 0.10 * exp(-ed * 0.8)) * (0.35 + 0.65 * gTile.b);`)
+        .replace('#include <opaque_fragment>', /* glsl */ `outgoingLight *= mix(uHouse, 1.0, inside); gl_FragColor = vec4(outgoingLight, 0.0);`);
     };
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     return mesh;
+  }
+
+  private buildBeams(data: ArenaData, tex: StageTextures): THREE.Mesh {
+    const g = new THREE.InstancedBufferGeometry();
+    const cone = new THREE.CylinderGeometry(0.05, 1, 1, 14, 1, true).translate(0, -0.5, 0);
+    g.setAttribute('position', cone.getAttribute('position'));
+    g.setAttribute('normal', cone.getAttribute('normal'));
+    g.setAttribute('uv', cone.getAttribute('uv'));
+    g.setIndex(cone.getIndex());
+    const heads: number[] = [];
+    for (let i = 0; i < data.heads.length / 3; i++) heads.push(data.heads[i * 3]!, data.heads[i * 3 + 1]! - 0.2, data.heads[i * 3 + 2]!, i);
+    g.setAttribute('aHead', new THREE.InstancedBufferAttribute(new Float32Array(heads), 4));
+    g.instanceCount = heads.length / 4;
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      ...OVERLAY,
+      uniforms: { ...this.base(), tNoise: uniform(tex.noise), uWorld: this.shared.worldTime },
+      vertexShader: /* glsl */ `
+        attribute vec4 aHead; uniform float uTime, uExcite, uWorld; uniform vec3 uWash;
+        varying vec3 vC; varying float vA; varying vec3 vP;
+        void main() {
+          float i = aHead.w, t = uWorld * (0.35 + 0.5 * uExcite);
+          vec3 outw = normalize(vec3(aHead.x, 0.0, aHead.z));
+          vec3 dir = normalize(vec3(0.0, -1.0, 0.0) + outw * (0.55 + 0.5 * sin(t + i * 0.8)) + cross(outw, vec3(0.0, 1.0, 0.0)) * 0.8 * sin(t * 0.8 + i * 1.7));
+          vec3 u = normalize(cross(dir, vec3(0.0, 0.0, 1.0))), v = cross(dir, u);
+          float len = 17.0;
+          vec3 p = aHead.xyz + dir * (-position.y) * len + (u * position.x + v * position.z) * 1.5;
+          vec3 n = normalize(u * normal.x + v * normal.z);
+          float facing = abs(dot(n, normalize(cameraPosition - p)));
+          vA = pow(facing, 2.2) * pow(1.0 + position.y, 1.6) * smoothstep(0.0, 0.05, -position.y);
+          vC = mix(vec3(0.75, 0.86, 1.0), uWash, step(0.5, fract(i * 0.5)) * 0.85);
+          vP = p;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec3 vC; varying float vA; varying vec3 vP; uniform sampler2D tNoise; uniform float uWorld, uExcite;
+        void main() {
+          float n = texture2D(tNoise, vec2(vP.x + vP.z * 0.7, vP.y * 1.3) * 0.055 + vec2(uWorld * 0.012, -uWorld * 0.006)).r;
+          gl_FragColor = vec4(vC * vA * (0.25 + 1.2 * n * n) * (0.34 + 0.34 * uExcite), 0.0);
+        }`,
+      side: THREE.BackSide,
+    }));
+    m.frustumCulled = false;
+    m.renderOrder = 2;
+    return m;
   }
 
   private buildFlares(data: ArenaData): THREE.Mesh {
@@ -232,7 +330,7 @@ export class Arena {
     for (let i = 0; i < data.heads.length / 3; i++) at.push(data.heads[i * 3]!, data.heads[i * 3 + 1]! - 0.2, data.heads[i * 3 + 2]!, 1.1);
     for (let i = 0; i < 26; i++) {
       const a = ((i + 0.5) / 26) * Math.PI * 2;
-      at.push(32 * Math.cos(a), 20.6, 29 * Math.sin(a), 2.2);
+      at.push(32 * Math.cos(a), 20.6, 29 * Math.sin(a), 2.6);
     }
     g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
     g.instanceCount = at.length / 4;
@@ -244,19 +342,24 @@ export class Arena {
         void main() {
           vUv = position.xy * 2.0;
           vec4 mv = viewMatrix * vec4(aAt.xyz, 1.0);
-          mv.xy += position.xy * aAt.w;
+          mv.xy += position.xy * aAt.w * vec2(1.7, 1.0);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         varying vec2 vUv;
         void main() {
-          float r = length(vUv);
-          float core = smoothstep(0.16, 0.06, r), glow = pow(max(0.0, 1.0 - r), 4.0);
-          gl_FragColor = vec4(vec3(1.0, 0.96, 0.9) * (core * 3.5 + glow * 0.22), 0.0);
+          float r = length(vUv * vec2(1.7, 1.0));
+          float core = smoothstep(0.16, 0.06, r), glow = pow(max(0.0, 1.0 - r), 4.0), streak = pow(max(0.0, 1.0 - abs(vUv.x)), 3.0) * exp(-abs(vUv.y) * 38.0);
+          gl_FragColor = vec4(vec3(1.0, 0.95, 0.88) * (core * 7.0 + glow * 0.5) + vec3(0.45, 0.65, 1.0) * streak * 0.8, 0.0);
         }`,
     }));
     m.frustumCulled = false;
     m.renderOrder = 3;
     return m;
+  }
+
+  update(wash: THREE.Color, house: number): void {
+    this.wash.value.lerp(wash, 0.06);
+    this.house.value = house;
   }
 }

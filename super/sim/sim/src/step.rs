@@ -12,7 +12,9 @@ pub(crate) fn locomote(p: &mut Player, stick: V2, face: f32, gait: &Gait, cap: f
     let goal = stick * top.min(cap);
     let dv = goal - p.vel;
     let accel = if goal.len() < 0.05 || dv.dot(p.vel) < 0.0 { gait.brake } else { gait.accel };
-    p.vel += dv.clamp_len(accel * dt);
+    // A person's stick is answered at once, the raider stops dead, and the last of anybody's stop is not eased, or he would creep.
+    let ease = if p.human || goal.len() < 0.05 && (p.raider || p.vel.len() < 0.15) { 1.0 } else { (gait.ease * dt).min(1.0) };
+    p.vel += (dv * ease).clamp_len(accel * dt);
 }
 
 pub(crate) fn slide_to_rest(p: &mut Player, friction: f32, dt: f32) {

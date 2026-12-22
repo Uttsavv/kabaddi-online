@@ -745,3 +745,54 @@ fn a_tackle_from_a_good_place_shows_better_odds_than_a_hopeless_one() {
     assert!(odds(1.4, true, 6.0) > 0.6 && odds(1.4, true, 5.0) > odds(1.4, false, 5.0) + 0.2);
     assert!(odds(1.4, false, 2.0) < 0.3 && odds(3.6, true, 5.0) < 0.3);
 }
+
+#[test]
+fn defenders_roll_into_a_run_and_never_twitch() {
+    let (mut walked, mut twitches) = (0, 0);
+    for seed in 1..=12 {
+        let mut s = Sim::new(config(seed, Mode::Raid, 7));
+        let mut last = [None::<(V2, V2)>; PLAYERS];
+        while s.phase != Phase::Over && s.tick < 2400 {
+            s.step(&ROBOTS);
+            for (i, was) in last.iter_mut().enumerate().skip(7) {
+                let p = &s.w.p[i];
+                if p.act != Act::Move || s.phase != Phase::Raid {
+                    *was = None;
+                    continue;
+                }
+                let push = was.map_or(V2::ZERO, |(vel, _)| p.vel - vel);
+                if let Some((_, before)) = *was {
+                    walked += 1;
+                    twitches += (push.len() > 0.05 && before.len() > 0.05 && push.dot(before) < 0.0) as u32;
+                }
+                *was = Some((p.vel, push));
+            }
+        }
+    }
+    assert!(walked > 20_000 && twitches * 50 < walked, "{twitches} of {walked}");
+}
+
+#[test]
+fn a_dodge_in_the_last_moment_is_free_and_an_idle_one_is_not() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(3.0, 0.0));
+    let mut press = STILL;
+    press[0] = Some(Input { stick: V2::ZERO, touch: false, dodge: true });
+    let full = s.r().stamina;
+    s.step(&press);
+    assert!(full - s.r().stamina > T.dodge_stamina * 0.9);
+    let mut free = 0;
+    for seed in 1..=40 {
+        let mut s = Sim::new(config(seed, Mode::Raid, 7));
+        while s.phase != Phase::Over && s.tick < 2400 {
+            let before = s.r().stamina;
+            s.step(&ROBOTS);
+            if s.events[..s.event_count].iter().any(|e| e.kind == EventKind::Perfect) {
+                assert!(s.r().stamina >= before - 0.01);
+                free += 1;
+            }
+        }
+    }
+    assert!(free > 0);
+}

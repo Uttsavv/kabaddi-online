@@ -89,6 +89,10 @@ export class Athlete {
   readonly skeleton: Skeleton;
   readonly uniforms: AthleteUniforms;
   readonly life: Life;
+  /** Flame along his edges, 0 to 1, on top of what the view asks for. */
+  heat = 0;
+  /** Set to 1 for a frame of light on contact. */
+  flash = 0;
   private readonly build: Build;
   private readonly label: THREE.DataTexture;
   private readonly material: THREE.MeshStandardMaterial;
@@ -135,7 +139,9 @@ export class Athlete {
     u.uLife.value.y = l.clock;
     u.uLife.value.z = l.sweat;
     u.uFlush.value = l.flush;
-    u.uAura.value = view.aura;
+    u.uAura.value = Math.max(view.aura, this.heat);
+    u.uFlash.value = this.flash;
+    this.flash = Math.max(0, this.flash - dt * 14);
     const e = camera.matrixWorld.elements, w = pose.world, h = HEAD * 3;
     const away = Math.hypot(e[12] - w[h], e[13] - w[h + 1], e[14] - w[h + 2]) * (camera instanceof THREE.PerspectiveCamera ? Math.tan((camera.fov * Math.PI) / 360) / 0.45 : 1);
     const near = this.reach * (this.level === 0 ? 1.12 : 1);
