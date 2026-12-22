@@ -13,19 +13,16 @@ from dsp import LAB
 
 ROOT = Path(__file__).resolve().parents[2]
 MARK, LEAD, PAD, GAP = 0.02, 0.15, 0.1, 0.06
-KBPS = {'sfx': 96, 'feet': 80, 'voice': 80, 'crowd': 112, 'pulse': 80, 'hands': 96, 'dhol': 112, 'peak': 112}
+KBPS = {'sfx': 96, 'feet': 80, 'voice': 80, 'crowd': 112, 'raid': 128, 'win': 112, 'sting': 112}
+# The takes the first game played.
+TAKES = {'raid': 'raidloop_A', 'win': 'victory_B', 'sting': 'stinger_A'}
+SEAM = 0.015
 
 
 def render(part):
     if part == 'voice':
         import voice
-        out = {}
-        for level in range(4):
-            words = voice.words(level)
-            out |= {f'kabaddi{level}{chr(97 + i)}': w for i, w in enumerate(words)}
-        out['gasp'] = voice.gasp()
-        out['relief'] = voice.relief()
-        return {'voice': (out, {})}
+        return {'voice': ({'relief': voice.relief()}, {})}
     if part == 'crowd':
         import crowd
         loops, _ = crowd.build()
@@ -36,8 +33,19 @@ def render(part):
     if part == 'feet':
         import feet
         return {'feet': (feet.effects(), {})}
-    import music
-    return {k: ({}, {k: x}) for k, x in music.stems().items()}
+    return {k: ({}, {k: closed(take(k))}) if k == 'raid' else ({k: take(k)}, {}) for k in TAKES}
+
+
+def take(part):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', ROOT.parent / f'audio/kabaddi_{TAKES[part]}.mp3', '-f', 'f32le', '-ar', str(d.SR), '-ac', '2', '-'], capture_output=True, check=True).stdout
+    return d.limit(d.lufs_to(np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float), -16), -1.5)
+
+
+def closed(x):
+    """Fades the end into the beginning so the loop has no click."""
+    n = d.n_of(SEAM)
+    k = np.linspace(0, 1, n)[:, None]
+    return np.concatenate([x[n:-n], x[-n:] * (1 - k) + x[:n] * k])
 
 
 def pack(name, shots, loops):

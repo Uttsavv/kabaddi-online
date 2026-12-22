@@ -77,10 +77,17 @@
     "changes": "Generated offline from hand-written phonemes with altered pitch, timing and loudness, then filtered, sliced and layered; no model weights are shipped"
   },
   {
-    "asset": "sound/sfx.mp3 (effects), sound/pulse.mp3, sound/hands.mp3, sound/dhol.mp3, sound/peak.mp3",
+    "asset": "sound/sfx.mp3 (effects), sound/feet.mp3",
     "source": "Original, composed and synthesised by super/tools/sound",
     "licence": "Original work",
     "url": "",
     "changes": "None"
+  },
+  {
+    "asset": "sound/raid.mp3, sound/win.mp3, sound/sting.mp3",
+    "source": "The project's own tracks in audio/, generated with ElevenLabs",
+    "licence": "ElevenLabs terms of the account that made them",
+    "url": "https://elevenlabs.io/terms-of-use",
+    "changes": "Loudness evened out, the loop's ends joined, recompressed"
   }
 ]
