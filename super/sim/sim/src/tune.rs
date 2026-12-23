@@ -228,6 +228,8 @@ pub struct Tune {
     pub stretch: f32,
     pub fall_time: f32,
     pub fall_join: f32,
+    /// How far down he is when his hands and knees meet the mat.
+    pub fall_lands: f32,
     pub fall_stall: f32,
     pub get_up: f32,
     pub crawl: f32,
@@ -445,6 +447,7 @@ pub const GAME: Tune = Tune {
     stretch: 0.35,
     fall_time: 0.42,
     fall_join: 0.12,
+    fall_lands: 0.75,
     fall_stall: 0.25,
     get_up: 0.35,
     crawl: 0.8,

@@ -592,7 +592,7 @@ export class Actor {
       case 'hold': case 'struggle': {
         const v = speed;
         this.facing = this.theta;
-        if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall')) { this.sink(p.act === 'hold', dt); return; }
+        if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall' || c.act === 'grapple' && c.style !== GRAPPLE[this.role ?? 'waist'])) { this.sink(p.act === 'hold', dt); return; }
         if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
         const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
         this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
