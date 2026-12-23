@@ -103,7 +103,7 @@ button { pointer-events: auto; cursor: pointer; border: 0; font: inherit; font-s
 button:hover { background: #ff9440; }
 button:active { scale: .96; }
 button:focus-visible { outline: 4px solid var(--ink); outline-offset: -8px; }
-#title { background: linear-gradient(90deg, #07080ce0, #07080c70 42%, #07080c00 68%); padding: 0 calc(var(--l) + 22px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 22px; }
+#title { background: linear-gradient(90deg, #07080cc0, #07080c50 34%, #07080c00 56%); padding: 0 calc(var(--l) + 22px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 22px; }
 h1 { font-size: clamp(48px, calc(16 * var(--h)), 132px); font-weight: 900; line-height: .86; font-stretch: var(--narrow); }
 h1 span { display: block; font: 800 .8em/1.15 Mukta, sans-serif; letter-spacing: 0; color: var(--ember); }
 .keys { font-size: 14px; font-weight: 600; line-height: 1.5; max-width: 34ch; }

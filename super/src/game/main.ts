@@ -5,7 +5,7 @@ import { HERO, ROSTER } from '../athlete/roster.ts';
 import { Choreographer, loadMotion } from '../motion/index.ts';
 import type { MotionDb } from '../motion/index.ts';
 import { loadSim, Raid } from '../sim/index.ts';
-import type { Difficulty, SimModule } from '../sim/index.ts';
+import type { Difficulty, RaidOptions, SimModule } from '../sim/index.ts';
 import { Sound } from '../sound/index.ts';
 import { Stage } from '../stage/index.ts';
 import { Controls } from './input.ts';
@@ -18,7 +18,7 @@ declare const PACK_SIZE: number;
 const TICK = 1 / 60;
 const REST: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
 /** Everyone starts at the bottom. A won match goes up a step and a lost one comes down, but never back to the first. */
-const LADDER: readonly Difficulty[] = ['first', 'easy', 'easy', 'normal', 'normal', 'hard'];
+const LADDER: readonly (readonly [Difficulty, Required<RaidOptions>['raiderSkill']])[] = [['first', 'basher'], ['easy', 'basher'], ['easy', 'competent'], ['normal', 'basher'], ['normal', 'competent'], ['hard', 'expert']];
 const RAIDS = 6;
 const RANK = 'super.rank';
 
@@ -59,7 +59,6 @@ class Game {
   private owed = 0;
   private last = 0;
   private mode: Mode = 'demo';
-  private over = 0;
   private seed = Number(query.get('seed')) || (Date.now() & 0xffffff);
   private readonly happened: GameEvent[] = [];
   private readonly gaze = new Vector3();
@@ -110,14 +109,15 @@ class Game {
 
   start(mode: 'demo' | 'play'): void {
     this.mode = mode;
-    this.over = 0;
     const human = mode === 'play' && !query.has('auto');
+    const [difficulty, raiderSkill] = LADDER[mode === 'demo' ? LADDER.length - 1 : this.rank]!;
     this.raid?.dispose();
     this.raid = new Raid(this.sim, {
-      seed: this.seed++, difficulty: mode === 'demo' ? 'hard' : LADDER[this.rank]!,
-      humanSide: human ? 0 : -1, humanSlot: HERO, mode: mode === 'demo' ? 'raid' : 'match', raids: RAIDS, defenders: 7,
+      seed: this.seed++, difficulty, raiderSkill,
+      humanSide: human ? 0 : -1, humanSlot: HERO, mode: mode === 'demo' ? 'lineUp' : 'match', raids: RAIDS, defenders: 7,
     });
     this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed);
+    this.stage.director.menuLeft = mode === 'demo';
     this.flash.fill(0);
     this.report.begin();
     this.controls.clear();
@@ -165,19 +165,16 @@ class Game {
     const eye = stage.camera.matrixWorld.elements;
     this.sound.update(v, this.happened, stage.heartbeat, real, Math.atan2(-eye[10], -eye[8]));
     if (this.mode !== 'demo') this.hud.update(v, this.happened, raid.controlled, stage.camera, this.width, this.height, real);
-    this.finish(real);
+    this.finish();
     if (draw) stage.render();
   }
 
-  private finish(real: number): void {
+  private finish(): void {
     for (const e of this.happened) if (e.kind === 'raidEnd' && this.mode === 'play') {
       void this.report.send(quality(), this.stage.stats.scale, e.result, this.raid.view.tags);
     }
     const v = this.raid.view;
-    if (this.mode === 'demo' && v.phase === 'result') {
-      this.over += real;
-      if (this.over > 2.5) this.start('demo');
-    } else if (this.mode === 'play' && v.phase === 'over') this.settle(v.score[0], v.score[1]);
+    if (this.mode === 'play' && v.phase === 'over') this.settle(v.score[0], v.score[1]);
   }
 
   private settle(us: number, them: number): void {
