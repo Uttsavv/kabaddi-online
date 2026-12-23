@@ -202,7 +202,7 @@ export class Body {
   ankleHold(j: number): boolean {
     const { g } = this, a = PARENT[j] * 4;
     qdiv(held, 0, g, a, g, j * 4);
-    if (!this.range.hold(j, held, 0, SLACK)) return false;
+    if (!this.range.hold(j, held, 0, SLACK, 0.005)) return false;
     qmul(g, j * 4, g, a, held, 0);
     return true;
   }

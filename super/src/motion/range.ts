@@ -4,6 +4,8 @@ import type { Nums } from './math.ts';
 
 /** Captured rotations closer together than this count as one. */
 const GRAIN = Math.cos((11 * Math.PI) / 360);
+/** Radians over which the pull passes from one captured rotation to the next. */
+const BLEND = 0.06;
 const SKIP: ReadonlySet<number> = new Set([J.hips, J.foreArmL, J.foreArmR, J.calfL, J.calfR, J.toeL, J.toeR]);
 
 /** Every way each joint was turned in the capture, which is every way it may turn in the game. */
@@ -28,26 +30,31 @@ export class Range {
 
   size(j: number): number { return this.sets[j].length / 4; }
 
-  /** Radians from the rotation at q[i] to the nearest captured one, which `at` then names. */
+  /** Radians from the rotation at q[i] to the nearest captured one. */
   distance(j: number, q: Nums, i: number): number {
     const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3];
     let best = 0;
     for (let k = 0; k < s.length; k += 4) {
       const d = Math.abs(s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w);
-      if (d > best) { best = d; this.at = k; }
+      if (d > best) best = d;
     }
     return s.length ? 2 * Math.acos(Math.min(1, best)) : 0;
   }
-  private at = 0;
-
-  /** Brings the rotation at q[i] to within `slack` radians of a captured one. */
-  hold(j: number, q: Nums, i: number, slack: number): boolean {
+  /** Brings the rotation at q[i] toward the captured ones about it, blended so that a joint sliding past two of them never jumps from one to the other. */
+  hold(j: number, q: Nums, i: number, slack: number, blend = BLEND): boolean {
     const far = this.distance(j, q, i);
     if (far <= slack) return false;
-    const s = this.sets[j], k = this.at, h = far / 2, t = slack / far;
-    const flip = s[k] * q[i] + s[k + 1] * q[i + 1] + s[k + 2] * q[i + 2] + s[k + 3] * q[i + 3] < 0 ? -1 : 1;
-    const a = (Math.sin((1 - t) * h) / Math.sin(h)) * flip, b = Math.sin(t * h) / Math.sin(h);
-    for (let n = 0; n < 4; n++) q[i + n] = s[k + n] * a + q[i + n] * b;
+    const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], best = Math.cos(far / 2), sharp = 2 / (Math.sin(far / 2) * blend);
+    let ax = 0, ay = 0, az = 0, aw = 0;
+    for (let k = 0; k < s.length; k += 4) {
+      const d = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = (Math.abs(d) - best) * sharp;
+      if (e < -5) continue;
+      const g = d < 0 ? -Math.exp(e) : Math.exp(e);
+      ax += s[k] * g; ay += s[k + 1] * g; az += s[k + 2] * g; aw += s[k + 3] * g;
+    }
+    const l = Math.hypot(ax, ay, az, aw), h = Math.acos(Math.min(1 - 1e-9, (ax * x + ay * y + az * z + aw * w) / l)), t = slack / far;
+    const a = Math.sin((1 - t) * h) / (Math.sin(h) * l), b = Math.sin(t * h) / Math.sin(h);
+    q[i] = ax * a + x * b; q[i + 1] = ay * a + y * b; q[i + 2] = az * a + z * b; q[i + 3] = aw * a + w * b;
     return true;
   }
 }
