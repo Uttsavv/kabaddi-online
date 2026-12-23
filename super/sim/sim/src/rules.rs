@@ -217,7 +217,7 @@ impl Sim {
             self.end_raid(outcome);
         } else if held && self.grip >= 1.0 {
             self.end_raid(Outcome::Caught);
-        } else if r.pos.z.abs() > line || r.pos.x.abs() > T.court.half_length {
+        } else if (!held || self.dashed()) && (r.pos.z.abs() > line || r.pos.x.abs() > T.court.half_length) {
             self.end_raid(Outcome::Out);
         } else if self.breath <= 0.0 {
             self.end_raid(if held { Outcome::Caught } else { Outcome::Breathless });

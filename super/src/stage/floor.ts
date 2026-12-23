@@ -152,11 +152,11 @@ export class Floor {
     if (live) {
       const pulse = 0.75 + 0.25 * Math.sin(time * 16);
       for (let e = -1; e < 2; e += 2) {
-        const near = smooth(1.3, 0.25, this.side - r.z * e);
+        const near = held ? 0 : smooth(1.3, 0.25, this.side - r.z * e);
         LINE.copy(EDGE).lerp(OUT, near);
         this.mark(KIND.line, (attack * far) / 2, this.side * e, Math.PI / 2, 0.16 + 0.12 * near, far / 2, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + 1.6 * near);
       }
-      const near = smooth(1.3, 0.25, far - depth);
+      const near = held ? 0 : smooth(1.3, 0.25, far - depth);
       LINE.copy(EDGE).lerp(OUT, near);
       this.mark(KIND.line, attack * far, 0, 0, 0.16 + 0.12 * near, this.side, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + 1.6 * near);
     }
