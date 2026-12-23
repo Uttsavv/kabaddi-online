@@ -35,7 +35,7 @@ const ROUND = 2.1;
 const SLIDE = 0.85;
 
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
-const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 0.5, back: 1.2, behind: 0.9, lead: 0.4, loose: 0.2 } as const;
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 2, back: 4, behind: 6, first: .1, step: .28, orbit: 1.1, lead: 0.4, loose: 0.2 } as const;
 
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
@@ -264,18 +264,18 @@ export class Director {
     for (const p of raid.players) if (p.act === 'hold') {
       const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz) || 1;
       const toward = (dx * cx + dz * cz) / d;
-      cost += toward > 0 ? SIDE.back * toward : -SIDE.behind * toward;
+      cost += (toward > 0 ? SIDE.back : SIDE.behind) * toward * toward;
     }
     return cost;
   }
 
   /** The bearing, to either side of the way home, from which the fewest backs hide a held man. */
-  private beside(raid: RaidView, r: PlayerView, now = NaN): { yaw: number; cost: number; here: number } {
+  private beside(raid: RaidView, r: PlayerView, now = NaN, sides: readonly number[] = [1, -1]): { yaw: number; cost: number; here: number } {
     const home = this.attack > 0 ? Math.PI : 0;
     const price = (a: number) => this.backs(raid, r, Math.cos(a), Math.sin(a)) + this.crowding(raid, r, Math.cos(a), Math.sin(a), SIDE.near, SIDE.lead, 1.1) + 0.5 * Math.abs(Math.abs(wrap(a - home)) - 1.25);
-    let yaw = home + 1.25, cost = Infinity;
-    for (const side of [1, -1]) for (let k = 0; k < 7; k++) {
-      const a = home + side * (0.75 + k * 0.17), c = price(a);
+    let yaw = home + 1.25 * sides[0]!, cost = Infinity;
+    for (const side of sides) for (let k = 0; k < 7; k++) {
+      const a = home + side * (SIDE.first + k * SIDE.step), c = price(a);
       if (c < cost) { cost = c; yaw = a; }
     }
     return { yaw, cost, here: Number.isNaN(now) ? cost : price(now) };
@@ -547,6 +547,8 @@ export class Director {
           const next = this.beside(raid, subject, s.yaw);
           if (next.cost < next.here - SIDE.gain) { s.yaw = next.yaw; s.t = 0; this.cut = true; }
         }
+        const home = this.attack > 0 ? Math.PI : 0, off = wrap(this.beside(raid, subject, s.yaw, [Math.sign(wrap(s.yaw - home)) || 1]).yaw - s.yaw);
+        s.yaw = wrap(s.yaw + clamp(off * 2.5, -SIDE.orbit, SIDE.orbit) * dt);
         const d = SIDE.far + (SIDE.near - SIDE.far) * smooth(0, 1.6, s.t), x = subject.x - this.attack * SIDE.home, low = raid.low;
         p.set(x + Math.cos(s.yaw) * d, SIDE.high + (SIDE.low - SIDE.high) * low, subject.z + Math.sin(s.yaw) * d);
         l.set(x, SIDE.chest + (SIDE.floor - SIDE.chest) * low, subject.z);
