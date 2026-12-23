@@ -394,12 +394,14 @@ export class Stage {
     this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(fx, 0.55, fz), 1.15);
     this.energy.color.copy(s.energyColor.value).lerp(MIX.setRGB(1, 0.85, 0.7), 0.25);
     this.energy.intensity = s.energy.value * 6;
-    const d = this.director, fill = d.staged === 'hero' ? d.focus : 0;
+    const d = this.director, team = d.staged === 'finale', fill = team ? 1 : d.staged === 'hero' ? d.focus : 0;
     if (fill > 0.01) {
       this.energy.position.lerpVectors(d.look, d.position, 0.55).setY(2.1);
       this.energy.color.setRGB(1, 0.86, 0.72);
-      this.energy.intensity = 9 * fill;
+      this.energy.intensity = (team ? 22 : 9) * fill;
+      if (team) this.energy.position.z += 3.2;
     }
+    this.energy.distance = team ? 14 : 7;
     MIX.copy(NEUTRAL).lerp(ramp(raid.raidingSide).main, smooth(0.45, 0.9, s.excitement.value) * 0.9).lerp(COLD, ph);
     p.arena.update(MIX, 1);
     p.crowd.wash.value.lerp(MIX, Math.min(1, dt * 4));

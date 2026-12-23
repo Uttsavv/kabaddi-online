@@ -275,7 +275,7 @@ export class Hud {
     } else if (!knows('grab')) {
       say = near ? 'Tap Grab when they reach or turn' : 'Move close to the raider';
       if (near && v.open > 0.3) ask = 'attack';
-    } else if (!knows('block')) { say = 'Move and tap Block to jump across their way home'; if (v.tags) ask = 'evade'; }
+    } else if (!knows('block')) { say = 'Tap Block to cut off their way home'; if (v.tags) ask = 'evade'; }
     for (const b of ['attack', 'evade'] as const) this.pads[b].classList.toggle('ask', ask === b);
     if (this.callUntil) say = '';
     const read = v.tick - this.hintedAt;

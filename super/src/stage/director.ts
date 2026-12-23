@@ -116,6 +116,8 @@ export class Director {
   private endAt = -1;
   private escaped = false;
   private finale = false;
+  /** The team stands clear of whichever side the menu is on. */
+  menuLeft = false;
 
   get yaw(): number {
     return wrap(this.base + this.swing);
@@ -471,7 +473,7 @@ export class Director {
       case 'finale': {
         const push = 1 - Math.exp(-s.t * 0.35), drift = Math.sin(s.t * 0.22) * 0.9;
         p.set((7.4 - 1.5 * push) * s.side, 1.0 + 0.15 * push, drift);
-        l.set(0.4 * s.side, 1.25, -1.1 * s.side);
+        l.set(0.4 * s.side, 1.25, (this.menuLeft ? 1.5 : -1.1) * s.side);
         fov = 40;
         break;
       }

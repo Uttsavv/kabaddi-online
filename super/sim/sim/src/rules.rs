@@ -101,7 +101,7 @@ impl Sim {
     }
 
     /// The whole winning team on the mat behind one man, the losers behind them. A drawn match lines up the first side.
-    fn line_up(&mut self, winners: usize) {
+    pub(crate) fn line_up(&mut self, winners: usize) {
         let level = self.score[0] == self.score[1];
         for (i, p) in self.p.iter_mut().enumerate() {
             let (side, slot) = (i / TEAM, i % TEAM);
@@ -110,12 +110,10 @@ impl Sim {
             *p = Player { id: old.id, side: old.side, slot: old.slot, temper: old.temper, stamina: 1.0, target: NOBODY, on_mat: true, raider: old.raider, ..Player::default() };
             p.pos = if won { WEDGE[slot] } else { v2(-4.6, slot as f32 * 1.1 - 3.3) };
             p.yaw = if won { 0.0 } else { PI };
-            p.go(if !won {
-                Act::Dejected
-            } else if level {
-                Act::Ready
-            } else {
-                Act::Celebrate
+            p.go(match (level, won) {
+                (true, _) => Act::Ready,
+                (_, true) => Act::Celebrate,
+                (_, false) => Act::Dejected,
             });
         }
     }

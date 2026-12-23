@@ -874,12 +874,13 @@ fn a_match_ends_with_the_winners_lined_up_and_moving() {
         s.step(&[None; PLAYERS]);
     }
     let won = (s.score[1] > s.score[0]) as u8;
-    let act = if s.score[0] == s.score[1] { Act::Ready } else { Act::Celebrate };
+    let level = s.score[0] == s.score[1];
     let before = s.p[0].act_t;
     s.step(&[None; PLAYERS]);
     assert!(s.p[0].act_t > before);
     for p in &s.p {
         assert!(p.on_mat);
-        assert_eq!(p.act, if p.side == won { act } else { Act::Dejected });
+        let act = if p.side == won { Act::Celebrate } else { Act::Dejected };
+        assert_eq!(p.act, if level { Act::Ready } else { act });
     }
 }

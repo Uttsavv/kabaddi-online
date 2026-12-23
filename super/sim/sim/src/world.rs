@@ -224,6 +224,10 @@ impl Sim {
         w.next_raider[0] = config.raider_slot % TEAM as u8;
         let mut s = Sim { w, events: [Event::default(); MAX_EVENTS], event_count: 0 };
         s.begin_raid(0);
+        if s.config.mode == Mode::LineUp {
+            s.phase = Phase::Over;
+            s.line_up(0);
+        }
         s
     }
 

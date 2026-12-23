@@ -13,7 +13,7 @@ codes! {
     pub enum Phase { Intro = "intro", Raid = "raid", Result = "result", Over = "over" }
     pub enum Outcome { Escape = "escape", Caught = "caught", Breathless = "breathless", Out = "out", Empty = "empty" }
     pub enum EvadeKind { Step = "step", Spin = "spin", Leap = "leap" }
-    pub enum Mode { Raid = "raid", Match = "match" }
+    pub enum Mode { Raid = "raid", Match = "match", LineUp = "lineUp" }
     pub enum Difficulty { Easy = "easy", Normal = "normal", Hard = "hard", First = "first" }
     pub enum Skill { Idle = "idle", Basher = "basher", Competent = "competent", Expert = "expert" }
     pub enum Temper {
