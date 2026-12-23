@@ -241,8 +241,12 @@ export class Director {
       if (keep !== null) score -= 0.9 * Math.abs(wrap(a - keep));
       let mates = 0;
       for (const p of raid.players) {
-        if (p.id === s.id || p.side !== s.side) continue;
+        if (p.id === s.id) continue;
         const dx = p.x - s.x, dz = p.z - s.z, back = -(dx * cx + dz * cz), across = Math.abs(dx * cz - dz * cx);
+        if (p.side !== s.side) {
+          if (back < 0.2 && back > -d - 0.5) score -= 1.6 * smooth(1.9, 0.9, across) + 3 * smooth(0.5, 1.6, -back) * smooth(3, 2, across);
+          continue;
+        }
         if (back > 0.6 && across < 0.5 + 0.8 * (back + d) * 0.8) mates += 1 / (1 + back * 0.12);
       }
       score += 0.32 * Math.min(4, mates);
@@ -503,14 +507,14 @@ export class Director {
     const chest = (stature(s) > 1.2 ? 1.25 : 0.4) + s.y, play = this.shot?.kind !== 'hero';
     for (let i = 0; i < P.length && i < SEATS; i++) {
       const q = P[i]!;
-      if (q === s || q.raider) { this.veil[i] = 0; continue; }
+      if (q === s || (q.raider && play)) { this.veil[i] = 0; continue; }
       const ex = q.x - p.x, ez = q.z - p.z, tall = q.y + stature(q), over = Math.max(0, p.y - tall);
       const away = Math.hypot(ex, ez, over), along = ex * ux + ez * uz, across = Math.abs(ex * uz - ez * ux);
       const ray = p.y + (chest - p.y) * (along / run);
       const inWay = along > 0.1 && along < run - 0.3 && q.act !== 'hold' && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
-      const front = !play && along < run - 1.1 ? smooth(2.1, 1.4, across) : 0;
-      this.veil[i] = Math.max(front, play && q.side === s.side ? smooth(4.8, 3.6, away) : smooth(play ? 1.45 : 1.7, RULES.clearance, away), this.blocked[i]! * (play ? 0.55 : 1));
+      const front = !play && along < run - 1.1 ? smooth(1.0, 0.7, across) : 0;
+      this.veil[i] = Math.max(front, play && q.side === s.side ? smooth(4.8, 3.6, away) : smooth(play ? 1.45 : 2.1, play ? RULES.clearance : 1.6, away), this.blocked[i]! * (play ? 0.55 : 1));
     }
   }
 

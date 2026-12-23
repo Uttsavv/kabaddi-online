@@ -173,7 +173,7 @@ export class Effects {
         this.dust(e.x, e.z, 3 + Math.round(4 * e.power), 1.6, 0.22, -ax * 1.4, -az * 1.4);
         break;
       case 'tag': {
-        const k = 0.45 + 0.55 * e.power, { x, y, z, dirX: dx, dirZ: dz } = e;
+        const k = 0.45 + 0.55 * e.power, { x, z, dirX: dx, dirZ: dz } = e, y = e.limb.startsWith('foot') ? 0.35 : e.y;
         p.emit(K.spark, WHITE, x, y, z, 0.07 + 0.05 * k, 0.12, 0, 0, 0, this.r(0, 6));
         this.ring(x, z, c.main, 0.4, 3.2 * k, 0.45, 0.7);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(2 + 3 * e.power), 3.5 + 2 * e.power, 0.035, 0.35);
@@ -220,7 +220,7 @@ export class Effects {
       case 'grab': {
         const { x, y, z } = e;
         p.emit(K.spark, WHITE, x, y, z, 0.15, 0.1, 0, 0, 0, this.r(0, 6));
-        this.ring(x, z, c.main, 0.4, 2.4, 0.4, 0.9);
+        this.ring(x, z, c.main, 0.4, 1.3, 0.3, 0.5);
         this.spray(K.sweat, SWEAT, x, y, z, ax, az, 6, 3.5, 0.1, 0.5);
         this.dust(x, z, 7, 2, 0.3);
         this.light(c.hot, 0.3, x, y, z);
@@ -230,7 +230,7 @@ export class Effects {
       case 'burst':
       case 'breakFree': {
         const { x, z } = e;
-        for (let i = 0; i < 2; i++) this.ring(x, z, i ? c.hot : c.main, 0.4, 4 + i, 0.45 + i * 0.1, 1.0 - i * 0.25, i * 0.05);
+        for (let i = 0; i < 2; i++) this.ring(x, z, i ? c.hot : c.main, 0.4, 2.6 + i, 0.4 + i * 0.1, 0.7 - i * 0.25, i * 0.05);
         for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.1, 0.6);
         this.dust(x, z, 13, 5, 0.42);
         this.light(c.hot, 0.6, x, 0.9, z);

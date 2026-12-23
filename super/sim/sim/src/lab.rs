@@ -45,7 +45,7 @@ macro_rules! knobs {
 knobs! {
     [raider.forward] [raider.side] [raider.back] [raider.accel] [raider.brake] [raider.turn_run]
     [defender.forward] [defender.accel] [defender.turn_run]
-    [tap_range] [tap_lunge] [tap_speed] [tap_recover_hit] [tap_recover_miss] [hand_reach] [foot_reach]
+    [tap_range] [tap_lunge] [tap_speed] [tap_recover_hit] [tap_recover_miss] [hand_reach] [foot_reach] [toe_from]
     [feint_time] [feint_sell] [feint_range] [feint_speed] [feint_stale] [bite_windup] [bite_whiff]
     [step.distance] [step.span] [spin.distance] [leap.distance] [leap.height] [evade_stamina] [stamina_regen]
     [phantom_ticks] [phantom_flow] [phantom_raider] [stop_tap] [stop_grab] [stop_burst] [finish_ticks] [finish_flow]

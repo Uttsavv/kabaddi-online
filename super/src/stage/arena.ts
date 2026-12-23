@@ -175,7 +175,7 @@ export class Arena {
   }
 
   private buildMat(tex: StageTextures): THREE.Mesh {
-    const g = new THREE.PlaneGeometry(17, 14).rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(17, 14, 17, 14).rotateX(-Math.PI / 2);
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0 });
     m.envMapIntensity = 0.7;
     m.onBeforeCompile = (s) => {

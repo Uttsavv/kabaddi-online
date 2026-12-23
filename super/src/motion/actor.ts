@@ -423,6 +423,7 @@ export class Actor {
       const limb = m ? (k.limb.endsWith('L') ? `${k.limb.slice(0, -1)}R` : `${k.limb.slice(0, -1)}L`) : k.limb;
       let s = limb === want ? 0 : 50;
       const st = k.style;
+      if (this.strikeFoot) return s + (st === 'low' ? 0 : 20);
       if (dash) s += st === 'lunge low' || st === 'flying' || st === 'whirl' ? 0 : st === 'lunge' || st === 'low lunge' ? 0.4 : 0.9;
       else if (st === 'flying' || st === 'whirl') s += 8;
       if (low !== st.startsWith('low') && !dash) s += low ? 1.2 : 0.4;
@@ -1448,7 +1449,7 @@ export class Actor {
 const PROPS: readonly (readonly [number, number])[] = [[J.toeL, 0.025], [J.toeR, 0.025], [J.calfL, 0.055], [J.calfR, 0.055], [J.hips, 0.13], [J.chest, 0.13], [J.handL, 0.035], [J.handR, 0.035]];
 const ECHO: readonly number[] = [J.neck, J.head, J.upperArmL, J.foreArmL, J.handL, J.upperArmR, J.foreArmR, J.handR];
 const TOUCHED: readonly (readonly [number, number])[] = [[J.handL, 0.03], [J.handR, 0.03], [J.chest, 0.13], [J.spine2, 0.12], [J.upperArmL, 0.07], [J.upperArmR, 0.07], [J.foreArmL, 0.05], [J.foreArmR, 0.05], [J.hips, 0.13], [J.head, 0.12]];
-const KICKED: readonly (readonly [number, number])[] = [[J.hips, 0.14], [J.spine2, 0.13], [J.calfL, 0.07], [J.calfR, 0.07], [J.chest, 0.14]];
+const KICKED: readonly (readonly [number, number])[] = [[J.calfL, 0.07], [J.calfR, 0.07]];
 const SETTLED: readonly (readonly [number, number])[] = [[J.foreArmL, 0.02], [J.foreArmR, 0.02]];
 const SOLID: readonly (readonly [number, number])[] = [[J.hips, 0.115], [J.spine2, 0.105], [J.chest, 0.115], [J.head, 0.1], [J.upperArmL, 0.06], [J.upperArmR, 0.06], [J.calfL, 0.055], [J.calfR, 0.055]];
 
