@@ -381,7 +381,7 @@ export class Director {
     const away = held ? clamp(depth + 1.2, 3.0, 3.7) : clamp(depth + 2.9, 5, 6.6) - 0.5 * brink;
     const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind + (r.awake ? 0.2 : 0);
     this.dist.to(pack + (away - pack) * home, 4.5 + 2 * home, dt);
-    this.height.to(PLAY.height + (held ? 0.2 : 0) * home, 4.5, dt);
+    this.height.to(PLAY.height + (held ? 0.2 : 0) * home + 0.8 * Math.min(1, behind), 4.5, dt);
     this.lens.to(50 + this.rush * 5 + home * (held ? -3 : 4) + (r.awake ? 3 : 0), 6, dt);
     this.shoulder.to(0, 3, dt);
     this.ahead.to((1 - home) * (PLAY.ahead - behind), 5, dt);
@@ -517,7 +517,7 @@ export class Director {
       const inWay = along > 0.1 && along < run - 0.3 && !helping && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
       const front = !play && along < run - 1.1 ? smooth(1.0, 0.7, across) : 0;
-      const veil = Math.max(front, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? 1.45 : 2.7, play ? RULES.clearance : 2, away), this.blocked[i]! * (play ? 0.55 : 1));
+      const veil = Math.max(front, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? 1.45 : 2.7, play ? RULES.clearance : 2, away), play ? 0 : this.blocked[i]!);
       if (play && q.side !== s.side) { this.veil[i] = veil; continue; }
       // A man in a portrait, or beside the one we follow, is shown whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
       const was = this.veil[i]!, goal = veil > (was > 0.5 ? 0.2 : 0.45) ? 1.02 : 0;
