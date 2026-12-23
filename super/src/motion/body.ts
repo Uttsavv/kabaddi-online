@@ -117,7 +117,8 @@ export class Body {
       const k = raw / (Math.hypot(dx, dy, dz) || 1e-6);
       dx *= k; dy *= k; dz *= k;
     }
-    const d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.24, (l1 + l2) * reach);
+    let d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.24, (l1 + l2) * reach);
+    if (a >= J.thighL) { const L = (l1 + l2) * reach, s = L * 0.03; if (raw > L - s) d = L - s * Math.exp(-(raw - (L - s)) / s); }
     dx /= raw; dy /= raw; dz /= raw;
     let bx = p[b * 3] - ax, by = p[b * 3 + 1] - ay, bz = p[b * 3 + 2] - az;
     qbetween(q0, 0, ex / el, ey / el, ez / el, dx, dy, dz);

@@ -90,8 +90,6 @@ impl Sim {
             };
             p.go(if here { Act::Ready } else { Act::Bench });
             p.brain.nerve = T.person(p.temper).nerve;
-            p.brain.sway = w.rng.range(0.0, TAU);
-            p.brain.jab_t = w.rng.range(0.3, 1.8);
             w.p[i] = p;
         }
         w.bonus_open = w.active() >= 6;

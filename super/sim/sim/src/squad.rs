@@ -326,19 +326,12 @@ impl Sim {
         let calm = if self.fired_up() { 1.0 } else { person.nerve * lerp(level.nerve, 1.0, 0.3) };
         let scare = if g.act == Act::Feint && !hidden { 0.4 * (0.4 + g.charge) } else { 0.0 } + if stared && dist < 2.4 { 0.35 } else { 0.0 };
         {
-            let w = &mut self.w;
-            let b = &mut w.p[i].brain;
+            let b = &mut self.p[i].brain;
             b.plan_t += dt;
             b.nerve = toward(b.nerve, calm, 0.3 * dt);
             b.nerve = (b.nerve - scare * dt).max(0.0);
-            b.sway += dt * (4.5 + (i % 4) as f32 * 0.7);
-            b.jab_t -= dt;
-            if b.jab_t < -0.26 {
-                b.jab_t = w.rng.range(0.7, 2.4) * (1.6 - b.nerve * 0.6);
-            }
-            b.jab = if b.jab_t < 0.0 { 1.0 } else { 0.0 };
         }
-        match self.p[i].brain.plan {
+        let input = match self.p[i].brain.plan {
             Plan::Close | Plan::Feint => self.press_home(i, &g, level, dt),
             Plan::Commit => self.see_it_through(i, &g, level),
             Plan::Recoil => {
@@ -350,7 +343,9 @@ impl Sim {
                 Input { stick: gap.norm_or(v2(1.0, 0.0)) * if dist < 3.6 { 1.0 } else { 0.0 }, ..Input::default() }
             }
             Plan::Stalk => self.stalk(i, &g, dt),
-        }
+        };
+        self.p[i].brain.stick = input.stick;
+        input
     }
 
     fn stalk(&mut self, i: usize, g: &Glimpse, dt: f32) -> Input {
@@ -363,7 +358,7 @@ impl Sim {
         let hidden = !in_sight(g.yaw, gap);
         let fleeing = g.vel.x < -2.2;
         let closing = (g.vel - me.vel).dot(gap.norm_or(V2::ZERO));
-        let hunted = !hidden && (g.act == Act::Strike && dist < 2.8 || dist < 2.95 && closing > 2.5);
+        let hunted = !hidden && (g.act == Act::Strike && dist < 2.5 || dist < 2.95 && closing > 2.5);
         // The man in his path sets himself for the catch instead of waiting for the call.
         if fleeing && self.tags > 0 && !b.decided && me.pos.x < g.pos.x - 0.6 && dist < 3.6 && (me.pos.z - g.pos.z).abs() < 1.9 && self.robots_ready(i) {
             self.p[i].brain.decided = true;
@@ -382,7 +377,7 @@ impl Sim {
         }
         let fear = 1.0 - b.nerve;
         let mut radius = lerp(T.far_radius, T.near_radius, ramp(g.pos.x, 0.0, 2.6)) + person.radius + fear * 0.55;
-        radius += b.row + sin(b.sway) * 0.16 - b.jab * 0.6 * b.nerve;
+        radius += b.row;
         if g.act == Act::Feint && !hidden {
             radius += T.feint_fear * (0.35 + g.charge);
         }
@@ -396,7 +391,7 @@ impl Sim {
         }
         radius -= 0.5 * self.trapped(g);
         radius -= 0.5 * (1.0 - ramp(self.breath, 2.0, 8.0));
-        let mut angle = b.angle + sin(b.sway * 0.31 + i as f32) * 0.12;
+        let mut angle = b.angle;
         if g.act == Act::Feint && !hidden {
             let off = wrap(gap.yaw() - g.yaw);
             angle += off.signum() * 0.5 * (1.0 - off.abs() / PI);
@@ -433,16 +428,19 @@ impl Sim {
         }
         let line = self.side_line() - 0.45;
         to = v2(to.x.clamp(0.6, T.court.half_length - 0.45), to.z.clamp(-line, line));
-        let err = to - me.pos;
+        let ease = if fleeing || hunted { T.spot_snap } else { T.spot_ease };
+        let spot = if b.plan_t < dt * 1.5 { to } else { b.spot + (to - b.spot) * (1.0 - libm::expf(-dt / ease)) };
+        let err = spot - me.pos;
         let creeping = hidden && !fleeing && dist > radius;
         let pace = if creeping { 0.6 } else { 1.0 };
-        let mut stick = (err * 2.6).clamp_len(pace) - me.vel * 0.05;
-        if err.len() < 0.12 {
-            stick = V2::ZERO;
-        }
-        let mood = 0.1 + 0.3 * b.nerve * ramp(dist, 4.2, 2.2) + b.jab * 0.22 * b.nerve + if hidden { 0.18 * person.creep } else { 0.0 };
+        let settled = !fleeing && err.len() < if b.settled { T.leave_spot } else { T.reach_spot };
+        let want = if settled { V2::ZERO } else { (err * 1.5).clamp_len(pace) };
+        let stick = b.stick + (want - b.stick).clamp_len(if fleeing || hunted { T.chase_shift } else { T.stalk_shift } * dt);
+        let mood = 0.1 + 0.3 * b.nerve * ramp(dist, 4.2, 2.2) + if hidden { 0.18 * person.creep } else { 0.0 };
         let p = &mut self.p[i];
         p.intent = toward(p.intent, mood, 1.6 * dt);
+        p.brain.settled = settled;
+        p.brain.spot = spot;
         Input { stick, ..Input::default() }
     }
 

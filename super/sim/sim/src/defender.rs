@@ -382,7 +382,7 @@ impl Sim {
             }
             _ => {
                 let to = v2(p.pos.x.clamp(1.0, 6.0), (T.court.half_width + 0.9) * p.pos.z.signum()) - p.pos;
-                let stick = if to.len() > 0.15 { to.norm_or(V2::ZERO) * 0.42 } else { V2::ZERO };
+                let stick = if to.len() > 0.15 { to.norm_or(V2::ZERO) * T.walk_off } else { V2::ZERO };
                 let face = if stick.len() > 0.0 { to.yaw() } else { p.yaw };
                 locomote(p, stick, face, &T.defender, 1.0, dt);
             }

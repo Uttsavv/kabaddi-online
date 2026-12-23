@@ -83,20 +83,15 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
   pinned: [{ id: 'pinned', name: 'Pinned', note: 'Four holders take him to the mat.', scene: scene('pinned'), from: 0.9 }],
   awaken: [{ id: 'awaken', name: 'Awaken', note: 'Folds up, then opens out.', scene: scene('awaken') }],
   celebrate: [
-    { id: 'thigh-slap', name: 'Thigh slap', note: 'The kabaddi challenge: slaps the thigh, then arm up.', scene: solo('celebrate', 5), clip: 'slap' },
-    { id: 'chest', name: 'Chest beat', note: 'Beats his chest and roars.', scene: solo('celebrate', 5), clip: 'chest' },
-    { id: 'sky', name: 'Points to the sky', note: 'One finger up, hand on heart.', scene: solo('celebrate', 4), clip: 'sky' },
-    { id: 'point', name: 'Points at the rival', note: 'Jabs a finger at the man he beat.', scene: () => {
-      const s = new Stand(), a = s.add(0, 0, 0.4, true, still), b = s.add(3.4, 0.8, Math.PI, false, still);
-      a.act = 'celebrate'; b.act = 'dejected';
-      return { stage: s, focus: 0, length: 4 };
-    }, clip: 'point' },
-    { id: 'cheer', name: 'Cheers', note: 'Captured victory cheer.', scene: solo('celebrate', 5), clip: '56_03' },
-    { id: 'jump', name: 'Jumps for joy', note: 'Captured victory jump.', scene: solo('celebrate', 3.2), clip: '22_16' },
+    { id: 'roar', name: 'Roars', note: 'Throws his arms up, winds up and roars.', scene: solo('celebrate', 3), clip: 'roar' },
+    { id: 'clap', name: 'Claps', note: 'Applauds his team.', scene: solo('celebrate', 5), clip: 'clap' },
+    { id: 'aloft', name: 'Arms aloft', note: 'Both arms to the stands.', scene: solo('celebrate', 3), clip: 'aloft' },
+    { id: 'jump', name: 'Jumps for joy', note: 'Leaps with both arms up.', scene: solo('celebrate', 3), clip: 'jump' },
   ],
   dejected: [
-    { id: 'head', name: 'Hands on head', note: 'Cannot believe it.', scene: solo('dejected', 4), clip: 'head' },
-    { id: 'knees', name: 'Hands on knees', note: 'Bent over, out of breath.', scene: solo('dejected', 5), clip: 'knees' },
+    { id: 'face', name: 'Hand to his face', note: 'Cannot believe it.', scene: solo('dejected', 3), clip: 'face' },
+    { id: 'bent', name: 'Bent over', note: 'Folds, then straightens with hands on hips.', scene: solo('dejected', 4), clip: 'bent' },
+    { id: 'hips', name: 'Hands on hips', note: 'Gets his breath back.', scene: solo('dejected', 5), clip: 'hips' },
     { id: 'squat', name: 'Squats down', note: 'Drops to his heels.', scene: solo('dejected', 1.7), clip: 'squat' },
     { id: 'slumped', name: 'Slumped', note: 'Shoulders down, captured.', scene: solo('dejected', 5), clip: 'Depressed_ID' },
     { id: 'trudge', name: 'Trudges off', note: 'Walks away with his head down.', scene: solo('dejected', 5, true) },

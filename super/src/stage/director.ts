@@ -20,7 +20,7 @@ export const INTRO = 1.0;
 const SEATS = 16;
 const SWINGS = 13;
 
-export type ShotKind = 'opening' | 'awaken' | 'phantom' | 'hero';
+export type ShotKind = 'opening' | 'awaken' | 'hero';
 interface Shot {
   kind: ShotKind;
   t: number;
@@ -36,7 +36,6 @@ interface Shot {
 
 const SPANS: Record<ShotKind, readonly [span: number, ease: number, leave: number, rank: number]> = {
   opening: [INTRO, 0, 0, 1],
-  phantom: [0.95, 0.22, 0.4, 2],
   awaken: [0.62, 0, 0, 3],
   hero: [1e9, 0, 0, 4],
 };
@@ -171,19 +170,18 @@ export class Director {
         break;
       case 'tag': {
         const p = 0.35 + 0.65 * e.power, yaw = this.yaw;
-        this.kickDist.v -= 4.2 * p;
-        this.kickLens.v += 130 * p;
+        this.kickDist.v -= 2.4 * p;
+        this.kickLens.v += 60 * p;
         const right = -Math.sin(yaw) * e.dirX + Math.cos(yaw) * e.dirZ;
-        this.kickRoll.v += (right >= 0 ? -1 : 1) * 1.1 * p;
+        this.kickRoll.v += (right >= 0 ? -1 : 1) * 0.35 * p;
         this.kickX.v += e.dirX * 2.0 * p;
         this.kickZ.v += e.dirZ * 2.0 * p;
-        this.jolt(0.3 + 0.5 * e.power);
+        this.jolt(0.15 + 0.25 * e.power);
         break;
       }
       case 'phantom':
         if (this.guard(raid, r)) break;
-        this.play('phantom', r, raid);
-        this.kickLens.v -= 70;
+        this.kickLens.v -= 45;
         break;
       case 'awaken':
         if (e.actor === r.id) this.play('awaken', r, raid);
@@ -465,14 +463,6 @@ export class Director {
         w = 1 - settle;
         break;
       }
-      case 'phantom': {
-        const a = this.yaw + Math.PI + s.side * 0.5 * Math.sin(Math.PI * smooth(0, 1, k)), far = smooth(0.15, 0.95, this.home), d = 2.7 + (this.dist.x - 2.7) * far;
-        p.set(subject.x + Math.cos(a) * d, 0.8 + 0.6 * far + up, subject.z + Math.sin(a) * d);
-        l.set(subject.x - Math.cos(a) * 0.8, 0.92 - 0.35 * far + up, subject.z - Math.sin(a) * 0.8);
-        fov = 54; roll = s.side * 0.04 * Math.sin(Math.PI * k);
-        w = smooth(s.span, s.span - s.leave, s.t);
-        break;
-      }
       case 'awaken': {
         const a = s.yaw - s.side * 0.2 * k, d = 2.7 - 0.45 * smooth(0, 1, k);
         p.set(subject.x + Math.cos(a) * d, 0.45 + 0.1 * k, subject.z + Math.sin(a) * d);
@@ -500,7 +490,6 @@ export class Director {
     this.look.lerp(l, w);
     this.fov += (fov - this.fov) * w;
     this.roll += (roll - this.roll) * w;
-    if (s.kind === 'phantom') this.hold(r);
   }
 
   /** Works out who stands between the lens and the man it follows, or in the lens itself. */
