@@ -11,10 +11,10 @@ export const RULES = {
 } as const;
 
 /** Where the lens hangs behind the raider: high enough to read the mat between the men, far enough to hold both side lines near him. */
-const PLAY = { back: 4.5, height: 3.4, ahead: 2.1, look: 0.35 } as const;
+const PLAY = { back: 3.75, height: 2.8, ahead: 2.1, look: 0.5 } as const;
 
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
-const GUARD = { back: 4.9, height: 3.7, ahead: 2.4, look: 0.2, lens: 52 } as const;
+const GUARD = { back: 4.6, height: 3.45, ahead: 2.4, look: 0.28, lens: 52 } as const;
 
 const SEATS = 16;
 const SWINGS = 13;
