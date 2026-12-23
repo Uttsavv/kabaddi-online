@@ -440,7 +440,8 @@ export class Stage {
     L.flashColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.main : s.hitColor.value);
     L.phantom.value = s.phantom.value;
     L.zone.value = damp(L.zone.value, zone > 0 ? 1 : 0, zone > 0 ? 7 : 5, dt);
-    L.still.value = damp(L.still.value, still && (!d.staged || d.staged === 'clinch') ? 1 : 0, still ? 18 : 7, dt);
+    const dim = still && (!d.staged || d.staged === 'clinch') ? (r?.act === 'struggle' ? 0.6 : 1) : 0;
+    L.still.value = damp(L.still.value, dim, dim > L.still.value ? 18 : 3.5, dt);
     if (r && s.phantom.value > 0.01 && pose) {
       MASKED.forEach(([a, b], i) => {
         const w = pose.world, m = L.mask.value[i]!;
