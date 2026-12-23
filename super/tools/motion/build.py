@@ -100,7 +100,7 @@ def cycle(take):
     for a in range(1, len(rot) - 9):
         if speed[a] < 0.88 * speed.max():
             continue
-        for b in range(a + 8, min(len(rot) - 1, a + 15)):
+        for b in range(a + 5, min(len(rot) - 1, a + 21)):
             e = np.linalg.norm(quat.log(quat.mul(rot[b], quat.inv(flip[a]))), axis=-1)
             v = np.linalg.norm(quat.log(quat.mul(rot[b], quat.inv(rot[b - 1]))) - quat.log(quat.mul(flip[a + 1], quat.inv(flip[a]))), axis=-1)
             c = e.sum() + v.sum() * 2 - speed[a:b].mean() * 0.3
@@ -110,8 +110,8 @@ def cycle(take):
     n = b - a
     ease = np.arange(n)[:, None, None] / n
     gap = quat.log(quat.mul(flip[a], quat.inv(rot[b])))
-    seg = quat.mul(quat.exp(gap[None] * (ease - 0.5)), rot[a:b])
-    lift = (hips[a] * [-1, 1, 1] - hips[b])[None] * (ease[:, 0] - 0.5) + hips[a:b]
+    seg = quat.mul(quat.exp(gap[None] * ease), rot[a:b])
+    lift = (hips[a] * [-1, 1, 1] - hips[b])[None] * ease[:, 0] + hips[a:b]
     cs = con[a:b]
     parts = [(seg, lift, cs) if i % 2 == 0 else (seg[:, MIRROR] * [1, -1, -1, 1], lift * [-1, 1, 1], cs[:, ::-1]) for i in range(8)]
     rot, hips, con = (np.concatenate(x) for x in zip(*parts))

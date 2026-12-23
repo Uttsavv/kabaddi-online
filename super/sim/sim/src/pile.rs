@@ -12,11 +12,14 @@ impl Sim {
         self.touch(i);
         let ri = self.raider as usize;
         let r = self.p[ri];
+        let floored = self.low > 0.5;
         let p = &mut self.p[i];
         let hold = T.hold(p.tackle);
         let firm = T.grip_open * open + if p.human { lerp(T.coil_grip[0], T.coil_grip[1], p.charge) } else { 0.0 };
         p.charge = 0.0;
-        let out = (p.pos - r.pos).norm_or(-p.dir);
+        // A man who has thrown himself across the raider belongs on the side he came from, not where he would have landed.
+        let gap = p.pos - r.pos;
+        let out = if floored || gap.len() < 0.4 { -p.dir } else { gap }.norm_or(-p.dir);
         p.offset = out * hold.offset;
         p.intent = 1.0;
         p.live = false;

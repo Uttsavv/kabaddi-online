@@ -593,7 +593,7 @@ export class Actor {
         const v = speed;
         this.facing = this.theta;
         if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall')) { this.sink(p.act === 'hold', dt); return; }
-        if (this.low > 0) { this.settle(dt); this.cycle(dt, clamp(0.5 + v * 1.1, 0.5, 2)); return; }
+        if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
         const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
         this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
         this.cycle(dt, lerp(clamp(0.65 + v * 0.6, 0.65, 1.7), 0.1, still));
@@ -777,6 +777,7 @@ export class Actor {
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 - this.low : 0) - this.wrestleWeight) * damp(0.06, dt);
     if (this.wrestleWeight > 0.02) this.strain(dt);
+    this.buck(raid, p, dt);
     b.human(J.spine1, J.clavL);
 
     this.feet(p, dt, jumped, grounded);
@@ -790,6 +791,7 @@ export class Actor {
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
+    this.claw();
     this.accents(p, dt);
     this.echo(dt, jumped);
     b.human(J.clavL, J.thighL);
@@ -942,6 +944,29 @@ export class Actor {
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), (0.16 + 0.13 * heave) * upright * w);
     b.swing(J.spine1, J.thighL, q0);
+  }
+  /** On the mat he throws his hips about under the men who hold him, and they ride it. */
+  private buck(raid: RaidView, p: PlayerView, dt: number) {
+    const b = this.body, fight = p.act === 'struggle' || p.act === 'hold' && raid.players[this.holds]?.act === 'struggle';
+    this.bucking += ((fight ? smooth(this.low, 0.6, 1) : 0) - this.bucking) * damp(0.08, dt);
+    if (this.bucking < 0.02) return;
+    const w = this.bucking * (p.raider ? 1 : 0.6), late = p.raider ? 0 : 0.35, roll = Math.sin(this.clock * 4.6 - late), heave = Math.sin(this.clock * 7.4 - late);
+    b.shift(0, JOINTS, Math.cos(this.theta) * 0.05 * roll * w, Math.max(0, heave) * 0.06 * w * b.scale, -Math.sin(this.theta) * 0.05 * roll * w);
+    qaxis(q0, 0, 0, 1, 0, 0.2 * roll * w);
+    b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), 0.16 * roll * w);
+    b.swing(J.spine2, J.thighL, q0);
+  }
+  private bucking = 0;
+
+  /** One arm after the other stretches along the mat for the line. */
+  private claw() {
+    if (this.act !== 'struggle' || this.bucking < 0.02) return;
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), t = this.clock * 0.85, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking;
+    const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, out = b.arm * 0.93;
+    const y = 0.05 * b.scale + 0.16 * (1 - w), flat = Math.sqrt(Math.max(0.01, out * out - (b.p[a * 3 + 1] - y) ** 2));
+    const x = b.p[a * 3] + fx * flat + fz * m * 0.06, z = b.p[a * 3 + 2] + fz * flat - fx * m * 0.06;
+    b.limb(a, lerp(b.p[h], x, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], z, w), fz * m, 0.3, -fx * m, 0.5 * w, 0.985);
   }
   private wrestleWeight = 0;
   /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
