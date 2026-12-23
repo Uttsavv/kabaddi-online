@@ -298,7 +298,14 @@ impl Sim {
 
     pub(crate) fn limb_for(&self, t: usize) -> Limb {
         let r = self.r();
-        if (self.p[t].pos - r.pos).dot(r.facing().right()) > 0.0 { Limb::HandR } else { Limb::HandL }
+        let gap = self.p[t].pos - r.pos;
+        let toe = gap.len() > T.toe_from && gap.norm_or(r.facing()).dot(r.facing()) > 0.6;
+        match (toe, gap.dot(r.facing().right()) > 0.0) {
+            (true, true) => Limb::FootR,
+            (true, false) => Limb::FootL,
+            (false, true) => Limb::HandR,
+            (false, false) => Limb::HandL,
+        }
     }
 
     /// The hand is out but has not gone. Letting go sends it, or takes it back when nobody is there.

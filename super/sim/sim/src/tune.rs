@@ -110,6 +110,8 @@ pub struct Tune {
     pub tap_recover_miss: f32,
     pub hand_reach: f32,
     pub foot_reach: f32,
+    /// Past this gap he stretches a toe instead of a hand.
+    pub toe_from: f32,
     pub tap_power: f32,
     pub tap_stamina: f32,
     pub tap_tired: f32,
@@ -308,7 +310,8 @@ pub const GAME: Tune = Tune {
     tap_recover_hit: 0.2,
     tap_recover_miss: 0.4,
     hand_reach: 0.98,
-    foot_reach: 1.18,
+    foot_reach: 1.32,
+    toe_from: 1.75,
     tap_power: 0.3,
     tap_stamina: 0.17,
     tap_tired: 0.6,

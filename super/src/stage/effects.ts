@@ -173,7 +173,7 @@ export class Effects {
         this.dust(e.x, e.z, 3 + Math.round(4 * e.power), 1.6, 0.22, -ax * 1.4, -az * 1.4);
         break;
       case 'tag': {
-        const k = 0.45 + 0.55 * e.power, { x, y, z, dirX: dx, dirZ: dz } = e;
+        const k = 0.45 + 0.55 * e.power, { x, z, dirX: dx, dirZ: dz } = e, y = e.limb.startsWith('foot') ? 0.35 : e.y;
         p.emit(K.spark, WHITE, x, y, z, 0.07 + 0.05 * k, 0.12, 0, 0, 0, this.r(0, 6));
         this.ring(x, z, c.main, 0.4, 3.2 * k, 0.45, 0.7);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(2 + 3 * e.power), 3.5 + 2 * e.power, 0.035, 0.35);
