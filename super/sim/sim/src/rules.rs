@@ -170,7 +170,7 @@ impl Sim {
         } else {
             1.0
         };
-        let burn = if self.phantom > 0 {
+        let burn = if self.phantom > 0 || !self.crossed && self.time < T.count_from {
             0.0
         } else if r.act == Act::Feint {
             T.feint_burn

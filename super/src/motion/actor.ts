@@ -222,7 +222,7 @@ export class Actor {
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
     const rootTheta = this.stance(p, dt);
-    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over') && this.phase !== null && this.phase !== raid.phase);
+    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over' && p.actTime < this.actTime) && this.phase !== null && this.phase !== raid.phase);
     this.phase = raid.phase;
     this.rootX = p.x; this.rootZ = p.z;
     if (jumped) this.driftX = this.driftZ = 0;
@@ -364,7 +364,7 @@ export class Actor {
       case 'hold': {
         const style = this.role ?? 'waist';
         const c = this.pick('hold', (k) => (k.style === style ? 0 : 50));
-        this.play(c, this.rng.range(0, c.n * 0.5), 0.09);
+        this.play(c, this.rng.range(0, c.n * 0.5), style === 'ankle' ? 0.15 : 0.09);
         this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
         break;
       }

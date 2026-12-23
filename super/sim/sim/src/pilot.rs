@@ -107,6 +107,8 @@ impl Sim {
             return input;
         }
 
+        // A man who comes out to meet him at the line is not worth a touch: he steps back and tries again.
+        let crowded = self.pilot.bait_t > 0.0 && self.breath > 5.5 && self.defenders().any(|i| self.p[i].active() && (self.p[i].pos - r.pos).len() < 2.3);
         let prey = self.prey(expert);
         self.pilot.prey = prey.map_or(NOBODY, |i| i as i8);
         if home {
@@ -126,18 +128,18 @@ impl Sim {
             let way = gap.norm_or(HOME);
             input.stick = way;
             let seen = in_sight(r.yaw, gap);
-            let waiting = self.pilot.bait_t > 0.0 && self.breath > 7.0;
+            let waiting = self.pilot.bait_t > 0.0 && self.breath > 5.5;
             if waiting {
                 // He prowls the middle, swaying across the line of them, a lunge out of reach.
                 let beat = self.pilot.weave;
                 let spot = v2(2.3 + 0.5 * sin(beat * 0.7), 2.3 * sin(beat * 0.45));
-                let shy = way * -(1.4 * ramp(dist, 3.0, 2.0));
+                let shy = way * -(1.8 * ramp(dist, 3.4, 2.3));
                 input.stick = ((spot - r.pos) * 0.9).clamp_len(0.62) + shy;
             }
             let reach = T.tap_range - 0.1;
             let ripe = matches!(self.p[i].act, Act::Windup | Act::Whiff | Act::Stagger);
             self.pilot.near_t = if dist < reach + 0.2 && seen { self.pilot.near_t + dt } else { 0.0 };
-            if dist < reach && self.pilot.tap_t <= 0.0 && self.pilot.near_t > c.reaction * 0.6 && (!waiting || dist < 1.5 || ripe) {
+            if dist < reach && self.pilot.tap_t <= 0.0 && self.pilot.near_t > c.reaction * 0.6 && (!waiting || r.pos.x > 1.6 && (dist < 1.5 || ripe)) {
                 self.tap(c);
                 self.pilot.bait_t = self.w.rng.range(c.wait[0], c.wait[1]) * 0.8;
             } else if dist < T.feint_range && self.danger < 0.45 && self.w.rng.chance(c.feints * dt * 2.0) {
@@ -153,7 +155,7 @@ impl Sim {
             }
         }
         if !home && r.pos.x < 1.0 {
-            input.stick.x = input.stick.x.max(0.25);
+            input.stick.x = input.stick.x.max(if crowded && r.pos.x > -0.6 { -1.0 } else { 0.25 });
         }
         let room = self.side_line() - r.pos.z.abs();
         if room < 0.45 && input.stick.z * r.pos.z > 0.0 {

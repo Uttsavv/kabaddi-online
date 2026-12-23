@@ -202,7 +202,9 @@ impl Sim {
     }
 
     fn raider_run(&mut self, input: &Input, power: f32, dt: f32) {
-        let stick = input.stick * power;
+        // He feels his way in, and only runs once he has something to run home with.
+        let wary = self.tags == 0 && self.r().pos.x > 0.0 && input.stick.x > -0.4;
+        let stick = input.stick * if wary { power * T.wary } else { power };
         let face = self.raider_face(stick);
         let line = self.side_line();
         let boost = if self.awake() { T.awake_speed } else { 1.0 };
@@ -211,10 +213,10 @@ impl Sim {
         // Only a long, deliberate push straight at a line steps over it.
         let mut push = 0.0f32;
         if line - r.pos.z.abs() < WALL + 0.06 {
-            push = stick.z * r.pos.z.signum();
+            push = input.stick.z * power * r.pos.z.signum();
         }
         if T.court.half_length - r.pos.x < WALL + 0.06 {
-            push = push.max(stick.x);
+            push = push.max(input.stick.x * power);
         }
         r.lean = if push > T.lean_push { (r.lean + dt / T.lean_time).min(1.0) } else { toward(r.lean, 0.0, 4.0 * dt) };
         let limit = |room: f32| T.edge_speed + libm::sqrtf(2.0 * T.raider.brake * (room - 0.2).max(0.0));

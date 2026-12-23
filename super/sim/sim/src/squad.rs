@@ -167,7 +167,7 @@ impl Sim {
             Guard::Deep if g.vel.x > -0.5 && self.tags == 0 => 1.0 / T.guard_press,
             _ => 1.0,
         };
-        let gain = gain * mood * (1.0 + T.anger * self.tags as f32);
+        let gain = gain * mood * if self.tags == 0 { T.untested } else { 1.0 } * (1.0 + T.anger * self.tags as f32);
         self.squad.heat += gain * dt * if self.awake() && !self.stood { 0.6 } else { 1.0 } * if led.is_some() { 0.45 } else { 1.0 };
         let ripe = self.squad.heat > self.squad.trigger && (self.squad.cool == 0.0 || idle >= 1.0 || fleeing || g.open > 0.8 && hard > 0.4);
         // Nobody leaves the line to chase a man who is not really in yet.
@@ -502,7 +502,9 @@ impl Sim {
         }
         // They hold their set-up and let him walk into it; the bag only closes behind a man who is properly in.
         let set = if self.tags == 0 && !fleeing && !hunted { ramp(g.pos.x, 2.6, 1.7) * ramp(g.vel.x, 4.4, 3.2) } else { 0.0 };
-        to = to.lerp(b.post + v2(0.0, g.pos.z * T.guard_slide), set);
+        let beat = self.time * 1.9 + i as f32 * 2.3;
+        let sway = v2(sin(beat * 0.7) * 0.6, sin(beat)) * T.guard_sway;
+        to = to.lerp(b.post + v2(0.0, g.pos.z * T.guard_slide) + sway, set);
         // Bunched men fall to one strike, so they keep an arm's length and a half between them.
         let spacing = T.spacing - 0.7 * set;
         for j in self.defenders() {

@@ -506,17 +506,18 @@ export class Director {
     let s = r;
     if (this.shot) for (const q of P) if (q.id === this.shot.subject) s = q;
     const dx = s.x - p.x, dz = s.z - p.z, run = Math.max(0.1, Math.hypot(dx, dz)), ux = dx / run, uz = dz / run;
-    const chest = (stature(s) > 1.2 ? 1.25 : 0.4) + s.y, play = this.shot?.kind !== 'hero';
+    const chest = (stature(s) > 1.2 ? 1.25 : 0.4) + s.y, play = this.shot?.kind !== 'hero', caught = P.some((q) => q.raider && q.act === 'struggle');
     for (let i = 0; i < P.length && i < SEATS; i++) {
       const q = P[i]!;
       if (q === s || (q.raider && play)) { this.veil[i] = 0; continue; }
       const ex = q.x - p.x, ez = q.z - p.z, tall = q.y + stature(q), over = Math.max(0, p.y - tall);
       const away = Math.hypot(ex, ez, over), along = ex * ux + ez * uz, across = Math.abs(ex * uz - ez * ux);
+      const helping = q.act === 'hold' || caught && (q.act === 'tackle' || q.act === 'windup');
       const ray = p.y + (chest - p.y) * (along / run);
-      const inWay = along > 0.1 && along < run - 0.3 && q.act !== 'hold' && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
+      const inWay = along > 0.1 && along < run - 0.3 && !helping && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
       const front = !play && along < run - 1.1 ? smooth(1.0, 0.7, across) : 0;
-      const veil = Math.max(front, play && q.side === s.side ? smooth(3.6, 2.6, away) : smooth(play ? 1.45 : 2.7, play ? RULES.clearance : 2, away), this.blocked[i]! * (play ? 0.55 : 1));
+      const veil = Math.max(front, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? 1.45 : 2.7, play ? RULES.clearance : 2, away), this.blocked[i]! * (play ? 0.55 : 1));
       if (play) { this.veil[i] = veil; continue; }
       // A portrait shows a man whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
       const was = this.veil[i]!, goal = veil > (was > 0.5 ? 0.2 : 0.45) ? 1.02 : 0;
