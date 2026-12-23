@@ -183,16 +183,14 @@ export class Effects {
         const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, foot = e.limb.startsWith('foot');
         const j = TIP[e.limb], reached = world && Math.hypot(world[j]! - e.x, world[j + 2]! - e.z) < REACH;
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
-        p.emit(K.star, c.main, x, y, z, 1.1 * k, 0.22, 0, 0, 0, this.r(0, 6), 0.6, 1.7);
-        p.emit(K.halo, c.main, x, y, z, 1.2 * k, 0.2, 0, 0, 0, 0, 0, 0.3);
-        p.emit(K.ringUp, c.main, x, y, z, 0.2, 0.26, 0, 0, 0, this.r(0, 6), 1.5);
+        p.emit(K.star, c.main, x, y, z, 0.6 * k, 0.2, 0, 0, 0, this.r(0, 6), 0.6, 1.7);
         p.emit(K.spark, WHITE, x, y, z, 0.11 + 0.08 * k, 0.12, 0, 0, 0, this.r(0, 6));
         for (let i = -1; i < 2; i++) p.emit(K.brushBack, i ? c.main : c.hot, x + dx * 0.25, y + i * 0.2, z + dz * 0.25, 0.17 * k * this.r(0.8, 1.3), 0.4, dx * 5, i * 1.6 + 0.5, dz * 5);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.05, 0.45);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.11, 0.65);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
-        this.light(c.hot, 0.8 * k, x, y, z);
-        this.flash = Math.max(this.flash, 0.4 * k);
+        this.light(c.hot, 0.35 * k, x, y, z);
+        this.flash = Math.max(this.flash, 0.15 * k);
         this.rip = Math.max(this.rip, 0.3);
         this.excite = Math.min(1.1, this.excite + 0.3 + 0.1 * e.combo);
         break;
@@ -234,13 +232,9 @@ export class Effects {
         break;
       case 'grab': {
         const { x, y, z } = e;
-        p.emit(K.star, c.main, x, y, z, 0.6, 0.22, 0, 0, 0, this.r(0, 6), 0, 1.8);
-        this.ring(x, z, c.main, 0.4, 2.8, 0.4, 1.2);
-        this.spray(K.needle, c.hot, x, y, z, ax, az, 7, 4.5, 0.04, 0.4);
         this.spray(K.sweat, SWEAT, x, y, z, ax, az, 6, 3.5, 0.1, 0.5);
-        this.dust(x, z, 7, 2, 0.3);
-        this.shock(x, y, z, 0.35, 0.45, 0.5);
-        this.light(c.hot, 0.45, x, y, z);
+        this.dust(x, z, 12, 2.6, 0.36);
+        this.shock(x, y, z, 0.3, 0.4, 0.4);
         this.excite = Math.min(1.1, this.excite + 0.25);
         break;
       }
@@ -249,7 +243,7 @@ export class Effects {
         const { x, z } = e;
         this.punch(c.main, x, 0.9, z);
         for (let i = 0; i < 3; i++) this.ring(x, z, i === 1 ? c.hot : c.main, 0.4, 4 + i * 1.4, 0.4 + i * 0.1, 1.0 - i * 0.25, i * 0.05);
-        p.emit(K.star, c.main, x, 0.9, z, 1.3, 0.26, 0, 0, 0, this.r(0, 6), 0, 2.2);
+        p.emit(K.star, c.main, x, 0.9, z, 0.7, 0.2, 0, 0, 0, this.r(0, 6), 0, 2.2);
         for (let i = 0; i < 10; i++) {
           const a = (i / 10) * 6.283 + this.r(-0.2, 0.2), dx = Math.cos(a), dz = Math.sin(a);
           p.emit(K.brushBack, i % 3 ? c.main : c.hot, x + dx * 0.5, this.r(0.4, 1.4), z + dz * 0.5, this.r(0.12, 0.2), 0.42, dx * 6, 0.12, dz * 6, 0, 0, 1.6);

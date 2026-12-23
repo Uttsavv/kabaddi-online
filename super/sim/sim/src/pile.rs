@@ -32,6 +32,7 @@ impl Sim {
         if first {
             self.grip = T.grip_start + firm - if late { 0.1 } else { 0.0 };
             self.held_t = 0.0;
+            self.hang();
             self.fall_at = hold.fall;
             self.heave_t = T.heave_lead;
             self.p[ri].charge = 0.0;
@@ -53,6 +54,7 @@ impl Sim {
         self.meter[side] = sat(self.meter[side] + T.meter_grab);
         self.hit_stop(T.stop_grab);
         self.phantom = 0;
+        self.zone = 0;
         let count = self.holders() as u8;
         self.emit(Event { count, ..e });
     }

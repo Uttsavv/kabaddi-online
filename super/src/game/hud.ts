@@ -232,6 +232,7 @@ export class Hud {
         else this.shout(e.target === self.id ? 'TOUCHED' : 'TOUCHED', e.target === self.id ? 'You are out if they get home. Stop them!' : 'Stop them getting home', 'lost', 3, 1);
         break;
       case 'bite': if (raiding) { this.shout('FELL FOR IT', '', 'read', 2, 0.8); this.learn('fake'); } break;
+      case 'zone': if (raiding) this.shout('THE ZONE', 'They move slowly. You do not.', 'read', 4, 1.4); break;
       case 'phantom': if (raiding) { this.shout('CLEAN DODGE', '', 'read', 2, 0.8); this.learn('dodge'); } break;
       case 'tackleMiss':
         if (e.actor !== self.id) break;

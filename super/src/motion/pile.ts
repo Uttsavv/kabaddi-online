@@ -8,10 +8,14 @@ const CHOICE: Record<Tackle, readonly Role[]> = {
 };
 /** Metres from the raider's hips to a holder's, for a body of 1.8 m. */
 export const STAND: Record<Role, number> = { ankle: 0.96, thigh: 0.66, waist: 0.59, high: 0.56 };
-/** The same once he is down on hands and knees. */
-export const MAT: Record<Role, number> = { ankle: 1.22, thigh: 1.0, waist: 0.52, high: 0.78 };
+/** The same once he is down. */
+export const MAT: Record<Role, number> = { ankle: 1.22, thigh: 1.0, waist: 0.66, high: 0.8 };
 /** The nearest to dead behind him that a man on his back may lie, as an angle: the legs are taken. */
 const FLANK = 1.5;
+/** The furthest round to his front, so his head and reaching arms stay clear. */
+const OPEN = 1.85;
+/** The same while he still stands. */
+const ASIDE = 2.3;
 /** What is left to hold on a man who is already down, best first. */
 const LEGS: readonly Role[] = ['thigh', 'ankle'];
 
@@ -38,8 +42,9 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
       a.role = (down ? crowded ? LEGS : [...LEGS, ...CHOICE[p.tackle]] : CHOICE[p.tackle]).find(free) ?? a.role ?? 'thigh';
     }
     const legs = a.role === 'ankle' || a.role === 'thigh', off = wrap(from - behind);
-    const side = legs ? off * 0.25 : (off < 0 ? -1 : 1) * Math.max(Math.abs(off), FLANK);
-    want[men.indexOf(a)] = behind + wrap(off + (side - off) * raid.low);
+    const side = legs ? off * 0.25 : (off < 0 ? -1 : 1) * clamp(Math.abs(off), FLANK, OPEN);
+    const up = clamp(off, -ASIDE, ASIDE);
+    want[men.indexOf(a)] = behind + wrap(up + (side - up) * raid.low);
   }
   const n = men.length, room = (n < 2 ? 0 : n === 2 ? 1.9 : n === 3 ? 1.65 : (Math.PI * 1.9) / n) * (1 - 0.3 * raid.low);
   for (let k = 0; k < 6; k++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {

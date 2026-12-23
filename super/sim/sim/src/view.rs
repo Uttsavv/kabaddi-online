@@ -50,6 +50,8 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "lobbiesOpen" => flag(out_w.lobbies),
     "lastStand" => flag(out_w.last_stand()),
     "phantom" => flag(out_w.phantom > 0),
+    "zone" => out_w.zone as f32 / T.zone_ticks as f32,
+    "reads" => out_w.reads,
     "meter0" => out_w.meter[0],
     "meter1" => out_w.meter[1],
     "lean" => sat(out_w.r().lean),

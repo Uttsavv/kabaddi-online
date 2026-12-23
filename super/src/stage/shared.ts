@@ -54,6 +54,8 @@ export function makeShared() {
     phantom: uniform(0),
     danger: uniform(0),
     excitement: uniform(0.25),
+    /** 0 while a raid is live and the players own the light, 1 once the arena may light up again. */
+    show: uniform(1),
     /** Direction towards the key light. */
     keyLight: uniform(new THREE.Vector3(-0.42, 1, 0.5).normalize()),
     keyColor: uniform(new THREE.Color(1, 0.94, 0.86)),

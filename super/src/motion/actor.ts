@@ -12,6 +12,8 @@ import { clamp, damp, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm
 const FPS = 30;
 /** How a man who grabbed at air ends up. */
 const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['low', 'flat'], thigh: ['low', 'flat'], waist: ['mid'], block: ['high'], dash: ['flat'] };
+/** The take in which both feet leave the mat. */
+const FLAT_DIVE = '90_16';
 const SPRAWL: ReadonlySet<string> = new Set(['low', 'flat']);
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts in which a foot is only planted once it has slowed down. */
@@ -61,7 +63,7 @@ const flight = (s: number, span: number) => {
 const FALLING = 54;
 /** Share of a flight after which the body first meets the mat. */
 /** The shape a holder takes on the mat for each grip. */
-const GRAPPLE: Record<Role, string> = { ankle: 'lie', thigh: 'lie', waist: 'kneel', high: 'kneel' };
+const GRAPPLE: Record<Role, string> = { ankle: 'lie', thigh: 'lie', waist: 'lie', high: 'lie' };
 const landing = (span: number) => (span > 0.62 ? 0.58 : 1);
 
 /** Pose searches left in this frame; the rest wait their turn. */
@@ -258,6 +260,8 @@ export class Actor {
     }
     this.actTime = p.actTime;
     this.low = p.raider || p.act === 'hold' ? raid.low : 0;
+    this.pinners = 0;
+    if (p.raider) for (const q of raid.players) if (q.act === 'hold') this.pinners++;
     this.settleRoot(p, others, dt);
     const watched = p.raider ? undefined : others.find((o) => raid.players[o.index]?.raider)?.nerve;
     this.nerve.update(raid, p, watched, dt, Math.hypot(p.vx, p.vz));
@@ -596,6 +600,7 @@ export class Actor {
         const v = speed;
         this.facing = this.theta;
         if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall' || c.act === 'grapple' && c.style !== GRAPPLE[this.role ?? 'waist'])) { this.sink(p.act === 'hold', dt); return; }
+        if (p.act === 'struggle' && this.low >= 1 && this.pinners > 1 && c.style !== 'flat') this.play(this.pick('crawl', (k) => (k.style === 'flat' ? 0 : 50)), 0, 0.12);
         if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
         const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
         this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
@@ -620,7 +625,7 @@ export class Actor {
     }
     if (this.clip.act !== 'fall') this.play(this.pick('fall', () => 0), 14, 0.09);
     this.time = Math.max(this.time, lerp(14, this.clip.hit, this.low));
-    if (this.low >= 1) { const c = this.pick('crawl', () => 0); this.play(c, c.hit, 0.14); }
+    if (this.low >= 1) { const c = this.pick('crawl', (k) => (k.style === (this.pinners > 1 ? 'flat' : 'knees') ? 0 : 50)); this.play(c, c.hit, 0.14); }
   }
 
   private settle(dt: number) {
@@ -729,7 +734,7 @@ export class Actor {
     b.roll = jumped ? 9 : 0.06 + dt * 24;
     const holding = act === 'hold' && this.holds >= 0;
     const reel = act === 'blown' && this.clip.style === 'stumble';
-    const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && !(act === 'whiff' && SPRAWL.has(this.clip.style)) && !(act === 'tackle' && p.tackle === 'ankle') && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
+    const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && !(act === 'whiff' && SPRAWL.has(this.clip.style)) && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
     const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.12 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
@@ -790,6 +795,7 @@ export class Actor {
     this.wrestleWeight += ((act === 'struggle' ? 1 - this.low : 0) - this.wrestleWeight) * damp(0.06, dt);
     if (this.wrestleWeight > 0.02) this.strain(dt);
     this.buck(raid, p, dt);
+    this.smother(dt);
     b.human(J.spine1, J.clavL);
 
     this.feet(p, dt, jumped, grounded);
@@ -970,6 +976,19 @@ export class Actor {
     b.swing(J.spine2, J.thighL, q0);
   }
   private bucking = 0;
+  /** How many men have hold of him. */
+  private pinners = 0;
+  private drape = 0;
+
+  /** A man who comes down on a floored raider's back lies across it, chest up on him and hips on the mat. */
+  private smother(dt: number) {
+    const b = this.body, over = this.act === 'hold' && (this.role === 'waist' || this.role === 'high') ? smooth(this.low, 0.4, 1) : 0;
+    this.drape += (over - this.drape) * damp(0.06, dt);
+    if (this.drape < 0.02) return;
+    b.shift(0, JOINTS, 0, 0.05 * this.drape * b.scale, 0);
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -0.34 * this.drape);
+    b.swing(J.spine1, J.thighL, q0);
+  }
 
   /** One arm after the other stretches along the mat for the line. */
   private claw() {

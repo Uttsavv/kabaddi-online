@@ -120,5 +120,6 @@ export const EFFECTS: readonly Effect[] = [
 /** Which effect shows each game event. A new event does not compile until it is listed. */
 export const SHOWS: Record<Kind, string> = {
   feint: 'feint', bite: 'bite', awaken: 'awaken', dodge: 'dodge', leapOver: 'leap', crossedMidline: 'lines', baulk: 'lines', bonus: 'lines', burst: 'burst', strike: 'touch', tag: 'touch',
-  phantom: 'phantom', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
+  phantom: 'phantom',
+  zone: 'phantom', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
 };

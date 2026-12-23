@@ -39,7 +39,7 @@ export class Crowd {
     g.instanceCount = this.count;
     tex.crowd.anisotropy = 2;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { tCrowd: uniform(tex.crowd), uTime: shared.time, uWorld: shared.worldTime, uExcite: shared.excitement, uWash: this.wash },
+      uniforms: { tCrowd: uniform(tex.crowd), uTime: shared.time, uWorld: shared.worldTime, uExcite: shared.excitement, uShow: shared.show, uWash: this.wash },
       vertexShader: /* glsl */ `
         attribute vec4 aAt, aRnd, aShirt;
         uniform float uTime, uWorld, uExcite; uniform vec3 uWash;
@@ -77,7 +77,7 @@ export class Crowd {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D tCrowd;
+        uniform sampler2D tCrowd; uniform float uShow;
         varying vec2 vUv; varying vec3 vShirt, vSkin, vLight, vHaze; varying float vPhone, vHazeK;
         void main() {
           vec4 t = texture2D(tCrowd, vUv, -0.7);
@@ -86,7 +86,7 @@ export class Crowd {
           float prop = min(t.g, t.b);
           vec3 alb = vShirt * t.g * (1.0 - prop) + vSkin * t.b * (1.0 - prop) + vec3(0.018, 0.016, 0.02) * (1.0 - max(t.g, t.b));
           vec3 c = alb * lum * vLight * 1.7 + vLight * pow(lum, 5.0) * 0.05;
-          c = mix(c, vHaze, vHazeK);
+          c = mix(c, vHaze, vHazeK) * mix(0.62, 1.0, uShow);
           c += vec3(0.85, 0.93, 1.0) * step(0.5, prop) * vPhone;
           gl_FragColor = vec4(c, ${ALPHA.stands.toFixed(2)});
         }`,

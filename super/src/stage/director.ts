@@ -5,19 +5,25 @@ import { clamp, damp, smooth, wrap } from './shared';
 export const RULES = {
   minHeight: 0.32, boundX: 10.1, boundZ: 7.4,
   /** The play view never leaves this cone about the attacking direction, so the stick never flips. */
-  maxSwing: 0.12, maxYawRate: 0.5,
+  maxSwing: 0.03, maxYawRate: 0.2,
   /** Anybody this close to the lens is wholly dissolved. */
   clearance: 0.85,
 } as const;
 
 /** Where the lens hangs behind the raider: high enough to read the mat between the men, far enough to hold both side lines near him. */
-const PLAY = { back: 3.75, height: 2.8, ahead: 2.1, look: 0.5 } as const;
+const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.95, shoulder: 0.5 } as const;
+
+/** Once he is held the lens drops to the height of the fight and comes in. */
+const CLINCH = { height: 1.95, look: 0.4 } as const;
 
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
-const GUARD = { back: 4.6, height: 3.45, ahead: 2.4, look: 0.28, lens: 52 } as const;
+const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.8, lens: 52 } as const;
 
 const SEATS = 16;
 const SWINGS = 13;
+const SIDESTEP = 1.3, SIDESTEPS = 6;
+/** How much of a sidestep the aim goes along with: at 1 the lens never turns. */
+const SLIDE = 0.85;
 
 export type ShotKind = 'awaken' | 'hero' | 'finale';
 interface Shot {
@@ -305,14 +311,14 @@ export class Director {
 
   /** The defending view: never turns, stays behind the player's own man, and backs off when the raider gets behind him. */
   private cover(me: PlayerView, r: PlayerView, dt: number): void {
-    const face = -this.attack, gone = clamp((me.x - r.x) * face, 0, 2.4), apart = Math.abs(r.z - me.z);
+    const face = -this.attack, gone = clamp((me.x - r.x) * face, 0, 3.4), apart = Math.abs(r.z - me.z);
     this.base = this.controlYaw = face > 0 ? 0 : Math.PI;
     this.swing = 0;
     this.home = 0;
     this.fx.to(me.x - face * gone, 7, dt);
     this.fz.to(me.z + clamp((r.z - me.z) * 0.45, -1.8, 1.8), 6, dt);
-    this.dist.to(GUARD.back + 0.18 * Math.max(0, apart - 2), 4, dt);
-    this.height.to(GUARD.height, 4, dt);
+    this.dist.to(GUARD.back + 0.3 * Math.min(1, gone) + 0.18 * Math.max(0, apart - 2), 4, dt);
+    this.height.to(GUARD.height + 0.16 * gone, 4, dt);
     this.lens.to(GUARD.lens, 6, dt);
     this.lookY.to(GUARD.look, 5, dt);
     this.ahead.to(GUARD.ahead, 5, dt);
@@ -332,7 +338,7 @@ export class Director {
     this.base = this.controlYaw = this.heading = this.attack > 0 ? 0 : Math.PI;
     this.swing = this.swingRate = this.aim_ = 0;
     const set = (s: Spring, x: number) => { s.x = x; s.v = 0; };
-    set(this.fx, r.x); set(this.fz, r.z); set(this.dist, PLAY.back); set(this.height, PLAY.height); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, 0); set(this.ahead, PLAY.ahead); set(this.lookY, PLAY.look);
+    set(this.fx, r.x); set(this.fz, r.z); set(this.dist, PLAY.back); set(this.height, PLAY.height); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, PLAY.shoulder); set(this.ahead, PLAY.ahead); set(this.lookY, PLAY.look);
     this.started = true;
     this.cut = true;
     const me = this.guard(raid, r);
@@ -353,7 +359,7 @@ export class Director {
     else if (depth < -0.5 && raid.phase === 'raid') this.home = Math.max(0, this.home - dt * 1.2);
     const home = smooth(0.15, 0.95, this.home);
 
-    let pull = 0, sum = 0.6, close = 0, behind = 0, cx = 0, cz = 0, cw = 0.4;
+    let pull = 0, sum = 0.6, close = 0, behind = 0;
     for (const p of raid.players) {
       if (!p.onMat || p.side === r.side || p.act === 'dejected' || p.act === 'celebrate') continue;
       const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz), front = dx * attack;
@@ -361,10 +367,7 @@ export class Director {
       if (Math.abs(bear) < 1.9) { pull += w * clamp(bear, -1.1, 1.1); sum += w; }
       close = Math.max(close, 1 - d / 3);
       if (stature(p) > 1) behind = Math.max(behind, clamp(1.3 - d / 3.2, 0, 1) * smooth(0.8, -0.4, front));
-      const q = w * (1 + p.intent);
-      cx += dx * q; cz += dz * q; cw += q;
     }
-    cx /= cw; cz /= cw;
 
     const edge = smooth(1.6, 4.4, Math.abs(r.z)), inward = -attack * Math.sign(r.z);
     const want = clamp((1 - home) * (1 - 0.6 * edge) * 0.45 * (pull / sum) + inward * edge * 0.3, -RULES.maxSwing, RULES.maxSwing);
@@ -378,14 +381,14 @@ export class Director {
     if (slack > 0.9) { this.fx.x = r.x + (gx * 0.9) / slack; this.fz.x = r.z + (gz * 0.9) / slack; }
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
-    const away = held ? clamp(depth + 1.2, 3.0, 3.7) : clamp(depth + 2.9, 5, 6.6) - 0.5 * brink;
+    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.2, 5, 6.6) - 0.1 * brink;
     const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind + (r.awake ? 0.2 : 0);
-    this.dist.to(pack + (away - pack) * home, 4.5 + 2 * home, dt);
-    this.height.to(PLAY.height + (held ? 0.2 : 0) * home + 0.8 * Math.min(1, behind), 4.5, dt);
+    this.dist.to(pack + (away - pack) * home, 4.5 + 3 * home, dt);
+    this.height.to(PLAY.height + (held ? CLINCH.height - PLAY.height : 0.7) * home + (held ? 0.35 : 0.95) * Math.min(1, behind), 4.5 + 2.5 * home, dt);
     this.lens.to(50 + this.rush * 5 + home * (held ? -3 : 4) + (r.awake ? 3 : 0), 6, dt);
-    this.shoulder.to(0, 3, dt);
-    this.ahead.to((1 - home) * (PLAY.ahead - behind), 5, dt);
-    this.lookY.to(PLAY.look + home * (held ? 0.35 : 0.1), 5, dt);
+    this.shoulder.to(this.clear(raid, r, (1 - home) * (PLAY.shoulder * (1 - edge) + inward * -0.6 * edge), fwX, fwZ), 3.2, dt);
+    this.ahead.to((1 - home) * (PLAY.ahead - behind) - (held ? 0 : 0.9 * home), 5 + 3 * home, dt);
+    this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -0.4), 5, dt);
     const lateral = r.vx * rtX + r.vz * rtZ;
     this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025), 4, dt);
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
@@ -396,7 +399,7 @@ export class Director {
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
     const a = this.ahead.x;
-    this.look.set(this.fx.x + fwX * a + home * clamp(cx, -2, 2) * 0.16 + kx, this.lookY.x + y, this.fz.x + fwZ * a + home * clamp(cz, -2, 2) * 0.16 + kz);
+    this.look.set(this.fx.x + fwX * a + rtX * off * SLIDE + kx, this.lookY.x + y, this.fz.x + fwZ * a + rtZ * off * SLIDE + kz);
     this.fov = this.lens.x + kl;
     this.roll = this.tilt.x + kr;
     this.hold(r);
@@ -416,6 +419,18 @@ export class Director {
     const omega = 3.4, err = near - this.swing;
     this.swingRate = clamp(this.swingRate + (omega * omega * err - 2 * omega * this.swingRate) * dt, -RULES.maxYawRate, RULES.maxYawRate);
     this.swing = clamp(this.swing + this.swingRate * dt, -limit, limit);
+  }
+
+  /** The sidestep nearest the wished one that puts nobody between the lens and the raider. */
+  private clear(raid: RaidView, r: PlayerView, want: number, fwX: number, fwZ: number): number {
+    const d = this.dist.x;
+    let best = want, low = Infinity;
+    for (let i = -SIDESTEPS; i <= SIDESTEPS; i++) {
+      const off = (i / SIDESTEPS) * SIDESTEP, x = -fwX * d - fwZ * off, z = -fwZ * d + fwX * off, run = Math.hypot(x, z);
+      const cost = 1.4 * this.crowding(raid, r, x / run, z / run, run, 0.25) + 0.45 * Math.abs(off - want) + 0.35 * Math.abs(off - this.shoulder.x);
+      if (cost < low) { low = cost; best = off; }
+    }
+    return best;
   }
 
   /** Turns the lens just enough to keep the raider well inside the frame, whatever he does. */
@@ -517,7 +532,7 @@ export class Director {
       const inWay = along > 0.1 && along < run - 0.3 && !helping && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
       const front = !play && along < run - 1.1 ? smooth(1.0, 0.7, across) : 0;
-      const veil = Math.max(front, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? 1.45 : 2.7, play ? RULES.clearance : 2, away), play ? 0 : this.blocked[i]!);
+      const veil = Math.max(front, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play && !(caught && s === r) ? 0 : this.blocked[i]!);
       if (play && q.side !== s.side) { this.veil[i] = veil; continue; }
       // A man in a portrait, or beside the one we follow, is shown whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
       const was = this.veil[i]!, goal = veil > (was > 0.5 ? 0.2 : 0.45) ? 1.02 : 0;

@@ -133,7 +133,9 @@ ACTIONS = [
     c('struggle', '18_04', 60, 66, 140, 'travel', loop=True),
 
     c('fall', '77_17', 156, 90, 74, 'travel', style='hands'),
-    c('crawl', '111_03', 146, 152, 292, 'travel', loop=True),
+    c('crawl', '111_03', 146, 152, 292, 'travel', loop=True, style='knees'),
+    c('crawl', '140_01', 0, 5, 45, 'reach', loop=True, style='flat'),
+    c('crawl', '139_16', 0, 5, 40, 'reach', loop=True, style='flat'),
 
     c('grapple', '111_03', 100, 110, 146, 'face', loop=True, style='kneel'),
     c('grapple', '77_17', 72, 84, 110, 'face', loop=True, style='kneel'),

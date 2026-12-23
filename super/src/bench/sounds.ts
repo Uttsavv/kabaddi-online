@@ -186,7 +186,7 @@ export class Sounds implements Tab {
   private view(phase: RaidView['phase']): RaidView {
     const { depth, danger, breath } = this.mix, x = depth * HOME;
     return {
-      tick: this.tickNo++, time: this.tickNo * TICK, flow: 1, phase, raidingSide: 0, breath, meter: 0, danger, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: this.touched ? 1 : 0, chain: 0, struggle: 0, low: 0, score: [0, 0],
+      tick: this.tickNo++, time: this.tickNo * TICK, flow: 1, phase, raidingSide: 0, breath, meter: 0, danger, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: this.touched ? 1 : 0, chain: 0, struggle: 0, zone: 0, low: 0, score: [0, 0],
       players: ROSTER.map((_, id) => ({
         id, side: sideOf(id), slot: id % TEAM, raider: id === 0, human: false, onMat: id === 0 || id >= TEAM, touched: false, x: id === 0 ? x : x + 1.5 + (id % 3), y: 0, z: id === 0 ? 0 : (id - 10) * 1.1, vx: id === 0 ? 3 : 1, vz: 0, yaw: 0, act: 'move', actTime: 1, actSpan: 0, actHit: 0,
         dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: id === 0 && this.awake, intent: 0, stamina: 1,

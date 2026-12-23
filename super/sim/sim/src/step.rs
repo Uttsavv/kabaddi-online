@@ -116,6 +116,9 @@ impl Sim {
         let (flow, pace) = if w.phantom > 0 {
             w.phantom -= 1;
             (T.phantom_flow, T.phantom_raider)
+        } else if w.zone > 0 {
+            w.zone -= 1;
+            (T.zone_flow, T.zone_raider)
         } else if w.slow > 0 {
             w.slow -= 1;
             (w.slow_flow, w.slow_flow)
@@ -131,6 +134,14 @@ impl Sim {
 
     pub(crate) fn hit_stop(&mut self, ticks: u8) {
         self.stop = self.stop.max(ticks);
+    }
+
+    /// Lets a moment that decides the raid hang in the air.
+    pub(crate) fn hang(&mut self) {
+        if self.phantom == 0 && self.zone == 0 {
+            self.slow = T.hang_ticks;
+            self.slow_flow = T.hang_flow;
+        }
     }
 
     fn remember(&mut self, flow: f32) {

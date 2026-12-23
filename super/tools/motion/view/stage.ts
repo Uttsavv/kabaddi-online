@@ -22,7 +22,7 @@ export class Stage {
   constructor() {
     this.view = {
       tick: 0, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false,
-      tags: 0, chain: 0, struggle: 0, low: 0, score: [0, 0], players: this.men,
+      tags: 0, chain: 0, struggle: 0, zone: 0, low: 0, score: [0, 0], players: this.men,
     };
   }
 

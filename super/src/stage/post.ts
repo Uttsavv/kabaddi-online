@@ -52,6 +52,7 @@ export class Post {
     inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
     inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
     phantom: uniform(0),
+    zone: uniform(0),
     danger: uniform(0),
     beat: uniform(0),
     heat: uniform(0),
@@ -142,12 +143,12 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uDanger: L.danger, uBeat: L.beat,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter;
-      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
+      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
       uniform vec3 uInkColor, uFlashColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
@@ -230,7 +231,9 @@ export class Post {
           keep = max(smoothstep(0.74, 0.92, mask), fig * 0.35);
           float l = dot(c, vec3(0.25, 0.65, 0.10));
           vec3 cold = mix(vec3(0.30, 0.22, 0.95), vec3(0.70, 0.62, 1.22), smoothstep(0.0, 1.2, l)) * min(l, 1.25) * 1.2 + vec3(0.012, 0.004, 0.045);
-          c = mix(c, cold, uPhantom * (1.0 - keep) * 0.93);
+          float paint = smoothstep(0.55, 1.1, l) * (1.0 - fig);
+          cold *= mix(1.0, 0.16 + 0.95 * paint + 0.55 * fig, uZone);
+          c = mix(c, cold, uPhantom * (1.0 - keep) * mix(0.93, 1.0, uZone));
           float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
           c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * 0.20;
         }
