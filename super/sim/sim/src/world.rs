@@ -359,6 +359,18 @@ impl Player {
     pub fn facing(&self) -> V2 {
         V2::from_yaw(self.yaw)
     }
+    /// Holds him inside a box, and stops his legs with him.
+    pub fn keep_in(&mut self, lo: V2, hi: V2) {
+        let at = v2(self.pos.x.clamp(lo.x, hi.x), self.pos.z.clamp(lo.z, hi.z));
+        let out = self.pos - at;
+        if out.x * self.vel.x > 0.0 {
+            self.vel.x = 0.0;
+        }
+        if out.z * self.vel.z > 0.0 {
+            self.vel.z = 0.0;
+        }
+        self.pos = at;
+    }
     pub fn solid(&self) -> bool {
         self.active() && !matches!(self.act, Act::Blown | Act::Down | Act::Rise | Act::Hold | Act::Bench) && self.y < 0.45
     }
