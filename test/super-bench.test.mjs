@@ -11,7 +11,7 @@ let b;
 before(async () => {
   await build({
     stdin: {
-      contents: ['bench/moves', 'bench/effects', 'bench/voices', 'bench/knobs', 'bench/take', 'contract', 'motion/index', 'motion/gesture', 'sound/bank', 'sound/score', 'sim/index', 'sim/abi', 'athlete/roster'].map((m) => `export * as ${m.replace('/', '_')} from './${m}.ts';`).join('\n')
+      contents: ['bench/moves', 'bench/effects', 'bench/voices', 'bench/knobs', 'bench/take', 'contract', 'motion/index', 'sound/bank', 'sound/score', 'sim/index', 'sim/abi', 'athlete/roster'].map((m) => `export * as ${m.replace('/', '_')} from './${m}.ts';`).join('\n')
         + "\nexport { playerGroups } from './bench/players.ts';\nexport { effectGroups, moveGroups } from './bench/theatre.ts';",
       resolveDir: src, loader: 'ts',
     },
@@ -44,9 +44,12 @@ test('the workbench has a scene for every act, and that scene really shows it', 
   }
 });
 
-test('the workbench has a move for every gesture', () => {
-  const clips = new Set(Object.values(b.bench_moves.MOVES).flat().map((m) => m.clip));
-  for (const g of b.motion_gesture.GESTURES) assert.ok(clips.has(g), `no move shows the gesture "${g}"`);
+test('the workbench has a move for every way to win or lose', () => {
+  const db = b.motion_index.loadMotion(new Uint8Array(read('assets/motion.bin')).buffer);
+  for (const act of ['celebrate', 'dejected']) {
+    const shown = new Set(b.bench_moves.MOVES[act].map((m) => m.clip));
+    for (const c of db.byAct.get(act)) assert.ok(shown.has(c.style || c.take), `no move shows ${act} "${c.style || c.take}"`);
+  }
 });
 
 test('a move that promises a clip gets it, whoever plays it', () => {
