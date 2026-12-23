@@ -795,6 +795,7 @@ export class Actor {
     this.wrestleWeight += ((act === 'struggle' ? 1 - this.low : 0) - this.wrestleWeight) * damp(0.06, dt);
     if (this.wrestleWeight > 0.02) this.strain(dt);
     this.buck(raid, p, dt);
+    this.flyLow(dt);
     this.smother(dt);
     b.human(J.spine1, J.clavL);
 
@@ -979,6 +980,14 @@ export class Actor {
   /** How many men have hold of him. */
   private pinners = 0;
   private drape = 0;
+  private dipped = 0;
+
+  /** A dive goes in at the waist: the captured leap flies at the height of a man's neck. */
+  private flyLow(dt: number) {
+    const b = this.body, flying = this.act === 'tackle' && this.clip.take === FLAT_DIVE;
+    this.dipped += ((flying ? Math.max(0, b.p[1] - 0.62 * b.scale) : 0) - this.dipped) * damp(0.05, dt);
+    if (this.dipped > 0.005) b.shift(0, JOINTS, 0, -this.dipped, 0);
+  }
 
   /** A man who comes down on a floored raider's back lies across it, chest up on him and hips on the mat. */
   private smother(dt: number) {

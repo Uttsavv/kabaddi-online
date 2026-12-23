@@ -31,7 +31,7 @@ const ROUND = 2.1;
 const SLIDE = 0.85;
 
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
-const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.9, gain: 0.8 } as const;
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 0.5, back: 1.2 } as const;
 
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
@@ -252,10 +252,20 @@ export class Director {
     return cost + Math.max(0, Math.abs(lx) - RULES.boundX) * 2 + Math.max(0, Math.abs(lz) - 6.9) * 3;
   }
 
+  /** How much of a held man the men on him hide from a lens at a bearing. */
+  private backs(raid: RaidView, r: PlayerView, cx: number, cz: number): number {
+    let cost = 0;
+    for (const p of raid.players) if (p.act === 'hold') {
+      const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz) || 1;
+      cost += SIDE.back * Math.max(0, (dx * cx + dz * cz) / d);
+    }
+    return cost;
+  }
+
   /** The bearing, to either side of the way home, from which the fewest backs hide a held man. */
   private beside(raid: RaidView, r: PlayerView, now = NaN): { yaw: number; cost: number; here: number } {
     const home = this.attack > 0 ? Math.PI : 0;
-    const price = (a: number) => this.crowding(raid, r, Math.cos(a), Math.sin(a), SIDE.near, 0, 1.1) + 0.5 * Math.abs(Math.abs(wrap(a - home)) - 1.25);
+    const price = (a: number) => this.backs(raid, r, Math.cos(a), Math.sin(a)) + this.crowding(raid, r, Math.cos(a), Math.sin(a), SIDE.near, 0, 1.1) + 0.5 * Math.abs(Math.abs(wrap(a - home)) - 1.25);
     let yaw = home + 1.25, cost = Infinity;
     for (const side of [1, -1]) for (let k = 0; k < 7; k++) {
       const a = home + side * (0.75 + k * 0.17), c = price(a);
@@ -316,7 +326,7 @@ export class Director {
       this.finale = true;
       if (raid.players.every((p) => p.onMat)) this.play('finale', r, raid);
     }
-    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > 0.6 && raid.phase !== 'raid') {
+    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > (this.escaped ? 0.22 : 0.6) && raid.phase !== 'raid') {
       let star: PlayerView = r, close = Infinity;
       if (!this.escaped) for (const p of raid.players) {
         const far = Math.hypot(p.x - r.x, p.z - r.z) + (p.act === 'hold' ? 6 : 0);
