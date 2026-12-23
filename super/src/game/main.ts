@@ -18,7 +18,7 @@ declare const PACK_SIZE: number;
 const TICK = 1 / 60;
 const REST: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
 /** Everyone starts at the bottom. A won match goes up a step and a lost one comes down, but never back to the first. */
-const LADDER: readonly (readonly [Difficulty, RaidOptions['raiderSkill']])[] = [['first', 'basher'], ['easy', 'basher'], ['easy', 'competent'], ['normal', 'basher'], ['normal', 'competent'], ['hard', 'expert']];
+const LADDER: readonly (readonly [Difficulty, Required<RaidOptions>['raiderSkill']])[] = [['first', 'basher'], ['easy', 'basher'], ['easy', 'competent'], ['normal', 'basher'], ['normal', 'competent'], ['hard', 'expert']];
 const RAIDS = 6;
 const RANK = 'super.rank';
 
