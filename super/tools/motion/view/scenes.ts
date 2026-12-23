@@ -47,7 +47,7 @@ export const SCENES: Record<string, () => Scene> = {
   },
   evade() {
     const s = new Stage(), r = s.add(0, 0, 0, true);
-    s.at(0.4, () => s.evade(r, 'dodge', 0.1, 1)).at(1.2, () => s.evade(r, 'dodge', 0.2, -1, true)).at(2.1, () => s.evade(r, 'leap', 0.3, 1)).at(3.0, () => s.evade(r, 'slide', -1, 0.2)).at(3.9, () => s.evade(r, 'dodge', -1, 0));
+    s.at(0.4, () => s.evade(r, 'dodge', 0.1, 1)).at(1.2, () => s.evade(r, 'dodge', 0.2, -1, true)).at(2.1, () => s.evade(r, 'leap', 0.3, 1)).at(3.0, () => s.evade(r, 'dodge', -1, 0.2, true)).at(3.9, () => s.evade(r, 'dodge', -1, 0));
     return { stage: s, focus: 0, length: 4.6 };
   },
   tackles() {
@@ -59,7 +59,7 @@ export const SCENES: Record<string, () => Scene> = {
   miss() {
     const s = new Stage(), r = s.add(0, 0, 0, true);
     const f = s.add(1.9, 0.2, Math.PI, false, watch(r)), g = s.add(0.3, -2, Math.PI / 2, false, watch(r));
-    s.at(0.2, () => s.windup(f, 'ankle', r)).at(0.55, () => s.evade(r, 'leap', 0.6, 0.8)).at(1.2, () => s.windup(g, 'dash', r)).at(1.7, () => s.evade(r, 'slide', 0.2, -1));
+    s.at(0.2, () => s.windup(f, 'ankle', r)).at(0.55, () => s.evade(r, 'leap', 0.6, 0.8)).at(1.2, () => s.windup(g, 'dash', r)).at(1.7, () => s.evade(r, 'dodge', 0.2, -1, true));
     return { stage: s, focus: 0, length: 2.8 };
   },
   pile() {

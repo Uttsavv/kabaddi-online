@@ -1,10 +1,10 @@
 // Generated from super/sim by build.mjs.
-export const ACT = ['move', 'feint', 'strike', 'dodge', 'leap', 'slide', 'struggle', 'burst', 'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise', 'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench'] as const;
+export const ACT = ['move', 'feint', 'strike', 'dodge', 'leap', 'struggle', 'burst', 'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise', 'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench'] as const;
 export const LIMB = ['handL', 'handR', 'footL', 'footR'] as const;
 export const TACKLE = ['ankle', 'thigh', 'waist', 'block', 'dash'] as const;
 export const PHASE = ['intro', 'raid', 'result', 'over'] as const;
 export const RESULT = ['escape', 'caught', 'breathless', 'out', 'empty'] as const;
-export const EVADE = ['step', 'spin', 'leap', 'slide'] as const;
+export const EVADE = ['step', 'spin', 'leap'] as const;
 export const TEMPER = ['ghost', 'hothead', 'wall', 'captain', 'patient', 'rookie', 'hunter'] as const;
 export const MODE = ['raid', 'match'] as const;
 export const DIFFICULTY = ['easy', 'normal', 'hard', 'first'] as const;

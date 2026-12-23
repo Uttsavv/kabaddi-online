@@ -57,10 +57,10 @@ export class Stage {
   }
   private readonly live = new Map<Man, number>();
 
-  evade(m: Man, act: 'dodge' | 'leap' | 'slide', dirX: number, dirZ: number, spin = false) {
+  evade(m: Man, act: 'dodge' | 'leap', dirX: number, dirZ: number, spin = false) {
     const l = Math.hypot(dirX, dirZ);
     m.dirX = dirX / l; m.dirZ = dirZ / l;
-    this.begin(m, act, act === 'leap' ? 0.56 : act === 'slide' ? 0.52 : spin ? 0.44 : 0.32);
+    this.begin(m, act, act === 'leap' ? 0.56 : spin ? 0.44 : 0.32);
   }
 
   windup(m: Man, tackle: Tackle, target: Man, span = 0.35) { m.tackle = tackle; m.target = target.id; m.intent = 0.9; this.begin(m, 'windup', span); }
@@ -120,7 +120,7 @@ export class Stage {
       case 'tackle': {
         const h = TACKLE[m.tackle], t = this.men[m.target];
         const dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz);
-        const immune = t.act === 'leap' || t.act === 'slide' || t.act === 'dodge';
+        const immune = t.act === 'leap' || t.act === 'dodge';
         if (d < h.reach && !immune && t.act !== 'pinned') {
           m.offX = (-dx / d) * h.offset; m.offZ = (-dz / d) * h.offset;
           this.begin(m, 'hold');
@@ -148,11 +148,10 @@ export class Stage {
         if (rest <= 0) { this.live.delete(m); m.actHit = m.actTime; m.actSpan = m.actTime + 0.25; m.vx = m.dirX * (dash ? 5 : 1.6); m.vz = m.dirZ * (dash ? 5 : 1.6); if (dash) m.charge = 0.01; } else this.live.set(m, rest);
         break;
       }
-      case 'dodge': case 'leap': case 'slide': {
-        const t = Math.min(1, m.actTime / m.actSpan), dist = m.act === 'leap' ? 2.9 : m.act === 'slide' ? 3 : m.actSpan > 0.4 ? 2.1 : 1.9;
+      case 'dodge': case 'leap': {
+        const t = Math.min(1, m.actTime / m.actSpan), dist = m.act === 'leap' ? 2.9 : m.actSpan > 0.4 ? 2.1 : 1.9;
         const v = (dist / m.actSpan) * (m.act === 'leap' ? 1 : 1.7 - 1.4 * t);
         m.vx = m.dirX * v; m.vz = m.dirZ * v; m.y = m.act === 'leap' ? 4 * 1.05 * t * (1 - t) : 0;
-        if (m.act === 'slide') m.yaw += Math.max(-14 * dt, Math.min(14 * dt, wrap(Math.atan2(m.dirZ, m.dirX) - m.yaw)));
         if (t >= 1) { m.y = 0; const s = Math.hypot(m.vx, m.vz), k = Math.min(1, 5.4 / s); m.vx *= k; m.vz *= k; this.begin(m, 'move'); }
         break;
       }

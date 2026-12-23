@@ -258,7 +258,7 @@ impl Sim {
         let ri = self.raider as usize;
         let immune = self.immune(self.p[i].tackle);
         let room = self.holders() < T.max_holders as usize;
-        let near_miss = matches!(self.r().act, Act::Dodge | Act::Leap | Act::Slide);
+        let near_miss = matches!(self.r().act, Act::Dodge | Act::Leap);
         let raid = self.phase == Phase::Raid;
         let r = self.p[ri];
         let p = &mut self.p[i];

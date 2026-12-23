@@ -135,7 +135,6 @@ pub struct Tune {
     pub step: Evade,
     pub spin: Evade,
     pub leap: Evade,
-    pub slide: Evade,
     pub evade_stamina: f32,
     pub stamina_regen: f32,
 
@@ -332,7 +331,6 @@ pub const GAME: Tune = Tune {
     step: Evade { span: 0.32, distance: 1.9, safe: 0.2, height: 0.0 },
     spin: Evade { span: 0.44, distance: 2.1, safe: 0.3, height: 0.0 },
     leap: Evade { span: 0.56, distance: 2.9, safe: 0.12, height: 1.05 },
-    slide: Evade { span: 0.52, distance: 3.0, safe: 0.12, height: 0.0 },
     evade_stamina: 0.26,
     stamina_regen: 0.27,
 

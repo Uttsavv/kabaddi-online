@@ -47,7 +47,7 @@ knobs! {
     [defender.forward] [defender.accel] [defender.turn_run]
     [tap_range] [tap_lunge] [tap_speed] [tap_recover_hit] [tap_recover_miss] [hand_reach] [foot_reach]
     [feint_time] [feint_sell] [feint_range] [feint_speed] [feint_stale] [bite_windup] [bite_whiff]
-    [step.distance] [step.span] [spin.distance] [leap.distance] [leap.height] [slide.distance] [evade_stamina] [stamina_regen]
+    [step.distance] [step.span] [spin.distance] [leap.distance] [leap.height] [evade_stamina] [stamina_regen]
     [phantom_ticks] [phantom_flow] [phantom_raider] [stop_tap] [stop_grab] [stop_burst] [finish_ticks] [finish_flow]
     [breath] [feint_burn] [held_burn] [awake_burn]
     [meter_tag] [meter_phantom] [awake_time] [awake_speed] [awake_range] [awake_strength]

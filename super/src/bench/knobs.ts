@@ -16,7 +16,7 @@ const GROUPS: Record<string, readonly Row[]> = {
   ],
   'Evade': [
     ['step.distance', 'Sidestep length', 0.5, 4, 0.05, m], ['step.span', 'Sidestep time', 0.12, 0.8, 0.01, s], ['spin.distance', 'Spin length', 0.5, 4, 0.05, m], ['leap.distance', 'Leap length', 1, 5, 0.05, m], ['leap.height', 'Leap height', 0.3, 2, 0.05, m],
-    ['slide.distance', 'Slide length', 1, 5, 0.05, m], ['evade_stamina', 'Stamina cost', 0, 1, 0.01], ['stamina_regen', 'Stamina back per second', 0, 1, 0.01],
+    ['evade_stamina', 'Stamina cost', 0, 1, 0.01], ['stamina_regen', 'Stamina back per second', 0, 1, 0.01],
   ],
   'Slow motion': [
     ['phantom_ticks', 'Phantom length', 0, 150, 1, tk], ['phantom_flow', 'Phantom flow', 0.05, 1, 0.01, x], ['phantom_raider', 'Raider speed in it', 0.1, 1, 0.01, x], ['stop_tap', 'Hit stop, tap', 0, 20, 1, tk],

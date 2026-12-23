@@ -77,6 +77,7 @@ export class Hud {
   private role: Role | null = null;
   private phase: SimView['phase'] = 'over';
   /** What the player has already done, so each lesson shows until it is learnt and never again. */
+  private result: End['result'] = 'empty';
   private readonly learned = new Set<Skill>(SKILLS.filter((s) => (localStorage.getItem(KNOWN) ?? '').split(' ').includes(s)));
 
   show(on: boolean): void {
@@ -121,7 +122,7 @@ export class Hud {
     this.relabel(held ? 'held' : !raiding ? 'defend' : self.act === 'feint' ? 'fake' : 'raid');
     this.pads.attack.style.setProperty('--charge', String(self.act === 'feint' || self.act === 'windup' ? self.charge : 0));
     const now = held && v.heave > BEAT;
-    if (held) this.beat.style.scale = String(1 + 1.3 * (1 - v.heave));
+    if (held) this.beat.style.scale = String(1 + 0.55 * (1 - v.heave));
     this.beat.classList.toggle('now', now);
     this.pull.classList.toggle('on', r.act === 'struggle');
     if (r.act === 'struggle') this.pullFill.style.scale = `${raiding ? v.struggle : 1 - v.struggle} 1`;
@@ -173,9 +174,13 @@ export class Hud {
   /** A light for every player: lit on the mat, ringed while a touch hangs over him, dark when out. */
   private men(v: SimView, side: 0 | 1): void {
     for (const p of v.players) {
-      const light = this.lights[p.side === side ? 0 : 1]![p.slot]!, state = !p.onMat ? 'out' : p.touched && v.phase === 'raid' ? 'risk' : 'in';
+      const light = this.lights[p.side === side ? 0 : 1]![p.slot]!, state = !p.onMat || (v.phase === 'result' && this.falls(p)) ? 'out' : p.touched && v.phase === 'raid' ? 'risk' : 'in';
       if (light.className !== state) light.className = state;
     }
+  }
+
+  private falls(p: SimPlayer): boolean {
+    return this.result === 'escape' ? p.touched : p.raider && this.result !== 'empty';
   }
 
   private relabel(role: Role): void {
@@ -211,6 +216,7 @@ export class Hud {
       case 'raidEnd': {
         const [title, sub] = ending(e, v.players[v.raider]!, v.tags, raiding), won = (e.result === 'escape' || e.result === 'empty') === raiding;
         this.shout(e.superRaid ? 'SUPER RAID' : e.superTackle ? 'SUPER TACKLE' : title, sub, won ? 'good' : 'lost', 9, 2.5);
+        this.result = e.result;
         if (raiding && e.result === 'escape') this.learn('home');
         break;
       }
@@ -250,10 +256,10 @@ export class Hud {
     const knows = (s: Skill): boolean => this.learned.has(s), home = r.x * (v.raidingSide ? -1 : 1) < 0.3;
     if (v.phase !== 'raid') say = '';
     else if (raiding) {
-      if (r.act === 'struggle') { say = 'Pull for home. Tap Twist when the ring closes'; if (v.heave > BEAT) ask = 'attack'; }
+      if (r.act === 'struggle') { say = 'Tap Twist when the ring closes'; if (v.heave > BEAT) ask = 'attack'; }
       else if (threat && !knows('dodge')) { say = 'They are coming. Dodge!'; ask = 'evade'; }
       else if (Math.abs(r.z) > COURT.halfWidth - (v.lobbiesOpen ? 0 : COURT.lobby) - 0.5) say = 'Careful, over the red line is out';
-      else if (v.tags && !knows('home')) say = 'Get home! They are out only if you make it back';
+      else if (v.tags && !knows('home')) say = 'Get home! Then they are out';
       else if (v.tags) say = '';
       else if (home && !knows('home')) say = 'Go over the middle line';
       else if (!knows('touch')) { say = near ? 'Tap Touch' : 'Get close to a defender'; if (near) ask = 'attack'; }

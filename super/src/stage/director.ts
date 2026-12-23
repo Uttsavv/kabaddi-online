@@ -54,7 +54,7 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), M = new THREE.Matrix4(),
 const stature = (p: PlayerView): number => {
   switch (p.act) {
     case 'down': case 'pinned': return 0.5;
-    case 'slide': case 'tackle': case 'whiff': case 'blown': return 1.1;
+    case 'tackle': case 'whiff': case 'blown': return 1.1;
     default: return 1.9;
   }
 };

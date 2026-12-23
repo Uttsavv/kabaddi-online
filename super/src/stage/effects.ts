@@ -315,7 +315,7 @@ export class Effects {
         t.ghostAt = now + 0.05;
         this.ghosts.spawn(i, c, 0.28, 0.85);
       }
-    } else if (p.act === 'dodge' || p.act === 'leap' || p.act === 'slide') {
+    } else if (p.act === 'dodge' || p.act === 'leap') {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       this.strikeTrail(p, 'footL', w, k, 0.03, now, 0.3, 1.1, 0.16);
       this.strikeTrail(p, 'footR', w, k, 0.03, now, 0.3, 1.1, 0.16);
@@ -323,7 +323,6 @@ export class Effects {
         t.ghostAt = now + 0.08;
         this.ghosts.spawn(i, k, 0.3, 0.65);
       }
-      if (p.act === 'slide' && now > t.skidAt) this.skid(p, t, now, 0.35);
     } else if (p.act === 'tackle') {
       this.strikeTrail(p, 'handL', w, c, 0.03, now, 0.3, 1.1, 0.12);
       this.strikeTrail(p, 'handR', w, c, 0.03, now, 0.3, 1.1, 0.12);

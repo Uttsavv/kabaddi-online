@@ -3,7 +3,7 @@ use crate::wire::codes;
 
 codes! {
     pub enum Act {
-        Move = "move", Feint = "feint", Strike = "strike", Dodge = "dodge", Leap = "leap", Slide = "slide",
+        Move = "move", Feint = "feint", Strike = "strike", Dodge = "dodge", Leap = "leap",
         Struggle = "struggle", Burst = "burst", Windup = "windup", Tackle = "tackle", Whiff = "whiff", Hold = "hold",
         Blown = "blown", Stagger = "stagger", Down = "down", Rise = "rise", Pinned = "pinned", Awaken = "awaken",
         Celebrate = "celebrate", Dejected = "dejected", Ready = "ready", Bench = "bench",
@@ -12,7 +12,7 @@ codes! {
     pub enum TackleKind { Ankle = "ankle", Thigh = "thigh", Waist = "waist", Block = "block", Dash = "dash" }
     pub enum Phase { Intro = "intro", Raid = "raid", Result = "result", Over = "over" }
     pub enum Outcome { Escape = "escape", Caught = "caught", Breathless = "breathless", Out = "out", Empty = "empty" }
-    pub enum EvadeKind { Step = "step", Spin = "spin", Leap = "leap", Slide = "slide" }
+    pub enum EvadeKind { Step = "step", Spin = "spin", Leap = "leap" }
     pub enum Mode { Raid = "raid", Match = "match" }
     pub enum Difficulty { Easy = "easy", Normal = "normal", Hard = "hard", First = "first" }
     pub enum Skill { Idle = "idle", Basher = "basher", Competent = "competent", Expert = "expert" }
