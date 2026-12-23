@@ -7,7 +7,7 @@ const GROUPS: Record<string, readonly Row[]> = {
     ['raider.turn_run', 'Turn rate running', 2, 20, 0.5], ['awake_speed', 'Awakened speed', 1, 2, 0.05, x],
   ],
   'Tap': [
-    ['tap_range', 'Range', 1, 4, 0.05, m], ['tap_lunge', 'Lunge length', 0.3, 3, 0.05, m], ['tap_speed', 'Lunge speed', 4, 25, 0.5, ms], ['hand_reach', 'Hand reach', 0.5, 2, 0.02, m], ['foot_reach', 'Foot reach', 0.5, 2, 0.02, m], ['toe_from', 'Toe touch from', 1, 3, 0.05, m],
+    ['tap_range', 'Range', 1, 4, 0.05, m], ['tap_lunge', 'Lunge length', 0.3, 3, 0.05, m], ['tap_speed', 'Lunge speed', 4, 25, 0.5, ms], ['hand_reach', 'Hand reach', 0.5, 2, 0.02, m], ['foot_reach', 'Foot reach', 0.5, 2, 0.02, m], ['toe_from', 'Toe touch from', 1, 3, 0.05, m],['mark_keep', 'Mark stays on a man', 0, 1, 0.05],
     ['tap_recover_hit', 'Recovery after a hit', 0.05, 0.8, 0.01, s], ['tap_recover_miss', 'Recovery after a miss', 0.05, 1, 0.01, s],
   ],
   'Feint': [

@@ -81,7 +81,8 @@ impl World {
                 continue;
             }
             let ripe = if matches!(d.act, Act::Windup | Act::Whiff | Act::Stagger) { 0.3 } else { 0.0 };
-            let score = dist / range + off / cone * 0.9 - ripe;
+            let kept = if self.mark == i as i8 { T.mark_keep } else { 0.0 };
+            let score = dist / range + off / cone * 0.9 - ripe - kept;
             if score < best_score {
                 best_score = score;
                 best = Some(i);
@@ -126,11 +127,13 @@ impl Sim {
             } else {
                 self.settle(dt);
             }
+            self.w.mark = NOBODY;
             return;
         }
         if self.config.powers && self.r().buf_awaken > 0 && self.meter[self.raiding as usize] >= 1.0 && !matches!(self.r().act, Act::Pinned | Act::Awaken) {
             self.awaken();
         }
+        self.w.mark = self.marked().map_or(NOBODY, |i| i as i8);
         match self.r().act {
             Act::Move | Act::Ready => {
                 if !self.raider_choices() {
@@ -282,9 +285,7 @@ impl Sim {
             r.lean = -T.lean_grace;
             let hit = T.tap_startup_ticks as f32 * TICK;
             r.start(Act::Strike, hit + T.tap_active + T.tap_recover_miss, hit);
-            let aim = self.aim();
-            let range = T.tap_range + 0.5;
-            let target = self.pick(aim, range, PI, 0);
+            let target = usize::try_from(self.mark).ok().or_else(|| self.pick(self.aim(), T.tap_range + 0.5, PI, 0));
             let limb = self.reaching(target);
             let r = self.rm();
             r.target = target.map_or(NOBODY, |t| t as i8);
@@ -292,6 +293,19 @@ impl Sim {
             return true;
         }
         false
+    }
+
+    fn within_reach(&self) -> Option<usize> {
+        let steering = self.r().wish.len() > 0.3;
+        self.pick(self.aim(), self.tap_range(), if steering { 1.9 } else { PI }, 0)
+    }
+
+    fn marked(&self) -> Option<usize> {
+        match self.r().act {
+            Act::Move | Act::Ready | Act::Feint | Act::Dodge | Act::Leap => self.within_reach(),
+            Act::Strike => usize::try_from(self.r().target).ok().filter(|&t| !self.p[t].touched),
+            _ => None,
+        }
     }
 
     fn aim(&self) -> V2 {
@@ -327,8 +341,7 @@ impl Sim {
             return;
         }
         if !input.attack {
-            let steering = self.r().wish.len() > 0.3;
-            let near = self.pick(self.aim(), self.tap_range(), if steering { 1.5 } else { PI }, 0).is_some();
+            let near = self.mark != NOBODY;
             let r = self.rm();
             r.charge = 0.0;
             if near {
@@ -438,11 +451,10 @@ impl Sim {
 
     fn launch_tap(&mut self) {
         let aim = self.aim();
-        let steering = self.r().wish.len() > 0.3;
         let range = self.tap_range();
         let reaching = self.r().act == Act::Strike && self.r().act_t > 0.0;
         let meant = usize::try_from(self.r().target).ok().filter(|&t| reaching && self.p[t].active() && (self.p[t].pos - self.r().pos).len() < range);
-        let target = meant.or_else(|| self.pick(aim, range, if steering { 1.9 } else { PI }, 0));
+        let target = meant.or_else(|| self.within_reach());
         let mut dir = aim;
         let mut run = 0.7;
         let limb = if reaching { self.r().limb } else { self.reaching(target) };

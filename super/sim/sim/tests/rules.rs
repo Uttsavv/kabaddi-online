@@ -994,3 +994,27 @@ fn a_held_man_goes_down_within_a_second_and_a_bit_and_crawls_for_the_line() {
         assert!(s.p[0].pos.x < from - 0.05, "from {z}: {from:?} to {}", s.p[0].pos.x);
     }
 }
+
+#[test]
+fn a_touch_goes_to_the_marked_man_and_the_mark_does_not_flit() {
+    let mut s = quiet(Mode::Raid, 2);
+    cross(&mut s);
+    s.w.tags = 1;
+    s.w.stood = true;
+    put(&mut s, 0, v2(4.0, 0.0));
+    let men: Vec<usize> = (7..14).filter(|&i| s.p[i].on_mat).collect();
+    put(&mut s, men[0], v2(5.3, 0.6));
+    put(&mut s, men[1], v2(5.3, -0.6));
+    let mut seen = Vec::new();
+    for t in 0..24 {
+        let mut drift = STILL;
+        drift[0] = Some(Input { stick: v2(0.35, if t % 4 < 2 { 0.12 } else { -0.12 }), ..Input::default() });
+        run(&mut s, &drift, 1);
+        seen.push(s.w.mark);
+    }
+    let man = s.w.mark;
+    assert!(man != NOBODY && seen.iter().all(|&m| m == man), "{seen:?}");
+    let mut events = run(&mut s, &press(0, true, false), 2);
+    events.extend(run(&mut s, &STILL, 12));
+    assert_eq!(events.iter().find(|e| e.kind == EventKind::Tag).unwrap().target, man);
+}

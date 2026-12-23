@@ -28,7 +28,7 @@ interface Lesson { ask?: Button; hold?: boolean; toward?: readonly [x: number, z
 /** What the floor should show: the player a touch or grab would land on, or -1, and a heading to go along. */
 interface Cue { target: number; way: number | null }
 
-const TOUCH = 2.2, GRAB = 1.75, BREATH = 12, SQUAD = 7;
+const GRAB = 1.75, BREATH = 12, SQUAD = 7;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
 /** A raider this near the middle line can step home before anyone gets a grip. */
@@ -156,7 +156,7 @@ export class Hud {
     toggle(this.beat, 'now', now);
     toggle(this.pull, 'on', live && r.act === 'struggle');
     if (r.act === 'struggle') this.pullFill.style.scale = `${raiding ? v.struggle : 1 - v.struggle} 1`;
-    const prey = !live || held ? null : raiding ? this.reachable(v, r) : this.grabbable(r, self);
+    const prey = !live || held ? null : raiding ? v.players[v.mark] ?? null : this.grabbable(r, self);
     const threat = live && raiding && !held && v.players.some((p) => p.side !== r.side && (p.act === 'windup' || p.act === 'tackle') && Math.hypot(p.x - r.x, p.z - r.z) < 2.8);
     const lesson: Lesson = live ? this.lesson(v, r, self, raiding, prey !== null, threat) : {};
     toggle(attack, 'hot', prey !== null && !threat && lesson.toward === undefined);
@@ -251,18 +251,6 @@ export class Hud {
   }
 
   /** Whoever a touch would reach right now. */
-  private reachable(v: SimView, r: SimPlayer): SimPlayer | null {
-    let best: SimPlayer | null = null, score = Infinity;
-    for (const p of v.players) {
-      if (p.side === r.side || !p.onMat || p.touched) continue;
-      const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
-      if (d > TOUCH) continue;
-      const s = d - 0.6 * ((dx * Math.cos(r.yaw) + dz * Math.sin(r.yaw)) / (d || 1)) - (p.bit ? 1 : 0);
-      if (s < score) { score = s; best = p; }
-    }
-    return best;
-  }
-
   private grabbable(r: SimPlayer, self: SimPlayer): SimPlayer | null {
     return self.act === 'move' && Math.hypot(r.x - self.x, r.z - self.z) < GRAB ? r : null;
   }
