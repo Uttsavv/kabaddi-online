@@ -69,9 +69,10 @@ export class Hud {
   private readonly breathCount = el('breath-count');
   private readonly teams = [...document.querySelectorAll<HTMLElement>('.team')].map((team) => ({
     points: team.querySelector('b')!,
-    pending: team.querySelector('em')!,
     men: Array.from({ length: SQUAD }, () => team.querySelector('.men')!.appendChild(document.createElement('i'))),
   }));
+  /** Points that count only if you get home. */
+  private readonly promised = el('promised');
   private readonly raids = el('raids');
   private readonly points = el('points');
   private readonly said = el('said');
@@ -185,14 +186,12 @@ export class Hud {
       const state = !p.onMat || (v.phase === 'result' && this.falls(p)) ? 'out' : p.touched && v.phase === 'raid' ? 'risk' : 'in';
       if (man.className !== state) man.className = state;
     }
-    const pending = v.phase === 'raid' ? v.tags + (v.bonusTaken ? 1 : 0) : 0;
+    const pending = v.phase === 'raid' && v.raidingSide === side ? v.tags + (v.bonusTaken ? 1 : 0) : 0;
     if (pending !== this.pending) {
       this.pending = pending;
-      const { pending: node } = this.teams[v.raidingSide === side ? 0 : 1]!;
-      for (const t of this.teams) {
-        toggle(t.pending, 'lost', !pending && v.phase === 'result' && this.result !== 'escape' && t.pending.classList.contains('on'));
-        t.pending.classList.remove('on');
-      }
+      const node = this.promised;
+      toggle(node, 'lost', !pending && v.phase === 'result' && this.result !== 'escape' && node.classList.contains('on'));
+      node.classList.remove('on');
       if (pending) { node.textContent = `+${pending}`; replay(node, 'on'); }
     }
     const score = `${v.score[side]} ${v.score[side ? 0 : 1]} ${v.raidNumber}`;
@@ -231,7 +230,7 @@ export class Hud {
       case 'dodge': if (e.actor === self.id && !raiding) this.learn('block'); break;
       case 'zone': 
         if (!raiding) break;
-        this.banner.show({ text: 'ZONE', span: ZONE_WORD, at: 0.32, tall: 0.46, color: ICE });
+        this.banner.show({ text: 'ZONE', span: ZONE_WORD, at: 0.2, tall: 0.3, color: ICE });
         this.wordUntil = v.tick + ZONE_WORD * 60;
         break;
       case 'raidEnd': {
