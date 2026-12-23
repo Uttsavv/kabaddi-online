@@ -47,6 +47,11 @@ function ending(e: End, r: SimPlayer, tags: number, mine: boolean): Words {
   }
 }
 
+const TWIST = 'Tap Twist when the ring closes', DODGE = 'They are coming. Dodge!', EDGE = 'Careful, over the red line is out';
+const URGENT: ReadonlySet<string> = new Set([TWIST, DODGE, EDGE]);
+/** Ticks a line stays up before one that can wait takes its place. */
+const READING = 90;
+
 /** Only transforms, opacity, class names and short words change during play. */
 export class Hud {
   private readonly root = el('hud');
@@ -74,6 +79,7 @@ export class Hud {
   private shownPoints = -1;
   private shownScore = '';
   private hinted = '';
+  private hintedAt = 0;
   private role: Role | null = null;
   private phase: SimView['phase'] = 'over';
   /** What the player has already done, so each lesson shows until it is learnt and never again. */
@@ -256,9 +262,9 @@ export class Hud {
     const knows = (s: Skill): boolean => this.learned.has(s), home = r.x * (v.raidingSide ? -1 : 1) < 0.3;
     if (v.phase !== 'raid') say = '';
     else if (raiding) {
-      if (r.act === 'struggle') { say = 'Tap Twist when the ring closes'; if (v.heave > BEAT) ask = 'attack'; }
-      else if (threat && !knows('dodge')) { say = 'They are coming. Dodge!'; ask = 'evade'; }
-      else if (Math.abs(r.z) > COURT.halfWidth - (v.lobbiesOpen ? 0 : COURT.lobby) - 0.5) say = 'Careful, over the red line is out';
+      if (r.act === 'struggle') { say = TWIST; if (v.heave > BEAT) ask = 'attack'; }
+      else if (threat && !knows('dodge')) { say = DODGE; ask = 'evade'; }
+      else if (Math.abs(r.z) > COURT.halfWidth - (v.lobbiesOpen ? 0 : COURT.lobby) - 0.5) say = EDGE;
       else if (v.tags && !knows('home')) say = 'Get home! Then they are out';
       else if (v.tags) say = '';
       else if (home && !knows('home')) say = 'Go over the middle line';
@@ -272,8 +278,10 @@ export class Hud {
     } else if (!knows('block')) { say = 'Move and tap Block to jump across their way home'; if (v.tags) ask = 'evade'; }
     for (const b of ['attack', 'evade'] as const) this.pads[b].classList.toggle('ask', ask === b);
     if (this.callUntil) say = '';
-    if (say === this.hinted) return;
+    const read = v.tick - this.hintedAt;
+    if (say === this.hinted || (say && this.hinted && !URGENT.has(say) && read >= 0 && read < READING)) return;
     this.hinted = say;
+    this.hintedAt = v.tick;
     if (say) this.hint.textContent = say;
     this.hint.classList.toggle('on', say !== '');
   }
