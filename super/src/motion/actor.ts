@@ -322,6 +322,7 @@ export class Actor {
       case 'feint':
         this.searchIn = 0;
         this.halflife = 0.1;
+        this.dodged = was === 'dodge';
         break;
       case 'ready': {
         const c = this.pick('ready', () => 0);
@@ -475,7 +476,7 @@ export class Actor {
     const m = this.mirror ? -1 : 1;
     let cx = inLoco ? db.vel[frame * 3] * m : 0, cz = inLoco ? db.vel[frame * 3 + 1] : 0;
     const off = Math.hypot(cx * this.rate * this.stride - lvx, cz * this.rate * this.stride - lvz);
-    if (inLoco && off > 1.4 + speed * 0.12) this.searchIn = Math.min(this.searchIn, 0.03);
+    if (inLoco && !(this.dodged && p.actTime < 0.15) && off > 1.4 + speed * 0.12) this.searchIn = Math.min(this.searchIn, 0.03);
     if (!inLoco || (this.searchIn <= 0 && budget.searches > 0) || this.time > this.clip.n - 4) {
       budget.searches--;
       this.searchIn = 0.13 + this.rng.next() * 0.07;
@@ -923,6 +924,7 @@ export class Actor {
   }
   private wrestleWeight = 0;
   private crouch = 0;
+  private dodged = false;
   private sit = 0;
   private sway = 0;
   private pushSide = 0;
