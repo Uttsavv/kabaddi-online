@@ -276,7 +276,7 @@ pub fn shared() -> &'static Tune {
 pub const GAME: Tune = Tune {
     court: Court { half_length: 6.5, half_width: 5.0, lobby: 1.0, baulk: 3.75, bonus: 4.75 },
     body: 0.34,
-    brush_speed: 3.5,
+    brush_speed: 1.6,
     edge: 0.5,
     edge_speed: 0.6,
     lean_push: 0.8,

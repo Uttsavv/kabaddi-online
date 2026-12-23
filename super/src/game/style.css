@@ -55,6 +55,7 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 #awaken { right: calc(var(--r) + 6px); bottom: calc(var(--b) + 134px); width: 72px; height: 72px; font-size: 13px; opacity: .6; }
 #awaken::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--violet) calc(var(--meter, 0) * 360deg), #f7f4ee30 0); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); }
 #awaken.ready { opacity: 1; background: #6a35e0e0; animation: throb .5s infinite alternate ease-in-out; }
+#hud.still :is(.pad, #breath, #stick) { opacity: 0; transition: opacity .3s; }
 @keyframes throb { to { scale: 1.1; } }
 #stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
 #stick.on { opacity: 1; }

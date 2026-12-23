@@ -159,6 +159,18 @@ fn all_out_is_worth_two_and_brings_everyone_back() {
 }
 
 #[test]
+fn leaning_into_a_man_is_a_touch_even_at_a_walk() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(2.0, 0.0));
+    put(&mut s, 7, v2(2.9, 0.0));
+    s.w.p[7].yaw = 0.0;
+    s.w.p[7].brain.nerve = 0.0;
+    run(&mut s, &hold(0, v2(0.45, 0.0), false), 40);
+    assert!(s.p[7].touched);
+}
+
+#[test]
 fn a_defender_over_the_line_is_out() {
     let mut s = quiet(Mode::Match, 7);
     cross(&mut s);

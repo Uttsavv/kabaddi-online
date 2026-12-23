@@ -64,6 +64,7 @@ export class Hud {
     this.breath.style.setProperty('--left', v.breath.toFixed(3));
     this.breathBox.classList.toggle('low', v.breath < 0.3 && v.phase === 'raid');
     this.breathBox.classList.toggle('burn', r.act === 'charge');
+    this.root.classList.toggle('still', v.phase !== 'raid' && v.phase !== 'intro');
     const points = v.phase === 'raid' ? v.tags + (v.bonusTaken ? 1 : 0) : 0;
     if (points !== this.shownPoints) {
       this.shownPoints = points;
