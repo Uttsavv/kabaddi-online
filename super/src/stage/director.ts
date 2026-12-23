@@ -326,7 +326,7 @@ export class Director {
       this.finale = true;
       if (raid.players.every((p) => p.onMat)) this.play('finale', r, raid);
     }
-    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > 0.6 && raid.phase !== 'raid') {
+    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > (this.escaped ? 0.22 : 0.6) && raid.phase !== 'raid') {
       let star: PlayerView = r, close = Infinity;
       if (!this.escaped) for (const p of raid.players) {
         const far = Math.hypot(p.x - r.x, p.z - r.z) + (p.act === 'hold' ? 6 : 0);

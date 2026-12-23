@@ -77,6 +77,14 @@ impl Sim {
         if self.p[ri].act != Act::Struggle {
             let up = if self.p[ri].act == Act::Pinned { T.fall_time } else { -T.get_up };
             self.low = sat(self.low + dt / up);
+            if self.p[ri].act == Act::Pinned {
+                let drag = (T.pin_clear - self.p[ri].pos.x).clamp(0.0, T.pin_haul * dt);
+                for i in 0..PLAYERS {
+                    if i == ri || self.p[i].act == Act::Hold {
+                        self.w.p[i].pos.x += drag;
+                    }
+                }
+            }
             return;
         }
         let foes = self.defenders();
