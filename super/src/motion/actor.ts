@@ -302,7 +302,7 @@ export class Actor {
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (1.5 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') this.nerve.hit(dx / d, dz / d, 1.6 * smooth(d, 2.2, 0.7), true);
       else if (foe && o.act === 'burst' && fresh) this.nerve.hit(dx / d, dz / d, 2.6 * smooth(d, 2.4, 0.8), false);
-      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.hit(o.dirX, o.dirZ, 2.4, false);
+      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.hit(o.dirX, o.dirZ, 1.6, false);
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
         const close = ((o.vx - p.vx) * dx + (o.vz - p.vz) * dz) / d;
         if (close > 1.2) this.nerve.hit(dx / d, dz / d, Math.min(1.2, close * 0.25) * dt * 12, false);
@@ -756,7 +756,7 @@ export class Actor {
     this.breathe(p, dt);
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 : 0) - this.wrestleWeight) * damp(0.06, dt);
-    if (this.wrestleWeight > 0.02) this.strain();
+    if (this.wrestleWeight > 0.02) this.strain(dt);
     b.human(J.spine1, J.clavL);
 
     this.feet(p, dt, jumped, grounded);
@@ -913,16 +913,19 @@ export class Actor {
   }
 
   /** Turns the trunk toward the way out and heaves. */
-  private strain() {
+  private strain(dt: number) {
     const b = this.body, w = this.wrestleWeight;
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
-    const heave = Math.sin(this.clock * 5.1 + this.seed * 6), off = clamp(wrap(this.theta - Math.atan2(v0[0], v0[2])), -1.2, 1.2);
-    qaxis(q0, 0, 0, 1, 0, (off * 0.7 + 0.24 * Math.sin(this.clock * 3.7 + this.seed * 9)) * w);
+    const heave = Math.sin(this.clock * 5.1 + this.seed * 6), upright = smooth(Math.hypot(v0[0], v0[2]), 0.25, 0.7), off = clamp(wrap(this.theta - Math.atan2(v0[0], v0[2])), -1.2, 1.2) * upright;
+    this.squaring = w < 0.1 ? off : this.squaring + (off - this.squaring) * damp(0.06, dt);
+    qaxis(q0, 0, 0, 1, 0, (this.squaring * 0.7 + 0.24 * Math.sin(this.clock * 3.7 + this.seed * 9)) * w);
     b.swing(J.spine1, J.thighL, q0);
-    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), (0.16 + 0.13 * heave) * w);
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), (0.16 + 0.13 * heave) * upright * w);
     b.swing(J.spine1, J.thighL, q0);
   }
   private wrestleWeight = 0;
+  /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
+  private squaring = 0;
   private crouch = 0;
   private dodged = false;
   private sit = 0;
@@ -961,9 +964,12 @@ export class Actor {
       const cramped = Math.max(0, b.arm * 0.62 - Math.hypot(x, y, z));
       x += (fx * 0.8 + lx * m * 0.5) * cramped * 1.5; y -= 0.35 * cramped * 1.5; z += (fz * 0.8 + lz * m * 0.5) * cramped * 1.5;
       x += b.p[a * 3]; y += b.p[a * 3 + 1]; z += b.p[a * 3 + 2];
-      const at = this.shoving, i = e * 3, ease = this.wrestleWeight < 0.1 ? 1 : damp(0.045, dt);
+      const at = this.shoving, i = e * 3, ease = this.wrestleWeight < 0.1 ? 1 : damp(0.08, dt);
       at[i] += (x - b.p[0] - at[i]) * ease; at[i + 1] += (y - b.p[1] - at[i + 1]) * ease; at[i + 2] += (z - b.p[2] - at[i + 2]) * ease;
-      b.limb(a, lerp(b.p[h], b.p[0] + at[i], w), lerp(b.p[h + 1], b.p[1] + at[i + 1], w), lerp(b.p[h + 2], b.p[2] + at[i + 2], w), lx * m, -0.6, lz * m, 0.8 * w, 0.985);
+      x = lerp(b.p[h], b.p[0] + at[i], w); y = lerp(b.p[h + 1], b.p[1] + at[i + 1], w); z = lerp(b.p[h + 2], b.p[2] + at[i + 2], w);
+      const tight = this.wrestleWeight * Math.max(0, b.arm * 0.55 - Math.hypot(x - b.p[a * 3], y - b.p[a * 3 + 1], z - b.p[a * 3 + 2]));
+      x += (fx * 0.8 + lx * m * 0.5) * tight * 1.5; y -= 0.35 * tight * 1.5; z += (fz * 0.8 + lz * m * 0.5) * tight * 1.5;
+      b.limb(a, x, y, z, lx * m, -0.6, lz * m, 0.8 * w, 0.985);
     }
   }
 

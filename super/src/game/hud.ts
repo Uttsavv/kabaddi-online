@@ -153,7 +153,7 @@ export class Hud {
     this.relabel(held ? 'held' : !raiding ? 'defend' : self.act === 'feint' ? 'fake' : 'raid');
     this.pads.attack.style.setProperty('--charge', String(self.act === 'feint' || self.act === 'windup' ? self.charge : 0));
     const now = held && v.heave > BEAT;
-    if (held) this.beat.style.scale = String(1 + 0.55 * (1 - v.heave));
+    if (held) this.beat.style.scale = String(1 + 0.4 * (1 - v.heave));
     this.beat.classList.toggle('now', now);
     this.pull.classList.toggle('on', r.act === 'struggle');
     if (r.act === 'struggle') this.pullFill.style.scale = `${raiding ? v.struggle : 1 - v.struggle} 1`;

@@ -29,7 +29,7 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 #tags span { font-size: 16px; font-weight: 800; }
 #tags.on { opacity: 1; animation: slam .2s cubic-bezier(.1, .9, .2, 1); }
 
-#breath { position: absolute; max-height: 320px; right: calc(var(--r) + 8px); top: var(--t); bottom: calc(var(--b) + 138px); width: 46px; padding: 8px 0 7px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 6px; border-radius: 4px; background: var(--plate); font-stretch: var(--narrow); --fill: var(--ink); }
+#breath { position: absolute; max-height: 320px; right: calc(var(--r) + 8px); top: var(--t); bottom: calc(var(--b) + 148px); width: 46px; padding: 8px 0 7px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 6px; border-radius: 4px; background: var(--plate); font-stretch: var(--narrow); --fill: var(--ink); }
 #breath b { font-size: 32px; font-weight: 900; line-height: .85; font-variant-numeric: tabular-nums; color: var(--fill); }
 #breath span { font-size: 14px; font-weight: 800; }
 #breath div { position: relative; width: 16px; border-radius: 3px; background: #2a2f38; overflow: hidden; }
