@@ -130,7 +130,7 @@ export class Floor {
         if (d < best) { best = d; pick = i; }
       }
       if (!live || !w || !p.onMat) continue;
-      if (p.touched && p.act !== 'hold') this.mark(KIND.ring, p.x, p.z, 0, 0.5, 0.5, 0.04, 0.6, team.hot, 1);
+      if (p.touched && !held) this.mark(KIND.ring, p.x, p.z, 0, 0.5, 0.5, 0.04, 0.6, team.hot, 1);
       if (P[follow] && !P[follow]!.raider && i !== follow) continue;
       const winding = p.act === 'windup', coil = held ? 0 : winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
       if (coil > 0.02) {

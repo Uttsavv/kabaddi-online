@@ -472,7 +472,7 @@ pub const GAME: Tune = Tune {
     grip_open: 0.15,
     grip_join: 0.1,
     pile_reach: 0.95,
-    pile_ring: 1.7,
+    pile_ring: 2.3,
     pile_back: 3.0,
     pile_lane: 1.5,
     rally: 0.35,
