@@ -30,8 +30,6 @@ const K = {
   sweat: look({ cell: CELL.drops, face: FACE.velocity, drag: 1.4, gravity: 9, stretch: 0.6, bright: 0.85, add: 0.55, heat: 0.8 }),
   brush: look({ cell: CELL.brush, face: FACE.velocity, drag: 7, grow: 1.35, stretch: 3, bright: 2.2, heat: 0.45, real: 1 }),
   brushBack: look({ cell: CELL.brush, face: FACE.velocity, drag: 7, grow: 1.35, stretch: 3, bright: 3, heat: 0.45, real: 1, behind: 0.7 }),
-  streak: look({ cell: CELL.brush, face: FACE.ground, bright: 1.8, heat: 0.3 }),
-  streakSoft: look({ cell: CELL.brush, face: FACE.ground, bright: 1.4, heat: 0.3, fade: FADE.soft }),
   splat: look({ cell: CELL.splat, grow: 1.5, add: 0, opacity: 0.94, real: 1, behind: 0.9 }),
   star: look({ cell: CELL.star, grow: 1.35, bright: 2.2, heat: 0.4, real: 1, behind: 0.75 }),
   spark: look({ cell: CELL.star, grow: 1.5, bright: 5, heat: 1, real: 1 }),
@@ -62,6 +60,11 @@ interface Track {
 }
 
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
+const HANDS = ['handL', 'handR'] as const, FEET = ['footL', 'footR'] as const;
+/** A hand further than this from the touch is not the one that made it. */
+const REACH = 0.6;
+const TIP: Readonly<Record<Limb, number>> = { handL: JOINT.fingers1L, handR: JOINT.fingers1R, footL: JOINT.toeL, footR: JOINT.toeR };
+
 export class Effects {
   readonly shocks: Shock[] = Array.from({ length: 3 }, () => ({ x: 0, y: 0, z: 0, age: 1, span: 1, reach: 1, amp: 0 }));
   ink: Ink = 0;
@@ -124,11 +127,6 @@ export class Effects {
     }
   }
 
-  private streak(k: Readonly<Look>, x: number, z: number, dx: number, dz: number, long: number, wide: number, c: THREE.Color, life: number, bright: number): void {
-    const o = this.p.emit(k, c, x + dx * long * 0.5, 0.015, z + dz * long * 0.5, wide, life, 0, 0, 0, Math.atan2(dz, dx), 0, bright);
-    this.p.data[o + SLOT.stretch] = long / wide / 2;
-  }
-
   private crack(x: number, z: number, size: number, life: number, c: THREE.Color, bright: number): void {
     this.p.emit(K.crack, c, x, 0.018, z, size, life, 0, 0, 0, this.r(0, 6), 0, bright);
   }
@@ -150,7 +148,7 @@ export class Effects {
 
   private strikeTrail(p: PlayerView, limb: Limb, w: Float32Array, c: Ramp, width: number, now: number, ink = 0.8, bright = 2.4, span = 0.2): void {
     const b: Ribbon = this.ribbons.take(p.id, limb);
-    const j = limb === 'handL' ? JOINT.fingers1L : limb === 'handR' ? JOINT.fingers1R : limb === 'footL' ? JOINT.toeL : JOINT.toeR;
+    const j = TIP[limb];
     b.ramp = c; b.width = width; b.ink = ink; b.bright = bright; b.span = span; b.life = 1;
     b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
   }
@@ -173,9 +171,14 @@ export class Effects {
         this.dust(e.x, e.z, 3 + Math.round(4 * e.power), 1.6, 0.22, -ax * 1.4, -az * 1.4);
         break;
       case 'tag': {
-        const k = 0.45 + 0.55 * e.power, { x, z, dirX: dx, dirZ: dz } = e, y = e.limb.startsWith('foot') ? 0.35 : e.y;
+        const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, foot = e.limb.startsWith('foot');
+        let x = e.x, y = foot ? 0.35 : e.y, z = e.z, near = REACH;
+        if (world) for (const limb of foot ? FEET : HANDS) {
+          const j = TIP[limb], d = Math.hypot(world[j]! - e.x, world[j + 2]! - e.z);
+          if (d < near) { near = d; x = world[j]!; y = world[j + 1]!; z = world[j + 2]!; }
+        }
         p.emit(K.spark, WHITE, x, y, z, 0.07 + 0.05 * k, 0.12, 0, 0, 0, this.r(0, 6));
-        this.ring(x, z, c.main, 0.4, 3.2 * k, 0.45, 0.7);
+        this.ring(e.x, e.z, c.main, 0.35, 1.8 * k, 0.4, 0.5);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(2 + 3 * e.power), 3.5 + 2 * e.power, 0.035, 0.35);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.11, 0.65);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
@@ -198,28 +201,18 @@ export class Effects {
         this.ring(e.x, e.z, c.main, 0.35, 3.4, 0.4, 1.8);
         this.dust(e.x, e.z, 7, 2.2, 0.28);
         break;
-      case 'crossedMidline': this.lineRipple(0, e.z, c.main, c.hot, 2.0); break;
-      case 'baulk': this.lineRipple(Math.sign(e.x) * COURT.baulk, e.z, c.main, c.hot, 1.2); break;
+      case 'crossedMidline': this.lineRipple(0, e.z, c.main, c.hot, 1.2); break;
+      case 'baulk': this.lineRipple(Math.sign(e.x) * COURT.baulk, e.z, c.main, c.hot, 0.8); break;
       case 'bonus':
-        this.lineRipple(Math.sign(e.x) * COURT.bonus, e.z, c.hot, c.hot, 2.4);
+        this.lineRipple(Math.sign(e.x) * COURT.bonus, e.z, c.hot, c.hot, 1.2);
         this.excite = Math.min(1.1, this.excite + 0.2);
         break;
-      case 'telegraph': {
-        let t: PlayerView | null = null;
-        for (const q of P) if (q.id === e.target) t = q;
-        if (!t || !actor) break;
-        const dx = t.x - e.x, dz = t.z - e.z, d = Math.hypot(dx, dz) || 1;
-        this.streak(K.streakSoft, e.x, e.z, dx / d, dz / d, Math.min(d, 2.6), 0.22, c.main, 0.42, 1.4);
-        if (world) p.emit(K.spark, c.hot, world[JOINT.head]!, world[JOINT.head + 1]! + 0.09, world[JOINT.head + 2]!, 0.17, 0.2, 0, 0, 0, 0.6, 3);
-        break;
-      }
       case 'tackleMiss':
         this.dust(e.x, e.z, 6, 1.6, 0.3, ax * 2, az * 2);
         p.emit(K.brush, WHITE, e.x, 0.5, e.z, 0.12, 0.3, ax * 5, 0.1, az * 5, 0, 0, 0.6);
         break;
       case 'grab': {
         const { x, y, z } = e;
-        p.emit(K.spark, WHITE, x, y, z, 0.15, 0.1, 0, 0, 0, this.r(0, 6));
         this.ring(x, z, c.main, 0.4, 1.3, 0.3, 0.5);
         this.spray(K.sweat, SWEAT, x, y, z, ax, az, 6, 3.5, 0.1, 0.5);
         this.dust(x, z, 7, 2, 0.3);
@@ -287,7 +280,7 @@ export class Effects {
     const d = this.p.data;
     for (let s = -1; s < 2; s += 2)
       for (let i = 0; i < 2; i++) {
-        const o = this.p.emit(K.ripple, i ? hot : main, x, 0.02, z + s * 0.1, 0.3, 0.7, 0, 0, s * (3.4 + i * 1.4), Math.PI / 2, 0, bright);
+        const o = this.p.emit(K.ripple, i ? hot : main, x, 0.02, z + s * 0.1, 0.3, 0.45, 0, 0, s * (2 + i * 0.8), Math.PI / 2, 0, bright);
         d[o + SLOT.delay] = d[o + SLOT.delay]! + i * 0.05;
       }
     for (let i = 0; i < 12; i++) this.p.emit(K.jump, hot, x + this.r(-0.04, 0.04), 0.03, z + this.r(-1.7, 1.7), 0.035, this.r(0.3, 0.6), 0, this.r(0.8, 2.6), 0, 0, 0, bright * 1.3);
@@ -309,14 +302,11 @@ export class Effects {
       if (this.r() < 0.2) this.dust(p.x + ca * d, p.z + sa * d, 1, 1.4, 0.24, ca, sa, 0.2);
     }
     if (p.act === 'strike') {
-      this.strikeTrail(p, p.limb, w, c, 0.04, now, 0.3, 1.2, 0.14);
+      if (p.actTime <= p.actHit) this.strikeTrail(p, p.limb, w, c, 0.04, now, 0.3, 1.2, 0.14);
       if (p.charge > 0.4 && now > t.ghostAt) {
         t.ghostAt = now + 0.05;
         this.ghosts.spawn(i, c, 0.28, 0.85);
       }
-    } else if (p.act === 'tackle') {
-      this.strikeTrail(p, 'handL', w, c, 0.03, now, 0.3, 1.1, 0.12);
-      this.strikeTrail(p, 'handR', w, c, 0.03, now, 0.3, 1.1, 0.12);
     } else if (p.act === 'blown') {
       const b = this.ribbons.take(p.id, 'core'), j = JOINT.chest;
       b.ramp = ramp((1 - p.side) as Side); b.width = 0.15; b.ink = 0.95; b.bright = 1.3; b.span = 0.3; b.life = 1;

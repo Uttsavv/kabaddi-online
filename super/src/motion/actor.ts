@@ -364,7 +364,7 @@ export class Actor {
       case 'hold': {
         const style = this.role ?? 'waist';
         const c = this.pick('hold', (k) => (k.style === style ? 0 : 50));
-        this.play(c, this.rng.range(0, c.n * 0.5), 0.09);
+        this.play(c, this.rng.range(0, c.n * 0.5), style === 'ankle' ? 0.18 : 0.09);
         this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
         break;
       }
