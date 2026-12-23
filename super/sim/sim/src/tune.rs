@@ -248,6 +248,11 @@ pub struct Tune {
     pub reach_line: f32,
     /// How much further the line is within his hand once he is stretched out on the mat.
     pub stretch: f32,
+    /// More again once a second man has flattened him.
+    pub stretch_flat: f32,
+    pub flat_time: f32,
+    /// How hard each man who joins drags him back from the line.
+    pub join_haul: f32,
     pub fall_time: f32,
     pub fall_join: f32,
     /// How far down he is when his hands and knees meet the mat.
@@ -485,6 +490,9 @@ pub const GAME: Tune = Tune {
     haul: 0.3,
     reach_line: 0.35,
     stretch: 0.3,
+    stretch_flat: 0.3,
+    flat_time: 0.4,
+    join_haul: 3.4,
     fall_time: 0.42,
     fall_join: 0.12,
     fall_lands: 0.75,

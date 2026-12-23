@@ -17,7 +17,7 @@ const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.95, shoulder: 0.5 } 
 const CLINCH = { height: 1.8, look: 0.45 } as const;
 
 /** While a reach hangs in the air the lens sinks to the height of the hand. */
-const STILL = { drop: 0.75, near: 0.5 } as const;
+const STILL = { drop: 0.75, near: 0.5, lift: 0.35 } as const;
 
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
 const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.8, lens: 52 } as const;
@@ -435,7 +435,7 @@ export class Director {
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
     const a = this.ahead.x;
-    this.look.set(this.fx.x + fwX * a + rtX * off * SLIDE + kx, this.lookY.x + y, this.fz.x + fwZ * a + rtZ * off * SLIDE + kz);
+    this.look.set(this.fx.x + fwX * a + rtX * off * SLIDE + kx, this.lookY.x + y + STILL.lift * sink, this.fz.x + fwZ * a + rtZ * off * SLIDE + kz);
     this.fov = this.lens.x + kl;
     this.roll = this.tilt.x + kr;
     this.hold(r);
