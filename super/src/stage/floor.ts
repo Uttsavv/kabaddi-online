@@ -123,15 +123,14 @@ export class Floor {
       if (p.side === r.side) continue;
       const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
       const open = live && !held && p.onMat && !p.touched && (p.act === 'move' || p.act === 'windup' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'stagger');
-      this.near[k] = damp(this.near[k]!, open ? smooth(reach + 1.5, reach, d) * (d < reach ? 1 : 0.5) : 0, 14, dt);
+      this.near[k] = damp(this.near[k]!, open && d < reach ? 1 : 0, 14, dt);
       const n = this.near[k]!;
       if (n > 0.02) {
-        const hot = d < reach;
-        this.mark(KIND.reach, r.x + (dx / d) * reach, r.z + (dz / d) * reach, Math.atan2(dz, dx), 0.62, reach * (hot ? 0.62 : 0.46), reach, n, hot ? team.hot : team.main, hot ? 1.0 : 0.6);
-        if (hot && d < best) { best = d; pick = i; }
+        this.mark(KIND.reach, r.x + (dx / d) * reach, r.z + (dz / d) * reach, Math.atan2(dz, dx), 0.62, reach * 0.5, reach, n * 0.6, team.hot, 0.8);
+        if (d < best) { best = d; pick = i; }
       }
       if (!live || !w || !p.onMat) continue;
-      if (p.touched && p.act !== 'hold') this.mark(KIND.ring, p.x, p.z, 0, 0.55, 0.55, 0.08, 0.85, team.hot, 1.3);
+      if (p.touched && p.act !== 'hold') this.mark(KIND.ring, p.x, p.z, 0, 0.5, 0.5, 0.04, 0.6, team.hot, 1);
       if (P[follow] && !P[follow]!.raider && i !== follow) continue;
       const winding = p.act === 'windup', coil = held ? 0 : winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
       if (coil > 0.02) {
@@ -164,7 +163,7 @@ export class Floor {
     const earned = raid.tags > 0 || raid.bonusTaken || held;
     this.home = damp(this.home, live && earned ? 1 : 0, 5, dt);
     if (this.home > 0.02) {
-      this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * (0.5 + 0.2 * Math.sin(time * 5)), team.main, 1.5);
+      this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * 0.5, team.main, 1.5);
       if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.26, 2.2, this.home * 0.34, COLD, 0.8);
     }
   }

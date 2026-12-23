@@ -82,6 +82,8 @@ export interface RaidView {
   tags: number;
   chain: number;
   struggle: number;
+  /** 0 while a held raider is on his feet, 1 once he is down on the mat. */
+  low: number;
   score: readonly [number, number];
   players: readonly PlayerView[];
 }

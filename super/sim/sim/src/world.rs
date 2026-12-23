@@ -165,6 +165,8 @@ wire! {
         pub grip: f32,
         pub held_t: f32,
         pub heave_t: f32,
+        pub low: f32,
+        pub fall_at: f32,
         pub score: [u8; 2],
         pub outs: [[i8; 7]; 2],
         pub out_count: [u8; 2],

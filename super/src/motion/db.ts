@@ -12,7 +12,7 @@ export const MIRROR: readonly number[] = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 6, 7
 export const LOW_JOINTS = [J.toeL, J.footL, J.toeR, J.footR] as const;
 
 export interface Clip {
-  readonly act: Act | 'loco';
+  readonly act: Act | 'loco' | 'fall' | 'crawl' | 'grapple';
   readonly group: string;
   readonly style: string;
   readonly take: string;

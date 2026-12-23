@@ -51,7 +51,7 @@ const player = (id: number, over: Partial<PlayerView> = {}): PlayerView => ({
 });
 type Loose = { -readonly [K in keyof RaidView]: RaidView[K] };
 const raidView = (over: Partial<RaidView> = {}): Loose => ({
-  tick: 1, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 0.8, meter: 0, danger: 0.4, threatX: 0, threatZ: 1, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, score: [0, 0],
+  tick: 1, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 0.8, meter: 0, danger: 0.4, threatX: 0, threatZ: 1, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, low: 0, score: [0, 0],
   players: Array.from({ length: 14 }, (_, i) => player(i)), ...over,
 });
 const at = { actor: 0, target: 8, x: 3, y: 1, z: 1, dirX: 1, dirZ: 0 };

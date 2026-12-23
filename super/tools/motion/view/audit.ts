@@ -79,8 +79,9 @@ export class Audit {
             const t = at[`toe${e}`] * 3, f = at[`foot${e}`] * 3, floor = skels[i].rest[t + 1] + 0.012, ankle = skels[i].rest[f + 1] + 0.012;
             if (dt > 0.004 && w[t + 1] < floor && o[t + 1] < floor && w[f + 1] < ankle + 0.1 && p.act !== 'blown') {
               const v = Math.hypot(w[t] - o[t], w[t + 2] - o[t + 2]) / dt;
-              add(this.skate, p.act, v);
-              if (!GLIDING.has(p.act)) this.note(`skate ${p.act}`, v, where);
+              const act = raid.low > 0.2 && (p.act === 'hold' || p.act === 'struggle') ? 'grounded' : p.act;
+              add(this.skate, act, v);
+              if (!GLIDING.has(p.act)) this.note(`skate ${act}`, v, where);
             }
           }
           const c = selfOverlap(meat[i]);
@@ -96,7 +97,7 @@ export class Audit {
               add(this.life, who, (g('handL') + g('handR') + g('head')) / 3);
             }
           }
-          if (raid.phase === 'raid' && (p.act === 'down' || p.act === 'rise')) add(this.fly, 'floored', 1);
+          if (raid.phase === 'raid' && p.act === 'down') add(this.fly, 'floored', 1);
           if (p.act === 'blown') { add(this.fly, 'hips', w[1]); add(this.fly, 'top', Math.max(...['head', 'footL', 'footR', 'handL', 'handR'].map((b) => w[at[b as Bone] * 3 + 1]))); add(this.fly, 'inverted', w[at.hips * 3 + 1] - w[at.head * 3 + 1] > 0.35 && w[1] > 0.9 ? 1 : 0); }
         }
         rot[i].set(pose.rot); o.set(w); w0.x = p.x; w0.z = p.z; w0.act = p.act;

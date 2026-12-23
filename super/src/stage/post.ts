@@ -227,12 +227,12 @@ export class Post {
             vec2 a = (vUv - uMask[i].xy) * asp, b = (uMask[i].zw - uMask[i].xy) * asp;
             d = min(d, length(a - b * clamp(dot(a, b) / max(1e-6, dot(b, b)), 0.0, 1.0)));
           }
-          keep = max(smoothstep(0.74, 0.92, mask), fig * 0.8);
+          keep = max(smoothstep(0.74, 0.92, mask), fig * 0.35);
           float l = dot(c, vec3(0.25, 0.65, 0.10));
-          vec3 hush = mix(vec3(l), c, 0.6) * 0.62;
-          c = mix(c, hush, uPhantom * (1.0 - keep));
+          vec3 cold = mix(vec3(0.30, 0.22, 0.95), vec3(0.70, 0.62, 1.22), smoothstep(0.0, 1.2, l)) * min(l, 1.25) * 1.2 + vec3(0.012, 0.004, 0.045);
+          c = mix(c, cold, uPhantom * (1.0 - keep) * 0.93);
           float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
-          c += vec3(1.0, 0.62, 0.18) * halo * uPhantom * 0.10;
+          c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * 0.20;
         }
 
         vec2 fd = (vUv - uFocus) * asp; float fr = length(fd);

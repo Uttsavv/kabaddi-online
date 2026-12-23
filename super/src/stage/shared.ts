@@ -5,7 +5,7 @@ export const TEAM = [
   { deep: new THREE.Color(0.9, 0.09, 0.008), main: new THREE.Color(1.0, 0.31, 0.03), hot: new THREE.Color(1.0, 0.66, 0.2) },
   { deep: new THREE.Color(0.01, 0.2, 1.0), main: new THREE.Color(0.07, 0.68, 1.0), hot: new THREE.Color(0.6, 0.97, 1.0) },
 ] as const;
-export const PHANTOM = { deep: new THREE.Color(0.7, 0.24, 0.02), main: new THREE.Color(1.0, 0.66, 0.16), hot: new THREE.Color(1.0, 0.92, 0.7) } as const;
+export const PHANTOM = { deep: new THREE.Color(0.2, 0.03, 0.85), main: new THREE.Color(0.52, 0.2, 1.0), hot: new THREE.Color(0.86, 0.72, 1.0) } as const;
 export type Ramp = { readonly deep: THREE.Color; readonly main: THREE.Color; readonly hot: THREE.Color };
 export const ramp = (side: Side): Ramp => TEAM[side];
 

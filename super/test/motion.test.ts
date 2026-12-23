@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import { BONES, BONE_COUNT } from '../src/contract.ts';
 import type { Bone, Skeleton } from '../src/contract.ts';
 import { Choreographer, defaultSkeleton, loadMotion } from '../src/motion/index.ts';
+import { Body } from '../src/motion/body.ts';
+import { J, JOINTS } from '../src/motion/db.ts';
 import { audit } from '../tools/motion/view/audit.ts';
 import { Gauge, percentile } from '../tools/motion/view/gauge.ts';
 import { SCENES } from '../tools/motion/view/scenes.ts';
@@ -39,6 +41,18 @@ function run(name: string, seed: number, skel: (i: number) => Skeleton) {
 
 const runs = Object.keys(SCENES).flatMap((name) => [run(name, 1, () => defaultSkeleton(1.8)), run(name, 2, odd)]);
 const all = (f: (g: Gauge) => number[]) => runs.flatMap(f);
+
+test('no foot skips ahead in a running clip', () => {
+  const b = new Body(db, defaultSkeleton(1.8)), rot = new Float64Array(JOINTS * 4);
+  const step = (at: number, f: number, j: number) => { rot.set(db.rot.subarray((at + f) * JOINTS * 4, (at + f + 1) * JOINTS * 4)); b.fk(rot, 0, 0, 0); return [0, 1, 2].map((k) => b.p[j * 3 + k]); };
+  for (const c of db.clips) for (const j of c.act === 'loco' ? [J.toeL, J.toeR] : []) {
+    const at = Array.from({ length: c.n }, (_, f) => step(c.at, f, j));
+    for (let f = 2; f < c.n - 1; f++) {
+      const skip = Math.hypot(...[0, 1, 2].map((k) => (3 * (at[f][k] - at[f - 1][k]) - (at[f + 1][k] - at[f - 2][k])) / 2));
+      assert.ok(skip < 0.3, `${c.take} frame ${f}: ${skip.toFixed(2)} m`);
+    }
+  }
+});
 
 test('every pose is finite', () => assert.equal(runs.reduce((n, g) => n + g.bad, 0), 0));
 

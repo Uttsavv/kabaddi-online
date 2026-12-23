@@ -62,6 +62,7 @@ impl Sim {
         w.chain = 0;
         w.chain_t = 0.0;
         w.grip = 0.0;
+        w.low = 0.0;
         w.points = 0;
         w.stood = false;
         w.rally_t = 0.0;
@@ -198,7 +199,7 @@ impl Sim {
 
         let line = self.side_line();
 
-        let home = if held { r.pos.x <= T.reach_line } else { r.pos.x <= 0.12 };
+        let home = if held { r.pos.x <= T.reach_line + T.stretch * self.low } else { r.pos.x <= 0.12 };
         let scored = self.tags > 0 || self.bonus;
         // Stepping back before he has tested anyone only resets the approach.
         if self.crossed && home && !scored && !self.baulk {
