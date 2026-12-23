@@ -436,7 +436,7 @@ export class Actor {
       return s;
     });
     this.facingFree = 1;
-    this.play(c, Math.max(0, c.hit - (dash ? 4 : 8)), dash ? 0.05 : 0.055);
+    this.play(c, Math.max(0, c.hit - (dash ? 4 : 5)), dash ? 0.05 : 0.055);
     this.strikePart = 0;
     this.strikeJoint = -1;
     this.strikeOn = target;

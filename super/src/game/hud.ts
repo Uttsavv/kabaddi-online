@@ -290,9 +290,9 @@ export class Hud {
       else if (v.tags && !knows('home')) say = 'Get home! Then they are out';
       else if (v.tags) say = '';
       else if (home && !knows('home')) say = 'Go over the middle line';
-      else if (r.act === 'strike' || r.act === 'dodge') say = '';
+      else if (r.act === 'strike' || r.act === 'dodge' || r.act === 'feint') say = '';
       else if (!knows('touch')) { say = near ? 'Tap Touch' : 'Get close to a defender'; if (near) ask = 'attack'; }
-      else if (knows('home') && !knows('fake')) { say = 'Hold Touch near a defender to fake it'; if (near && r.act !== 'feint') ask = 'attack'; }
+      else if (knows('home') && !knows('fake')) { say = 'Hold Touch near a defender to fake it'; if (near) ask = 'attack'; }
     } else if (r.act === 'struggle') {
       if (self.act !== 'hold') { say = 'Grab on and help'; if (near) ask = 'attack'; }
     } else if (!knows('grab')) {
