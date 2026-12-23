@@ -28,6 +28,8 @@ interface Lesson { ask?: Button; hold?: boolean; toward?: readonly [x: number, z
 /** What the floor should show: the player a touch or grab would land on, or -1, and a heading to go along. */
 interface Cue { target: number; way: number | null }
 
+/** Where the +1 may start, as a share of the height: clear of the score and the points under it. */
+const SCORE_ROW = 0.44;
 const TOUCH = 2.2, GRAB = 1.75, BREATH = 12, SQUAD = 7;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
@@ -113,10 +115,16 @@ export class Hud {
     localStorage.setItem(KNOWN, [...this.learned].join(' '));
   }
 
-  /** A point over the man who was just touched. */
-  pop(at: { x: number; y: number }, width: number, height: number): void {
-    this.popped.style.translate = `${at.x * width}px ${(1 - at.y) * height}px`;
+  /** Throws up a point for a touch, which `popAt` keeps over the man it was. */
+  pop(): void {
     replay(this.popped, 'on');
+  }
+
+  /** Never higher than the score row, so the two are not read as one number. */
+  popAt(at: { x: number; y: number } | null, width: number, height: number): void {
+    const seen = at !== null && at.x > 0 && at.x < 1 && at.y > 0 && at.y < 1;
+    this.popped.style.visibility = seen ? 'visible' : 'hidden';
+    if (seen) this.popped.style.translate = `${at.x * width}px ${Math.max(SCORE_ROW, 1 - at.y) * height}px`;
   }
 
   /** Marks the rival raider over everyone's heads. */
