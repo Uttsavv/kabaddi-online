@@ -71,6 +71,11 @@ impl Sim {
         self.r().pos.x < T.doubt_line
     }
 
+    /// A block can drive a held man over a boundary. A grip cannot put him out.
+    pub(crate) fn dashed(&self) -> bool {
+        self.defenders().any(|i| self.p[i].act == Act::Hold && matches!(self.p[i].tackle, TackleKind::Block | TackleKind::Dash))
+    }
+
     /// Everyone's pull on the raider, and his on them. `grip` 1 is pinned, 0 is free.
     pub(crate) fn pile_step(&mut self, dt: f32) {
         let ri = self.raider as usize;
@@ -155,12 +160,17 @@ impl Sim {
         let speed = T.drag_speed * lerp(1.0, T.crawl, self.low) * drag * awake * slack * tired / (1.0 + T.drag_share * (n - 1.0));
         let toward_line = if r.pos.x < 2.0 || self.side_line() - r.pos.z.abs() > 1.1 { v2(1.0, 0.0) } else { v2(0.4, r.pos.z.signum()) };
         let goal = stick * speed + toward_line * (T.haul * n * stand / awake);
+        let (side, dashed) = (self.side_line(), self.dashed());
         let settle = lerp(T.carry, 9.0, sat(self.held_t / T.carry_time));
         let r = &mut self.w.p[ri];
         r.stamina = (r.stamina - 0.07 * dt).max(0.0);
         r.vel = r.vel + (goal - r.vel) * sat(settle * dt) + kick;
         r.vel = r.vel.clamp_len(5.0);
         r.pos += r.vel * dt;
+        if !dashed {
+            r.pos.x = r.pos.x.min(T.court.half_length - 0.3);
+            r.pos.z = r.pos.z.clamp(0.3 - side, side - 0.3);
+        }
         let face = (home * 0.7 + stick + away * 0.2).norm_or(home).yaw();
         r.yaw = turn(r.yaw, face, 4.5 * dt);
         self.arrange();

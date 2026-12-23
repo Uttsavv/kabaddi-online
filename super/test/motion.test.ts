@@ -167,6 +167,12 @@ test('real raids: nobody is ever knocked off his feet', () => {
   assert.deepEqual(real.fly, {});
 });
 
+test('a held man never has his fingers on the line without being home', async () => {
+  const close = await audit([25, 41], ['robot'], 520);
+  assert.ok(percentile(close.past.struggle, 1) > -0.5, 'nobody was caught near the line');
+  under('fingers past the line', close.past.struggle, 1, -0.05);
+});
+
 test('acts have variety', () => {
   const least: Record<string, number> = { strike: 20, blown: 7, celebrate: 6, dejected: 5 };
   for (const [act, n] of Object.entries(least)) assert.ok(new Set(db.byAct.get(act)!.map((c) => c.id)).size >= n, `${act}: ${db.byAct.get(act)!.length}`);

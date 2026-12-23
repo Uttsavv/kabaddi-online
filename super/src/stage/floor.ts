@@ -130,7 +130,7 @@ export class Floor {
         if (d < best) { best = d; pick = i; }
       }
       if (!live || !w || !p.onMat) continue;
-      if (p.touched && p.act !== 'hold') this.mark(KIND.ring, p.x, p.z, 0, 0.5, 0.5, 0.04, 0.6, team.hot, 1);
+      if (p.touched && !held) this.mark(KIND.ring, p.x, p.z, 0, 0.5, 0.5, 0.04, 0.6, team.hot, 1);
       if (P[follow] && !P[follow]!.raider && i !== follow) continue;
       const winding = p.act === 'windup', coil = held ? 0 : winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
       if (coil > 0.02) {
@@ -152,11 +152,11 @@ export class Floor {
     if (live) {
       const pulse = 0.75 + 0.25 * Math.sin(time * 16);
       for (let e = -1; e < 2; e += 2) {
-        const near = smooth(1.3, 0.25, this.side - r.z * e);
+        const near = held ? 0 : smooth(1.3, 0.25, this.side - r.z * e);
         LINE.copy(EDGE).lerp(OUT, near);
         this.mark(KIND.line, (attack * far) / 2, this.side * e, Math.PI / 2, 0.16 + 0.12 * near, far / 2, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + 1.6 * near);
       }
-      const near = smooth(1.3, 0.25, far - depth);
+      const near = held ? 0 : smooth(1.3, 0.25, far - depth);
       LINE.copy(EDGE).lerp(OUT, near);
       this.mark(KIND.line, attack * far, 0, 0, 0.16 + 0.12 * near, this.side, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + 1.6 * near);
     }

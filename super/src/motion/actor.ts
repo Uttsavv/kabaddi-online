@@ -15,6 +15,8 @@ const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = {
 /** The take in which both feet leave the mat. */
 const FLAT_DIVE = '90_16';
 const SPRAWL: ReadonlySet<string> = new Set(['low', 'flat']);
+/** From the wrist to the line. */
+const SHORT = 0.27;
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts in which a foot is only planted once it has slowed down. */
 const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected']);
@@ -811,6 +813,7 @@ export class Actor {
     this.strikeArm();
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
     this.claw();
+    this.stopShort(raid, p, dt);
     this.accents(p, dt);
     this.echo(dt, jumped);
     b.human(J.clavL, J.thighL);
@@ -985,7 +988,7 @@ export class Actor {
   /** A dive goes in at the waist: the captured leap flies at the height of a man's neck. */
   private flyLow(dt: number) {
     const b = this.body, flying = this.act === 'tackle' && this.clip.take === FLAT_DIVE;
-    this.dipped += ((flying ? Math.max(0, b.p[1] - 0.62 * b.scale) : 0) - this.dipped) * damp(0.05, dt);
+    this.dipped += ((flying ? Math.max(0, b.p[1] - 0.52 * b.scale) : 0) - this.dipped) * damp(0.05, dt);
     if (this.dipped > 0.005) b.shift(0, JOINTS, 0, -this.dipped, 0);
   }
 
@@ -1008,6 +1011,20 @@ export class Actor {
     const x = b.p[a * 3] + fx * flat + fz * m * 0.06, z = b.p[a * 3 + 2] + fz * flat - fx * m * 0.06;
     b.limb(a, lerp(b.p[h], x, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], z, w), fz * m, 0.3, -fx * m, 0.5 * w, 0.985);
   }
+  private shy = 0;
+
+  /** Until he is home his fingertips stay a hand's breadth short of the line, however far he stretches. */
+  private stopShort(raid: RaidView, p: PlayerView, dt: number) {
+    const caught = p.act === 'struggle' || p.act === 'pinned';
+    this.shy += ((caught ? 1 : 0) - this.shy) * damp(caught ? 0.03 : 0.08, dt);
+    if (this.shy < 0.02) return;
+    const b = this.body, side = raid.raidingSide === 0 ? 1 : -1, room = SHORT * b.scale;
+    for (const a of [J.upperArmL, J.upperArmR]) {
+      const h = (a + 2) * 3, over = room - b.p[h] * side;
+      if (over > 0) b.limb(a, b.p[h] + side * over * this.shy, b.p[h + 1], b.p[h + 2], 0, 0.4, b.p[a * 3 + 2] < b.p[2] ? -1 : 1, 0.4 * this.shy, 0.985);
+    }
+  }
+
   private wrestleWeight = 0;
   /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
   private squaring = 0;

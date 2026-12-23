@@ -13,6 +13,7 @@ import { sessions } from './play.ts';
 
 const at = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const JOINTS: readonly Bone[] = ['hips', 'spine1', 'chest', 'neck', 'head', 'upperArmL', 'foreArmL', 'handL', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'];
+const REACHES: readonly Bone[] = ['handL', 'handR', 'index2L', 'index2R', 'fingers2L', 'fingers2R'];
 const BUILDS = [0, 1, 2, 3, 4, 1, 3, 2, 1, 3, 4, 3, 1, 2];
 
 export function realSkeletons(): Skeleton[] {
@@ -44,6 +45,8 @@ export class Audit {
   readonly life: Table = {};
   readonly fly: Table = {};
   readonly bump: Table = {};
+  /** How far past the line the fingers of a man who is still held go. */
+  readonly past: Table = {};
   readonly worst: Record<string, Worst[]> = {};
   ticks = 0;
 
@@ -103,6 +106,10 @@ export class Audit {
         rot[i].set(pose.rot); o.set(w); w0.x = p.x; w0.z = p.z; w0.act = p.act;
       }
       const held = raid.players.filter((p) => p.act === 'struggle' || p.act === 'pinned'), holders = raid.players.filter((p) => p.act === 'hold' && p.actTime > 0.2);
+      if (held.length && held[0].actTime > 0.15) {
+        const w = troupe.actors[held[0].id].body.pose.world, side = raid.raidingSide === 0 ? 1 : -1, far = Math.max(...REACHES.map((b) => -w[at[b] * 3] * side));
+        add(this.past, held[0].act, far); this.note('past', far, `${label}@${tick} ${held[0].act} ${raid.low.toFixed(2)}`);
+      }
       if (held.length) for (const [k, h] of holders.entries()) {
         const d = overlap(meat[h.id], meat[held[0].id]), name = `${holders.length} on 1`;
         add(this.pile, `raider, ${name}`, d); this.note('pile', d, `${label}@${tick} ${h.id}>${held[0].id} ${h.tackle} of ${holders.length}`);
@@ -140,6 +147,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'tall', 'life', 'fly'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'tall', 'life', 'fly', 'past'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }

@@ -244,6 +244,22 @@ fn reaching_the_line_while_held_scores() {
 }
 
 #[test]
+fn a_grip_cannot_put_a_held_man_out_over_a_line() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(4.0, 0.0));
+    wind_up(&mut s, 9, v2(5.2, 0.0));
+    assert!(has(&run(&mut s, &STILL, 40), EventKind::Grab));
+    s.w.p[9].tackle = TackleKind::Waist;
+    put(&mut s, 0, v2(T.court.half_length - 0.2, 0.0));
+    let mut away = STILL;
+    away[0] = Some(Input { stick: v2(1.0, 0.0), ..Input::default() });
+    let events = run(&mut s, &away, 400);
+    let end = events.iter().find(|e| e.kind == EventKind::RaidEnd).unwrap();
+    assert_ne!(end.outcome, Outcome::Out);
+}
+
+#[test]
 fn a_tap_touches_within_a_fifth_of_a_second() {
     for (d, z) in [(1.0, 0.0), (1.6, 0.5), (2.1, 0.0), (0.9, 1.4)] {
         let mut s = quiet(Mode::Raid, 1);
