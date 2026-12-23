@@ -117,7 +117,7 @@ symbol, .icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-lineca
 
 section { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .25s; pointer-events: none; }
 [data-mode=demo][data-ready] #title, [data-mode=after] #after { opacity: 1; visibility: visible; }
-[data-mode=after] #hud > :not(#score) { opacity: 0; }
+[data-mode=after] :is(#hud > :not(#score), #points.on) { opacity: 0; animation: none; }
 button { position: absolute; right: calc(var(--r) + 8 * var(--u)); bottom: calc(var(--b) + 8 * var(--u)); width: calc(124 * var(--u)); height: calc(124 * var(--u)); padding: 0; pointer-events: auto; cursor: pointer; border: calc(2.5 * var(--u)) solid #ffc79b; border-radius: 50%; color: #140a02; background: var(--ember); transition: scale .1s; }
 button svg { display: block; width: 62%; margin: auto; fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 button:hover { scale: 1.06; }
