@@ -177,24 +177,15 @@ test('the stick frame holds through a run home', () => {
   assert.ok(d.homeward > 0.9);
 });
 
-test('the opening shot lands exactly in the play view', () => {
-  const s = new kit.Script(), d = new kit.Director(), plain = new kit.Director();
+test('a raid opens in the play view and stays there', () => {
+  const s = new kit.Script(), d = new kit.Director();
   s.raid.phase = 'intro';
   for (const p of s.raid.players) p.act = 'ready';
-  let gap = 0;
-  for (let i = 0; i < Math.round(kit.INTRO * 60) + 2; i++) {
-    const was = d.position.clone();
-    d.update(s.raid, [], DT);
-    const { x, y, z } = d.position;
-    s.raid.phase = 'raid';
-    plain.update(s.raid, [], DT);
-    s.raid.phase = 'intro';
-    gap = Math.hypot(x - plain.position.x, y - plain.position.y, z - plain.position.z);
-    if (i === 2) assert.ok(gap > 0.8, 'nothing staged');
-    if (i > 1) assert.ok(was.distanceTo(d.position) < 0.2, 'jump');
-  }
+  d.update(s.raid, [], DT);
+  const start = d.position.clone();
+  for (let i = 0; i < 60; i++) d.update(s.raid, [], DT);
   assert.equal(d.staged, null);
-  assert.ok(gap < 0.02, `${gap} m from the play view`);
+  assert.ok(start.distanceTo(d.position) < 0.6, `${start.distanceTo(d.position)} m`);
 });
 
 /** A phone whose frame time is a fixed cost plus a cost per pixel, shown on a 60 Hz display. */

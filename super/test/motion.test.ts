@@ -80,6 +80,17 @@ test('the same seed gives the same performance', () => {
   assert.deepEqual(pose(), pose());
 });
 
+test('a new raid starts on fresh feet, not in the last pose', () => {
+  const pose = (before: boolean) => {
+    const s = SCENES.pile().stage, c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4);
+    for (let i = 0; before && i < 100; i++) { s.step(1 / 60); c.update(s.view, 1 / 60); }
+    s.view.phase = 'intro';
+    for (const m of s.men) { m.vx = m.vz = m.x = m.z = 0; s.begin(m, 'ready'); }
+    return c.update(s.view, 1 / 60)[0].world[at.head * 3 + 1];
+  };
+  assert.ok(Math.abs(pose(true) - pose(false)) < 0.12, `${pose(true)} then ${pose(false)}`);
+});
+
 test('a strike is never the same twice in a row', () => {
   const s = new Stage(), r = s.add(0, 0, 0, true), f = s.add(1.6, 0, Math.PI), c = new Choreographer(db, s.men.map(() => defaultSkeleton()));
   let last = '';

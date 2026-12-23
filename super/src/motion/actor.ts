@@ -135,6 +135,7 @@ export class Actor {
   /** How far the body stands from where the simulation has it: a planted hand or foot, or a place in the pile, outranks the root. */
   private driftX = 0;
   private driftZ = 0;
+  private phase: RaidView['phase'] | null = null;
   private strayX = 0;
   private strayZ = 0;
   private rootX = 0;
@@ -219,7 +220,8 @@ export class Actor {
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
     const rootTheta = this.stance(p, dt);
-    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9;
+    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || (raid.phase === 'intro' && this.phase !== 'intro');
+    this.phase = raid.phase;
     this.rootX = p.x; this.rootZ = p.z;
     if (jumped) this.driftX = this.driftZ = 0;
     this.clock += dt;

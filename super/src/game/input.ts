@@ -53,7 +53,12 @@ export class Controls {
     this.tapped.clear();
     this.stick = null;
     this.right = this.up = 0;
+    this.rest();
+  }
+
+  private rest(): void {
     this.base.classList.remove('on');
+    this.base.style.translate = this.knob.style.translate = '0 0';
   }
 
   /** Page point to layout point. */
@@ -135,7 +140,7 @@ export class Controls {
     if (this.stick?.id === e.pointerId) {
       this.stick = null;
       this.right = this.up = 0;
-      this.base.classList.remove('on');
+      this.rest();
     }
     this.fingers.delete(e.pointerId);
   };
