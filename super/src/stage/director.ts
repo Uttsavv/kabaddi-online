@@ -544,8 +544,8 @@ export class Director {
       }
       case 'finale': {
         const push = 1 - Math.exp(-s.t * 0.35), drift = Math.sin(s.t * 0.22) * 0.9;
-        p.set((7.4 - 1.5 * push) * s.side, 1.0 + 0.15 * push, drift);
-        l.set(0.4 * s.side, 1.25, (this.menuLeft ? 1.5 : -1.1) * s.side);
+        p.set(((this.menuLeft ? 5.6 : 7.4) - 1.5 * push) * s.side, (this.menuLeft ? 0.75 : 1.0) + 0.15 * push, drift);
+        l.set(0.4 * s.side, this.menuLeft ? 1.6 : 1.25, (this.menuLeft ? 0.35 : -1.1) * s.side);
         fov = 40;
         break;
       }
