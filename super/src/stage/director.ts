@@ -532,7 +532,7 @@ export class Director {
         break;
       }
       case 'clinch': {
-        if (s.t > SIDE.stay && raid.phase === 'raid') {
+        if (s.t > SIDE.stay && raid.phase === 'raid' && raid.low < 0.5) {
           const next = this.beside(raid, subject, s.yaw);
           if (next.cost < next.here - SIDE.gain) { s.yaw = next.yaw; s.t = 0; this.cut = true; }
         }
