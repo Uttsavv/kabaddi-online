@@ -10,6 +10,9 @@ import type { Role } from './pile.ts';
 import { clamp, damp, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
 
 const FPS = 30;
+/** How a man who grabbed at air ends up. */
+const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['low', 'flat'], thigh: ['low', 'flat'], waist: ['mid'], block: ['high'], dash: ['flat'] };
+const SPRAWL: ReadonlySet<string> = new Set(['low', 'flat']);
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts in which a foot is only planted once it has slowed down. */
 const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected']);
@@ -366,9 +369,9 @@ export class Actor {
         break;
       }
       case 'whiff': {
-        const style = p.tackle === 'ankle' ? 'low' : p.tackle === 'block' ? 'high' : p.tackle === 'thigh' ? 'low' : 'mid';
+        const styles = MISS[p.tackle];
         const last = this.clip;
-        const c = this.pick('whiff', (k) => (k.take === last.take ? -3 : k.style === style ? 0 : 2.5));
+        const c = this.pick('whiff', (k) => (k.take === last.take ? -3 : styles.includes(k.style) ? 0 : 2.5));
         this.heading(p, 0);
         this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.09);
         break;
@@ -592,7 +595,7 @@ export class Actor {
       case 'hold': case 'struggle': {
         const v = speed;
         this.facing = this.theta;
-        if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall')) { this.sink(p.act === 'hold', dt); return; }
+        if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall' || c.act === 'grapple' && c.style !== GRAPPLE[this.role ?? 'waist'])) { this.sink(p.act === 'hold', dt); return; }
         if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
         const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
         this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
@@ -726,7 +729,7 @@ export class Actor {
     b.roll = jumped ? 9 : 0.06 + dt * 24;
     const holding = act === 'hold' && this.holds >= 0;
     const reel = act === 'blown' && this.clip.style === 'stumble';
-    const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && !(act === 'whiff' && this.clip.style === 'low') && !(act === 'tackle' && p.tackle === 'ankle') && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
+    const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && !(act === 'whiff' && SPRAWL.has(this.clip.style)) && !(act === 'tackle' && p.tackle === 'ankle') && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
     const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.12 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
@@ -1438,7 +1441,7 @@ export class Actor {
   private look(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const b = this.body, head = J.head * 3;
     this.lookFor -= dt;
-    const busy = p.act === 'dodge' && this.clip.style === 'spin' || p.act === 'awaken' || p.act === 'celebrate' || p.act === 'dejected' || p.act === 'bench' || (p.act === 'whiff' && this.clip.style === 'low');
+    const busy = p.act === 'dodge' && this.clip.style === 'spin' || p.act === 'awaken' || p.act === 'celebrate' || p.act === 'dejected' || p.act === 'bench' || (p.act === 'whiff' && SPRAWL.has(this.clip.style));
     let tx = 0, ty = 0, tz = 0, some = false;
     if (p.raider) {
       if (p.act === 'strike' && p.target >= 0) { this.lookAt = p.target; this.lookFor = 0.25; }

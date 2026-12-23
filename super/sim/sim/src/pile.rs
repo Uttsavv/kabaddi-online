@@ -125,7 +125,11 @@ impl Sim {
         self.grip += (T.grip_rate * hold_rate * stand * ramp / lerp(1.0, awake, 0.6) - effort * awake) * dt;
 
         if self.held_t > self.fall_at {
+            let was = self.low;
             self.low = sat(self.low + dt / T.fall_time);
+            if was < T.fall_lands && self.low >= T.fall_lands {
+                self.emit(Event { kind: EventKind::Land, actor: ri as i8, target: NOBODY, power: 0.35, pos: r.pos, ..Event::default() });
+            }
         }
         let slack = 1.0 - 0.5 * sat(self.grip);
         let speed = T.drag_speed * lerp(1.0, T.crawl, self.low) * drag * awake * slack * tired / (1.0 + T.drag_share * (n - 1.0));

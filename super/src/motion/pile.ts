@@ -12,6 +12,8 @@ export const STAND: Record<Role, number> = { ankle: 0.96, thigh: 0.66, waist: 0.
 export const MAT: Record<Role, number> = { ankle: 1.22, thigh: 1.0, waist: 0.52, high: 0.78 };
 /** The nearest to dead behind him that a man on his back may lie, as an angle: the legs are taken. */
 const FLANK = 1.5;
+/** What is left to hold on a man who is already down, best first. */
+const LEGS: readonly Role[] = ['thigh', 'ankle'];
 
 const men: Actor[] = [];
 const want = new Float64Array(8);
@@ -26,13 +28,16 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     a.holds = held;
     if (men.length < want.length) men.push(a);
   }
+  const behind = r.yaw + Math.PI, down = raid.low > 0.1;
   for (const a of men) {
     const p = raid.players[a.index], from = Math.atan2(p.z - r.z, p.x - r.x);
-    if (a.role === null) {
-      a.role = CHOICE[p.tackle].find((c) => men.every((m) => m === a || m.role !== c)) ?? 'thigh';
-      a.ring = from;
+    const flank = Math.sign(wrap((a.role === null ? from : a.ring) - behind)), crowded = down && men.some((m) => m !== a && (m.role === 'waist' || m.role === 'high') && Math.sign(wrap(m.ring - behind)) === flank);
+    if (a.role === null || crowded && (a.role === 'waist' || a.role === 'high')) {
+      if (a.role === null) a.ring = from;
+      const free = (c: Role) => men.every((m) => m === a || m.role !== c);
+      a.role = (down ? crowded ? LEGS : [...LEGS, ...CHOICE[p.tackle]] : CHOICE[p.tackle]).find(free) ?? a.role ?? 'thigh';
     }
-    const legs = a.role === 'ankle' || a.role === 'thigh', behind = r.yaw + Math.PI, off = wrap(from - behind);
+    const legs = a.role === 'ankle' || a.role === 'thigh', off = wrap(from - behind);
     const side = legs ? off * 0.25 : (off < 0 ? -1 : 1) * Math.max(Math.abs(off), FLANK);
     want[men.indexOf(a)] = behind + wrap(off + (side - off) * raid.low);
   }

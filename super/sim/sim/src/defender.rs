@@ -144,9 +144,15 @@ impl Sim {
                 slide_to_rest(p, 13.0, dt);
                 p.pos += p.vel * dt;
                 p.intent = toward(p.intent, 0.0, 3.0 * dt);
+                let flat = p.act == Act::Whiff && !matches!(p.tackle, TackleKind::Waist | TackleKind::Block);
+                let lands = flat && p.act_t >= T.dive_lands && p.act_t - dt < T.dive_lands;
+                let pos = p.pos;
                 if p.act_t >= p.act_span {
                     p.bit = false;
                     p.go(Act::Move);
+                }
+                if lands {
+                    self.emit(Event { kind: EventKind::Land, actor: i as i8, target: NOBODY, power: 0.3, pos, ..Event::default() });
                 }
             }
             Act::Dodge => {
