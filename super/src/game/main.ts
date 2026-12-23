@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector2, Vector3 } from 'three';
 import type { GameEvent, Input, Quality } from '../contract.ts';
 import { Athlete, loadAthletes } from '../athlete/index.ts';
 import { HERO, ROSTER } from '../athlete/roster.ts';
@@ -8,6 +8,7 @@ import { loadSim, Raid } from '../sim/index.ts';
 import type { Difficulty, RaidOptions, SimModule } from '../sim/index.ts';
 import { Sound } from '../sound/index.ts';
 import { Stage } from '../stage/index.ts';
+import { JOINT } from '../stage/shades.ts';
 import { Controls } from './input.ts';
 import { Hud } from './hud.ts';
 import { openPack } from './pack.ts';
@@ -45,7 +46,7 @@ class Game {
   private readonly app = el('app');
   readonly stage: Stage;
   readonly controls: Controls;
-  readonly hud = new Hud();
+  readonly hud: Hud;
   readonly sound = new Sound();
   private readonly report = new Report();
   raid!: Raid;
@@ -62,12 +63,15 @@ class Game {
   private seed = Number(query.get('seed')) || (Date.now() & 0xffffff);
   private readonly happened: GameEvent[] = [];
   private readonly gaze = new Vector3();
+  private readonly spot = new Vector2();
+  private readonly ahead = new Vector2();
   paused = false;
 
   constructor() {
     const q = quality();
     this.stage = new Stage(el('view') as HTMLCanvasElement, q);
     this.controls = new Controls(el('field'));
+    this.hud = new Hud(this.stage.banner);
   }
 
   async load(progress: (share: number) => void): Promise<void> {
@@ -78,6 +82,7 @@ class Game {
     const [kit, motion, wasm] = await Promise.all([
       count(loadAthletes('assets/athletes', q)), count(bytes('assets/motion.bin')), count(bytes('assets/sim.wasm')),
       count(this.stage.load('assets/stage/')), count(this.sound.load('assets/sound/')),
+      document.fonts.load('800 100px Sofia'),
     ]);
     this.motion = loadMotion(motion);
     this.sim = await loadSim(new Uint8Array(wasm));
@@ -122,6 +127,7 @@ class Game {
     this.report.begin();
     this.controls.clear();
     this.hud.show(mode === 'play');
+    if (mode === 'demo') this.stage.banner.show({ text: 'SUPER RAID', at: 0.4, tall: 0.46, gap: 0.07 });
     document.body.dataset.mode = mode;
   }
 
@@ -164,9 +170,21 @@ class Game {
     });
     const eye = stage.camera.matrixWorld.elements;
     this.sound.update(v, this.happened, stage.heartbeat, real, Math.atan2(-eye[10], -eye[8]));
-    if (this.mode !== 'demo') this.hud.update(v, this.happened, raid.controlled, stage.camera, this.width, this.height, real);
+    const cue = this.mode === 'play' ? this.hud.update(v, this.happened, raid.controlled, stage.cameraYaw) : null;
+    stage.target = cue?.target ?? -1;
+    const foe = v.players[v.raider]!, up = (poses[v.raider]?.world[JOINT.head + 1] ?? 1.6) + 0.42;
+    this.hud.follow(cue !== null && v.phase === 'raid' && !foe.human && stage.project(foe.x, up, foe.z, this.spot) ? this.spot : null, this.width, this.height);
+    this.guide(cue?.way ?? null);
     this.finish();
     if (draw) stage.render();
+  }
+
+  /** Points the way from the player's feet, kept on the screen when his feet are not. */
+  private guide(way: number | null): void {
+    const { spot, ahead, stage, width, height } = this, own = this.raid.view.players[this.raid.controlled];
+    if (way === null || !own || !stage.project(own.x, 0, own.z, spot) || !stage.project(own.x + Math.cos(way) * 1.2, 0, own.z + Math.sin(way) * 1.2, ahead)) { this.hud.lead(null, 0, 0); return; }
+    const x = ahead.x * width, y = (1 - ahead.y) * height, edge = height * 0.1;
+    this.hud.lead(Math.atan2(y - (1 - spot.y) * height, x - spot.x * width), Math.min(width - edge, Math.max(edge, x)), Math.min(height - edge, Math.max(edge, y)));
   }
 
   private finish(): void {
@@ -180,8 +198,10 @@ class Game {
   private settle(us: number, them: number): void {
     const won = us > them;
     localStorage.setItem(RANK, String(won ? Math.min(LADDER.length - 1, this.rank + 1) : Math.max(Math.min(1, this.rank), this.rank - (us < them ? 1 : 0))));
-    el('streak').textContent = `${won ? 'You win' : us < them ? 'You lose' : 'Level'}, ${us} to ${them}`;
-    el('again-label').textContent = won ? 'Next match' : 'Play again';
+    const verdict = won ? 'YOU WIN' : us < them ? 'YOU LOSE' : 'LEVEL';
+    this.stage.banner.show({ text: verdict, tall: 0.5, at: 0.45 });
+    el('said').textContent = `${verdict}, ${us} to ${them}`;
+    el('again').textContent = won ? 'Next' : 'Again';
     this.mode = 'after';
     document.body.dataset.mode = 'after';
   }

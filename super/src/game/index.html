@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#07080c">
+<meta name="theme-color" content="#04060f">
 <title>Kabaddi Online: Super Raid</title>
 <meta name="claude:search" content="A 3D kabaddi game played sideways on a phone or with a keyboard. Raid on one breath: fake a touch, make a defender commit, touch him off balance and get home. Then defend: close the space, time the grab and block the way back. Realistic athletes in a night arena. Also known as: kabaddi game, raid game, arena sports game.">
 <link rel="stylesheet" href="style.css">
@@ -12,33 +12,44 @@
 <svg id="icons" aria-hidden="true">
   <symbol id="icon-touch" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></symbol>
   <symbol id="icon-grab" viewBox="0 0 24 24"><path d="M18 11.5V9a2 2 0 0 0-4 0v1.4M14 10V8a2 2 0 0 0-4 0v2M10 9.9V9a2 2 0 0 0-4 0v5M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0" /></symbol>
-  <symbol id="icon-dodge" viewBox="0 0 24 24"><path d="M4 20c0-8 4-12 10-12h6M15 3l5 5-5 5" /></symbol>
+  <symbol id="icon-dodge" viewBox="0 0 24 24"><path d="M3 20c0-8 4-12 10-12h7M15 3l5 5-5 5" /></symbol>
   <symbol id="icon-block" viewBox="0 0 24 24"><path d="M12 5v14M8 8l-5 4 5 4M16 8l5 4-5 4" /></symbol>
-  <symbol id="icon-twist" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5" /></symbol>
+  <symbol id="icon-twist" viewBox="0 0 24 24"><path d="M12 2l2.2 5.2L19 4.6l-1.4 5.2L22.5 12l-4.9 2.2L19 19.4l-4.8-2.6L12 22l-2.2-5.2L5 19.4l1.4-5.2L1.5 12l4.9-2.2L5 4.6l4.8 2.6Z" /></symbol>
 </svg>
 <div id="app">
   <canvas id="view"></canvas>
   <div id="field"></div>
+  <div id="alarm"></div>
   <div id="hud">
-    <div id="breath" role="meter" aria-label="Breath" aria-valuemin="0" aria-valuemax="20"><b id="breath-count"></b><div><i id="breath-fill"></i></div><span>Breath</span></div>
-    <div id="score" class="lean"><div class="team"><b></b><div class="men"></div></div><div class="team"><b></b><div class="men"></div></div><p></p></div>
-    <div id="tags" class="lean"><b></b><span>if you get home</span></div>
-    <div id="call"><b></b><span></span></div>
-    <div id="hint"></div>
-    <div id="mark"><span></span></div>
+    <div id="score">
+      <div class="team"><div class="men"></div><b></b><em></em></div>
+      <div id="raids"></div>
+      <div class="team"><b></b><div class="men"></div><em></em></div>
+    </div>
+    <div id="breath" role="meter" aria-label="Breath" aria-valuemin="0" aria-valuemax="12"><b id="breath-count"></b><div><i id="breath-fill"></i></div></div>
+    <b id="points"></b>
+    <i id="foe"></i>
+    <i id="way"></i>
     <div id="pull"><i id="pull-fill"></i></div>
-    <div id="stick"><i id="knob"></i></div>
-    <div id="evade" class="pad"><svg viewBox="0 0 24 24"><use></use></svg><b></b><span></span></div>
-    <div id="attack" class="pad"><svg viewBox="0 0 24 24"><use></use></svg><b></b><span></span><i id="beat"></i></div>
+    <div id="stick"><i id="nudge"></i><i id="knob"></i></div>
+    <div id="evade" class="pad">
+      <svg viewBox="0 0 256 256"><path class="face" d="M2 262A254 254 0 0 1 79.6 73.4Q90.4 62.6 100.4 74.2L133.6 113Q143.4 124.6 132.6 135.4A176 176 0 0 0 80 262Z" />
+        <path class="read" pathLength="1" d="M-8 254A264 264 0 0 1 14.6 145.7" /><path class="read" pathLength="1" d="M18.4 137.8A264 264 0 0 1 83.9 55.9" /><path id="zone-left" pathLength="1" d="M-8 254A264 264 0 0 1 83.9 55.9" /></svg>
+      <svg class="icon" viewBox="0 0 24 24"><use></use></svg>
+    </div>
+    <div id="attack" class="pad">
+      <svg viewBox="0 0 168 168"><path class="face" d="M1.5 176V168A166.5 166.5 0 0 1 168 1.5H176V176Z" /><path id="charge" pathLength="1" d="M9 168A159 159 0 0 1 168 9" /><circle id="beat" cx="168" cy="168" r="152" /></svg>
+      <svg class="icon" viewBox="0 0 24 24"><use></use></svg>
+    </div>
   </div>
+  <p id="said" role="status"></p>
   <section id="title">
-    <h1><span lang="hi">कबड्डी</span>Super Raid</h1>
+    <p id="chant" lang="hi">कबड्डी</p>
     <button id="play">Play</button>
     <p class="keys">WASD to move. J or click to touch or grab, hold it to fake. Space or right click to dodge or block.</p>
   </section>
   <section id="after">
-    <p id="streak"></p>
-    <button id="again"><span id="again-label">Next match</span></button>
+    <button id="again">Next</button>
   </section>
   <div id="load"><div><i id="load-fill"></i></div><p id="load-note"></p></div>
 </div>

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Banner } from './banner';
 import { ALPHA, clamp, type StageTextures, type Tier, uniform } from './shared';
 
 const VERT = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -91,7 +92,7 @@ export class Post {
   private w = 1;
   private h = 1;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, tex: StageTextures, tier: Tier, time: THREE.IUniform<number>) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, tex: StageTextures, tier: Tier, time: THREE.IUniform<number>, banner: Banner) {
     this.format = pickFormat(renderer.getContext() as WebGL2RenderingContext, tier.samples);
     renderer.resetState();
     const { wide, samples } = this.format;
@@ -147,11 +148,12 @@ export class Post {
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
       uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
+      tWord: banner.map, uWord: banner.pose, uWordColor: banner.color,
     }, /* glsl */ `
-      uniform sampler2D tScene, tFar, tGlow, tNoise;
-      uniform vec2 uUv, uTexel, uFocus, uInkCenter;
+      uniform sampler2D tScene, tFar, tGlow, tNoise, tWord;
+      uniform vec2 uUv, uTexel, uFocus, uInkCenter, uWord;
       uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
-      uniform vec3 uInkColor, uFlashColor;
+      uniform vec3 uInkColor, uFlashColor, uWordColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
       vec4 scene(vec2 uv) { return texture2D(tScene, clamp(uv, 0.001, 0.999) * uUv); }
@@ -298,6 +300,7 @@ export class Post {
         float g = texture2D(tNoise, gl_FragCoord.xy / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 9.1)), -4.0).a - 0.5;
         c += g * (0.0025 + 0.07 * c) * (1.0 - lum * 0.6);
         c = max(c, 0.0);
+        if (uWord.y > 0.0) c = mix(c, uWordColor, texture2D(tWord, (vUv - 0.5) / uWord.x + 0.5).r * uWord.y * (1.0 - fig));
         gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
       }`, { defines: { TAPS: tier.blurTaps, SMOOTH: samples > 0 ? 0 : 1 } });
     const tri = new THREE.BufferGeometry();
