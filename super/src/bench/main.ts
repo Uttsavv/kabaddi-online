@@ -90,7 +90,6 @@ class Shell implements Bench {
     if (id === this.id && el('library').dataset.tab === id) return;
     if (id === 'notes') this.note = this.describe();
     this.tab.leave?.();
-    this.world?.marks.clear();
     this.id = id;
     this.mount();
   }
@@ -123,6 +122,7 @@ class Shell implements Bench {
     const w = this.world;
     if (!w) return;
     w.camera.on = true;
+    w.camera.orbit.maxDistance = 12;
     Promise.resolve(this.tab.enter?.(w)).catch((e: unknown) => toast(e instanceof Error ? e.message : String(e)));
     this.dirty = true;
   }

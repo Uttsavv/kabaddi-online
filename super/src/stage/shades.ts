@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { BONES, type Bone } from '../contract';
-import { JOINT, OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './shared';
+import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './shared';
 
 export const SHADES = 8;
+const at = (b: Bone): number => BONES.findIndex(([n]) => n === b) * 3;
+export const JOINT = Object.fromEntries(BONES.map(([n], i) => [n, i * 3])) as Record<Bone, number>;
 
 const LIMB: readonly (readonly [Bone, Bone, number, number])[] = [
   ['hips', 'chest', 0.15, 0.17], ['neck', 'head', 0.08, 0.11],
@@ -10,7 +12,7 @@ const LIMB: readonly (readonly [Bone, Bone, number, number])[] = [
   ['thighL', 'calfL', 0.1, 0.065], ['thighR', 'calfR', 0.1, 0.065], ['calfL', 'footL', 0.065, 0.045], ['calfR', 'footR', 0.065, 0.045],
 ];
 const SEGS = LIMB.length;
-const PAIRS = LIMB.map(([a, b]) => [JOINT[a], JOINT[b]] as const);
+const PAIRS = LIMB.map(([a, b]) => [at(a), at(b)] as const);
 
 class Shade {
   owner = -1;

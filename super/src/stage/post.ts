@@ -52,6 +52,9 @@ export class Post {
     inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
     inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
     phantom: uniform(0),
+    danger: uniform(0),
+    beat: uniform(0),
+    threat: uniform(new THREE.Vector3()),
     heat: uniform(0),
     /** How far the background is out of focus. */
     dof: uniform(0),
@@ -95,7 +98,7 @@ export class Post {
     this.scene = rt(samples, true);
     this.mirror = rt(0, true);
     this.far = rt(0, false);
-    this.glow = Array.from({ length: tier.bloom }, () => rt(0, false));
+    this.glow = [rt(0, false), rt(0, false), rt(0, false), rt(0, false)];
     const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) =>
       new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
     const src = () => uniform<THREE.Texture | null>(null);
@@ -134,13 +137,13 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom,
-      uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uDanger: L.danger, uBeat: L.beat,
+      uThreat: L.threat, uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter;
-      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uFlash, uMaskR, uExposure, uDof;
-      uniform vec3 uInkColor, uFlashColor;
+      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
+      uniform vec3 uInkColor, uThreat, uFlashColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
       vec4 scene(vec2 uv) { return texture2D(tScene, clamp(uv, 0.001, 0.999) * uUv); }
@@ -243,10 +246,32 @@ export class Post {
         vec2 e = (vUv - 0.5) * vec2(1.0, 0.92);
         float edge = dot(e, e) * 2.0;
         c *= 1.0 - smoothstep(0.12, 0.75, edge) * 0.62;
+        if (uDanger > 0.02) {
+          float r = length((vUv - mix(vec2(0.5), uFocus, 0.35)) * vec2(1.0, 0.86)) * 2.0;
+          float open = 1.42 - 0.62 * uDanger - 0.07 * uBeat * uDanger;
+          float shut = smoothstep(open - 0.42, open + 0.34, r + 0.05 * (texture2D(tNoise, vUv * vec2(1.7, 0.8) + uTime * 0.02).r - 0.5));
+          c = mix(c, vec3(lum * 0.10) * vec3(0.8, 0.85, 1.1), shut * smoothstep(0.02, 0.5, uDanger) * 0.92);
+        }
+        if (uThreat.z > 0.01) {
+          vec2 q = (vUv - 0.5) * 2.0, t = uThreat.xy;
+          vec2 hit = t / max(abs(t.x), abs(t.y));
+          bool wall = abs(t.x) >= abs(t.y);
+          float deep = wall ? (1.0 - q.x * sign(t.x)) * 0.5 * uAspect : (1.0 - q.y * sign(t.y)) * 0.5;
+          float run = (wall ? q.y - hit.y : (q.x - hit.x) * uAspect) * 0.5;
+          float body = exp(-run * run * 5.5);
+          float claw = texture2D(tNoise, vec2(run * 0.9 + 0.31, uTime * 0.10)).b, fray = texture2D(tNoise, vec2(run * 2.7, deep * 0.55 - uTime * 0.16)).r;
+          float edgeW = body * uThreat.z * (0.022 + (0.030 + 0.30 * pow(claw, 6.0)) * (0.62 + 0.5 * uBeat)) + (fray - 0.5) * 0.030 * body;
+          float ink = smoothstep(0.004, -0.004, deep - edgeW) * step(0.004, edgeW);
+          float burn = exp(-abs(deep - edgeW) * mix(150.0, 85.0, uBeat)) * step(0.004, edgeW);
+          float ember = exp(-max(0.0, deep - edgeW) * 26.0) * body * uThreat.z * (0.10 + 0.22 * uBeat);
+          c = mix(c, vec3(0.010, 0.002, 0.004), ink * 0.97);
+          c += (vec3(1.0, 0.16, 0.03) * burn * (0.9 + 1.3 * uBeat) + vec3(1.0, 0.75, 0.45) * pow(burn, 3.0) * uBeat) * body + vec3(1.0, 0.07, 0.02) * ember * (1.0 - ink);
+        }
+
         if (uInk > 2.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
-          float ln = step(0.34, rays(d, 130.0, 0.61) * smoothstep(0.3, 0.95, r) * 1.4);
-          vec3 dark = c * 0.20 + mix(uInkColor, vec3(1.0), 0.6) * ln * 0.5;
+          float ln = step(0.34, rays(d, 52.0, 0.61) * smoothstep(0.14, 0.7, r) * 1.4);
+          vec3 dark = c * 0.20 + uInkColor * ln * 0.55;
           c = mix(dark, clamp(c * 1.12 + 0.015, 0.0, 1.0), fig);
         } else if (uInk > 0.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);

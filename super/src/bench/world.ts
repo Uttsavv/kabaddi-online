@@ -29,7 +29,7 @@ export class FreeCamera {
 
   constructor(stage: Stage, canvas: HTMLElement) {
     this.orbit = new OrbitControls(this.lens, canvas);
-    Object.assign(this.orbit, { enableDamping: true, dampingFactor: 0.12, minDistance: 0.35, maxDistance: 14, maxPolarAngle: 1.62, zoomSpeed: 0.8 });
+    Object.assign(this.orbit, { enableDamping: true, dampingFactor: 0.12, minDistance: 0.35, maxDistance: 12, maxPolarAngle: 1.62, zoomSpeed: 0.8 });
     this.orbit.addEventListener('change', () => { this.moved = true; });
     const { director } = stage, play = director.update.bind(director);
     director.update = (raid, events, dt) => {
@@ -42,8 +42,8 @@ export class FreeCamera {
       director.fov = lens.fov;
       director.focus = 0;
       director.veil.fill(0);
-      director.hush = 0;
-      director.pace = 1;
+      const l = lens.matrixWorld.elements;
+      director.controlYaw = Math.atan2(-l[10], -l[8]);
     };
   }
 
@@ -88,9 +88,9 @@ export class World {
   sound: Sound | null = null;
   /** Overrides how wet the skin is, 0 to 1. */
   sweat: number | null = null;
-  /** Overrides the blood in the face, 0 to 1. */
   width = 1;
   height = 1;
+  private readonly flash = new Float32Array(ROSTER.length);
   private readonly mixed: Pose[] = ROSTER.map(emptyPose);
   private readonly ready: (Pose | undefined)[] = ROSTER.map(() => undefined);
   private readonly spot = new THREE.Vector3();
@@ -144,8 +144,7 @@ export class World {
 
   undress(): void { ROSTER.forEach((_, i) => this.dress(i, sideOf(i))); }
 
-  /** Speed the bodies move at. The game's own camera slows them only for an earned moment after the raid. */
-  get pace(): number { return this.camera.on ? 1 : this.stage.pace; }
+  blink(slot: number): void { this.flash[slot] = 1; }
 
   /** Shows `a`, or the pose `u` of the way to `b`. `dt` is how much of the world's time has passed on screen. `quick` leaves the bodies as they are. */
   present(a: Frame, b: Frame | null, u: number, events: readonly GameEvent[], dt: number, quick = false): void {
@@ -157,15 +156,18 @@ export class World {
     });
     stage.update(v, events, ready as Pose[], dt);
     if (quick) return;
+    for (const e of events) if (e.kind === 'tag') this.flash[e.target] = 1;
     this.athletes.forEach((m, i) => {
       const pose = ready[i], look = a.gaze[i];
       if (!pose) return;
       m.lookAt(look ? this.gaze.fromArray(look) : null);
-      m.apply(pose, v.players[i], dt * this.pace * Math.min(1, v.flow), stage.camera);
+      this.flash[i] = Math.max(0, this.flash[i] - dt * 15);
+      m.uniforms.uFlash.value.w = this.flash[i];
+      m.apply(pose, v.players[i], dt * Math.min(1, v.flow), stage.camera);
       if (this.sweat !== null) m.uniforms.uLife.value.z = this.sweat;
     });
     const eye = stage.camera.matrixWorld.elements;
-    if (dt > 0) this.sound?.update(v, events, dt, Math.atan2(-eye[10], -eye[8]));
+    if (dt > 0) this.sound?.update(v, events, stage.heartbeat, dt, Math.atan2(-eye[10], -eye[8]));
   }
 
   pose(slot: number): Pose | undefined { return this.ready[slot]; }

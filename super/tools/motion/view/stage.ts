@@ -1,21 +1,18 @@
-import { COURT, ROLES } from '../../../src/contract.ts';
-import type { Act, Limb, PlayerView, RaidView, Tackle } from '../../../src/contract.ts';
+import type { Act, PlayerView, RaidView, Tackle, Limb } from '../../../src/contract.ts';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 export type Man = Mutable<PlayerView> & { stickX: number; stickZ: number; face: number | null; vy: number; offX: number; offZ: number; mind?: ((m: Man, s: Stage) => void) | undefined };
 
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
-const TACKLE: Record<Tackle, { speed: number; reach: number; active: number; whiff: number; offset: number }> = {
-  ankle: { speed: 4.6, reach: 0.95, active: 0.34, whiff: 0.95, offset: 0.62 },
-  thigh: { speed: 4.6, reach: 0.9, active: 0.3, whiff: 0.8, offset: 0.55 },
-  waist: { speed: 4.4, reach: 0.9, active: 0.3, whiff: 0.7, offset: 0.48 },
-  block: { speed: 3.2, reach: 0.95, active: 0.34, whiff: 0.55, offset: 0.52 },
-  dash: { speed: 5.8, reach: 0.9, active: 0.42, whiff: 0.9, offset: 0.5 },
+const TACKLE: Record<Tackle, { speed: number; reach: number; active: number; whiff: number; drag: number; offset: number }> = {
+  ankle: { speed: 8.5, reach: 0.82, active: 0.2, whiff: 0.8, drag: 0.62, offset: 0.62 },
+  thigh: { speed: 8, reach: 0.85, active: 0.2, whiff: 0.68, drag: 0.8, offset: 0.55 },
+  waist: { speed: 7.5, reach: 0.88, active: 0.2, whiff: 0.6, drag: 0.85, offset: 0.48 },
+  block: { speed: 5.5, reach: 0.95, active: 0.24, whiff: 0.5, drag: 0.55, offset: 0.52 },
+  dash: { speed: 10.5, reach: 0.85, active: 0.3, whiff: 0.95, drag: 0.9, offset: 0.5 },
 };
-const PROWL = 2.4;
-const RUN = 5.2;
 
-/** A stand-in for the simulation at the design's speeds, driven by a script instead of players. */
+/** A stand-in for the simulation with the same timings and accelerations, driven by a script instead of players. */
 export class Stage {
   readonly men: Man[] = [];
   readonly view: Mutable<RaidView>;
@@ -24,87 +21,56 @@ export class Stage {
 
   constructor() {
     this.view = {
-      tick: 0, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 1, play: 'shape', bonusOn: true, superTackleOn: false, doOrDie: false, danger: 0, threatX: 0, threatZ: 0,
-      crossedBaulk: false, bonusTaken: false, tags: 0, struggle: 0, score: [0, 0], players: this.men,
+      tick: 0, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false,
+      tags: 0, chain: 0, struggle: 0, score: [0, 0], players: this.men,
     };
   }
 
   add(x: number, z: number, yaw: number, raider = false, mind?: (m: Man, s: Stage) => void): Man {
     const id = this.men.length;
     const m: Man = {
-      id, side: raider ? 0 : 1, slot: id, role: ROLES[(id + 6) % 7], link: -1, raider, human: raider, onMat: true, x, y: 0, z, vx: 0, vz: 0, yaw, act: 'move', actTime: 0, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0,
-      target: -1, limb: 'handR', tackle: 'ankle', aura: 0, intent: 0, stamina: 1, stickX: 0, stickZ: 0, face: yaw, vy: 0, offX: 0, offZ: 0, mind,
+      id, side: raider ? 0 : 1, slot: id, raider, human: raider, onMat: true, x, y: 0, z, vx: 0, vz: 0, yaw, act: 'move', actTime: 0, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0,
+      target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, stickX: 0, stickZ: 0, face: yaw, vy: 0, offX: 0, offZ: 0, mind,
     };
     this.men.push(m);
     return m;
   }
 
-  /** The seven in their shape, moving with the raider and anchored to the court. */
-  shape(r: Man) {
-    const place: Record<string, readonly [number, number]> = { cornerL: [6.7, 4.7], inL: [6.35, 3.2], coverL: [5.35, 1.75], centre: [6.6, 0], coverR: [5.35, -1.75], inR: [6.35, -3.2], cornerR: [6.7, -4.7] };
-    const seven = ROLES.map((role, i) => {
-      const [x, z] = place[role], phase = i * 1.7, near = i < 2 ? 0 : i > 4 ? 1 : 2;
-      const m = this.add(x, z, Math.PI, false, (d, s) => {
-        d.face = Math.atan2(r.z - d.z, r.x - d.x);
-        if (d.act !== 'move') return;
-        const t = s.view.time + (near < 2 ? near * 5 : phase), give = Math.max(0, r.x - 3.4) * 0.32;
-        const tx = Math.min(COURT.halfLength - 0.5, x + give + 0.12 * Math.sin(t * 1.3)), tz = Math.max(0.5 - COURT.halfWidth, Math.min(COURT.halfWidth - 0.5, z + r.z * 0.28 + 0.14 * Math.sin(t * 0.9)));
-        const dx = tx - d.x, dz = tz - d.z, l = Math.hypot(dx, dz), k = l < 0.06 ? 0 : Math.min(1, l * 1.6);
-        d.stickX = (dx / (l || 1)) * k; d.stickZ = (dz / (l || 1)) * k;
-        d.intent = Math.max(0, 0.6 - Math.hypot(r.x - d.x, r.z - d.z) * 0.15);
-      });
-      m.role = role;
-      return m;
-    });
-    this.join(seven[0], seven[1]); this.join(seven[6], seven[5]);
-    return seven;
-  }
-
-  join(a: Man, b: Man) { a.link = b.id; b.link = a.id; }
-  part(m: Man) { const o = this.men[m.link]; if (o) { o.link = -1; m.link = -1; } }
-
   at(t: number, run: () => void) { this.cues.push({ at: t, run }); return this; }
 
-  begin(m: Man, act: Act, span = 0, hit = 0) { m.act = act; m.actTime = 0; m.actSpan = span; m.actHit = hit; if (act !== 'move') this.part(m); }
+  begin(m: Man, act: Act, span = 0, hit = 0) { m.act = act; m.actTime = 0; m.actSpan = span; m.actHit = hit; }
 
-  /** A touch: he leans, dabs at `hit` and is back in his stance by the end. */
-  strike(m: Man, target: Man, limb: Limb) {
-    const dx = target.x - m.x, dz = target.z - m.z, d = Math.hypot(dx, dz);
-    m.target = target.id; m.limb = limb; m.dirX = dx / d; m.dirZ = dz / d;
-    this.begin(m, 'strike', limb.startsWith('foot') ? 0.62 : 0.5, limb.startsWith('foot') ? 0.24 : 0.2);
-    this.step_ = Math.max(0, Math.min(0.55, d - (limb.startsWith('foot') ? 1.0 : 0.95)));
-  }
-  private step_ = 0;
-
-  feint(m: Man, dirX: number, dirZ: number, limb: Limb = 'handR') {
-    const l = Math.hypot(dirX, dirZ);
-    m.dirX = dirX / l; m.dirZ = dirZ / l; m.limb = limb; m.target = -1;
-    this.begin(m, 'feint', 0.42, 0.18);
+  strike(m: Man, target: Man, limb: Limb, charge = 0) {
+    m.target = target.id; m.limb = limb; m.charge = charge;
+    if (charge > 0) { this.launch(m); return; }
+    this.begin(m, 'strike', 0.5, 0.083);
   }
 
-  evade(m: Man, act: 'dodge' | 'leap' | 'slide', dirX: number, dirZ: number) {
+  private launch(m: Man) {
+    const t = this.men[m.target], dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz);
+    m.dirX = dx / d; m.dirZ = dz / d;
+    const dash = m.charge > 0, run = dash ? 2.6 + 3.4 * m.charge : Math.min(1.25, Math.max(0.12, d - (m.limb.startsWith('hand') ? 0.98 : 1.18)));
+    if (dash) this.begin(m, 'strike', run / 17 + 0.36, 0);
+    const v = dash ? 17 : Math.max(3, run / 0.085);
+    m.vx = m.dirX * v; m.vz = m.dirZ * v;
+    this.live.set(m, run);
+  }
+  private readonly live = new Map<Man, number>();
+
+  evade(m: Man, act: 'dodge' | 'leap' | 'slide', dirX: number, dirZ: number, spin = false) {
     const l = Math.hypot(dirX, dirZ);
     m.dirX = dirX / l; m.dirZ = dirZ / l;
-    this.begin(m, act, act === 'leap' ? 0.62 : act === 'slide' ? 0.75 : 0.4);
+    this.begin(m, act, act === 'leap' ? 0.56 : act === 'slide' ? 0.52 : spin ? 0.44 : 0.32);
   }
 
-  windup(m: Man, tackle: Tackle, target: Man, span = 0.45) { m.tackle = tackle; m.target = target.id; m.intent = 0.9; this.begin(m, 'windup', span); }
+  windup(m: Man, tackle: Tackle, target: Man, span = 0.35) { m.tackle = tackle; m.target = target.id; m.intent = 0.9; this.begin(m, 'windup', span); }
 
-  /** A tackle that cannot miss, from bearing `angle`. */
-  pounce(m: Man, tackle: Tackle, target: Man, angle: number) {
-    m.x = target.x + 1.15 * Math.cos(angle); m.z = target.z + 1.15 * Math.sin(angle); m.tackle = tackle; m.target = target.id;
-    this.windup(m, tackle, target, 0.12);
-  }
-
-  touch(m: Man) { this.begin(m, 'touched', 1.4); m.face = null; m.mind = (o) => { o.stickX = o.actTime > 0.45 ? 0.05 : 0; o.stickZ = o.actTime > 0.45 ? 0.55 * (o.z < 0 ? -1 : 1) : 0; }; this.view.tags++; }
-
-  /** Shoved or thrown off his feet. */
   blow(m: Man, dirX: number, dirZ: number, power: number) {
     const l = Math.hypot(dirX, dirZ);
     m.dirX = dirX / l; m.dirZ = dirZ / l;
-    const v = 3 + 2.5 * power;
-    m.vx = m.dirX * v; m.vz = m.dirZ * v; m.intent = 0;
-    this.begin(m, 'blown', 0.45 + 0.25 * power);
+    const v = 4.5 + 8 * power;
+    m.vx = m.dirX * v; m.vz = m.dirZ * v; m.vy = 1.9 + 3.3 * power; m.y = 0.02; m.intent = 0;
+    this.begin(m, 'blown', (2 * m.vy) / 9.81);
   }
 
   step(real: number) {
@@ -114,16 +80,7 @@ export class Stage {
     this.cues = this.cues.filter((c) => c.at > v.time);
     for (const m of this.men) { m.actTime += dt; m.mind?.(m, this); this.man(m, dt); }
     this.pile(dt);
-    for (let i = 0; i < this.men.length; i++) for (let j = i + 1; j < this.men.length; j++) {
-      const a = this.men[i], b = this.men[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, least = 0.62;
-      if (d >= least || !this.stands(a) || !this.stands(b)) continue;
-      const k = (least - d) / d / 2;
-      a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
-    }
-    const r = this.men[0];
-    if (r?.raider && v.bonusOn && !v.bonusTaken && r.x > COURT.bonus) v.bonusTaken = true;
   }
-  private stands(m: Man) { return m.onMat && m.act !== 'hold' && m.act !== 'struggle' && m.act !== 'pinned' && m.act !== 'tackle' && m.act !== 'leap' && m.act !== 'slide' && m.act !== 'down' && m.act !== 'whiff'; }
 
   private rest(m: Man, f: number, dt: number) {
     const s = Math.hypot(m.vx, m.vz), k = s > 0 ? Math.max(0, s - f * dt) / s : 0;
@@ -131,21 +88,27 @@ export class Stage {
   }
 
   private run(m: Man, dt: number, boost = 1) {
+    const g = m.raider ? { f: 7, s: 5.4, b: 4.2, a: 31, br: 46, c: 40, ts: 13, tr: 8.5 } : { f: 6.1, s: 4.6, b: 3.9, a: 25, br: 36, c: 30, ts: 11, tr: 7 };
     const sp = Math.hypot(m.vx, m.vz), l = Math.hypot(m.stickX, m.stickZ);
-    const face = m.face ?? (l > 0.1 ? Math.atan2(m.stickZ, m.stickX) : m.yaw), rate = (9 - 3 * Math.min(1, sp / RUN)) * dt;
+    const face = m.face ?? (l > 0.1 ? Math.atan2(m.stickZ, m.stickX) : m.yaw), rate = (g.ts + (g.tr - g.ts) * Math.min(1, sp / g.f)) * dt;
     m.yaw += Math.max(-rate, Math.min(rate, wrap(face - m.yaw)));
-    const c = l > 0 ? (m.stickX * Math.cos(m.yaw) + m.stickZ * Math.sin(m.yaw)) / l : 0, home = m.face === null ? Math.max(0, c) ** 2 : 0, top = (PROWL + (RUN - PROWL) * home) * boost;
-    const dx = m.stickX * top - m.vx, dz = m.stickZ * top - m.vz, a = l < 0.05 ? 16 : 13;
+    const c = l > 0 ? (m.stickX * Math.cos(m.yaw) + m.stickZ * Math.sin(m.yaw)) / l : 0, top = (c >= 0 ? g.s + (g.f - g.s) * c * c : g.s + (g.b - g.s) * c * c) * boost;
+    let dx = m.stickX * top - m.vx, dz = m.stickZ * top - m.vz;
+    const along = l > 0 ? (m.stickX * m.vx + m.stickZ * m.vz) / l : 0;
+    const a = l < 0.05 || along < 0.3 * sp ? g.br : sp > 2.5 && along < 0.8 * sp ? g.c : g.a;
     const d = Math.hypot(dx, dz), k = Math.min(1, (a * dt) / Math.max(1e-6, d));
-    m.vx += dx * k; m.vz += dz * k;
+    dx *= k; dz *= k; m.vx += dx; m.vz += dz;
   }
 
   private man(m: Man, dt: number) {
     switch (m.act) {
-      case 'move': case 'ready': case 'touched': case 'dejected': this.run(m, dt); break;
+      case 'move': case 'ready': this.run(m, dt); break;
+      case 'charge': m.charge = Math.min(1, m.charge + dt / 0.9); m.aura = m.charge; this.run(m, dt, 0.42); break;
       case 'windup': {
-        const t = this.men[m.target], dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz);
-        m.stickX = (dx / d) * 0.35; m.stickZ = (dz / d) * 0.35; m.face = Math.atan2(dz, dx);
+        const t = this.men[m.target];
+        if (!t) break;
+        const dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz);
+        m.stickX = (dx / d) * 0.3; m.stickZ = (dz / d) * 0.3; m.face = Math.atan2(dz, dx);
         this.run(m, dt); m.stickX = m.stickZ = 0;
         if (m.actTime >= m.actSpan) {
           const h = TACKLE[m.tackle];
@@ -166,28 +129,40 @@ export class Stage {
         } else if (m.actTime >= m.actSpan) { m.vx *= 0.55; m.vz *= 0.55; this.begin(m, 'whiff', h.whiff); }
         break;
       }
-      case 'strike': case 'feint': {
-        const to = Math.atan2(m.dirZ, m.dirX), far = m.act === 'strike' ? this.step_ : 0.16, out = m.actTime < m.actHit;
-        m.yaw += Math.max(-9 * dt, Math.min(9 * dt, wrap(to - m.yaw)));
-        const v = out ? far / m.actHit : (-0.7 * far) / (m.actSpan - m.actHit);
-        m.vx += (m.dirX * v - m.vx) * 0.3; m.vz += (m.dirZ * v - m.vz) * 0.3;
-        const t = this.men[m.target];
-        if (m.act === 'strike' && t && t.act !== 'touched' && m.actTime >= m.actHit && m.actTime - dt < m.actHit) this.touch(t);
-        if (m.actTime >= m.actSpan) this.begin(m, 'move');
+      case 'strike': {
+        const left = this.live.get(m);
+        if (left === undefined) { this.rest(m, 8, dt); if (m.actHit > 0 && m.actTime >= m.actHit && m.actSpan > 0.45 && m.charge === 0) this.launch(m); if (m.actTime >= m.actSpan) { m.charge = 0; this.begin(m, 'move'); } break; }
+        const sp = Math.hypot(m.vx, m.vz), t = this.men[m.target], dash = m.charge > 0;
+        const to = Math.atan2(m.dirZ, m.dirX);
+        m.yaw += Math.max(-22 * dt, Math.min(22 * dt, wrap(to - m.yaw)));
+        let rest = left - sp * dt, hit = false;
+        for (const o of this.men) if (o.side !== m.side && o.act !== 'blown' && o.act !== 'down' && (dash || o === t)) {
+          const d = Math.hypot(o.x - m.x, o.z - m.z);
+          if (d < (dash ? 1.05 : m.limb.startsWith('hand') ? 1.06 : 1.26)) {
+            this.blow(o, (o.x - m.x) / d + (dash ? m.dirX : 0), (o.z - m.z) / d + (dash ? m.dirZ : 0), dash ? m.charge : 0.3);
+            hit = true;
+          }
+        }
+        if (hit && !dash) rest = 0;
+        if (rest <= 0) { this.live.delete(m); m.actHit = m.actTime; m.actSpan = m.actTime + 0.25; m.vx = m.dirX * (dash ? 5 : 1.6); m.vz = m.dirZ * (dash ? 5 : 1.6); if (dash) m.charge = 0.01; } else this.live.set(m, rest);
         break;
       }
       case 'dodge': case 'leap': case 'slide': {
-        const t = Math.min(1, m.actTime / m.actSpan), dist = m.act === 'leap' ? 1.9 : m.act === 'slide' ? 1.9 : 1.25;
-        const v = (dist / m.actSpan) * (m.act === 'leap' ? 1 : 1.5 - t);
-        m.vx = m.dirX * v; m.vz = m.dirZ * v; m.y = m.act === 'leap' ? 4 * 0.6 * t * (1 - t) : 0;
-        if (m.act === 'slide') m.yaw += Math.max(-9 * dt, Math.min(9 * dt, wrap(Math.atan2(m.dirZ, m.dirX) - m.yaw)));
-        if (t >= 1) { m.y = 0; this.begin(m, 'move'); }
+        const t = Math.min(1, m.actTime / m.actSpan), dist = m.act === 'leap' ? 2.9 : m.act === 'slide' ? 3 : m.actSpan > 0.4 ? 2.1 : 1.9;
+        const v = (dist / m.actSpan) * (m.act === 'leap' ? 1 : 1.7 - 1.4 * t);
+        m.vx = m.dirX * v; m.vz = m.dirZ * v; m.y = m.act === 'leap' ? 4 * 1.05 * t * (1 - t) : 0;
+        if (m.act === 'slide') m.yaw += Math.max(-14 * dt, Math.min(14 * dt, wrap(Math.atan2(m.dirZ, m.dirX) - m.yaw)));
+        if (t >= 1) { m.y = 0; const s = Math.hypot(m.vx, m.vz), k = Math.min(1, 5.4 / s); m.vx *= k; m.vz *= k; this.begin(m, 'move'); }
         break;
       }
-      case 'blown': this.rest(m, 5, dt); if (m.actTime >= m.actSpan) this.begin(m, 'down', 0.85); break;
-      case 'down': this.rest(m, 9, dt); if (m.actTime >= m.actSpan) this.begin(m, 'rise', 0.9); break;
-      case 'rise': this.rest(m, 12, dt); if (m.actTime >= m.actSpan) this.begin(m, 'move'); break;
-      case 'stagger': case 'whiff': this.rest(m, 9, dt); if (m.actTime >= m.actSpan) this.begin(m, 'move'); break;
+      case 'blown':
+        m.vy -= 9.81 * dt; m.y += m.vy * dt; this.rest(m, 1.5, dt);
+        if (m.y <= 0) { m.y = 0; m.vx *= 0.5; m.vz *= 0.5; this.begin(m, 'down', 0.85); }
+        break;
+      case 'down': this.rest(m, 9, dt); if (m.actTime >= m.actSpan) this.begin(m, 'rise', 0.7); break;
+      case 'rise': this.rest(m, 12, dt); if (m.actTime >= m.actSpan) this.begin(m, m.side === 1 ? 'dejected' : 'move'); break;
+      case 'dejected': m.stickZ = 0.28; m.stickX = 0; m.face = Math.PI / 2; this.run(m, dt); break;
+      case 'burst': case 'awaken': case 'stagger': case 'whiff': this.rest(m, 13, dt); if (m.actTime >= m.actSpan) this.begin(m, 'move'); break;
       case 'hold': case 'struggle': return;
       default: this.rest(m, 14, dt);
     }
@@ -198,7 +173,7 @@ export class Stage {
     const r = this.men.find((m) => m.act === 'struggle' || m.act === 'pinned');
     if (!r) return;
     const n = this.men.filter((m) => m.act === 'hold').length;
-    const sp = r.act === 'pinned' ? 0 : 1.1 / (1 + 0.75 * (n - 1)), k = Math.min(1, 9 * dt);
+    const sp = r.act === 'pinned' ? 0 : (2 * 0.75) / (1 + 0.75 * (n - 1)), k = Math.min(1, 9 * dt);
     r.vx += (r.stickX * sp - r.vx) * k; r.vz += (r.stickZ * sp - r.vz) * k;
     r.x += r.vx * dt; r.z += r.vz * dt;
     if (r.act === 'struggle') r.yaw += Math.max(-4.5 * dt, Math.min(4.5 * dt, wrap(Math.atan2(r.stickZ, r.stickX - 0.7) - r.yaw)));
@@ -210,6 +185,6 @@ export class Stage {
 
   release(r: Man, power: number) {
     for (const m of this.men) if (m.act === 'hold') this.blow(m, m.x - r.x, m.z - r.z, power);
-    this.begin(r, 'move');
+    this.begin(r, 'burst', 0.24);
   }
 }

@@ -7,7 +7,7 @@ const CHOICE: Record<Tackle, readonly Role[]> = {
   ankle: ['ankle', 'thigh', 'waist', 'high'], thigh: ['thigh', 'ankle', 'waist', 'high'], waist: ['waist', 'high', 'thigh', 'ankle'], block: ['high', 'waist', 'thigh', 'ankle'], dash: ['waist', 'high', 'thigh', 'ankle'],
 };
 /** Metres from the raider's hips to a holder's, for a body of 1.8 m. */
-export const STAND: Record<Role, number> = { ankle: 1.08, thigh: 0.77, waist: 0.71, high: 0.68 };
+export const STAND: Record<Role, number> = { ankle: 1.02, thigh: 0.66, waist: 0.58, high: 0.55 };
 
 const men: Actor[] = [];
 const want = new Float64Array(8);

@@ -58,12 +58,3 @@ export function selfOverlap(a: Flesh): number {
   for (const [i, j] of SELF) deep = Math.max(deep, a.radius[i] + a.radius[j] - apart(a.ends, i * 6, a.ends, j * 6));
   return deep;
 }
-
-/** How deep the palm of a hand sits in the flesh of a body, negative when it is clear of it. */
-export function depth(a: Flesh, pose: Pose, hand: 'handL' | 'handR'): number {
-  const w = pose.world, h = at[hand] * 3, f = at[hand === 'handL' ? 'fingers1L' : 'fingers1R'] * 3, probe = new Float64Array(6);
-  for (let k = 0; k < 3; k++) probe[k] = probe[k + 3] = (w[h + k] + w[f + k]) / 2;
-  let deep = -Infinity;
-  for (let i = 0; i < PARTS.length; i++) deep = Math.max(deep, a.radius[i] + 0.02 - apart(a.ends, i * 6, probe, 0));
-  return deep;
-}

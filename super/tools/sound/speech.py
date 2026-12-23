@@ -4,8 +4,9 @@ import json
 import os
 import sys
 import types
+from pathlib import Path
 
-from dsp import LAB
+LAB = Path(os.environ.get('SOUND_LAB', '/home/user/lab/sound'))
 sys.path.insert(0, str(LAB / 'py'))
 import numpy as np
 import torch

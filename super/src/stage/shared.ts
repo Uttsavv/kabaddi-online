@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BONES, type Bone, type Quality, type Side } from '../contract';
+import type { Quality, Side } from '../contract';
 
 export const TEAM = [
   { deep: new THREE.Color(0.9, 0.09, 0.008), main: new THREE.Color(1.0, 0.31, 0.03), hot: new THREE.Color(1.0, 0.66, 0.2) },
@@ -22,10 +22,6 @@ export interface Tier {
   mirror: boolean;
   /** Bodies reflected in the mat, nearest first. */
   reflected: number;
-  /** Bodies that throw a real shadow, nearest first. The rest stand on their contact shadows. */
-  casters: number;
-  /** Steps of the glow, each half the size of the last. */
-  bloom: number;
   /** Longest side of the effects and signs pictures. */
   fx: number;
   signs: number;
@@ -33,16 +29,13 @@ export interface Tier {
 }
 
 export const TIERS: Record<Quality, Tier> = {
-  low: { dpr: 1.5, minScale: 0.65, samples: 0, shadow: 1024, crowd: 0.7, particles: 420, ghosts: 3, blurTaps: 3, mirror: false, reflected: 0, casters: 8, bloom: 3, fx: 1024, signs: 1024, anisotropy: 2 },
-  medium: { dpr: 1.75, minScale: 0.6, samples: 2, shadow: 1536, crowd: 0.9, particles: 700, ghosts: 5, blurTaps: 4, mirror: true, reflected: 3, casters: 14, bloom: 4, fx: 1024, signs: 2048, anisotropy: 4 },
-  high: { dpr: 2.25, minScale: 0.55, samples: 4, shadow: 2048, crowd: 1, particles: 1200, ghosts: 7, blurTaps: 6, mirror: true, reflected: 8, casters: 14, bloom: 4, fx: 2048, signs: 2048, anisotropy: 8 },
+  low: { dpr: 1.5, minScale: 0.65, samples: 0, shadow: 768, crowd: 0.7, particles: 420, ghosts: 3, blurTaps: 3, mirror: false, reflected: 0, fx: 1024, signs: 1024, anisotropy: 2 },
+  medium: { dpr: 1.75, minScale: 0.6, samples: 2, shadow: 1024, crowd: 0.9, particles: 700, ghosts: 5, blurTaps: 4, mirror: true, reflected: 4, fx: 1024, signs: 2048, anisotropy: 4 },
+  high: { dpr: 2.25, minScale: 0.55, samples: 4, shadow: 2048, crowd: 1, particles: 1200, ghosts: 7, blurTaps: 6, mirror: true, reflected: 8, fx: 2048, signs: 2048, anisotropy: 8 },
 };
 
 /** What the scene's alpha channel says about a pixel: how far the lens may blur it, or whose body it is. */
 export const ALPHA = { floor: 0, boards: 0.15, stands: 0.3, body: 0.6, raider: 1 } as const;
-
-/** Where each bone starts in `Pose.world`. */
-export const JOINT = Object.fromEntries(BONES.map(([n], i) => [n, i * 3])) as Record<Bone, number>;
 
 export const uniform = <T>(value: T): THREE.IUniform<T> => ({ value });
 
@@ -59,6 +52,7 @@ export function makeShared() {
     /** 1 during the ink impact frames. */
     impact: uniform(0),
     phantom: uniform(0),
+    danger: uniform(0),
     excitement: uniform(0.25),
     /** Direction towards the key light. */
     keyLight: uniform(new THREE.Vector3(-0.42, 1, 0.5).normalize()),

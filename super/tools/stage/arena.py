@@ -1,8 +1,8 @@
 import sys, numpy as np, bpy, struct
 OUT = sys.argv[1]
 rng = np.random.default_rng(5)
-HX, HZ, RAD = 15.6, 13.6, 5.0
-BX, BZ = 13.2, 10.9
+HX, HZ, RAD = 12.6, 11.4, 5.0
+BX, BZ = 10.8, 9.4
 LOWER, UPPER = 14, 12
 quads, albedo, glowq = [], [], []
 
@@ -60,7 +60,7 @@ def grid(x0, x1, z0, z1, y, n, col):
 
 
 FL = (.055, .055, .065)
-for x0, x1, z0, z1, n in ((-20, -13.2, -18, 18, 14), (13.2, 20, -18, 18, 14), (-13.2, 13.2, -18, -10.9, 12), (-13.2, 13.2, 10.9, 18, 12)): grid(x0, x1, z0, z1, -.02, n, FL)
+for x0, x1, z0, z1, n in ((-17, -8.5, -16, 16, 14), (8.5, 17, -16, 16, 14), (-8.5, 8.5, -16, -7, 12), (-8.5, 8.5, 7, 16, 12)): grid(x0, x1, z0, z1, -.02, n, FL)
 
 seats = []
 def rows(n, off0, y0, dep, rise):
@@ -100,11 +100,11 @@ for y, o in ((1.05 + .42, 0), (y1 + 3.3 + .42, o1 + .2)):
 for s in (-1, 1):
     box((s * (BX + .16), .42, 0), (.18, .92, 2 * BZ), DARK); box((0, .42, s * (BZ + .16)), (2 * BX, .92, .18), DARK)
 for sx in (-1, 1):
-    box((sx * 4.9, .42, -9.8), (4.6, .07, .42), (.15, .16, .18)); box((sx * 4.9, .2, -9.8), (4.3, .4, .3), DARK)
-box((0, .38, 9.85), (3.6, .76, .7), DARK); box((0, .77, 9.85), (3.8, .04, .8), WALL)
-for i in range(5): box((-1.3 + i * .65, .93, 9.92), (.42, .28, .03), DARK)
+    box((sx * 4.9, .42, -8.3), (4.6, .07, .42), (.42, .13, .05) if sx < 0 else (.04, .26, .36)); box((sx * 4.9, .2, -8.3), (4.3, .4, .3), DARK)
+box((0, .38, 8.35), (3.6, .76, .7), DARK); box((0, .77, 8.35), (3.8, .04, .8), WALL)
+for i in range(5): box((-1.3 + i * .65, .93, 8.42), (.42, .28, .03), DARK)
 
-TY = 12.0
+TY = 9.2
 def truss(a, b):
     a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.linalg.norm(d); d /= L; s = np.cross([0, 1, 0], d) * .24; up = np.array([0, .24, 0])
     for e in (s + up, s - up, -s + up, -s - up): beam(a + e, b + e, .028, STEEL)
@@ -114,14 +114,14 @@ def truss(a, b):
         beam(p + s + up * f, q + s - up * f, .014, STEEL); beam(p - s + up * f, q - s - up * f, .014, STEEL); beam(p + s * f - up, q - s * f - up, .014, STEEL)
 
 
-for z in (-9, 9): truss((-12, TY, z), (12, TY, z))
-for x in (-12, 12): truss((x, TY, -9), (x, TY, 9))
-for z in (-3.2, 3.2): truss((-12, TY + .6, z), (12, TY + .6, z))
+for z in (-7.4, 7.4): truss((-10, TY, z), (10, TY, z))
+for x in (-10, 10): truss((x, TY, -7.4), (x, TY, 7.4))
+for z in (-2.6, 2.6): truss((-10, TY + .6, z), (10, TY + .6, z))
 heads = []
-for z in (-9, 9):
-    for x in np.linspace(-11, 11, 8): heads.append((x, TY - .55, z))
-for x in (-12, 12):
-    for z in np.linspace(-6, 6, 4): heads.append((x, TY - .55, z))
+for z in (-7.4, 7.4):
+    for x in np.linspace(-9, 9, 8): heads.append((x, TY - .55, z))
+for x in (-10, 10):
+    for z in np.linspace(-5, 5, 4): heads.append((x, TY - .55, z))
 for h in heads:
     box(np.array(h) + [0, .22, 0], (.3, .12, .3), DARK); box(h, (.26, .34, .26), DARK, rng.uniform(0, 1))
 for sx in (-1, 1):
@@ -150,12 +150,12 @@ def emitter(pts, e, col, name):
     em.inputs[0].default_value = (*col, 1); em.inputs[1].default_value = e; t.links.new(em.outputs[0], oo.inputs[0]); q.materials.append(mm); return ob2
 
 
-court = [emitter([(-13, .01, 10.7), (13, .01, 10.7), (13, .01, -10.7), (-13, .01, -10.7)], 1.7, (1, .93, .85), 'mat')]
-for x in np.linspace(-11, 11, 6):
-    for z in (-9, 9):
-        l = bpy.data.lights.new('k', 'SPOT'); l.energy = 420; l.spot_size = 2.4; l.spot_blend = 1; l.color = (1, .94, .86); lo = bpy.data.objects.new('k', l); lo.location = (x, -z * .4, 11.5); sc.collection.objects.link(lo); court.append(lo)
+court = [emitter([(-8.4, .01, 7), (8.4, .01, 7), (8.4, .01, -7), (-8.4, .01, -7)], 1.7, (1, .93, .85), 'mat')]
+for x in np.linspace(-9, 9, 6):
+    for z in (-7.4, 7.4):
+        l = bpy.data.lights.new('k', 'SPOT'); l.energy = 260; l.spot_size = 2.4; l.spot_blend = 1; l.color = (1, .94, .86); lo = bpy.data.objects.new('k', l); lo.location = (x, -z * .4, 9); sc.collection.objects.link(lo); court.append(lo)
 for t in np.linspace(0, 2 * np.pi, 13)[:-1]:
-    l = bpy.data.lights.new('h', 'POINT'); l.energy = 520; l.shadow_soft_size = 1; l.color = (.8, .88, 1); lo = bpy.data.objects.new('h', l); lo.location = (26 * np.cos(t), 24 * np.sin(t), 18.5); sc.collection.objects.link(lo); court.append(lo)
+    l = bpy.data.lights.new('h', 'POINT'); l.energy = 220; l.shadow_soft_size = 1; l.color = (.8, .88, 1); lo = bpy.data.objects.new('h', l); lo.location = (23 * np.cos(t), 22 * np.sin(t), 17.5); sc.collection.objects.link(lo); court.append(lo)
 led = []
 for s in (-1, 1):
     x, z = s * (BX + .03), s * (BZ + .03)
@@ -165,7 +165,7 @@ r = ring(o1 + .02, y1 + 2.3)
 for i in range(0, len(r)):
     a, b = r[i], r[(i + 1) % len(r)]; led.append(emitter([a, b, b + [0, .8, 0], a + [0, .8, 0]], 5, (1, 1, 1), 'l'))
 sc.render.engine = 'CYCLES'; sc.world = bpy.data.worlds.new('w')
-sc.cycles.samples = 256; sc.cycles.max_bounces = 4
+sc.cycles.samples = 320; sc.cycles.max_bounces = 4
 bpy.context.view_layer.objects.active = ob; ob.select_set(True)
 res = []
 for on, off in ((court, led), (led, court)):

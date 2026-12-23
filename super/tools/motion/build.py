@@ -222,10 +222,6 @@ def specs():
         for kind, n in kinds.items():
             a, b = cuts(style, kind)
             out.append((f'{style}_{kind}', a, min(b, a + n), style))
-    for style, kinds in clips.WIDE.items():
-        for kind, n in kinds.items():
-            a, b = cuts(style, kind)
-            out.append((f'{style}_{kind}', a, min(b, a + n), 'wide'))
     return out
 
 

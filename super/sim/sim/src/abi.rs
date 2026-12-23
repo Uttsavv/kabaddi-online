@@ -27,13 +27,11 @@ pub fn typescript(o: &mut dyn Write) -> Result {
     list(o, "TACKLE", TackleKind::NAMES)?;
     list(o, "PHASE", Phase::NAMES)?;
     list(o, "RESULT", Outcome::NAMES)?;
-    list(o, "ROLE", Role::NAMES)?;
-    list(o, "PLAY", Play::NAMES)?;
-    list(o, "LESSON", Lesson::NAMES)?;
+    list(o, "EVADE", EvadeKind::NAMES)?;
+    list(o, "TEMPER", Temper::NAMES)?;
     list(o, "MODE", Mode::NAMES)?;
     list(o, "DIFFICULTY", Difficulty::NAMES)?;
     list(o, "SKILL", Skill::NAMES)?;
-    list(o, "STYLE", Style::NAMES)?;
     list(o, "EVENT", EventKind::NAMES)?;
     offsets(o, "HEAD", view::HEAD)?;
     offsets(o, "PLAYER", view::PLAYER)?;

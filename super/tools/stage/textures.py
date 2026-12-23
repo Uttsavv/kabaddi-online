@@ -38,7 +38,12 @@ def bristle(seed, along, across, n=S):
     return map_coordinates(g, np.meshgrid(np.linspace(3, across + 2, n), np.linspace(3, along + 3, n), indexing='ij'), order=1)
 
 
-N = tile(S, 4, 1); N2 = tile(S, 8, 2)
+def polar(img, turns=1, r0=0.0, r1=1.0):
+    v = (rr - r0) / (r1 - r0) * (S - 1); u = ((aa / (2 * np.pi) + .5) * turns % 1) * (S - 1)
+    return map_coordinates(img, [np.clip(v, 0, S - 1), u], order=1, mode='nearest')
+
+
+N = tile(S, 4, 1); N2 = tile(S, 8, 2); W1, W2 = worley(S, 6, 3)
 cells = []
 def cell(shape, dissolve, heat=None):
     edge = sm(1, .93, np.maximum(abs(xx), abs(yy)))
@@ -53,6 +58,14 @@ w = .62 * sm(0, .10, u) * (1 - .75 * u ** 1.6)
 body_ = sm(0, .09, w - abs(yy + wob))
 dry = sm(.25 + .55 * u, .45 + .62 * u, br + .55 * (1 - abs(yy) / .7) * (1 - u))
 cell(body_ * (.25 * (1 - u) + dry) * sm(1, .86, u + .1 * N), 1 - u * .7 - .3 * br, body_ * dry)
+
+ang = rng.random(46) * 2 * np.pi; splat = sm(.36, .28, rr + .22 * (N - .5) - .06 * np.sin(aa * 7 + 1))
+for t in ang:
+    L, th = rng.uniform(.35, .92), rng.uniform(.012, .05)
+    c, s = np.cos(t), np.sin(t); a, b = xx * c + yy * s, -xx * s + yy * c + .06 * np.sin(4 * rr + t)
+    splat = np.maximum(splat, sm(1, .55, abs(b) / (th * (1.25 - a / L) + 1e-3)) * (a > 0) * sm(L, L - .06, a))
+    d = np.hypot(a - L - rng.uniform(.0, .06), b); splat = np.maximum(splat, sm(1, .7, d / (th * rng.uniform(.6, 1.2))))
+cell(splat, 1 - rr * .8 + .3 * (N2 - .5), sm(.3, 0, rr))
 
 star = np.zeros((S, S)); core = np.zeros((S, S))
 for k in range(26):
@@ -77,14 +90,54 @@ P = [(250, 520), (420, 300), (700, 260), (830, 430), (760, 700), (480, 760)]
 d.polygon(P, fill=150); d.polygon([P[0], P[1], (560, 480), P[5]], fill=255); d.polygon([P[1], P[2], P[3], (560, 480)], fill=200); d.polygon([P[3], P[4], P[5], (560, 480)], fill=70)
 q = np.array(poly.resize((S, S), Image.LANCZOS)) / 255; cell(sm(.05, .2, q), np.ones((S, S)), q)
 
+drop = np.zeros((S, S)); hl = np.zeros((S, S))
+for _ in range(15):
+    cx, cy, r = rng.uniform(-.75, .75), rng.uniform(-.3, .3), rng.uniform(.03, .11); ln = rng.uniform(1.5, 4)
+    X, Y = (xx - cx) / (r * ln), (yy - cy) / (r * (1 + .4 * (xx - cx) / r / ln)); dd = np.hypot(X, Y)
+    drop = np.maximum(drop, sm(1, .8, dd)); hl = np.maximum(hl, sm(.5, .1, np.hypot(X + .2, Y + .35)))
+cell(drop, 1 - abs(xx) * .5, hl)
+
+v = (1 - yy) / 2; wf = .45 * np.sin(np.pi * np.clip(v, 0, 1) ** .6) * (1 - v) ** .35 * 1.3
+off = .22 * np.sin(v * 5.2 + .4) * v + .12 * (N - .5)
+fl = sm(0, .16, wf - abs(xx + off)); fork = sm(0, .06, abs(xx + off - .05) - .5 * np.clip(v - .55, 0, 1) ** 1.2)
+cell(fl * np.where(v > .55, fork, 1), (1 - v) * .8 + .2 * N2, sm(.05, .3, wf * .8 - abs(xx + off)) * (1 - v))
+
+ring = polar(np.flipud(bristle(31, 9, 40)) * .6 + bristle(32, 5, 90) * .4, 1, .55, .98)
+prof = sm(.58, .74, rr + .05 * (N - .5)) * sm(.97, .86, rr + .05 * (N2 - .5))
+gap = .5 + .5 * np.sin(aa * 1.5 + 1.2)
+cell(prof * sm(.2, .5, ring + .35 * prof + .15 * gap), ring * .6 + .4 * gap, sm(.8, .92, rr) * prof)
+
+im = Image.new('L', (S * 3, S * 3)); d = ImageDraw.Draw(im); im2 = Image.new('L', (S * 3, S * 3)); d2 = ImageDraw.Draw(im2)
+def crack(x, y, t, L, w, depth):
+    n = 0
+    while n < L:
+        st = rng.uniform(22, 60); t += rng.normal(0, .42); nx, ny = x + np.cos(t) * st, y + np.sin(t) * st
+        wd = max(2, w * (1 - n / L)); d.line([x, y, nx, ny], fill=255, width=int(wd)); d2.line([x, y, nx, ny], fill=255, width=max(1, int(wd * .4)))
+        d.ellipse([nx - wd / 2, ny - wd / 2, nx + wd / 2, ny + wd / 2], fill=255)
+        if depth and rng.random() < .33: crack(nx, ny, t + rng.choice([-1, 1]) * rng.uniform(.5, 1.1), (L - n) * .55, wd * .7, depth - 1)
+        x, y = nx, ny; n += st
+for k in range(9):
+    t = k / 9 * 2 * np.pi + rng.uniform(-.25, .25); crack(S * 1.5 + 30 * np.cos(t), S * 1.5 + 30 * np.sin(t), t, rng.uniform(420, 720), rng.uniform(17, 28), 2)
+c1 = np.array(im.resize((S, S), Image.LANCZOS)) / 255; c2 = np.array(im2.resize((S, S), Image.LANCZOS)) / 255
+glow = G(c1, 9) * 1.6; cell(np.clip(c1 + .55 * glow, 0, 1), 1 - rr, np.clip(c2 * 1.4, 0, 1))
+
 b2 = bristle(41, 4, 110) * .6 + bristle(42, 7, 46) * .4
 cell(sm(.32, .62, b2 + .1 * N) * sm(.75, .4, abs(yy + .06 * np.sin(xx * 3))) * sm(0, .06, u) * sm(1, .55, u + .15 * N), 1 - u * .5 - .4 * b2, b2)
 
+cell(np.clip(1 - rr, 0, 1) ** 2.4, np.ones((S, S)), np.clip(1 - rr * 1.8, 0, 1) ** 2)
+
+cr = np.hypot(xx + .18, yy); th = np.clip(.30 * np.cos(aa * .62), 0, 1) ** 1.3 * 1.25
+arc = polar(bristle(51, 8, 60), 1, .4, .95); m = sm(0, .05, th - abs(rr - .74 + .12 * (1 - np.cos(aa)) * 0)) * (abs(aa) < 2.4)
+cell(m * sm(.18, .5, arc + 1.1 * sm(.62, .84, rr)), .5 + .5 * np.cos(aa) * .8 - .2 * arc, sm(.7, .93, rr) * m)
+
 e = sm(.5, .3, rr + .5 * (N2 - .5)); cell(np.maximum(e, .35 * np.clip(1 - rr, 0, 1) ** 2), np.ones((S, S)), sm(.35, .1, rr))
 
-assert len(cells) == 8
-atlas = np.concatenate([np.concatenate(cells[i:i + 4], 1) for i in (0, 4)], 0)
-Image.fromarray((np.clip(atlas, 0, 1) * 255).astype(np.uint8)).resize((1024, 512), Image.LANCZOS).save(f'{OUT}/fx.webp', quality=88, method=6)
+ln = sm(.10 + .55 * abs(N - .5), 0, abs(yy)); sp = np.maximum(ln, sm(.55, .75, bristle(61, 90, 5) * (1 - abs(yy))) * sm(.9, .0, abs(yy)) * .7)
+cell(sp * sm(1, .8, abs(xx)), 1 - abs(xx), ln)
+
+assert len(cells) == 16
+atlas = np.concatenate([np.concatenate(cells[i:i + 4], 1) for i in range(0, 16, 4)], 0)
+Image.fromarray((np.clip(atlas, 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/fx.webp', quality=88, method=6)
 
 n = 256
 w1, w2 = worley(n, 8, 71)
@@ -147,8 +200,8 @@ for i, (nm, tag, bg, ac, fg) in enumerate(BRANDS):
         for k in range(3): slab(d, x + k * 26, y + 26, 15, 76, 22, ac)
         x += 116; d.text((x, y + 64), nm, font=F1, fill=fg, anchor='lm'); x += d.textlength(nm, font=F1) + 26
         if reps == 2: d.text((x, y + 68), tag, font=F2, fill=ac, anchor='lm')
-d.rectangle([0, 768, 2048, 1024], fill=(0, 0, 0))
-for x, y, w, t, wd in ((512, 832, 1024, 'BAULK LINE', 125), (1536, 832, 1024, 'BONUS LINE', 125), (1024, 960, 2048, 'KABADDI ONLINE', 112)): d.text((x, y), t, font=font(92 if w == 1024 else 118, wd), fill=(255, 255, 255), anchor='mm')
+for i, (t, bg, fg) in enumerate([('KABADDI  KABADDI  KABADDI  KABADDI', (30, 6, 0), (255, 120, 30)), ('RAID   ///   HOLD   ///   RAID   ///   HOLD   ///', (0, 14, 24), (70, 225, 255))]):
+    y = (6 + i) * 128; d.rectangle([0, y, 2048, y + 128], fill=bg); f = font(112, 110); L = d.textlength(t, font=f); f = font(int(112 * 2000 / L), 110); d.text((1024, y + 64), t, font=f, fill=fg, anchor='mm')
 atl = (np.clip(atlas, 0, 1) * 255).astype(np.uint8)
 def stamp(idx, size, pos, colour, rot=0):
     r, c = divmod(idx, 4); m = Image.fromarray(atl[r * S:(r + 1) * S, c * S:(c + 1) * S, 0]).resize(size, Image.LANCZOS).rotate(rot, expand=True)

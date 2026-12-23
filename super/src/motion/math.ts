@@ -7,10 +7,6 @@ export const smooth = (x: number, a: number, b: number) => { const t = clamp((x 
 export const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 export const damp = (halflife: number, dt: number) => 1 - Math.exp((-0.6931 * dt) / Math.max(1e-5, halflife));
 
-/** Lengths without the garbage that Math.hypot leaves behind. */
-export const len2 = (x: number, y: number) => Math.sqrt(x * x + y * y);
-export const len3 = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
-
 export function qmul(o: Nums, i: number, a: Nums, j: number, b: Nums, k: number) {
   const ax = a[j], ay = a[j + 1], az = a[j + 2], aw = a[j + 3], bx = b[k], by = b[k + 1], bz = b[k + 2], bw = b[k + 3];
   o[i] = aw * bx + ax * bw + ay * bz - az * by;
@@ -54,12 +50,6 @@ export function qaxis(o: Nums, i: number, x: number, y: number, z: number, angle
 export function qexp(o: Nums, i: number, x: number, y: number, z: number) {
   const a = Math.sqrt(x * x + y * y + z * z);
   const s = a < 1e-7 ? 0.5 : Math.sin(a / 2) / a;
-  o[i] = x * s; o[i + 1] = y * s; o[i + 2] = z * s; o[i + 3] = Math.cos(a / 2);
-}
-
-/** The rotation vector at `j` of `v` to a quaternion. */
-export function qexpv(o: Nums, i: number, v: Nums, j: number) {
-  const x = v[j], y = v[j + 1], z = v[j + 2], a = Math.sqrt(x * x + y * y + z * z), s = a < 1e-7 ? 0.5 : Math.sin(a / 2) / a;
   o[i] = x * s; o[i + 1] = y * s; o[i + 2] = z * s; o[i + 3] = Math.cos(a / 2);
 }
 

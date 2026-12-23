@@ -17,17 +17,17 @@ const team = (side: 0 | 1, men: readonly (readonly [full: string, number: number
     return { id: first.toLowerCase(), full, number, build, role, height: HEIGHTS[build], team: side, name: last.toUpperCase() };
   });
 
-/** Both sides in the order of `raid.players`, each man at the index of his place in ROLES. Raiders and all-rounders defend in the middle and beside the corners. */
+/** Both sides in the order of `raid.players`. */
 export const ROSTER: readonly Player[] = [
   ...team(0, [
-    ['Dev Malik', 3, 'Corner', 2], ['Kiran Bhat', 10, 'Raider', 1], ['Manoj Iyer', 11, 'Cover', 3], ['Arjun Rao', 7, 'Raider', 0],
-    ['Rohit Negi', 4, 'Cover', 4], ['Vivek Saini', 9, 'All-rounder', 1], ['Sanjay Kale', 5, 'Corner', 2],
+    ['Arjun Rao', 7, 'Raider', 0], ['Kiran Bhat', 10, 'Raider', 1], ['Dev Malik', 3, 'Corner', 2], ['Manoj Iyer', 11, 'Cover', 3],
+    ['Rohit Negi', 4, 'Cover', 4], ['Vivek Saini', 9, 'All-rounder', 1], ['Sanjay Kale', 5, 'Corner', 3],
   ]),
   ...team(1, [
-    ['Imran Qadri', 2, 'Corner', 2], ['Yash Gill', 8, 'Raider', 1], ['Omkar Shinde', 12, 'Cover', 3], ['Aman Sodhi', 22, 'Raider', 0],
-    ['Lakshay Bedi', 15, 'Cover', 4], ['Harsh Tomar', 1, 'All-rounder', 1], ['Tej Rathore', 6, 'Corner', 2],
+    ['Imran Qadri', 2, 'Corner', 2], ['Yash Gill', 8, 'Raider', 1], ['Omkar Shinde', 12, 'Cover', 3], ['Lakshay Bedi', 15, 'Cover', 4],
+    ['Tej Rathore', 6, 'Corner', 3], ['Harsh Tomar', 1, 'All-rounder', 1], ['Aman Sodhi', 22, 'Raider', 2],
   ]),
 ];
 
 /** Arjun Rao, the raider the owner steers. */
-export const HERO = ROSTER.findIndex((p) => p.id === 'arjun');
+export const HERO = 0;

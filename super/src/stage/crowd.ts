@@ -4,7 +4,6 @@ import { ALPHA, TEAM, hash, type Shared, type StageTextures, uniform } from './s
 export class Crowd {
   readonly mesh: THREE.Mesh;
   readonly count: number;
-  readonly house = uniform(1);
   readonly wash = uniform(new THREE.Color(0.4, 0.5, 1));
 
   constructor(seats: Int16Array, tex: StageTextures, shared: Shared, density: number) {
@@ -20,11 +19,11 @@ export class Crowd {
       rnd.push(hash(i, 1), hash(i, 2), hash(i, 3), hash(i, 4));
       shirt.push(...(c ? [c.r * 0.34 * v + 0.05, c.g * 0.34 * v + 0.05, c.b * 0.34 * v + 0.05] : m.map((k) => k * v * 0.8)), own);
     };
-    for (let i = 0; i < 10; i++) push((i < 5 ? -6.6 + i * 0.85 : 3.2 + (i - 5) * 0.85), 0, -9.74, 2, i + 9000, i < 5 ? 0 : 1);
-    for (let i = 0; i < 4; i++) push(-1.2 + i * 0.8, 0, 10.2, 2, i + 9100, -1);
+    for (let i = 0; i < 10; i++) push((i < 5 ? -6.6 + i * 0.85 : 3.2 + (i - 5) * 0.85), 0, -8.24, 2, i + 9000, i < 5 ? 0 : 1);
+    for (let i = 0; i < 4; i++) push(-1.2 + i * 0.8, 0, 8.7, 2, i + 9100, -1);
     for (let i = 0; i < 46; i++) {
       const a = hash(i, 20), side = i % 4;
-      const [x, z] = side < 2 ? [(side ? -1 : 1) * 14.3, (a - 0.5) * 22] : [(a - 0.5) * 25, (side === 2 ? 1 : -1) * 12.1];
+      const [x, z] = side < 2 ? [(side ? -1 : 1) * 11.7, (a - 0.5) * 18] : [(a - 0.5) * 20, (side === 2 ? 1 : -1) * 10.35];
       push(x!, 0, z!, 3, i + 9200, -1);
     }
     const n = seats.length / 4;
@@ -40,10 +39,10 @@ export class Crowd {
     g.instanceCount = this.count;
     tex.crowd.anisotropy = 2;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { tCrowd: uniform(tex.crowd), uTime: shared.time, uWorld: shared.worldTime, uExcite: shared.excitement, uWash: this.wash, uHouse: this.house },
+      uniforms: { tCrowd: uniform(tex.crowd), uTime: shared.time, uWorld: shared.worldTime, uExcite: shared.excitement, uWash: this.wash },
       vertexShader: /* glsl */ `
         attribute vec4 aAt, aRnd, aShirt;
-        uniform float uTime, uWorld, uExcite, uHouse; uniform vec3 uWash;
+        uniform float uTime, uWorld, uExcite; uniform vec3 uWash;
         varying vec2 vUv; varying vec3 vShirt, vSkin, vLight, vHaze; varying float vPhone, vHazeK;
         void main() {
           float ang = atan(aAt.z, aAt.x), tier = aAt.w, t = uWorld + aRnd.w * 5.0;
@@ -67,11 +66,10 @@ export class Crowd {
           vUv = vec2((col + 0.5 + position.x * flip * 0.985) / 16.0, 1.0 - (row + 1.0 - position.y * 0.985 - 0.0075) / 10.0);
           vShirt = aShirt.rgb;
           vSkin = mix(vec3(0.42, 0.20, 0.11), vec3(0.13, 0.055, 0.03), aRnd.w);
-          float depth = max(abs(aAt.x) - 15.6, abs(aAt.z) - 13.6);
+          float depth = max(abs(aAt.x) - 12.6, abs(aAt.z) - 11.4);
           float front = tier > 0.5 && tier < 1.5 ? 0.075 : mix(0.75, 0.12, smoothstep(-1.0, 12.0, depth));
           float sweep = pow(0.5 + 0.5 * sin(ang * 3.0 + aAt.y * 0.3 - uTime * 0.7), 3.0);
           vLight = vec3(1.0, 0.93, 0.86) * front + uWash * (0.10 + 0.42 * sweep * (0.5 + uExcite)) * (tier > 0.5 ? 0.45 : 0.8);
-          vLight *= uHouse;
           vPhone = (row > 7.5 && row < 8.5) ? (3.0 + 3.0 * step(0.985, fract(sin(floor(uTime * 9.0) * 3.7 + aRnd.x * 91.0) * 437.5))) : 0.0;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           vHazeK = 1.0 - exp(-max(0.0, -mv.z - 8.0) * 0.022);

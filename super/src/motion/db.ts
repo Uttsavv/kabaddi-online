@@ -31,7 +31,7 @@ export interface Clip {
 export const DIMS = 26;
 const HORIZON = [6, 12, 20] as const;
 const BLOCK = 16;
-export const GROUPS = ['run', 'court', 'guard', 'stance', 'PendulumHands', 'OnToesCrouched', 'sad', 'prowl', 'spar', 'wide'] as const;
+export const GROUPS = ['run', 'court', 'guard', 'stance', 'PendulumHands', 'OnToesCrouched', 'sad', 'prowl', 'spar'] as const;
 
 export interface Match { frame: number; mirror: number; cost: number }
 
