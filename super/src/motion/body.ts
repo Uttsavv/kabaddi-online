@@ -2,6 +2,8 @@ import { BONES, BONE_COUNT } from '../contract.ts';
 import type { Bone, Pose, Skeleton } from '../contract.ts';
 import { J, JOINTS, PARENT } from './db.ts';
 import type { MotionDb } from './db.ts';
+import { rangeOf } from './range.ts';
+import type { Range } from './range.ts';
 import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, wrap } from './math.ts';
 
 const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
@@ -36,12 +38,14 @@ export class Body {
   /** Where each elbow and knee pointed last frame, and how far it may swing round its limb in this one. */
   private readonly past = new Float64Array(12);
   roll = 9;
+  private readonly range: Range;
   private readonly boneOff = new Float32Array(BONE_COUNT * 3);
   private readonly fix = new Float64Array(JOINTS * 4);
   private readonly out = new Float64Array(BONE_COUNT * 4);
 
   constructor(db: MotionDb, skel: Skeleton) {
     const r = skel.rest;
+    this.range = rangeOf(db);
     for (let b = 0; b < BONE_COUNT; b++) for (let k = 0; k < 3; k++) this.boneOff[b * 3 + k] = r[b * 3 + k] - (BONE_PARENT[b] < 0 ? 0 : r[BONE_PARENT[b] * 3 + k]);
     for (let j = 0; j < JOINTS; j++) {
       this.fix[j * 4 + 3] = 1;
@@ -133,6 +137,14 @@ export class Body {
     bx = bx * (1 - w) + (px / pl) * w; by = by * (1 - w) + (py / pl) * w; bz = bz * (1 - w) + (pz / pl) * w;
     bl = Math.hypot(bx, by, bz) || 1;
     bx /= bl; by /= bl; bz /= bl; bl = 1;
+    const ca = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    if (a < J.thighL) {
+      const turn = this.elbow(a, dx, dy, dz, bx, by, bz, ca, sa);
+      if (turn !== 0) {
+        const c1 = Math.cos(turn), s1 = Math.sin(turn), cx = dy * bz - dz * by, cy = dz * bx - dx * bz, cz = dx * by - dy * bx;
+        bx = bx * c1 + cx * s1; by = by * c1 + cy * s1; bz = bz * c1 + cz * s1;
+      }
+    }
     const o = LIMB_AT[a] * 3, ps = this.past[o] * dx + this.past[o + 1] * dy + this.past[o + 2] * dz;
     let ox = this.past[o] - dx * ps, oy = this.past[o + 1] - dy * ps, oz = this.past[o + 2] - dz * ps;
     const ol = Math.hypot(ox, oy, oz);
@@ -144,7 +156,6 @@ export class Body {
         bx = ox * c1 + tx * s1; by = oy * c1 + ty * s1; bz = oz * c1 + tz * s1;
       }
     }
-    const ca = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
     const mx = ax + (dx * ca + (bx / bl) * sa) * l1, my = ay + (dy * ca + (by / bl) * sa) * l1, mz = az + (dz * ca + (bz / bl) * sa) * l1;
     const nx = ax + dx * d, ny = ay + dy * d, nz = az + dz * d;
     this.aim(a, b, mx - ax, my - ay, mz - az);
@@ -152,6 +163,47 @@ export class Body {
     this.aim(b, c, nx - mx, ny - my, nz - mz);
     p[c * 3] = nx; p[c * 3 + 1] = ny; p[c * 3 + 2] = nz;
     this.square(a, b, by * dz - bz * dy, bz * dx - bx * dz, bx * dy - by * dx);
+  }
+
+  /** How far to turn the elbow round the line from shoulder to hand so that the shoulder sits as it can in life. */
+  private elbow(a: number, dx: number, dy: number, dz: number, bx: number, by: number, bz: number, ca: number, sa: number): number {
+    const { g } = this, cx = dy * bz - dz * by, cy = dz * bx - dx * bz, cz = dx * by - dy * bx;
+    let best = 0, least = Infinity;
+    qcopy(kept, 0, g, a * 4); qcopy(kept, 4, g, a * 4 + 4);
+    for (const turn of TURNS) {
+      const c1 = Math.cos(turn), s1 = Math.sin(turn), x = bx * c1 + cx * s1, y = by * c1 + cy * s1, z = bz * c1 + cz * s1;
+      this.aim(a, a + 1, dx * ca + x * sa, dy * ca + y * sa, dz * ca + z * sa);
+      this.square(a, a, y * dz - z * dy, z * dx - x * dz, x * dy - y * dx);
+      qdiv(q1, 0, g, PARENT[a] * 4, g, a * 4);
+      const cost = Math.max(0, this.range.distance(a, q1, 0) - SLACK) + Math.abs(turn) * 0.12;
+      qcopy(g, a * 4, kept, 0); qcopy(g, a * 4 + 4, kept, 4);
+      if (cost < least) { least = cost; best = turn; }
+      if (cost === 0) break;
+    }
+    return best;
+  }
+
+  /** Brings joints `from` to `end` back to turns the capture holds, with everything they carry. */
+  human(from: number, end: number) {
+    const { g } = this;
+    for (let j = from; j < end; j++) {
+      const a = PARENT[j] * 4;
+      qdiv(held, 0, g, a, g, j * 4);
+      if (!this.range.hold(j, held, 0, SLACK)) continue;
+      qmul(held, 0, g, a, held, 0);
+      qset(kept, 0, -g[j * 4], -g[j * 4 + 1], -g[j * 4 + 2], g[j * 4 + 3]);
+      qmul(held, 0, held, 0, kept, 0);
+      this.swing(j, j < J.neck ? J.thighL : j <= J.head ? J.clavL : j < J.clavR ? J.clavR : j < J.thighL ? J.thighL : j < J.thighR ? J.thighR : JOINTS, held);
+    }
+  }
+
+  /** Turns foot `j` back to what an ankle allows. */
+  ankleHold(j: number): boolean {
+    const { g } = this, a = PARENT[j] * 4;
+    qdiv(held, 0, g, a, g, j * 4);
+    if (!this.range.hold(j, held, 0, SLACK)) return false;
+    qmul(g, j * 4, g, a, held, 0);
+    return true;
   }
 
   private aim(j: number, child: number, x: number, y: number, z: number) {
@@ -163,10 +215,10 @@ export class Body {
   }
 
   /** Rolls the upper bone so the joint below bends about its own hinge. */
-  private square(a: number, b: number, nx: number, ny: number, nz: number) {
-    const { g, off } = this, c = b + 1, leg = a >= J.thighL, n = (Math.hypot(nx, ny, nz) || 1) * (leg || a !== J.upperArmL ? 1 : -1);
+  private square(a: number, last: number, nx: number, ny: number, nz: number) {
+    const { g, off } = this, b = a + 1, c = a + 2, leg = a >= J.thighL, n = (Math.hypot(nx, ny, nz) || 1) * (leg || a !== J.upperArmL ? 1 : -1);
     nx /= n; ny /= n; nz /= n;
-    for (let j = a; j <= b; j++) {
+    for (let j = a; j <= last; j++) {
       const k = j === a ? b : c;
       qrot(v0, 0, g, j * 4, leg ? 1 : 0, leg ? 0 : 1, 0);
       const ox = off[k * 3], oy = off[k * 3 + 1], oz = off[k * 3 + 2], ol = Math.hypot(ox, oy, oz);
@@ -196,9 +248,10 @@ export class Body {
       const o = j * 4, a = PARENT[j];
       if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
       qcopy(before4, o, g, o);
+      if (a >= 0 && j < J.thighL && this.range.hold(j, local, 0, SLACK)) moved = true;
       let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
-      const flip = d < 0 ? -1 : 1;
-      d = Math.min(1, d * flip);
+      const past = local[3] * shown[o + 3] < 0 ? -1 : 1, flip = j === J.handL || j === J.handR ? past : d < 0 ? -1 : 1;
+      d = clamp(d * flip, -0.9999, 1);
       const angle = 2 * Math.acos(d), most = MOST[j] * share * ((j >= J.upperArmL && j < J.thighL && j !== J.clavR) || (j >= J.thighL && limbs > 1) ? limbs : 1);
       if (angle > most) {
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
@@ -289,6 +342,11 @@ export class Body {
 }
 
 const DEG = Math.PI / 180;
+/** How far past the capture a joint may turn. */
+const SLACK = 9 * DEG;
+const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
+const kept = new Float64Array(8);
+const held = new Float64Array(4);
 const MOST: readonly number[] = Array.from({ length: JOINTS }, (_, j) => DEG * (j === J.hips ? 32 : j < J.neck ? 20 : j <= J.head ? 26 : j === J.clavL || j === J.clavR ? 20 : j < J.thighL ? 42 : 46));
 const local = new Float64Array(4);
 const before4 = new Float64Array(JOINTS * 4);

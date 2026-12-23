@@ -295,8 +295,7 @@ impl Sim {
         let f = r.facing();
         let right = gap.dot(f.right()) > 0.0;
         let behind = gap.norm_or(f).dot(f) < -0.35;
-        let low = matches!(d.act, Act::Whiff | Act::Stagger) || d.act == Act::Windup && d.tackle == TackleKind::Ankle;
-        match (dist > T.kick_from || behind || low, right) {
+        match (dist > T.kick_from || behind, right) {
             (true, true) => Limb::FootR,
             (true, false) => Limb::FootL,
             (false, true) => Limb::HandR,

@@ -300,7 +300,7 @@ pub const GAME: Tune = Tune {
     tap_recover_miss: 0.4,
     hand_reach: 0.98,
     foot_reach: 1.18,
-    kick_from: 1.5,
+    kick_from: 2.0,
     tap_power: 0.3,
     tap_stamina: 0.17,
     tap_tired: 0.6,

@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { BONES } from '../../../src/contract.ts';
 import type { Bone, Input, RaidView, Skeleton } from '../../../src/contract.ts';
+import { J, PARENT } from '../../../src/motion/db.ts';
 import { Choreographer, loadMotion } from '../../../src/motion/index.ts';
+import { qdiv } from '../../../src/motion/math.ts';
+import type { Range } from '../../../src/motion/range.ts';
+import { rangeOf } from '../../../src/motion/range.ts';
 import { flesh, overlap, selfOverlap } from './flesh.ts';
 import { percentile } from './gauge.ts';
 import { PILOTS } from './pilots.ts';
@@ -15,6 +19,9 @@ export function realSkeletons(): Skeleton[] {
   const m = JSON.parse(readFileSync(new URL('../../../assets/athletes/athletes.json', import.meta.url), 'utf8')) as { builds: { height: number; rest: number[] }[] };
   return BUILDS.map((b) => ({ rest: Float32Array.from(m.builds[b].rest), height: m.builds[b].height }));
 }
+
+const BENDS: readonly (readonly [string, number])[] = [['spine', J.spine1], ['spine', J.chest], ['neck', J.neck], ['neck', J.head], ['shoulder', J.upperArmL], ['shoulder', J.upperArmR], ['wrist', J.handL], ['wrist', J.handR], ['hip', J.thighL], ['hip', J.thighR], ['ankle', J.footL], ['ankle', J.footR]];
+const turned = new Float64Array(4);
 
 /** Acts in which a foot may slide: a baulk line slide is one. */
 const GLIDING: ReadonlySet<string> = new Set(['slide', 'down', 'blown', 'leap']);
@@ -30,6 +37,8 @@ export class Audit {
   readonly spin: Table = {};
   readonly pile: Table = {};
   readonly self: Table = {};
+  /** Degrees from a joint to the nearest way the capture ever turned it. */
+  readonly bent: Table = {};
   /** Head height over standing height, and hand speed, of men who are near the enemy and nearly still. */
   readonly tall: Table = {};
   readonly life: Table = {};
@@ -43,7 +52,7 @@ export class Audit {
     if (l.length < 12 || value > l[l.length - 1].value) { l.push({ value, where }); l.sort((a, b) => b.value - a.value); l.length = Math.min(12, l.length); }
   }
 
-  watch(raid: RaidView, troupe: Choreographer, skels: readonly Skeleton[], label: string) {
+  watch(raid: RaidView, troupe: Choreographer, skels: readonly Skeleton[], label: string, range: Range) {
     const n = skels.length, rot = skels.map(() => new Float32Array(BONES.length * 4)), world = skels.map(() => new Float32Array(BONES.length * 3)), was = skels.map(() => ({ x: 1e9, z: 0, act: '' }));
     const meat = skels.map((s, i) => flesh(troupe.actors[i].body.pose, s.height / 1.8));
     return (tick: number) => {
@@ -52,6 +61,12 @@ export class Audit {
         const p = raid.players[i], a = troupe.actors[i], pose = a.body.pose, dt = a.tick, w = pose.world, o = world[i], h = skels[i].height, w0 = was[i];
         const where = `${label}@${tick} #${i} ${p.act} ${p.actTime.toFixed(2)} ${a.clip.take}:${a.time.toFixed(0)}`;
         if (p.onMat) flesh(pose, h / 1.8, meat[i]);
+        if (p.onMat && tick % 3 === 0) for (const [name, j] of BENDS) {
+          qdiv(turned, 0, a.body.g, PARENT[j] * 4, a.body.g, j * 4);
+          const far = (range.distance(j, turned, 0) * 180) / Math.PI;
+          add(this.bent, name, far);
+          this.note(`bent ${name}`, far, where);
+        }
         if (p.onMat && Math.hypot(p.x - w0.x, p.z - w0.z) < 0.6) {
           let most = 0, which = '';
           for (const b of JOINTS) {
@@ -106,7 +121,7 @@ const file = readFileSync(new URL('../../../assets/motion.bin', import.meta.url)
 export async function audit(seeds: readonly number[], names: readonly string[] = [...Object.keys(PILOTS), 'robot'], length = 900): Promise<Audit> {
   const db = loadMotion(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)), out = new Audit(), skels = realSkeletons(), open = await sessions();
   for (const seed of seeds) for (const name of names) {
-    const raid = open(seed, name === 'robot' ? -1 : 0, name === 'martyr' ? 'normal' : 'hard'), troupe = new Choreographer(db, skels, seed), see = out.watch(raid.view, troupe, skels, `${name}/${seed}`);
+    const raid = open(seed, name === 'robot' ? -1 : 0, name === 'martyr' ? 'normal' : 'hard'), troupe = new Choreographer(db, skels, seed), see = out.watch(raid.view, troupe, skels, `${name}/${seed}`, rangeOf(db));
     const input: { -readonly [K in keyof Input]: Input[K] } = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
     for (let t = 1; t < length && raid.view.phase !== 'over'; t++) {
       input.moveX = input.moveZ = 0; input.attack = input.evade = false;
@@ -123,6 +138,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'pile', 'self', 'bump', 'tall', 'life', 'fly'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'tall', 'life', 'fly'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }

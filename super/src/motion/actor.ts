@@ -740,12 +740,14 @@ export class Actor {
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 : 0) - this.wrestleWeight) * damp(0.06, dt);
     if (this.wrestleWeight > 0.02) this.strain();
+    b.human(J.spine1, J.clavL);
 
     this.feet(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
     if (holding) { this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
+    b.human(J.neck, J.clavL);
     if (!lying) { this.nerve.head(b); this.nerve.hands(b, p, this.theta); }
     if ((act === 'celebrate' || act === 'dejected') && GESTURES.has(this.clip.style)) this.perform(raid, p);
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
@@ -754,6 +756,7 @@ export class Actor {
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
     this.accents(p, dt);
     this.echo(dt, jumped);
+    b.human(J.clavL, J.thighL);
     if (!grounded || lying || act === 'hold') this.floor();
     this.clear(act);
     if (raid.flow < 0.12 && (act === 'blown' || act === 'strike' || act === 'struggle' || act === 'hold')) this.shudder(raid.tick, act);
@@ -1151,6 +1154,13 @@ export class Actor {
         ax = lerp(ax, this.strikePoint[0], w); ay = lerp(ay, this.strikePoint[1], w); az = lerp(az, this.strikePoint[2], w);
       }
       b.limb(t, ax, ay, az, fx, 0.15, fz, 0);
+      const kick = this.strikeFoot && this.strikeWeight > 0.01 && this.strikeSide === e;
+      if (kick) b.human(t, t + 1);
+      if (b.ankleHold(a) && !kick) {
+        qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
+        ax = this.foot[e * 3] - v0[0]; ay = Math.max(b.ankle - 0.014 + this.lift, this.foot[e * 3 + 1] - v0[1]); az = this.foot[e * 3 + 2] - v0[2];
+        b.limb(t, ax, ay, az, fx, 0.15, fz, 0);
+      }
       this.strained[e] = this.locked[e] && Math.hypot(ax - b.p[a * 3], az - b.p[a * 3 + 2]) > 0.004 ? 1 : 0;
       qmul(b.g, k * 4, b.g, a * 4, this.now, k * 4);
       if (raise > 0.01) { qrot(v0, 0, b.g, a * 4, 1, 0, 0); qaxis(q0, 0, v0[0], v0[1], v0[2], -raise * 0.85); qmul(b.g, k * 4, q0, 0, b.g, k * 4); }
@@ -1248,9 +1258,9 @@ export class Actor {
       put(0, lerp(g[a], g[k], 0.55) + sx * 0.09 + dx * 0.07, lerp(g[a + 1], g[k + 1], 0.55), lerp(g[a + 2], g[k + 2], 0.55) + sz * 0.09 + dz * 0.07);
       put(1, lerp(g[a], g[k], 0.75) - sx * 0.09 + dx * 0.07, lerp(g[a + 1], g[k + 1], 0.75), lerp(g[a + 2], g[k + 2], 0.75) - sz * 0.09 + dz * 0.07);
     } else {
-      const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, r = this.role === 'waist' ? 0.17 : 0.18;
-      put(0, g[j] + sx * r * 0.75 + dx * 0.11, g[j + 1] - 0.02, g[j + 2] + sz * r * 0.75 + dz * 0.11);
-      put(1, g[j] - sx * r * 0.75 + dx * 0.11, g[j + 1] + 0.05, g[j + 2] - sz * r * 0.75 + dz * 0.11);
+      const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, r = this.role === 'waist' ? 0.17 : 0.18, off = this.holdSide * -0.04;
+      put(0, g[j] + sx * (r * 0.72 + off) + dx * 0.17, g[j + 1] - 0.03, g[j + 2] + sz * (r * 0.72 + off) + dz * 0.17);
+      put(1, g[j] - sx * (r * 0.72 - off) + dx * 0.17, g[j + 1] + 0.04, g[j + 2] - sz * (r * 0.72 - off) + dz * 0.17);
     }
   }
 
@@ -1277,10 +1287,10 @@ export class Actor {
       qexp(q0, 0, v0[0] * f, v0[1] * f, v0[2] * f);
       b.swing(J.spine1, J.thighL, q0);
     }
-    const reach = prone ? b.arm * 0.86 : b.arm * 0.5;
+    const reach = b.arm * (prone ? 0.78 : 0.46);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.5 : 0.2;
+    const lim = prone ? 0.5 : 0.3;
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }

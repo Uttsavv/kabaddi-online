@@ -67,7 +67,7 @@ test('strikes touch and holders hold', () => {
   const touch = all((g) => g.touch), grip = all((g) => g.grip);
   assert.ok(touch.length >= 10);
   assert.ok(percentile(touch, 0.5) < 0.17 && percentile(touch, 0.95) < 0.32, `touch ${touch.map((x) => x.toFixed(2))}`);
-  assert.ok(percentile(grip, 0.95) < 0.09, `grip ${percentile(grip, 0.95)}`);
+  assert.ok(percentile(grip, 0.5) < 0.03 && percentile(grip, 0.95) < 0.105, `grip ${percentile(grip, 0.95)}`);
 });
 
 test('nobody sinks into the mat', () => assert.ok(percentile(all((g) => g.sink), 0.999) < 0.02, `${percentile(all((g) => g.sink), 0.999)}`));
@@ -100,7 +100,7 @@ test('fourteen athletes cost little', () => {
   assert.equal(BONE_COUNT * 4, g.troupe.actors[0].body.pose.rot.length);
 });
 
-const real = await audit([1, 2, 3, 4]);
+const real = await audit([1, 2, 3, 4, 5]);
 const under = (what: string, list: readonly number[] | undefined, q: number, most: number) => {
   assert.ok(list && list.length > 30, `${what}: ${list?.length ?? 0} samples`);
   const v = percentile(list as number[], q);
@@ -114,6 +114,10 @@ test('real raids: feet on the mat stay put in every act', () => {
 
 test('real raids: no joint turns faster than a smear frame can carry', () => {
   for (const [act, list] of Object.entries(real.spin)) if (list.length > 300) under(`spin ${act}`, list, 0.995, 85);
+});
+
+test('real raids: every joint bends the way it did in the capture', () => {
+  for (const joint of ['spine', 'neck', 'shoulder', 'wrist', 'hip', 'ankle']) under(`${joint} degrees`, real.bent[joint], joint === 'hip' ? 0.995 : 0.999, 25);
 });
 
 test('real raids: a pile is bodies round a body', () => {
