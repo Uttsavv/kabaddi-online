@@ -110,7 +110,13 @@ impl Sim {
             *p = Player { id: old.id, side: old.side, slot: old.slot, temper: old.temper, stamina: 1.0, target: NOBODY, on_mat: true, raider: old.raider, ..Player::default() };
             p.pos = if won { WEDGE[slot] } else { v2(-4.6, slot as f32 * 1.1 - 3.3) };
             p.yaw = if won { 0.0 } else { PI };
-            p.go(if !won { Act::Dejected } else if level { Act::Ready } else { Act::Celebrate });
+            p.go(if !won {
+                Act::Dejected
+            } else if level {
+                Act::Ready
+            } else {
+                Act::Celebrate
+            });
         }
     }
 
@@ -291,7 +297,11 @@ impl Sim {
             let happy = p.side == side && outcome != Outcome::Empty;
             let mood = if happy { Act::Celebrate } else { Act::Dejected };
             if i == w.raider as usize {
-                p.go(if outcome == Outcome::Caught { Act::Pinned } else { mood });
+                p.go(match outcome {
+                    Outcome::Caught => Act::Pinned,
+                    Outcome::Escape => Act::Move,
+                    _ => mood,
+                });
             } else if p.act == Act::Hold {
                 p.vel = V2::ZERO;
                 if won {

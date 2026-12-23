@@ -175,6 +175,17 @@ impl Sim {
     }
 
     fn settle(&mut self, dt: f32) {
+        if self.outcome == Outcome::Escape && self.r().act == Act::Move {
+            let clear = self.r().pos.x < -T.run_on || self.phase_t > T.run_on_time;
+            let r = self.rm();
+            if clear {
+                r.go(Act::Celebrate);
+            } else {
+                let way = v2(-1.0, -r.pos.z * 0.1).norm_or(V2::ZERO);
+                locomote(r, way * 0.8, way.yaw(), &T.raider, 1.0, dt);
+            }
+        }
+        let running = self.r().act == Act::Move;
         let r = self.rm();
         if matches!(r.act, Act::Pinned) {
             return;
@@ -182,7 +193,9 @@ impl Sim {
         if r.y > 0.0 {
             r.y = (r.y - 4.0 * dt).max(0.0);
         }
-        slide_to_rest(r, 12.0, dt);
+        if !running {
+            slide_to_rest(r, 12.0, dt);
+        }
         r.pos += r.vel * dt;
         r.pos.x = r.pos.x.max(0.3 - T.court.half_length);
         r.pos.z = r.pos.z.clamp(0.3 - T.court.half_width, T.court.half_width - 0.3);

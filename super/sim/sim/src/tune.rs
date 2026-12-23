@@ -229,6 +229,9 @@ pub struct Tune {
     pub stagger_time: f32,
     pub intro: f32,
     pub result: f32,
+    /// How far into his own half a raider who got home runs before he celebrates, and the longest he takes over it.
+    pub run_on: f32,
+    pub run_on_time: f32,
     pub raids: u8,
 
     pub near_radius: f32,
@@ -423,6 +426,8 @@ pub const GAME: Tune = Tune {
     stagger_time: 0.5,
     intro: 1.0,
     result: 2.6,
+    run_on: 2.6,
+    run_on_time: 1.1,
     raids: 30,
 
     near_radius: 3.35,
