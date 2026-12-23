@@ -218,6 +218,11 @@ pub struct Tune {
     /// Added when he is caught reaching, turning or landing.
     pub grip_open: f32,
     pub grip_join: f32,
+    /// How close the rest may come to a floored raider while there is room on him, and once there is none.
+    pub pile_reach: f32,
+    pub pile_ring: f32,
+    pub pile_back: f32,
+    pub rally: f32,
     pub grip_rate: f32,
     pub grip_ramp: f32,
     pub pull: f32,
@@ -447,6 +452,10 @@ pub const GAME: Tune = Tune {
     grip_start: 0.36,
     grip_open: 0.15,
     grip_join: 0.1,
+    pile_reach: 0.95,
+    pile_ring: 1.7,
+    pile_back: 3.0,
+    rally: 0.35,
     grip_rate: 0.31,
     grip_ramp: 0.3,
     pull: 0.24,

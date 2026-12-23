@@ -170,12 +170,42 @@ impl Sim {
 
     fn bodies(&mut self) {
         self.shove_apart();
+        self.stand_clear();
         let line = self.side_line() - 0.05;
         for i in self.defenders() {
             let p = &mut self.p[i];
             if p.active() && p.act != Act::Hold {
                 p.pos.x = p.pos.x.clamp(0.1, T.court.half_length - 0.02);
                 p.pos.z = p.pos.z.clamp(-line, line);
+            }
+        }
+    }
+
+    /// Nobody walks over a man on the mat: once the pile is full the rest pull up in a ring round it.
+    fn stand_clear(&mut self) {
+        if self.r().act != Act::Struggle && self.r().act != Act::Pinned {
+            return;
+        }
+        let full = self.holders() >= T.max_holders as usize || self.r().act == Act::Pinned;
+        let room = lerp(T.body * 2.0, if full { T.pile_ring } else { T.pile_reach }, self.low);
+        let at = self.r().pos;
+        for i in self.defenders() {
+            let p = &mut self.w.p[i];
+            if !p.solid() || matches!(p.act, Act::Hold | Act::Tackle) {
+                continue;
+            }
+            if full && p.act == Act::Windup && !p.human {
+                p.go(Act::Move);
+            }
+            if full && !p.human {
+                p.brain.plan = Plan::Stalk;
+            }
+            let gap = p.pos - at;
+            let short = room - gap.len();
+            if short > 0.0 {
+                let out = gap.norm_or(v2(1.0, 0.0));
+                p.pos += out * short.min(T.pile_back * TICK);
+                p.vel += out * (-p.vel.dot(out)).max(0.0);
             }
         }
     }

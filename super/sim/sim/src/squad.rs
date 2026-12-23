@@ -315,8 +315,13 @@ impl Sim {
         }
     }
 
+    /// A person who gets hold of the raider has earned help, and it comes at a run.
+    fn urgency(&self) -> f32 {
+        if self.defenders().any(|i| self.p[i].human && self.p[i].act == Act::Hold) { T.rally } else { 1.0 }
+    }
+
     fn pile_in(&mut self, level: &Level, dt: f32) {
-        self.squad.join_t -= dt;
+        self.squad.join_t = (self.squad.join_t - dt).min(level.join_delay * self.urgency());
         if self.squad.join_t > 0.0 {
             return;
         }
@@ -332,7 +337,7 @@ impl Sim {
         if let Some(i) = next {
             self.send(i, Plan::Close, 0.0);
         }
-        self.squad.join_t = level.join_delay * self.w.rng.range(0.7, 1.4);
+        self.squad.join_t = level.join_delay * self.w.rng.range(0.7, 1.4) * self.urgency();
     }
 
     /// Hands out places on the arc by current bearing, so nobody has to run through a team mate.
