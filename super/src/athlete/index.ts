@@ -138,13 +138,13 @@ export class Athlete {
     u.uLife.value.y = l.clock;
     u.uLife.value.z = l.sweat;
     const pulse = 0.5 + 0.5 * Math.sin(l.clock * 12);
-    u.uEnergy.value.set(view.aura, view.awake ? 0.82 + 0.18 * pulse : 0, view.act === 'charge' ? view.charge : 0, pulse);
+    u.uEnergy.value.set(view.aura * (view.awake ? 1 : 0.25), view.awake ? 0.82 + 0.18 * pulse : 0, 0, pulse);
     const e = camera.matrixWorld.elements, w = pose.world, h = HEAD * 3;
     const away = Math.hypot(e[12] - w[h], e[13] - w[h + 1], e[14] - w[h + 2]) * (camera instanceof THREE.PerspectiveCamera ? Math.tan((camera.fov * Math.PI) / 360) / 0.45 : 1);
     const near = (view.raider ? this.reach[1] : this.reach[0]) * (this.level === 0 ? 1.12 : 1);
     const warm = this.frames < 2;
     this.detail(warm ? ((1 - this.frames) as 0 | 1) : away < near ? 0 : 1);
-    this.steam.update(w, Math.max(view.awake ? 1 : 0, view.act === 'charge' ? 0.25 + 0.75 * view.charge : 0, view.raider ? 0 : view.aura * 0.6), warm);
+    this.steam.update(w, Math.max(view.awake ? 1 : 0, view.raider ? 0 : view.aura * 0.6), warm);
     if (warm) this.frames++;
   }
 

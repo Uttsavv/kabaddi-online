@@ -17,7 +17,10 @@ declare const PACK_SIZE: number;
 
 const TICK = 1 / 60;
 const REST: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
-const LADDER: readonly Difficulty[] = ['easy', 'easy', 'normal', 'normal', 'normal', 'hard'];
+/** Everyone starts at the bottom. A won match goes up a step and a lost one comes down, but never back to the first. */
+const LADDER: readonly Difficulty[] = ['first', 'easy', 'easy', 'normal', 'normal', 'hard'];
+const RAIDS = 6;
+const RANK = 'super.rank';
 
 const query = new URLSearchParams(location.search);
 const el = (id: string): HTMLElement => {
@@ -56,8 +59,6 @@ class Game {
   private owed = 0;
   private last = 0;
   private mode: Mode = 'demo';
-  private streak = 0;
-  private best = Number(localStorage.getItem('super.best') ?? 0);
   private over = 0;
   private seed = Number(query.get('seed')) || (Date.now() & 0xffffff);
   private readonly happened: GameEvent[] = [];
@@ -103,20 +104,23 @@ class Game {
     this.start('play');
   }
 
+  private get rank(): number {
+    return Math.min(LADDER.length - 1, Math.max(0, Number(localStorage.getItem(RANK)) || 0));
+  }
+
   start(mode: 'demo' | 'play'): void {
     this.mode = mode;
     this.over = 0;
     const human = mode === 'play' && !query.has('auto');
     this.raid?.dispose();
     this.raid = new Raid(this.sim, {
-      seed: this.seed++, difficulty: mode === 'demo' ? 'hard' : LADDER[Math.min(this.streak, LADDER.length - 1)],
-      humanSide: human ? 0 : -1, humanSlot: HERO, mode: 'raid', defenders: 7,
+      seed: this.seed++, difficulty: mode === 'demo' ? 'hard' : LADDER[this.rank]!,
+      humanSide: human ? 0 : -1, humanSlot: HERO, mode: mode === 'demo' ? 'raid' : 'match', raids: RAIDS, defenders: 7,
     });
     this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed);
     this.flash.fill(0);
     this.report.begin();
     this.controls.clear();
-    this.hud.teach = this.best < 3;
     this.hud.show(mode === 'play');
     document.body.dataset.mode = mode;
   }
@@ -139,11 +143,14 @@ class Game {
     const { raid, stage } = this, v = raid.view;
     this.happened.length = 0;
     let dilated = 0;
+    const before = v.raidNumber;
     for (let i = 0; i < ticks; i++) {
       raid.step(this.mode === 'demo' ? REST : this.controls.read(stage.cameraYaw));
       for (const e of raid.events) this.happened.push(ticks > 1 ? { ...e } : e);
       dilated += v.flow * TICK;
     }
+    if (v.raidNumber !== before) this.flash.fill(0);
+    stage.follow = raid.controlled;
     const real = ticks * TICK, poses = this.troupe.update(v, dilated);
     stage.update(v, this.happened, poses, real);
     for (const e of this.happened) if (e.kind === 'tag') this.flash[e.target] = 1;
@@ -165,19 +172,21 @@ class Game {
   private finish(real: number): void {
     for (const e of this.happened) if (e.kind === 'raidEnd' && this.mode === 'play') {
       void this.report.send(quality(), this.stage.stats.scale, e.result, this.raid.view.tags);
-      const won = e.result === 'escape';
-      this.streak = won ? this.streak + 1 : 0;
-      if (this.streak > this.best) localStorage.setItem('super.best', String((this.best = this.streak)));
-      el('streak').textContent = won ? `${this.streak} in a row` : this.best ? `Best run: ${this.best} in a row` : 'Go again';
-      el('again-label').textContent = won ? 'Next raid' : 'Raid again';
     }
-    if (this.raid.view.phase !== 'result' && this.raid.view.phase !== 'over') return;
-    this.over += real;
-    if (this.mode === 'demo' && this.over > 3.5) this.start('demo');
-    else if (this.mode === 'play' && this.over > 1.6) {
-      this.mode = 'after';
-      document.body.dataset.mode = 'after';
-    }
+    const v = this.raid.view;
+    if (this.mode === 'demo' && v.phase === 'result') {
+      this.over += real;
+      if (this.over > 2.5) this.start('demo');
+    } else if (this.mode === 'play' && v.phase === 'over') this.settle(v.score[0], v.score[1]);
+  }
+
+  private settle(us: number, them: number): void {
+    const won = us > them;
+    localStorage.setItem(RANK, String(won ? Math.min(LADDER.length - 1, this.rank + 1) : Math.max(Math.min(1, this.rank), this.rank - (us < them ? 1 : 0))));
+    el('streak').textContent = `${won ? 'You win' : us < them ? 'You lose' : 'Level'}, ${us} to ${them}`;
+    el('again-label').textContent = won ? 'Next match' : 'Play again';
+    this.mode = 'after';
+    document.body.dataset.mode = 'after';
   }
 
   readonly frame = (now: number): void => {

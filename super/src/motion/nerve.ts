@@ -39,6 +39,9 @@ export class Nerve {
   private readonly stab = new Float64Array(2);
   private lead = 0;
   private guard = 0;
+  /** How far a feinting hand is out, and which one. */
+  private show = 0;
+  private hand = 0;
 
   constructor(rng: Random, phase: number) { this.rng = rng; this.phase = phase; this.beat = phase * 7; }
 
@@ -49,9 +52,11 @@ export class Nerve {
     const goal = !live ? 0 : p.raider ? Math.max(1 - smooth(near, 3.4, 5.6), raid.danger) : near < 90 ? Math.max(0.55, 1 - smooth(near, 3.2, 5.5)) : 0;
     this.tension += (goal - this.tension) * damp(0.14, dt);
     const slow = 1 - smooth(speed, 2, 4.8);
-    const want = p.act === 'move' ? this.tension * slow : p.act === 'windup' ? 0.35 * this.tension : SETTLING.has(p.act) && p.actSpan > 0 ? 0.85 * this.tension * slow * smooth(p.actTime / p.actSpan, 0.45, 0.9) : 0;
+    const want = p.act === 'move' || p.act === 'feint' ? this.tension * slow : p.act === 'windup' ? 0.35 * this.tension : SETTLING.has(p.act) && p.actSpan > 0 ? 0.85 * this.tension * slow * smooth(p.actTime / p.actSpan, 0.45, 0.9) : 0;
     this.weight += (want - this.weight) * damp(want > this.weight ? 0.07 : 0.05, dt);
-    this.guard += ((p.act === 'move' ? this.weight : 0) - this.guard) * damp(0.08, dt);
+    this.guard += ((p.act === 'feint' ? 1 : p.act === 'move' ? this.weight : 0) - this.guard) * damp(p.act === 'feint' ? 0.03 : 0.08, dt);
+    if (p.act === 'feint') this.hand = p.limb.endsWith('L') ? 0 : 1;
+    this.show += ((p.act === 'feint' ? 0.55 + 0.45 * p.charge : 0) - this.show) * damp(p.act === 'feint' ? 0.045 : 0.06, dt);
     this.beat += dt * ((p.raider ? 14.5 : 11.5) + p.intent * 4 + this.phase * 1.6);
     this.feintIn -= dt * (0.4 + this.weight);
     if (watching && watching.feints !== this.seen) {
@@ -106,6 +111,14 @@ export class Nerve {
       b.swing(J.spine2, J.thighL, q);
       for (let e = 0; e < 2; e++) this.heel[e] = w * (0.16 + 0.26 * Math.max(0, Math.sin(this.beat * 0.5 + e * Math.PI)));
     } else this.heel.fill(0);
+    if (this.show > 0.02) {
+      const m = this.hand === 0 ? 1 : -1, k = this.show;
+      b.shift(0, JOINTS, fx * 0.1 * k, -0.05 * k, fz * 0.1 * k);
+      qaxis(q, 0, sx, 0, sz, 0.34 * k);
+      b.swing(J.spine1, J.thighL, q);
+      qaxis(q, 0, 0, 1, 0, -m * 0.5 * k);
+      b.swing(J.spine2, J.thighL, q);
+    }
     const { jolt } = this;
     if (Math.abs(jolt[0]) + Math.abs(jolt[1]) + Math.abs(jolt[2]) > 0.004) { qexp(q, 0, jolt[0], jolt[1], jolt[2]); b.swing(J.spine1, J.thighL, q); }
   }
@@ -124,9 +137,10 @@ export class Nerve {
     const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.37 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * 0.018;
-      const poke = this.stab[e], out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.46 + 0.1 * live + poke * 0.2, wide = p.raider ? 0.22 - poke * 0.12 : 0.34 + 0.1 * live;
+      const shown = e === this.hand ? this.show : 0, poke = this.stab[e] * (1 - this.show), out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.46 + 0.1 * live + poke * 0.2, wide = p.raider ? 0.22 - poke * 0.12 : 0.34 + 0.1 * live;
       const drop = p.raider ? 0.2 + 0.1 * live - poke * 0.16 : 0.5 - 0.14 * live - poke * 0.12;
-      const x = b.p[a * 3] + (fx * out + lx * m * wide) * s, y = b.p[a * 3 + 1] - (drop + shake) * s, z = b.p[a * 3 + 2] + (fz * out + lz * m * wide) * s, k = w * (0.62 + 0.3 * poke);
+      const far = lerp(out, 0.96, shown), aside = wide * (1 - shown), low = lerp(drop, 0.08, shown);
+      const x = b.p[a * 3] + (fx * far + lx * m * aside) * s, y = b.p[a * 3 + 1] - (low + shake) * s, z = b.p[a * 3 + 2] + (fz * far + lz * m * aside) * s, k = w * lerp(0.62 + 0.3 * poke, 1, shown);
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx * m * 0.8 - fx * 0.3, -0.8, lz * m * 0.8 - fz * 0.3, 0.45 * w, 0.97);
       qrot(v, 0, b.g, (a + 2) * 4, m, 0, 0);
       qbetween(q, 0, v[0], v[1], v[2], fx + lx * m * 0.15, 0.55, fz + lz * m * 0.15);

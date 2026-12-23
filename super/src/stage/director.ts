@@ -13,6 +13,9 @@ export const RULES = {
 /** Where the lens hangs behind the raider: high enough to read the mat between the men, far enough to hold both side lines near him. */
 const PLAY = { back: 4.5, height: 3.4, ahead: 2.1, look: 0.35 } as const;
 
+/** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
+const GUARD = { back: 4.9, height: 3.7, ahead: 2.4, look: 0.2, lens: 52 } as const;
+
 export const INTRO = 1.0;
 const SEATS = 16;
 const SWINGS = 13;
@@ -79,6 +82,9 @@ export class Director {
   rush = 0;
   /** How far the background may fall out of focus, 0 to 1. */
   focus = 0;
+
+  /** The defender the camera stands behind, or -1 to stay with the raider. */
+  follow = -1;
 
   private base = 0;
   private swing = 0;
@@ -175,6 +181,7 @@ export class Director {
         break;
       }
       case 'phantom':
+        if (this.guard(raid, r)) break;
         this.play('phantom', r, raid);
         this.kickLens.v -= 70;
         break;
@@ -259,7 +266,9 @@ export class Director {
     if (!r) return;
     if (!this.started) this.begin(raid, r);
     for (const e of events) this.onEvent(e, raid, r);
-    this.rig(raid, r, dt);
+    const me = this.guard(raid, r);
+    if (me) this.cover(me, r, dt);
+    else this.rig(raid, r, dt);
     if (this.endAt >= 0 && this.age - this.endAt > 0.6 && raid.phase !== 'raid') {
       let star: PlayerView = r;
       if (!this.escaped) for (const p of raid.players) if (p.side !== r.side && p.onMat && (p.act === 'hold' || (p.act === 'celebrate' && star.act !== 'hold'))) star = p;
@@ -276,8 +285,35 @@ export class Director {
     this.position.x = clamp(this.position.x, -RULES.boundX, RULES.boundX);
     this.position.z = clamp(this.position.z, -RULES.boundZ, RULES.boundZ);
     this.position.y = Math.max(RULES.minHeight, this.position.y);
-    this.dissolve(raid, r, dt);
+    this.dissolve(raid, me ?? r, dt);
     this.aim(dt);
+  }
+
+  private guard(raid: RaidView, r: PlayerView): PlayerView | null {
+    const me = raid.players[this.follow];
+    return me && me.side !== r.side ? me : null;
+  }
+
+  /** The defending view: never turns, stays behind the player's own man, and backs off when the raider gets behind him. */
+  private cover(me: PlayerView, r: PlayerView, dt: number): void {
+    const face = -this.attack, gone = clamp((me.x - r.x) * face, 0, 2.4), apart = Math.abs(r.z - me.z);
+    this.base = this.controlYaw = face > 0 ? 0 : Math.PI;
+    this.swing = 0;
+    this.home = 0;
+    this.fx.to(me.x - face * gone, 7, dt);
+    this.fz.to(me.z + clamp((r.z - me.z) * 0.45, -1.8, 1.8), 6, dt);
+    this.dist.to(GUARD.back + 0.18 * Math.max(0, apart - 2), 4, dt);
+    this.height.to(GUARD.height, 4, dt);
+    this.lens.to(GUARD.lens, 6, dt);
+    this.lookY.to(GUARD.look, 5, dt);
+    this.ahead.to(GUARD.ahead, 5, dt);
+    const kick = this.kickLens.to(0, 13, dt), kx = this.kickX.to(0, 12, dt), kz = this.kickZ.to(0, 12, dt);
+    this.kickDist.to(0, 13, dt);
+    this.position.set(this.fx.x - face * this.dist.x, this.height.x, this.fz.x);
+    this.look.set(this.fx.x + face * this.ahead.x + kx, this.lookY.x, this.fz.x + kz);
+    this.fov = this.lens.x + kick * 0.4;
+    this.roll = this.kickRoll.to(0, 11, dt) * 0.4;
+    this.hold(me);
   }
 
   private begin(raid: RaidView, r: PlayerView): void {
@@ -290,7 +326,11 @@ export class Director {
     set(this.fx, r.x); set(this.fz, r.z); set(this.dist, PLAY.back); set(this.height, PLAY.height); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, 0); set(this.ahead, PLAY.ahead); set(this.lookY, PLAY.look);
     this.started = true;
     this.cut = true;
-    if (raid.phase === 'intro') this.play('opening', r, raid);
+    const me = this.guard(raid, r);
+    if (me) {
+      const face = -this.attack;
+      set(this.fx, me.x - face * clamp((me.x - r.x) * face, 0, 2.4)); set(this.fz, me.z + clamp((r.z - me.z) * 0.45, -1.8, 1.8)); set(this.dist, GUARD.back); set(this.height, GUARD.height); set(this.lens, GUARD.lens); set(this.lookY, GUARD.look); set(this.ahead, GUARD.ahead);
+    } else if (raid.phase === 'intro') this.play('opening', r, raid);
   }
 
   private rig(raid: RaidView, r: PlayerView, dt: number): void {
@@ -323,7 +363,6 @@ export class Director {
     this.steer(r, speed, dt);
 
     const f = this.yaw, fwX = Math.cos(f), fwZ = Math.sin(f), rtX = -fwZ, rtZ = fwX;
-    const charge = r.act === 'charge' ? r.charge : 0;
     this.fx.to(r.x + clamp(r.vx, -7, 7) * 0.05, 13, dt);
     this.fz.to(r.z + clamp(r.vz, -7, 7) * 0.05, 13, dt);
     const gx = this.fx.x - r.x, gz = this.fz.x - r.z, slack = Math.hypot(gx, gz);
@@ -331,15 +370,15 @@ export class Director {
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
     const away = held ? clamp(depth + 1.5, 3.0, 4.4) : clamp(depth + 2.9, 5, 6.6) - 0.5 * brink;
-    const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind - charge * 0.5 + (r.awake ? 0.2 : 0);
+    const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind + (r.awake ? 0.2 : 0);
     this.dist.to(pack + (away - pack) * home, 4.5 + 2 * home, dt);
-    this.height.to(PLAY.height - charge * 0.3 + (held ? -1 : 0) * home, 4.5, dt);
-    this.lens.to(50 + this.rush * 5 - charge * 7 + home * 4 + (r.awake ? 3 : 0), 6, dt);
+    this.height.to(PLAY.height + (held ? -1 : 0) * home, 4.5, dt);
+    this.lens.to(50 + this.rush * 5 + home * 4 + (r.awake ? 3 : 0), 6, dt);
     this.shoulder.to(0, 3, dt);
     this.ahead.to((1 - home) * (PLAY.ahead - behind), 5, dt);
     this.lookY.to(PLAY.look + home * (held ? 0.35 : 0.1), 5, dt);
     const lateral = r.vx * rtX + r.vz * rtZ;
-    this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025) + charge * 0.03, 4, dt);
+    this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025), 4, dt);
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
     const kx = this.kickX.to(0, 12, dt), kz = this.kickZ.to(0, 12, dt);
 
@@ -473,7 +512,7 @@ export class Director {
     const chest = (stature(s) > 1.2 ? 1.25 : 0.4) + s.y, play = this.shot?.kind !== 'hero';
     for (let i = 0; i < P.length && i < SEATS; i++) {
       const q = P[i]!;
-      if (q === s) { this.veil[i] = 0; continue; }
+      if (q === s || q.raider) { this.veil[i] = 0; continue; }
       const ex = q.x - p.x, ez = q.z - p.z, tall = q.y + stature(q), over = Math.max(0, p.y - tall);
       const away = Math.hypot(ex, ez, over), along = ex * ux + ez * uz, across = Math.abs(ex * uz - ez * ux);
       const ray = p.y + (chest - p.y) * (along / run);

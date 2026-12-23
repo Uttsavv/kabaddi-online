@@ -19,7 +19,7 @@ const SPOT = [-1.6, 0] as const;
 
 export const CROWDS = [['one', 'One'], ['team', 'Team'], ['all', 'All 14']] as const;
 export const SHOTS = [['body', 'Body'], ['face', 'Face'], ['back', 'Back'], ['shoes', 'Shoes']] as const;
-export const ENERGY = [['calm', 'Calm'], ['aura', 'Aura'], ['charged', 'Charged'], ['awake', 'Awakened']] as const;
+export const ENERGY = [['calm', 'Calm'], ['aura', 'Aura'], ['awake', 'Awakened']] as const;
 export const POSES = [['ready', 'Ready'], ['guard', 'Guard'], ['bench', 'Relaxed'], ['rest', 'T-pose']] as const;
 type Of<T extends readonly (readonly [string, string])[]> = T[number][0];
 
@@ -168,8 +168,8 @@ export class Players implements Tab {
       const i = this.cast.indexOf(s), [x, z] = i < 0 ? [60, 60] : this.spots[i];
       return {
         id: s, side: i < 0 ? sideOf(s) : this.crowd === 'all' ? sideOf(s) : this.kit, slot: s % TEAM, raider: i === 0, human: false, onMat: i >= 0, x, y: 0, z, vx: 0, vz: 0, yaw: YAW,
-        act: i < 0 ? 'bench' : energy === 'charged' ? 'charge' : posture === 'guard' ? 'move' : posture === 'rest' ? 'ready' : posture, actTime: this.time, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle',
-        charge: energy === 'charged' ? 1 : 0, aura: energy === 'aura' || energy === 'charged' ? 1 : 0, awake: energy === 'awake', intent: 0, stamina: 1,
+        act: i < 0 ? 'bench' : posture === 'guard' ? 'move' : posture === 'rest' ? 'ready' : posture, actTime: this.time, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle',
+        charge: 0, aura: energy === 'aura' ? 1 : 0, awake: energy === 'awake', intent: 0, stamina: 1,
       };
     });
     const view: RaidView = {

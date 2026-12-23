@@ -103,7 +103,7 @@ export class Stage {
   private man(m: Man, dt: number) {
     switch (m.act) {
       case 'move': case 'ready': this.run(m, dt); break;
-      case 'charge': m.charge = Math.min(1, m.charge + dt / 0.9); m.aura = m.charge; this.run(m, dt, 0.42); break;
+      case 'feint': m.charge = Math.min(1, m.charge + dt / 0.5); this.run(m, dt, 0.55); break;
       case 'windup': {
         const t = this.men[m.target];
         if (!t) break;

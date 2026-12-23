@@ -10,20 +10,20 @@ const GROUPS: Record<string, readonly Row[]> = {
     ['tap_range', 'Range', 1, 4, 0.05, m], ['tap_lunge', 'Lunge length', 0.3, 3, 0.05, m], ['tap_speed', 'Lunge speed', 4, 25, 0.5, ms], ['hand_reach', 'Hand reach', 0.5, 2, 0.02, m], ['foot_reach', 'Foot reach', 0.5, 2, 0.02, m],
     ['tap_recover_hit', 'Recovery after a hit', 0.05, 0.8, 0.01, s], ['tap_recover_miss', 'Recovery after a miss', 0.05, 1, 0.01, s],
   ],
-  'Charge and dash': [
-    ['charge_time', 'Time to full', 0.2, 2, 0.05, s], ['charge_speed', 'Speed while charging', 0, 1, 0.02, x], ['dash_min', 'Shortest dash', 1, 5, 0.1, m], ['dash_max', 'Longest dash', 2, 10, 0.1, m], ['dash_speed', 'Dash speed', 6, 35, 0.5, ms],
-    ['dash_width', 'Dash width', 0.3, 1.6, 0.05, m], ['dash_steer', 'Dash steering', 0, 6, 0.1], ['dash_recover_miss', 'Recovery after a miss', 0.05, 1, 0.01, s],
+  'Feint': [
+    ['feint_time', 'Time to full reach', 0.2, 2, 0.05, s], ['feint_speed', 'Speed while feinting', 0, 1, 0.02, x], ['feint_range', 'Fools men within', 1, 5, 0.1, m], ['feint_sell', 'Shown before it fools', 0.1, 1, 0.05], ['feint_stale', 'Odds kept per repeat', 0, 1, 0.05, x],
+    ['bite_windup', 'Fooled man winds up', 0.1, 1, 0.01, s], ['bite_whiff', 'Fooled man off balance', 0.5, 3, 0.05, x],
   ],
   'Evade': [
     ['step.distance', 'Sidestep length', 0.5, 4, 0.05, m], ['step.span', 'Sidestep time', 0.12, 0.8, 0.01, s], ['spin.distance', 'Spin length', 0.5, 4, 0.05, m], ['leap.distance', 'Leap length', 1, 5, 0.05, m], ['leap.height', 'Leap height', 0.3, 2, 0.05, m],
     ['slide.distance', 'Slide length', 1, 5, 0.05, m], ['evade_stamina', 'Stamina cost', 0, 1, 0.01], ['stamina_regen', 'Stamina back per second', 0, 1, 0.01],
   ],
   'Slow motion': [
-    ['phantom_ticks', 'Phantom length', 0, 150, 1, tk], ['phantom_flow', 'Phantom flow', 0.05, 1, 0.01, x], ['phantom_raider', 'Raider speed in it', 0.1, 1, 0.01, x], ['stop_tap', 'Hit stop, tap', 0, 20, 1, tk], ['stop_dash', 'Hit stop, dash', 0, 20, 1, tk],
-    ['stop_grab', 'Hit stop, grab', 0, 20, 1, tk], ['stop_burst', 'Hit stop, burst', 0, 20, 1, tk], ['finish_ticks', 'Finish length', 0, 120, 1, tk], ['finish_flow', 'Finish flow', 0.05, 1, 0.01, x], ['charge_flow', 'Flow while charging', 0.3, 1, 0.01, x],
+    ['phantom_ticks', 'Phantom length', 0, 150, 1, tk], ['phantom_flow', 'Phantom flow', 0.05, 1, 0.01, x], ['phantom_raider', 'Raider speed in it', 0.1, 1, 0.01, x], ['stop_tap', 'Hit stop, tap', 0, 20, 1, tk],
+    ['stop_grab', 'Hit stop, grab', 0, 20, 1, tk], ['stop_burst', 'Hit stop, burst', 0, 20, 1, tk], ['finish_ticks', 'Finish length', 0, 120, 1, tk], ['finish_flow', 'Finish flow', 0.05, 1, 0.01, x],
   ],
   'Breath and meter': [
-    ['breath', 'Breath', 5, 40, 0.5, s], ['breath_tag', 'Back per touch', 0, 8, 0.1, s], ['charge_burn', 'Burn while charging', 1, 5, 0.1, x], ['held_burn', 'Burn while held', 0.5, 4, 0.1, x], ['awake_burn', 'Burn while awakened', 0, 2, 0.05, x],
+    ['breath', 'Breath', 5, 40, 0.5, s], ['feint_burn', 'Burn while feinting', 1, 5, 0.1, x], ['held_burn', 'Burn while held', 0.5, 4, 0.1, x], ['awake_burn', 'Burn while awakened', 0, 2, 0.05, x],
     ['meter_tag', 'Meter per touch', 0, 1, 0.01], ['meter_phantom', 'Meter per phantom', 0, 1, 0.01], ['awake_time', 'Awakened time', 1, 15, 0.5, s], ['awake_range', 'Awakened range', 1, 2, 0.05, x], ['awake_strength', 'Awakened strength', 1, 4, 0.1, x],
   ],
   'Held': [
@@ -32,7 +32,7 @@ const GROUPS: Record<string, readonly Row[]> = {
   ],
   'Defenders': [
     ['defender.forward', 'Top speed', 3, 12, 0.1, ms], ['defender.accel', 'Acceleration', 8, 70, 1], ['defender.turn_run', 'Turn rate running', 2, 20, 0.5], ['near_radius', 'First row distance', 1.5, 6, 0.05, m], ['creep_radius', 'Creep distance', 0.8, 4, 0.05, m],
-    ['spacing', 'Spacing', 0.5, 3.5, 0.05, m], ['anger', 'Bolder per touch', 0, 2, 0.05], ['charge_fear', 'Fear of a charge', 0, 5, 0.1, m], ['last_stand', 'Last stand from', 0, 7, 1, ' men'], ['stand_speed', 'Last stand speed', 1, 2, 0.02, x],
+    ['spacing', 'Spacing', 0.5, 3.5, 0.05, m], ['anger', 'Bolder per touch', 0, 2, 0.05], ['feint_fear', 'Fear of a feint', 0, 5, 0.1, m], ['last_stand', 'Last stand from', 0, 7, 1, ' men'], ['stand_speed', 'Last stand speed', 1, 2, 0.02, x],
     ['stand_windup', 'Last stand wind-up', 0.4, 1.2, 0.02, x], ['stand_grip', 'Last stand grip', 1, 3, 0.05, x],
   ],
   ...Object.fromEntries(['Easy', 'Normal', 'Hard'].map((name, i): [string, readonly Row[]] => [`Difficulty: ${name}`, [

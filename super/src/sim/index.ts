@@ -28,8 +28,8 @@ export interface SimPlayer extends PlayerView {
   touched: boolean;
   /** Plays no further part in this raid. */
   spent: boolean;
-  /** Seconds left in which the next strike comes out fully charged. */
-  primed: number;
+  /** Lunging at a feint. */
+  bit: boolean;
 }
 
 export interface SimView extends RaidView {
@@ -48,6 +48,10 @@ export interface SimView extends RaidView {
   rally: number;
   /** Raids in this match, both sides counted. */
   raids: number;
+  /** 0 to 1 toward the moment the holders' grip gives. */
+  heave: number;
+  /** How exposed the raider is, 0 set to 1 helpless. */
+  open: number;
   players: readonly SimPlayer[];
 }
 
@@ -63,11 +67,13 @@ export interface RaidOptions {
   raiderSkill?: Skill;
   /** Length of a match in raids, both sides counted. A full match when left out. */
   raids?: number;
+  /** Meters that fill and can be spent on an awakening. Off when left out. */
+  powers?: boolean;
 }
 
 interface Exports {
   memory: WebAssembly.Memory;
-  create(seed: number, difficulty: number, skill: number, mode: number, defenders: number, raiderSlot: number, raids: number): number;
+  create(seed: number, difficulty: number, skill: number, mode: number, defenders: number, raiderSlot: number, raids: number, powers: number): number;
   seat(session: number, side: number, current: number): number;
   destroy(session: number): void;
   control(session: number, player: number, x: number, z: number, buttons: number): void;
@@ -92,13 +98,13 @@ type Writable<T> = { -readonly [K in keyof T]: T[K] };
 type MutableView = Omit<Writable<SimView>, 'score' | 'players'> & { score: [number, number]; players: SimPlayer[] };
 
 const TEAM = 7;
-const ROBOT_SKILL: Record<Difficulty, Skill> = { easy: 'basher', normal: 'competent', hard: 'expert' };
+const ROBOT_SKILL: Record<Difficulty, Skill> = { first: 'basher', easy: 'basher', normal: 'competent', hard: 'expert' };
 
 function blankPlayer(): SimPlayer {
   return {
     id: 0, side: 0, slot: 0, raider: false, human: false, onMat: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act: 'ready', actTime: 0, actSpan: 0,
     actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, evade: 'step',
-    temper: 'ghost', touched: false, spent: false, primed: 0,
+    temper: 'ghost', touched: false, spent: false, bit: false,
   };
 }
 
@@ -106,7 +112,7 @@ function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false,
     bonusTaken: false, tags: 0, chain: 0, struggle: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false,
-    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, players: Array.from({ length: TEAM * 2 }, blankPlayer),
+    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, heave: 0, open: 0, players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
 
@@ -143,10 +149,10 @@ type Field = keyof typeof READ;
 
 const PLACE = ['actor', 'x', 'z'] as const;
 const FIELDS = {
-  chargeStart: PLACE, chargeFull: PLACE, awaken: PLACE, dodge: PLACE, leapOver: PLACE, crossedMidline: PLACE, baulk: PLACE, bonus: PLACE, burst: PLACE,
+  feint: PLACE, awaken: PLACE, dodge: PLACE, leapOver: PLACE, crossedMidline: PLACE, baulk: PLACE, bonus: PLACE, burst: PLACE,
   strike: [...PLACE, 'target', 'limb', 'power'],
   tag: [...PLACE, 'target', 'limb', 'power', 'combo', 'y', 'dirX', 'dirZ'],
-  phantom: [...PLACE, 'target'],
+  phantom: [...PLACE, 'target'], bite: [...PLACE, 'target'],
   telegraph: [...PLACE, 'target', 'tackle'],
   tackleMiss: [...PLACE, 'target', 'tackle'],
   grab: [...PLACE, 'target', 'tackle', 'holders', 'y'],
@@ -180,7 +186,7 @@ export class Raid {
     this.sim = module.raw;
     const { seed, difficulty, humanSide, humanSlot, mode, defenders } = options;
     const skill = options.raiderSkill ?? (humanSide === -1 ? 'expert' : ROBOT_SKILL[difficulty]);
-    this.session = this.sim.create(seed >>> 0, DIFFICULTY.indexOf(difficulty), SKILL.indexOf(skill), MODE.indexOf(mode), defenders, humanSide === 0 ? humanSlot : 1, options.raids ?? 0);
+    this.session = this.sim.create(seed >>> 0, DIFFICULTY.indexOf(difficulty), SKILL.indexOf(skill), MODE.indexOf(mode), defenders, humanSide === 0 ? humanSlot : 1, options.raids ?? 0, options.powers ? 1 : 0);
     this.seat = humanSide === -1 ? -1 : humanSide * TEAM + humanSlot;
     this.read();
   }
@@ -275,6 +281,8 @@ export class Raid {
     v.lean = d[H.lean];
     v.rally = d[H.rally];
     v.raids = d[H.raids];
+    v.heave = d[H.heave];
+    v.open = d[H.open];
     for (let i = 0; i < v.players.length; i++) readPlayer(v.players[i], d, PLAYERS_AT + i * PLAYER_STRIDE);
     this.readEvents(d);
     this.takeSeat();
@@ -341,5 +349,5 @@ function readPlayer(p: SimPlayer, d: Float32Array, at: number): void {
   p.temper = TEMPER[d[at + P.temper]];
   p.touched = d[at + P.touched] !== 0;
   p.spent = d[at + P.spent] !== 0;
-  p.primed = d[at + P.primed];
+  p.bit = d[at + P.bit] !== 0;
 }

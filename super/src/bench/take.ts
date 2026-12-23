@@ -53,18 +53,17 @@ const parked = (slot: number): PlayerView => ({
 
 /** Works out from the acts what the simulation would have reported. */
 class Witness {
-  private readonly was: { act: string; time: number; charge: number }[] = [];
+  private readonly was: { act: string; time: number }[] = [];
   private combo = 0;
 
   look(men: readonly PlayerView[], poses: readonly Pose[], say: Say): void {
     men.forEach((m, i) => {
       const b = this.was[i], fresh = b ? m.act !== b.act || m.actTime < b.time - 1e-4 : m.act !== 'move', { x, z } = m, actor = m.id;
-      if (m.act === 'charge' && m.charge >= 1 && (b?.charge ?? 0) < 1) say({ kind: 'chargeFull', actor, x, z });
-      this.was[i] = { act: m.act, time: m.actTime, charge: m.charge };
+      this.was[i] = { act: m.act, time: m.actTime };
       if (!fresh) return;
       const holders = men.filter((o) => o.act === 'hold').length;
       switch (m.act) {
-        case 'charge': say({ kind: 'chargeStart', actor, x, z }); break;
+        case 'feint': say({ kind: 'feint', actor, x, z }); break;
         case 'strike': say({ kind: 'strike', actor, target: m.target, limb: m.limb, power: Math.max(0.3, m.charge), x, z }); break;
         case 'blown': {
           const by = men.find((o) => o.act === 'strike' && o.side !== m.side);

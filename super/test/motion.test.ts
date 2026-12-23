@@ -32,7 +32,7 @@ function run(name: string, seed: number, skel: (i: number) => Skeleton) {
     const poses = gauge.step(stage.view, 1 / 60, name);
     const striker = stage.men.find((m) => m.act === 'strike' && m.raider);
     for (const [by, on, slot] of fresh.splice(0)) gauge.tag(by, on, gauge.troupe.actors[by].limb, poses, slot);
-    stage.men.forEach((m, i) => { if (striker && m.act === 'blown' && was[i] !== 'blown') fresh.push([striker.id, i, gauge.tag(striker.id, i, gauge.troupe.actors[striker.id].limb, poses)]); was[i] = m.act; });
+    stage.men.forEach((m, i) => { if (striker && (m.act === 'blown' || m.act === 'stagger') && was[i] !== m.act) fresh.push([striker.id, i, gauge.tag(striker.id, i, gauge.troupe.actors[striker.id].limb, poses)]); was[i] = m.act; });
   }
   return gauge;
 }
@@ -43,7 +43,7 @@ const all = (f: (g: Gauge) => number[]) => runs.flatMap(f);
 test('every pose is finite', () => assert.equal(runs.reduce((n, g) => n + g.bad, 0), 0));
 
 test('planted feet do not slide', () => {
-  for (const act of ['move', 'charge', 'windup', 'struggle', 'hold', 'dodge', 'strike', 'ready', 'dejected']) {
+  for (const act of ['move', 'feint', 'windup', 'struggle', 'hold', 'dodge', 'strike', 'ready', 'dejected']) {
     const speeds = all((g) => g.byAct[act] ?? []);
     assert.ok(speeds.length > 30, `${act}: ${speeds.length} planted frames`);
     assert.ok(percentile(speeds, 0.95) < 0.05, `${act}: ${percentile(speeds, 0.95).toFixed(3)} m/s`);
@@ -125,7 +125,7 @@ test('real raids: a pile is bodies round a body', () => {
 });
 
 test('real raids: limbs stay out of their own body', () => {
-  for (const [act, list] of Object.entries(real.self)) if (list.length > 300) under(`self ${act}`, list, 0.95, act === 'strike' || act === 'windup' ? 0.11 : act === 'struggle' || act === 'whiff' || act === 'dodge' ? 0.1 : 0.07);
+  for (const [act, list] of Object.entries(real.self)) if (list.length > 300) under(`self ${act}`, list, 0.95, act === 'strike' || act === 'windup' ? 0.11 : act === 'struggle' || act === 'stagger' || act === 'whiff' || act === 'dodge' ? 0.1 : 0.07);
 });
 
 test('real raids: near the enemy nobody stands up or stands still', () => {

@@ -11,10 +11,11 @@ import type { Role } from './pile.ts';
 import { clamp, damp, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
 
 const FPS = 30;
+const STRUCK: ReadonlySet<Act> = new Set(['blown', 'stagger']);
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts whose arms may whip. */
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
-const STANDING: ReadonlySet<Act> = new Set(['move', 'charge', 'windup', 'celebrate', 'dejected', 'ready']);
+const STANDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready']);
 
 const q0 = new Float64Array(4);
 const q1 = new Float64Array(4);
@@ -284,7 +285,7 @@ export class Actor {
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') this.nerve.hit(dx / d, dz / d, 1.6 * smooth(d, 2.2, 0.7), true);
       else if (foe && o.act === 'burst' && fresh) this.nerve.hit(dx / d, dz / d, 2.6 * smooth(d, 2.4, 0.8), false);
       else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.hit(o.dirX, o.dirZ, 2.4, false);
-      else if (d < 0.75 && (p.act === 'move' || p.act === 'charge')) {
+      else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
         const close = ((o.vx - p.vx) * dx + (o.vz - p.vz) * dz) / d;
         if (close > 1.2) this.nerve.hit(dx / d, dz / d, Math.min(1.2, close * 0.25) * dt * 12, false);
       }
@@ -300,6 +301,7 @@ export class Actor {
     this.facingFree = 0;
     switch (p.act) {
       case 'move':
+      case 'feint':
         this.searchIn = 0;
         this.halflife = 0.1;
         break;
@@ -308,7 +310,6 @@ export class Actor {
         this.play(c, this.rng.range(0, c.n * 0.7), 0.15);
         break;
       }
-      case 'charge':
       case 'windup': {
         const c = this.pick(p.act, () => 0);
         this.overlay = c; this.overlayMirror = this.mirror; this.overlayTime = Math.max(0, c.hit - 8);
@@ -383,6 +384,7 @@ export class Actor {
         const a = wrap((Math.hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : Math.atan2(p.vx, p.vz)) - this.theta);
         const c = this.pick('stagger', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))));
         this.play(c, Math.max(0, c.hit - 4), 0.05);
+        this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
         break;
       }
       case 'down':
@@ -414,7 +416,7 @@ export class Actor {
       let s = limb === want ? 0 : 50;
       const st = k.style;
       if (dash) s += st === 'lunge low' || st === 'flying' || st === 'whirl' ? 0 : st === 'lunge' || st === 'low lunge' ? 0.4 : 0.9;
-      else if (st === 'flying') s += 1.6; else if (st === 'whirl') s += 2;
+      else if (st === 'flying' || st === 'whirl') s += 8;
       if (low !== st.startsWith('low') && !dash) s += low ? 1.2 : 0.4;
       if (behind !== (st === 'turn')) s += behind ? 0.8 : 1.2;
       if (gap > 1.5 && !st.startsWith('lunge')) s += this.strikeFoot ? 0 : 0.7;
@@ -521,8 +523,8 @@ export class Actor {
   private advance(raid: RaidView, p: PlayerView, dt: number) {
     const c = this.clip, t = p.actTime, speed = Math.hypot(p.vx, p.vz);
     switch (p.act) {
-      case 'move': this.locomotion(p, dt, false); return;
-      case 'charge': case 'windup':
+      case 'move': case 'feint': this.locomotion(p, dt, false); return;
+      case 'windup':
         if (speed > 0.6 || this.clip.act === 'loco') { this.locomotion(p, dt, false); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
         this.settle(dt); this.cycle(dt, 1); this.overlayTime = this.time; return;
       case 'dejected':
@@ -693,7 +695,7 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && !(act === 'slide' && this.clip.style === 'feet') && !(act === 'whiff' && this.clip.style === 'low') && !(act === 'tackle' && p.tackle === 'ankle') && !(act === 'hold' && this.role === 'ankle');
 
-    const coilGoal = act === 'charge' ? 0.9 + p.charge * 0.8 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.12 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.12 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
 
     const lk = damp(0.05, dt), free = grounded && !holding && act !== 'struggle' ? 1 : 0;
@@ -726,7 +728,7 @@ export class Actor {
     if (this.coil > 0.02) {
       qrot(v0, 0, b.g, 0, 1, 0, 0);
       const f = Math.hypot(v0[0], v0[2]) || 1;
-      qaxis(q0, 0, v0[0] / f, 0, v0[2] / f, this.coil * (act === 'charge' ? -0.08 : act === 'burst' ? 0 : this.clip.act === 'loco' ? 0.28 : 0.12));
+      qaxis(q0, 0, v0[0] / f, 0, v0[2] / f, this.coil * (act === 'burst' ? 0 : this.clip.act === 'loco' ? 0.28 : 0.12));
       b.swing(J.spine1, J.thighL, q0);
     }
     const idle = act === 'ready' ? 1 : 0;
@@ -914,7 +916,6 @@ export class Actor {
     const a = Math.sin(this.breathing) * (0.014 + tired * 0.03);
     qrot(v0, 0, b.g, J.chest * 4, 1, 0, 0);
     let shake = 0;
-    if (p.act === 'charge') shake = Math.sin(this.clock * 83 + this.seed * 9) * 0.013 * (0.3 + p.charge);
     if (p.act === 'struggle' || p.act === 'hold') shake = Math.sin(this.clock * 61 + this.seed * 20) * 0.012;
     qaxis(q0, 0, v0[0], v0[1], v0[2], -a + shake);
     b.swing(J.spine2, J.thighL, q0);
@@ -1002,7 +1003,7 @@ export class Actor {
   /** Fists drawn to the hips while power gathers, arms thrown open when it goes off. */
   private accents(p: PlayerView, dt: number) {
     const b = this.body, blast = (p.act === 'burst' && p.actTime > 0.03) || (p.act === 'awaken' && p.actTime > p.actHit - 0.02 && p.actTime < p.actHit + 0.22);
-    this.fist += ((p.act === 'charge' ? 0.35 + p.charge * 0.55 : p.act === 'awaken' && !blast && p.actTime < p.actHit ? 0.8 : 0) - this.fist) * damp(0.07, dt);
+    this.fist += ((p.act === 'awaken' && !blast && p.actTime < p.actHit ? 0.8 : 0) - this.fist) * damp(0.07, dt);
     this.flare += ((blast ? 0.92 : 0) - this.flare) * damp(blast ? 0.022 : 0.1, dt);
     if (this.fist < 0.02 && this.flare < 0.02) return;
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
@@ -1065,7 +1066,7 @@ export class Actor {
       const rx = x * c + z * s, rz = z * c - x * s;
       const along = (rx * ux + rz * uz) * (this.stride - 1);
       x = rx + ux * along; z = rz + uz * along;
-      const wide = this.coil * 0.16 * (this.clip.act === 'loco' || p.act === 'charge' ? 1 : 0);
+      const wide = this.coil * 0.16 * (this.clip.act === 'loco' ? 1 : 0);
       if (wide > 0.001) { const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), w = (x * lx + z * lz) * wide; x += lx * w; z += lz * w; }
       x += this.x; z += this.z;
       const low = this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && Math.hypot(p.vx, p.vz) < 0.8;
@@ -1183,14 +1184,14 @@ export class Actor {
     if (on) {
       for (let i = 0; i < raid.players.length && i < others.length; i++) {
         const o = raid.players[i];
-        if (i === this.strikeOn || o.side === p.side || o.act !== 'blown' || o.actTime > 0.03 || Math.hypot(o.x - p.x, o.z - p.z) > 1.45) continue;
+        if (i === this.strikeOn || o.side === p.side || !STRUCK.has(o.act) || o.actTime > 0.03 || Math.hypot(o.x - p.x, o.z - p.z) > 1.45) continue;
         this.strikeOn = i; this.strikeFrozen = 0; this.strikeJoint = -1;
       }
     }
     const at = this.strikeOn;
     if (on && at >= 0 && at < others.length) {
       const victim = raid.players[at], o = others[at].body, a = this.strikeFoot ? J.thighL + this.strikeSide * 4 : J.upperArmL + this.strikeSide * 4;
-      const tagged = victim.act === 'blown', speed = Math.hypot(p.vx - victim.vx, p.vz - victim.vz);
+      const tagged = STRUCK.has(victim.act), speed = Math.hypot(p.vx - victim.vx, p.vz - victim.vz);
       const flat = Math.hypot(p.x - victim.x, p.z - victim.z) || 1, nx = (p.x - victim.x) / flat, nz = (p.z - victim.z) / flat;
       if (!tagged || this.strikeJoint < 0) {
         const list = this.strikeFoot ? KICKED : TOUCHED;
@@ -1405,9 +1406,9 @@ export class Actor {
     for (let e = 0; e < 2; e++) {
       const h = this.hands[e];
       let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.35, thumb = 0.2;
-      if (p.act === 'move' || p.act === 'windup' || p.act === 'ready') { curl = lerp(p.raider ? 0.3 : 0.22, 0.75, run); spread = lerp(0.85, 0.2, run); }
+      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { curl = lerp(p.raider ? 0.3 : 0.22, 0.75, run); spread = lerp(0.85, 0.2, run); }
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
-      if (p.act === 'charge' || p.act === 'celebrate') { curl = 1.25; spread = 0; thumb = 0.7; }
+      if (p.act === 'celebrate') { curl = 1.25; spread = 0; thumb = 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
       if (p.act === 'hold') { curl = 0.95; spread = 0.3; thumb = 0.5; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }

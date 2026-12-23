@@ -27,7 +27,7 @@ impl World {
                 }
             }
             Act::Dodge | Act::Leap | Act::Slide if r.act_t > r.act_span * 0.75 => 0.6,
-            Act::Charge => 0.55,
+            Act::Feint => 0.35,
             Act::Struggle => 1.0,
             _ => 0.0,
         }
@@ -97,7 +97,6 @@ impl World {
         }
         let t = r.act_t / r.act_span.max(0.01);
         match r.act {
-            Act::Strike => r.live && r.charge >= T.charge_armour,
             Act::Leap => (0.08..0.88).contains(&t) && matches!(kind, TackleKind::Ankle | TackleKind::Thigh),
             Act::Slide => (0.05..0.85).contains(&t) && matches!(kind, TackleKind::Dash | TackleKind::Block | TackleKind::Waist),
             Act::Dodge if r.evade == EvadeKind::Spin => t < 0.85 && matches!(kind, TackleKind::Waist | TackleKind::Block | TackleKind::Thigh),
@@ -114,13 +113,12 @@ impl Sim {
             let r = w.rm();
             r.act_t += dt;
             r.safe_t = (r.safe_t - dt).max(0.0);
-            r.primed_t = (r.primed_t - dt).max(0.0);
             r.awake_t = (r.awake_t - dt).max(0.0);
             let tired = matches!(r.act, Act::Struggle | Act::Dodge | Act::Leap | Act::Slide);
             if !tired {
                 r.stamina = sat(r.stamina + T.stamina_regen * dt);
             }
-            let glow = if r.awake_t > 0.0 || r.primed_t > 0.0 { 1.0 } else { r.charge * 0.9 };
+            let glow = if r.awake_t > 0.0 { 1.0 } else { 0.0 };
             r.aura = toward(r.aura, glow, 5.0 * dt);
         }
         if !open {
@@ -131,7 +129,7 @@ impl Sim {
             }
             return;
         }
-        if self.r().buf_awaken > 0 && self.meter[self.raiding as usize] >= 1.0 && !matches!(self.r().act, Act::Pinned | Act::Awaken) {
+        if self.config.powers && self.r().buf_awaken > 0 && self.meter[self.raiding as usize] >= 1.0 && !matches!(self.r().act, Act::Pinned | Act::Awaken) {
             self.awaken();
         }
         match self.r().act {
@@ -140,7 +138,7 @@ impl Sim {
                     self.raider_run(input, 1.0, dt);
                 }
             }
-            Act::Charge => self.charge_step(input, dt),
+            Act::Feint => self.feint_step(input, dt),
             Act::Strike => self.strike_step(input, dt),
             Act::Dodge | Act::Leap | Act::Slide => self.evade_step(dt),
             Act::Awaken | Act::Burst => {
@@ -303,7 +301,8 @@ impl Sim {
         }
     }
 
-    fn charge_step(&mut self, input: &Input, dt: f32) {
+    /// The hand is out but has not gone. Letting go sends it, or takes it back when nobody is there.
+    fn feint_step(&mut self, input: &Input, dt: f32) {
         if self.r().buf_evade > 0 {
             self.rm().charge = 0.0;
             self.start_evade();
@@ -312,22 +311,59 @@ impl Sim {
         if !input.attack {
             let steering = self.r().wish.len() > 0.3;
             let near = self.pick(self.aim(), self.tap_range(), if steering { 1.5 } else { PI }, 0).is_some();
-            if self.r().charge < T.late_tap && near {
-                let r = self.rm();
-                r.charge = 0.0;
+            let r = self.rm();
+            r.charge = 0.0;
+            if near {
                 r.start(Act::Strike, T.tap_active + T.tap_recover_miss, 0.03);
                 self.launch_tap();
             } else {
-                self.launch_dash();
+                r.go(Act::Move);
             }
             return;
         }
         let before = self.r().charge;
-        self.rm().charge = sat(before + dt / T.charge_time);
-        if before < 1.0 && self.r().charge >= 1.0 {
-            self.note(EventKind::ChargeFull);
+        self.rm().charge = sat(before + dt / T.feint_time);
+        if before < T.feint_sell && self.r().charge >= T.feint_sell {
+            self.sell();
         }
-        self.raider_run(input, T.charge_speed, dt);
+        self.raider_run(input, T.feint_speed, dt);
+    }
+
+    /// Whoever takes the hand for a real touch lunges at it or jumps back, and is late for what comes next.
+    fn sell(&mut self) {
+        let from = self.r().pos;
+        let aim = self.aim();
+        let fresh = libm::powf(T.feint_stale, self.feints as f32);
+        let odds = T.level(self.difficulty()).bite * fresh;
+        self.feints = self.feints.saturating_add(1);
+        let mut lunged = false;
+        for i in self.defenders() {
+            let d = self.p[i];
+            let gap = d.pos - from;
+            let seen = d.facing().dot(-gap) > 0.0;
+            if d.human || !matches!(d.act, Act::Move) || !d.active() || !seen || gap.len() > T.feint_range || gap.norm_or(aim).dot(aim) < 0.5 {
+                continue;
+            }
+            if !self.rng.chance(odds) {
+                continue;
+            }
+            if !lunged && self.rng.chance(0.4 + 0.6 * T.person(d.temper).aggression) {
+                lunged = true;
+                self.start_windup(i);
+                let p = &mut self.p[i];
+                p.act_span = T.bite_windup;
+                p.bit = true;
+                p.dir = -gap;
+                p.brain.plan = Plan::Commit;
+                p.brain.plan_t = 0.0;
+                p.brain.aim = V2::ZERO;
+                p.brain.cancel_at = 0.0;
+            } else {
+                hop(&mut self.p[i], from);
+            }
+            let (id, pos) = (self.raider as i8, self.p[i].pos);
+            self.emit(Event { kind: EventKind::Bite, actor: id, target: i as i8, pos, ..Event::default() });
+        }
     }
 
     fn strike_step(&mut self, input: &Input, dt: f32) {
@@ -345,16 +381,13 @@ impl Sim {
             self.raider_run(input, T.press_speed, dt);
             let r = self.rm();
             if r.act_t >= r.act_hit {
-                if r.primed_t > 0.0 || r.awake_t > 0.0 && input.attack && r.held_ticks >= T.hold_ticks {
-                    r.charge = 1.0;
-                    r.primed_t = 0.0;
-                    self.launch_dash();
-                } else if !input.attack {
+                if !input.attack {
                     self.launch_tap();
                 } else if r.held_ticks >= T.hold_ticks {
-                    r.go(Act::Charge);
-                    r.charge = T.hold_ticks as f32 * TICK / T.charge_time;
-                    self.note(EventKind::ChargeStart);
+                    r.go(Act::Feint);
+                    r.charge = T.hold_ticks as f32 * TICK / T.feint_time;
+                    self.alarmed = false;
+                    self.note(EventKind::Feint);
                 } else {
                     r.act_t = r.act_hit;
                 }
@@ -366,7 +399,7 @@ impl Sim {
         } else {
             let r = self.rm();
             let after = r.act_t - r.act_hit;
-            slide_to_rest(r, if r.charge > 0.0 { 26.0 } else { 20.0 }, dt);
+            slide_to_rest(r, 20.0, dt);
             let hit = r.hits != 0;
             let done = r.act_t >= r.act_span;
             if done || hit && after > 0.05 {
@@ -399,6 +432,9 @@ impl Sim {
             dir = gap.norm_or(aim);
             run = (gap.len() - reach).clamp(0.12, T.tap_lunge * if self.awake() { 1.7 } else { 1.0 });
             self.rm().limb = limb;
+        } else {
+            let r = self.rm();
+            r.limb = if matches!(r.limb, Limb::HandL | Limb::FootL) { Limb::HandR } else { Limb::HandL };
         }
         let r = self.rm();
         r.target = target.map_or(NOBODY, |t| t as i8);
@@ -417,7 +453,7 @@ impl Sim {
 
     /// A set man who sees a long touch coming can hop out of it. It costs him wind, so pressing the same man breaks him.
     fn maybe_slip(&mut self, t: usize) {
-        let level = T.level(self.config.difficulty);
+        let level = T.level(self.difficulty());
         let from = self.r().pos;
         let d = self.p[t];
         let gap = from - d.pos;
@@ -437,72 +473,8 @@ impl Sim {
         T.tap_range * if self.awake() { T.awake_range } else { lerp(T.tap_tired, 1.0, ramp(self.r().stamina, 0.0, 0.3)) }
     }
 
-    fn launch_dash(&mut self) {
-        let charge = self.r().charge;
-        let mut aim = self.aim();
-        let home = aim.x < -0.6;
-        let reach = lerp(T.dash_min, T.dash_max, charge) * if self.awake() { T.awake_range } else { 1.0 };
-        let mut target = self.pick(aim, reach + 0.6, if home { 0.35 } else { 0.95 }, 0);
-        // Backing off while winding up is how people line up a hit, so an untouched team is still the target.
-        if home && self.tags == 0 {
-            target = target.or_else(|| self.pick(v2(1.0, 0.0), reach, 1.5, 0));
-        }
-        if let Some(t) = target {
-            aim = (self.p[t].pos + self.p[t].vel * 0.12 - self.r().pos).norm_or(aim);
-        }
-        let limb = target.map_or(Limb::HandR, |t| self.limb_for(t));
-        let r = self.rm();
-        r.charge = charge.max(0.05);
-        r.dir = aim;
-        r.power = lerp(0.5, 1.0, charge);
-        r.target = target.map_or(NOBODY, |t| t as i8);
-        r.limb = limb;
-        r.hits = 0;
-        r.travel = reach;
-        r.live = true;
-        r.launched = true;
-        r.start(Act::Strike, reach / T.dash_speed + T.dash_recover_miss, 0.0);
-        r.vel = aim * T.dash_speed;
-        self.scatter(aim, reach);
-        self.strike_note();
-    }
-
-    /// The first dash of a raid is a shock. After that they know the wind-up and step off its line.
-    fn scatter(&mut self, aim: V2, reach: f32) {
-        let from = self.r().pos;
-        let level = T.level(self.config.difficulty);
-        let wise = (0.12 + T.dash_wise * self.dashes as f32).min(0.95);
-        self.dashes = self.dashes.saturating_add(1);
-        self.alarmed = false;
-        for i in self.defenders() {
-            let d = self.p[i];
-            let gap = d.pos - from;
-            let along = gap.dot(aim);
-            let across = (gap - aim * along).dot(aim.right());
-            let seen = d.facing().dot(-gap) > 0.0;
-            if d.human || d.act != Act::Move || !seen || along < 1.2 || along > reach + 1.0 || across.abs() > 1.2 || self.phantom > 0 {
-                continue;
-            }
-            if self.rng.chance(level.slip * wise) {
-                let p = &mut self.p[i];
-                hop(p, from);
-                p.dir = aim.right() * if across < 0.0 { -1.0 } else { 1.0 };
-                p.safe_t = 0.3;
-            }
-        }
-    }
-
     fn strike_travel(&mut self, dt: f32) {
-        let dash = self.r().charge > 0.0;
-        if dash {
-            let r = *self.r();
-            if let Some(t) = self.pick(r.dir, r.travel + 0.8, 0.75, r.hits) {
-                let to = (self.p[t].pos - r.pos).yaw();
-                let rm = self.rm();
-                rm.dir = V2::from_yaw(turn(r.dir.yaw(), to, T.dash_steer * dt));
-                rm.vel = rm.dir * T.dash_speed;
-            }
-        } else if let Ok(t) = usize::try_from(self.r().target) {
+        if let Ok(t) = usize::try_from(self.r().target) {
             let r = *self.r();
             let to = (self.p[t].pos - r.pos).yaw();
             let rm = self.rm();
@@ -534,56 +506,33 @@ impl Sim {
             r.vel = r.dir * r.vel.len();
         }
         let at = *self.r();
-        // A half-built dash is a long touch; only a full one goes through a crowd.
-        let pierce = dash && at.charge >= T.charge_armour;
+        let reach = if matches!(at.limb, Limb::HandL | Limb::HandR) { T.hand_reach } else { T.foot_reach };
         for i in self.defenders() {
             let d = self.p[i];
-            if !d.active() || at.hits >> (i % TEAM) & 1 == 1 || !pierce && at.hits != 0 {
+            if !d.active() || at.hits != 0 {
                 continue;
             }
             let gap = d.pos - at.pos;
             let dist = gap.len();
-            let near = if dash {
-                dist < T.dash_width + 0.1
-            } else {
-                let reach = if matches!(at.limb, Limb::HandL | Limb::HandR) { T.hand_reach } else { T.foot_reach };
-                dist < reach + 0.08 && gap.norm_or(at.dir).dot(at.dir) > 0.4 && (at.target < 0 || at.target as usize == i || dist < 0.8)
-            };
+            let near = dist < reach + 0.08 && gap.norm_or(at.dir).dot(at.dir) > 0.4 && (at.target < 0 || at.target as usize == i || dist < 0.8);
             let slipped = d.act == Act::Dodge && d.safe_t > 0.0;
-            // A committed tackle beats a touch, but never a charged strike.
+            // A committed tackle beats a touch.
             let set = d.act == Act::Windup && !d.sham && d.act_span > 0.0 && d.act_t > d.act_span * T.set_late;
-            let beaten = (d.act == Act::Tackle || set) && !pierce;
+            let beaten = d.act == Act::Tackle || set;
             if near && !slipped && !beaten {
                 self.rm().hits |= 1 << (i % TEAM);
-                let limb = if dash { self.limb_for(i) } else { at.limb };
-                self.tag(i, at.power, limb);
-                if !pierce {
-                    break;
-                }
+                self.tag(i, at.power, at.limb);
+                break;
             }
         }
         let r = self.rm();
         let hit = r.hits != 0;
-        let spent = r.travel <= 0.0 || !pierce && hit || !dash && r.act_t > r.act_hit + T.tap_active;
-        if spent {
+        if r.travel <= 0.0 || hit || r.act_t > r.act_hit + T.tap_active {
             r.live = false;
-            r.stamina = sat(r.stamina + if hit && !dash { T.tap_stamina } else { 0.0 });
-            let recover = match (dash, hit) {
-                (true, true) => T.dash_recover_hit,
-                (true, false) => T.dash_recover_miss,
-                (false, true) => T.tap_recover_hit,
-                (false, false) => T.tap_recover_miss,
-            };
+            r.stamina = sat(r.stamina + if hit { T.tap_stamina } else { 0.0 });
             r.act_hit = r.act_t;
-            r.act_span = r.act_t + recover;
-            r.vel = r.dir
-                * if dash {
-                    5.0
-                } else if hit {
-                    1.6
-                } else {
-                    2.4
-                };
+            r.act_span = r.act_t + if hit { T.tap_recover_hit } else { T.tap_recover_miss };
+            r.vel = r.dir * if hit { 1.6 } else { 2.4 };
             if !hit {
                 self.pounce();
             }
@@ -593,7 +542,7 @@ impl Sim {
     /// A touch that finds nobody leaves him stretched out, and the nearest men know it.
     fn pounce(&mut self) {
         let at = self.r().pos;
-        if at.x < 0.6 || self.phantom > 0 || !self.w.rng.chance(T.level(self.w.config.difficulty).pounce) {
+        if at.x < 0.6 || self.phantom > 0 || !self.w.rng.chance(T.level(self.w.difficulty()).pounce) {
             return;
         }
         let near = self.defenders().filter(|&i| self.robots_ready(i)).map(|i| ((self.p[i].pos - at).len(), i)).min_by(|a, b| a.0.total_cmp(&b.0));
@@ -606,23 +555,14 @@ impl Sim {
         let r = *self.r();
         let counter = matches!(self.p[i].act, Act::Windup | Act::Tackle);
         let power = sat(power + if counter { 0.25 } else { 0.0 } + if self.awake() { 0.2 } else { 0.0 });
-        let dash = r.act == Act::Strike && r.charge > 0.0;
-        let gap = (self.p[i].pos - r.pos).norm_or(r.facing());
-        let dir = if dash { (r.dir + gap * 0.6).norm_or(gap) } else { gap };
+        let dir = (self.p[i].pos - r.pos).norm_or(r.facing());
         self.chain = if self.chain_t > 0.0 { self.chain.saturating_add(1) } else { 1 };
         self.chain_t = T.combo_window;
         self.touch(i);
-        self.knock_out(i, dir, power);
+        self.mark_out(i, dir);
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_tag);
-        self.breath = (self.breath + T.breath_tag).min(T.breath);
-        self.hit_stop(if counter {
-            T.stop_counter
-        } else if dash {
-            T.stop_dash
-        } else {
-            T.stop_tap
-        });
+        self.hit_stop(if counter { T.stop_counter } else { T.stop_tap });
         let y = match limb {
             Limb::HandL | Limb::HandR => 1.25,
             _ => 0.95,
@@ -678,7 +618,7 @@ impl Sim {
         }
         let fresh = r.stamina >= T.evade_stamina * 0.9;
         let shape = evade_shape(kind);
-        let phantom = threat.is_some_and(|t| t.eta <= T.level(self.config.difficulty).phantom_window) && fresh && self.phantom == 0;
+        let phantom = threat.is_some_and(|t| t.eta <= T.level(self.difficulty()).phantom_window) && fresh && self.phantom == 0;
         let r = self.rm();
         r.buf_evade = 0;
         r.lean = -T.lean_grace;
@@ -711,7 +651,6 @@ impl Sim {
         self.hit_stop(T.stop_phantom);
         let r = self.rm();
         r.safe_t = r.safe_t.max(T.phantom_safe);
-        r.primed_t = T.primed;
         let pos = r.pos;
         let id = r.id as i8;
         self.emit(Event { kind: EventKind::Phantom, actor: id, target: from as i8, pos, ..Event::default() });
@@ -734,8 +673,7 @@ impl Sim {
         if r.evade == EvadeKind::Slide {
             r.yaw = turn(r.yaw, r.dir.yaw(), 14.0 * dt);
         }
-        let cancel = if r.primed_t > 0.0 { 0.35 } else { 0.62 };
-        let act_out = r.buf_attack > 0 && t > cancel || r.buf_evade > 0 && t > 0.88;
+        let act_out = r.buf_attack > 0 && t > 0.62 || r.buf_evade > 0 && t > 0.88;
         if t >= 1.0 || act_out {
             r.y = 0.0;
             r.vel = r.vel.clamp_len(T.raider.side);

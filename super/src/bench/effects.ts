@@ -11,7 +11,7 @@ export type Say = (e: GameEvent) => void;
 export interface Effect {
   id: string;
   name: string;
-  group: 'Touch' | 'Charge' | 'Evade' | 'Awaken' | 'Tackle' | 'Raid';
+  group: 'Touch' | 'Feint' | 'Evade' | 'Awaken' | 'Tackle' | 'Raid';
   note: string;
   /** Metres from the midline to where the scene starts. */
   at?: number;
@@ -25,11 +25,6 @@ const make = (fill: (s: Stand, say: Say) => { focus: number; length: number }) =
 
 const watch = (o: Man) => (m: Man): void => { if (m.act === 'move') m.face = Math.atan2(o.z - m.z, o.x - m.x); };
 const view = (s: Stand): { -readonly [K in keyof RaidView]: RaidView[K] } => s.view;
-const charge = (most: number): Effect['script'] => make((s) => {
-  const r = s.add(0, 0, 0, true, (m) => { if (m.act === 'charge') { m.charge = Math.min(m.charge, most); m.aura = m.charge; } });
-  s.at(0.2, () => { r.charge = 0; s.begin(r, 'charge'); }).at(2.4, () => { r.charge = r.aura = 0; s.begin(r, 'move'); });
-  return { focus: 0, length: 3 };
-});
 const finish = (over: Partial<Extract<GameEvent, { kind: 'raidEnd' }>>, won: boolean, tags: number): Effect['script'] => make((s, say) => {
   const r = s.add(1.4, 0, Math.PI, true);
   for (const [x, z] of [[3.2, -1.4], [3.6, 0.9], [2.8, 2.4]] as const) s.add(x, z, Math.PI, false, watch(r));
@@ -46,17 +41,19 @@ const finish = (over: Partial<Extract<GameEvent, { kind: 'raidEnd' }>>, won: boo
 export const EFFECTS: readonly Effect[] = [
   { id: 'touch', name: 'Hand touch', group: 'Touch', note: 'A tap lands: light ink frame, splash, sweat and a small ring.', script: SCENES.hand },
   { id: 'kick', name: 'Toe touch', group: 'Touch', note: 'The same hit from a kick.', script: SCENES.foot },
-  { id: 'impact', name: 'Full impact', group: 'Touch', note: 'A fully charged hit on one man: full ink frames, shockwave, flash.', script: make((s) => {
+  { id: 'impact', name: 'Full impact', group: 'Touch', note: 'The strongest touch on one man: full ink frames, shockwave, flash.', script: make((s) => {
     const r = s.add(0, 0, 0, true), f = s.add(3.2, 0.2, Math.PI, false, watch(r));
     r.charge = 1;
     s.at(0.25, () => s.strike(r, f, 'handR', 1));
     return { focus: 0, length: 2.6 };
   }) },
   { id: 'land', name: 'Body hits the mat', group: 'Touch', note: 'Dust, ring and a scuff where he lands.', script: SCENES.blown },
-  { id: 'charge-low', name: 'Charge, first level', group: 'Charge', note: 'Held to a third.', script: charge(0.33) },
-  { id: 'charge-mid', name: 'Charge, second level', group: 'Charge', note: 'Held to two thirds.', script: charge(0.67) },
-  { id: 'charge-full', name: 'Charge, full', group: 'Charge', note: 'Held until it is full, with the ready flash.', script: charge(1) },
-  { id: 'dash', name: 'Dash strike', group: 'Charge', note: 'Charge, release and through two men.', script: SCENES.dash },
+  { id: 'feint', name: 'Feint', group: 'Feint', note: 'The hand goes out and does not land.', script: SCENES.coil },
+  { id: 'bite', name: 'Falls for it', group: 'Feint', note: 'A defender takes the hand for a touch.', script: make((s, say) => {
+    const r = s.add(0, 0, 0, true), f = s.add(2.2, 0, Math.PI, false, watch(r));
+    s.at(0.2, () => s.begin(r, 'feint')).at(0.5, () => { say({ kind: 'bite', actor: r.id, target: f.id, x: f.x, z: f.z }); s.begin(f, 'whiff', 0.8); });
+    return { focus: 0, length: 1.6 };
+  }) },
   { id: 'dodge', name: 'Dodge', group: 'Evade', note: 'After-images and dust from a sidestep.', script: make((s) => {
     const r = s.add(0, 0, 0, true);
     s.at(0.25, () => s.evade(r, 'dodge', 0.1, 1));
@@ -122,6 +119,6 @@ export const EFFECTS: readonly Effect[] = [
 
 /** Which effect shows each game event. A new event does not compile until it is listed. */
 export const SHOWS: Record<Kind, string> = {
-  chargeStart: 'charge-low', chargeFull: 'charge-full', awaken: 'awaken', dodge: 'dodge', leapOver: 'leap', crossedMidline: 'lines', baulk: 'lines', bonus: 'lines', burst: 'burst', strike: 'touch', tag: 'touch',
+  feint: 'feint', bite: 'bite', awaken: 'awaken', dodge: 'dodge', leapOver: 'leap', crossedMidline: 'lines', baulk: 'lines', bonus: 'lines', burst: 'burst', strike: 'touch', tag: 'touch',
   phantom: 'phantom', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
 };

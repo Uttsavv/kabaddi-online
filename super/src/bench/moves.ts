@@ -49,13 +49,12 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
     { id: 'prowl', name: 'Prowl', note: 'Slow steps in front of three defenders, eyes on them.', scene: scene('prowl') },
     { id: 'guard', name: 'Circle the raider', note: 'Five defenders shuffle round the raider and keep facing him.', scene: scene('guard') },
   ],
-  charge: [{ id: 'charge', name: 'Charge', note: 'Coils while moving, then while standing still.', scene: scene('coil') }],
+  feint: [{ id: 'feint', name: 'Feint', note: 'Shows the hand while moving, then while standing still.', scene: scene('coil') }],
   strike: [
     { id: 'hand', name: 'Hand touch, front', note: 'A tap at a man in front.', scene: scene('hand') },
     { id: 'hand-side', name: 'Hand touch, side', note: 'A tap at a man beside him.', scene: scene('handSide') },
     { id: 'foot', name: 'Kick, front', note: 'A toe touch at the edge of reach.', scene: scene('foot') },
     { id: 'foot-back', name: 'Kick, behind', note: 'A back kick at a man behind him.', scene: scene('footBack') },
-    { id: 'dash', name: 'Dash strike', note: 'A full charge released through two men.', scene: scene('dash') },
     { id: 'combo', name: 'Four in a row', note: 'Hand, hand, kick, kick around the circle.', scene: scene('strikes') },
   ],
   dodge: [
@@ -75,7 +74,7 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
   whiff: TACKLES.map((t): Move => ({ id: `miss-${t}`, name: `${TACKLE_NAMES[t]}, missed`, note: 'The raider is gone and he is off balance.', scene: scene(`miss_${t}`), from: 0.1 })) as [Move, ...Move[]],
   hold: [{ id: 'hold', name: 'Hangs on', note: 'Grip round the raider while he drags.', scene: () => ({ ...scene('hold')(), focus: 1 }), from: 0.6 }],
   blown: [
-    { id: 'blown', name: 'Blown away', note: 'A fully charged hit.', scene: scene('blown') },
+    { id: 'blown', name: 'Blown away', note: 'Thrown off by the raider.', scene: scene('blown') },
     { id: 'knock', name: 'Knocked over', note: 'A plain touch.', scene: scene('knock') },
   ],
   stagger: [{ id: 'stagger', name: 'Stagger', note: 'Shoved back, sideways and forward.', scene: scene('reel') }],
@@ -111,7 +110,7 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
 };
 
 export const ACT_NAMES: Record<Act, string> = {
-  move: 'Running', charge: 'Charge', strike: 'Touch and strike', dodge: 'Dodge', leap: 'Leap', slide: 'Slide', struggle: 'Struggle', burst: 'Burst', windup: 'Tackle wind-up',
+  move: 'Running', feint: 'Feint', strike: 'Touch and strike', dodge: 'Dodge', leap: 'Leap', slide: 'Slide', struggle: 'Struggle', burst: 'Burst', windup: 'Tackle wind-up',
   tackle: 'Tackle', whiff: 'Missed tackle', hold: 'Hold', blown: 'Knocked off his feet', stagger: 'Stagger', down: 'On the mat', rise: 'Getting up', pinned: 'Pinned', awaken: 'Awaken',
   celebrate: 'Celebrations', dejected: 'Defeat', ready: 'Ready', bench: 'Bench',
 };

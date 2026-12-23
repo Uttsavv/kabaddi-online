@@ -55,6 +55,8 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "lean" => sat(out_w.r().lean),
     "rally" => out_w.rally_t / T.rally_time,
     "raids" => out_w.raids(),
+    "heave" => if out_w.r().act == Act::Struggle { sat(out_w.heave_t / T.heave_period) } else { 0.0 },
+    "open" => out_w.raider_open(),
 });
 
 fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {
@@ -88,7 +90,8 @@ fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {
     "temper" => p.temper as u8,
     "touched" => flag(p.touched),
     "spent" => flag(p.spent),
-    "primed" => p.primed_t,
+    "bit" => flag(p.bit),
+    "live" => flag(p.live),
 });
 
 fields!(EVENT, EVENT_LEN, event(e: &Event, f: Frame) {

@@ -66,7 +66,6 @@ wire! {
         pub tackle: TackleKind,
         pub evade: EvadeKind,
         pub charge: f32,
-        pub charging: bool,
         pub aura: f32,
         pub awake_t: f32,
         pub intent: f32,
@@ -85,11 +84,11 @@ wire! {
         pub buf_evade: u8,
         pub buf_awaken: u8,
         pub safe_t: f32,
-        pub primed_t: f32,
         pub offset: V2,
         pub lean: f32,
         pub clasp: u8,
         pub sham: bool,
+        pub bit: bool,
         pub open_coil: bool,
         pub brain: Brain,
     }
@@ -121,6 +120,7 @@ wire! {
         pub defenders: u8,
         pub raider_slot: u8,
         pub raids: u8,
+        pub powers: bool,
     }
 
     pub struct World {
@@ -151,7 +151,7 @@ wire! {
         pub lobbies: bool,
         pub crossed: bool,
         pub tags: u8,
-        pub dashes: u8,
+        pub feints: u8,
         pub alarmed: bool,
         pub chain: u8,
         pub chain_t: f32,
@@ -185,7 +185,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0002;
+const VERSION: u32 = 0x5355_0003;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {
@@ -290,6 +290,12 @@ impl World {
         self.rally_t > 0.0 || self.last_stand()
     }
     /// Raids in this match, both sides counted; a config of 0 asks for a full one.
+    /// The first level's defence only stands about, which teaches raiding but would leave a person defending alone.
+    pub(crate) fn difficulty(&self) -> Difficulty {
+        let backed = self.config.difficulty == Difficulty::First && self.defenders().any(|i| self.p[i].human);
+        if backed { Difficulty::Easy } else { self.config.difficulty }
+    }
+
     pub fn raids(&self) -> u8 {
         if self.config.raids == 0 { T.raids } else { self.config.raids }
     }

@@ -8,12 +8,13 @@ impl Sim {
         let first = self.holders() == 0;
         let late = self.last_line();
         let room = self.room();
+        let open = self.raider_open();
         self.touch(i);
         let ri = self.raider as usize;
         let r = self.p[ri];
         let p = &mut self.p[i];
         let hold = T.hold(p.tackle);
-        let firm = if p.human { lerp(T.coil_grip[0], T.coil_grip[1], p.charge) } else { 0.0 };
+        let firm = T.grip_open * open + if p.human { lerp(T.coil_grip[0], T.coil_grip[1], p.charge) } else { 0.0 };
         p.charge = 0.0;
         let out = (p.pos - r.pos).norm_or(-p.dir);
         p.offset = out * hold.offset;
@@ -28,8 +29,7 @@ impl Sim {
         if first {
             self.grip = T.grip_start + firm - if late { 0.1 } else { 0.0 };
             self.held_t = 0.0;
-            self.heave_t = 0.4;
-            self.p[ri].charging = false;
+            self.heave_t = T.heave_lead;
             self.p[ri].charge = 0.0;
         } else {
             self.grip = (self.grip + T.grip_join).min(0.96);
@@ -97,16 +97,20 @@ impl Sim {
         let tired = 0.55 + 0.45 * r.stamina;
         let effort = T.pull * angle.max(0.0) * tired;
         let mut kick = V2::ZERO;
-        if r.charging {
-            hold_rate *= T.burst_calm;
-        }
         let tapped = r.buf_attack == T.buffer_ticks || r.buf_evade == T.buffer_ticks;
         if tapped {
-            let beat = (self.heave_t - T.heave_beat).abs();
-            let timing = if self.heave_t < 0.1 { 0.0 } else { 0.4 + 0.6 * sat(1.0 - beat / T.heave_width) };
-            self.grip -= T.heave * timing * tired * awake * (0.55 + 0.45 * angle.max(0.0)) / libm::sqrtf(n);
-            kick = stick * (T.heave_kick * timing * awake / n);
+            // The grip gives at one moment in each pull. A twist there loosens it, and one anywhere else lets them settle it.
+            let off = (self.heave_t - T.heave_period).abs();
+            if off < T.heave_width {
+                let timing = 1.0 - 0.4 * off / T.heave_width;
+                self.grip -= T.heave * timing * tired * awake * (0.55 + 0.45 * angle.max(0.0)) / libm::sqrtf(n);
+                kick = stick * (T.heave_kick * timing * awake / n);
+            } else {
+                self.grip += T.fumble;
+            }
             self.heave_t = 0.0;
+        } else if self.heave_t > T.heave_period + T.heave_width {
+            self.heave_t -= T.heave_period;
         }
         let ramp = 1.0 + T.grip_ramp * self.held_t;
         self.grip += (T.grip_rate * hold_rate * stand * ramp / lerp(1.0, awake, 0.6) - effort * awake) * dt;
@@ -123,28 +127,6 @@ impl Sim {
         r.pos += r.vel * dt;
         let face = (home * 0.7 + stick + away * 0.2).norm_or(home).yaw();
         r.yaw = turn(r.yaw, face, 4.5 * dt);
-        if r.held_ticks >= T.hold_ticks {
-            if !r.charging {
-                r.charging = true;
-                r.charge = 0.1;
-                self.note(EventKind::ChargeStart);
-            }
-            let r = &mut self.w.p[ri];
-            let was = r.charge;
-            r.charge = sat(r.charge + dt / T.burst_time);
-            r.aura = r.charge;
-            if was < 1.0 && r.charge >= 1.0 {
-                self.note(EventKind::ChargeFull);
-            }
-        } else if r.charging {
-            r.charging = false;
-            let need = T.burst_need[0] + T.burst_need[1] * (n - 1.0);
-            if r.charge >= need.min(1.0) && r.stamina >= T.burst_stamina {
-                self.throw_off(true);
-                return;
-            }
-            r.charge = 0.0;
-        }
         self.arrange();
         if self.grip <= 0.0 {
             self.throw_off(false);
@@ -201,7 +183,6 @@ impl Sim {
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_break);
         let r = &mut self.p[ri];
-        r.charging = false;
         r.charge = 0.0;
         r.safe_t = 0.35;
         r.buf_attack = 0;
@@ -222,7 +203,6 @@ impl Sim {
     fn free(&mut self) {
         self.grip = 0.0;
         let r = self.rm();
-        r.charging = false;
         r.charge = 0.0;
         r.go(Act::Move);
     }

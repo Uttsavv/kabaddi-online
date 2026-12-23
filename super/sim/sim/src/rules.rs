@@ -56,7 +56,7 @@ impl Sim {
         w.lobbies = false;
         w.crossed = false;
         w.tags = 0;
-        w.dashes = 0;
+        w.feints = 0;
         w.alarmed = false;
         w.chain = 0;
         w.chain_t = 0.0;
@@ -151,8 +151,8 @@ impl Sim {
         };
         let burn = if self.phantom > 0 {
             0.0
-        } else if r.act == Act::Charge || r.charging {
-            T.charge_burn
+        } else if r.act == Act::Feint {
+            T.feint_burn
         } else if self.awake() {
             T.awake_burn
         } else if held {

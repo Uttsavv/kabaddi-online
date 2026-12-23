@@ -277,10 +277,7 @@ export class RaidLab implements Tab {
     const live = v.phase === 'raid' && r?.onMat;
     if (r && live && on('reach')) {
       m.ring(r.x, r.z, t.get('tap_range'), 0.03, TINT.reach);
-      if (r.charge > 0) {
-        const far = t.get('dash_min') + (t.get('dash_max') - t.get('dash_min')) * r.charge, c = Math.cos(r.yaw), s = Math.sin(r.yaw), w = t.get('dash_width') / 2;
-        for (const k of [-w, w]) m.line(r.x - s * k, 0.03, r.z + c * k, r.x + c * far - s * k, 0.03, r.z + s * far + c * k, 0.035, TINT.reach);
-      }
+      if (r.act === 'feint') m.ring(r.x, r.z, t.get('feint_range'), 0.03, TINT.reach);
     }
     if (r && live && on('threat')) {
       const n = Math.hypot(v.threatX, v.threatZ);

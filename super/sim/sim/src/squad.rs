@@ -8,7 +8,7 @@ const BUSY: [Plan; 3] = [Plan::Close, Plan::Feint, Plan::Commit];
 
 impl World {
     fn level(&self) -> &'static Level {
-        shared().level(self.config.difficulty)
+        shared().level(self.difficulty())
     }
 
     /// What a defender believes is true now: an old look, carried forward as well as his level allows.
@@ -78,7 +78,11 @@ impl Sim {
         self.assign_arc(dt);
         let level = self.level();
         let g = self.reckon(level.reaction_ticks, level);
-        let hard = self.config.difficulty as usize as f32 * 0.5;
+        let hard = match self.difficulty() {
+            Difficulty::First | Difficulty::Easy => 0.0,
+            Difficulty::Normal => 0.5,
+            Difficulty::Hard => 1.0,
+        };
         let s = &mut self.w.squad;
         s.cool = (s.cool - dt).max(0.0);
         if self.r().act == Act::Struggle {
@@ -96,7 +100,7 @@ impl Sim {
         }
         self.squad.join_t = level.join_delay;
         self.hotheads(&g, dt);
-        self.rush_the_charge(&g, level);
+        self.punish_the_feint(&g, level);
         let busy = self.defenders().any(|i| BUSY.contains(&self.p[i].brain.plan) || matches!(self.p[i].act, Act::Windup | Act::Tackle));
         let fleeing = g.vel.x < -2.0 && self.tags > 0;
         let going = self.defenders().filter(|&i| BUSY.contains(&self.p[i].brain.plan)).count();
@@ -144,7 +148,7 @@ impl Sim {
         let trick = level.feint * (0.6 + 0.8 * T.person(self.p[lead].temper).feint);
         let early = self.time < T.opening && g.pos.x < T.court.baulk;
         let shallow = (g.pos.x < T.shallow || early) && self.tags == 0 && g.open < 0.5;
-        let easy = self.config.difficulty == Difficulty::Easy;
+        let easy = matches!(self.difficulty(), Difficulty::First | Difficulty::Easy);
         let bait = self.rng.chance(if shallow || restless && easy { T.probe_feint } else { trick }) && g.open < 0.5;
         let together = together && !shallow;
         self.send(lead, if bait { Plan::Feint } else { Plan::Close }, 0.0);
@@ -191,7 +195,7 @@ impl Sim {
             return;
         }
         let going = self.defenders().filter(|&i| i != lead && BUSY.contains(&self.p[i].brain.plan)).count();
-        let join = if self.config.difficulty == Difficulty::Easy { 1 } else { 2 };
+        let join = if matches!(self.difficulty(), Difficulty::First | Difficulty::Easy) { 1 } else { 2 };
         for k in going..join {
             let next = self.defenders().filter(|&i| self.robots_ready(i)).max_by(|&a, &b| self.chance_for(a, g).total_cmp(&self.chance_for(b, g)));
             if let Some(i) = next {
@@ -211,6 +215,9 @@ impl Sim {
 
     /// Some people cannot wait for the call.
     fn hotheads(&mut self, g: &Glimpse, dt: f32) {
+        if self.difficulty() == Difficulty::First {
+            return;
+        }
         for i in self.defenders() {
             let person = T.person(self.p[i].temper);
             if person.solo > 0.0 && self.time > T.rash && self.robots_ready(i) && (self.p[i].pos - g.pos).len() < 3.2 && g.pos.x > 1.6 && self.rng.chance(person.solo * dt) {
@@ -219,14 +226,13 @@ impl Sim {
         }
     }
 
-    /// The man he is aiming at gives ground; one he is not aiming at comes for him while he loads up.
-    fn rush_the_charge(&mut self, g: &Glimpse, level: &Level) {
-        if g.act != Act::Charge || g.charge < 0.25 || self.alarmed || g.pos.x < 0.4 {
+    /// An arm left out too long is an invitation to whoever it is not pointed at.
+    fn punish_the_feint(&mut self, g: &Glimpse, level: &Level) {
+        if g.act != Act::Feint || g.charge < 0.95 || self.alarmed || g.pos.x < 0.4 {
             return;
         }
         self.alarmed = true;
-        let odds = (level.pounce + T.dash_wise * self.dashes as f32).min(1.0);
-        if !self.rng.chance(odds) {
+        if !self.rng.chance(level.pounce) {
             return;
         }
         let side = self.defenders().filter(|&i| self.robots_ready(i)).map(|i| {
@@ -318,7 +324,7 @@ impl Sim {
         let hidden = !in_sight(g.yaw, gap);
         let stared = !hidden && wrap(gap.yaw() - g.yaw).abs() < 0.45;
         let calm = if self.fired_up() { 1.0 } else { person.nerve * lerp(level.nerve, 1.0, 0.3) };
-        let scare = if g.act == Act::Charge && !hidden { 0.9 * (0.4 + g.charge) } else { 0.0 } + if stared && dist < 2.4 { 0.35 } else { 0.0 };
+        let scare = if g.act == Act::Feint && !hidden { 0.4 * (0.4 + g.charge) } else { 0.0 } + if stared && dist < 2.4 { 0.35 } else { 0.0 };
         {
             let w = &mut self.w;
             let b = &mut w.p[i].brain;
@@ -377,8 +383,8 @@ impl Sim {
         let fear = 1.0 - b.nerve;
         let mut radius = lerp(T.far_radius, T.near_radius, ramp(g.pos.x, 0.0, 2.6)) + person.radius + fear * 0.55;
         radius += b.row + sin(b.sway) * 0.16 - b.jab * 0.6 * b.nerve;
-        if g.act == Act::Charge && !hidden {
-            radius += T.charge_fear * (0.35 + g.charge);
+        if g.act == Act::Feint && !hidden {
+            radius += T.feint_fear * (0.35 + g.charge);
         }
         let front = ramp(b.angle.abs(), 1.7, 0.9);
         radius += 0.45 * front - 0.7 * (1.0 - front) * ramp(g.pos.x, 2.8, 4.6);
@@ -391,7 +397,7 @@ impl Sim {
         radius -= 0.5 * self.trapped(g);
         radius -= 0.5 * (1.0 - ramp(self.breath, 2.0, 8.0));
         let mut angle = b.angle + sin(b.sway * 0.31 + i as f32) * 0.12;
-        if g.act == Act::Charge && !hidden {
+        if g.act == Act::Feint && !hidden {
             let off = wrap(gap.yaw() - g.yaw);
             angle += off.signum() * 0.5 * (1.0 - off.abs() / PI);
         }

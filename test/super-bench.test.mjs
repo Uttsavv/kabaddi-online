@@ -80,8 +80,8 @@ test('every tunable number has a slider that holds its value, and every slider a
   const sim = await b.sim_index.loadSim(read('src/bench/lab.wasm')), t = new b.bench_knobs.Tuning(sim.raw), { KNOBS } = b.bench_knobs;
   assert.deepEqual([...KNOBS.keys()].sort(), [...t.names].sort());
   for (const [name, k] of KNOBS) assert.ok(t.base.get(name) >= k.min && t.base.get(name) <= k.max, `${name} is ${t.base.get(name)}, outside ${k.min} to ${k.max}`);
-  t.set('dash_speed', 19.5);
-  assert.equal(t.text(), `dash_speed: 19.5, // was ${t.base.get('dash_speed')}`);
+  t.set('feint_range', 4.5);
+  assert.equal(t.text(), `feint_range: 4.5, // was ${t.base.get('feint_range')}`);
 });
 
 test('the workbench raid is the game\'s raid until something is tuned, and rewinds exactly', async () => {

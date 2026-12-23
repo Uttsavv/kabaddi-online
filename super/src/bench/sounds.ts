@@ -15,7 +15,7 @@ import type { Voice } from './voices.ts';
 type Kind = GameEvent['kind'];
 const LETTERS = 'abcdefghijkl';
 const HOME = 5.2;
-export const MIX = [['depth', 'Depth in their half', 0.4], ['danger', 'Danger', 0.1], ['breath', 'Breath left', 0.8], ['charge', 'Charge', 0]] as const;
+export const MIX = [['depth', 'Depth in their half', 0.4], ['danger', 'Danger', 0.1], ['breath', 'Breath left', 0.8]] as const;
 type Fader = (typeof MIX)[number][0];
 
 const block = (title: string, note: string, ...rest: (Node | null)[]): HTMLElement => h('section', { class: 'block' }, h('h2', {}, title), note ? h('p', { class: 'note' }, note) : null, ...rest);
@@ -28,7 +28,7 @@ export class Sounds implements Tab {
   private readonly heard = new Map<Loop, number>(LOOP_NAMES.map((n) => [n, 0]));
   private solo: Loop | null = null;
   private readonly solos = new Map<Loop, HTMLElement>();
-  private readonly mix: Record<Fader, number> = { depth: 0.4, danger: 0.1, breath: 0.8, charge: 0 };
+  private readonly mix: Record<Fader, number> = { depth: 0.4, danger: 0.1, breath: 0.8 };
   private touched = false;
   private awake = false;
   private running = false;
@@ -184,12 +184,12 @@ export class Sounds implements Tab {
   }
 
   private view(phase: RaidView['phase']): RaidView {
-    const { depth, danger, breath, charge } = this.mix, x = depth * HOME;
+    const { depth, danger, breath } = this.mix, x = depth * HOME;
     return {
       tick: this.tickNo++, time: this.tickNo * TICK, flow: 1, phase, raidingSide: 0, breath, meter: 0, danger, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: this.touched ? 1 : 0, chain: 0, struggle: 0, score: [0, 0],
       players: ROSTER.map((_, id) => ({
-        id, side: sideOf(id), slot: id % TEAM, raider: id === 0, human: false, onMat: id === 0 || id >= TEAM, x: id === 0 ? x : x + 1.5 + (id % 3), y: 0, z: id === 0 ? 0 : (id - 10) * 1.1, vx: id === 0 ? 3 : 1, vz: 0, yaw: 0, act: id === 0 && charge > 0 ? 'charge' : 'move', actTime: 1, actSpan: 0, actHit: 0,
-        dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: id === 0 ? charge : 0, aura: 0, awake: id === 0 && this.awake, intent: 0, stamina: 1,
+        id, side: sideOf(id), slot: id % TEAM, raider: id === 0, human: false, onMat: id === 0 || id >= TEAM, x: id === 0 ? x : x + 1.5 + (id % 3), y: 0, z: id === 0 ? 0 : (id - 10) * 1.1, vx: id === 0 ? 3 : 1, vz: 0, yaw: 0, act: 'move', actTime: 1, actSpan: 0, actHit: 0,
+        dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: id === 0 && this.awake, intent: 0, stamina: 1,
       })),
     };
   }

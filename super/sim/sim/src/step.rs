@@ -32,7 +32,7 @@ impl World {
     pub(crate) fn braced(&self, i: usize) -> bool {
         let p = &self.p[i];
         let square = p.facing().dot((self.r().pos - p.pos).norm_or(p.facing())) > 0.4;
-        square && (p.human || p.brain.nerve > T.level(self.config.difficulty).brace) && !self.immune(TackleKind::Block)
+        square && (p.human || p.brain.nerve > T.level(self.difficulty()).brace) && !self.immune(TackleKind::Block)
     }
 }
 
@@ -111,8 +111,6 @@ impl Sim {
         } else if w.slow > 0 {
             w.slow -= 1;
             (w.slow_flow, w.slow_flow)
-        } else if w.phase == Phase::Raid && w.r().act == Act::Charge {
-            (lerp(1.0, T.charge_flow, w.r().charge), 1.0)
         } else if w.phase == Phase::Raid && w.awake() {
             (T.awake_flow, 1.0)
         } else {
@@ -167,7 +165,7 @@ impl Sim {
                 }
             }
         }
-        let free = !matches!(w.p[ri].act, Act::Struggle | Act::Pinned) && w.p[ri].y < 0.45 && !(w.p[ri].act == Act::Strike && w.p[ri].live && w.p[ri].charge > 0.0);
+        let free = !matches!(w.p[ri].act, Act::Struggle | Act::Pinned) && w.p[ri].y < 0.45;
         if !free || !matches!(w.phase, Phase::Intro | Phase::Raid) {
             return;
         }

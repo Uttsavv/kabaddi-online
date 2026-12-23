@@ -86,7 +86,7 @@ export class Audit {
           const c = selfOverlap(meat[i]);
           add(this.self, p.act, c);
           this.note('self', c, where);
-          if (raid.phase === 'raid' && (p.act === 'move' || p.act === 'charge') && dt > 0.004) {
+          if (raid.phase === 'raid' && (p.act === 'move' || p.act === 'feint') && dt > 0.004) {
             const r = raid.players.find((x) => x.raider)!, foe = p.raider ? raid.players.filter((x) => x.side !== p.side && x.onMat).map((x) => Math.hypot(x.x - p.x, x.z - p.z)).sort((x, y) => x - y)[0] : p.side !== r.side ? Math.hypot(r.x - p.x, r.z - p.z) : 99;
             if (foe < 3.6 && Math.hypot(p.vx, p.vz) < 1.4) {
               const who = p.raider ? 'raider' : 'defender', stand = (w[at.head * 3 + 1] - 0) / skels[i].rest[at.head * 3 + 1];
@@ -121,7 +121,7 @@ const file = readFileSync(new URL('../../../assets/motion.bin', import.meta.url)
 export async function audit(seeds: readonly number[], names: readonly string[] = [...Object.keys(PILOTS), 'robot'], length = 900): Promise<Audit> {
   const db = loadMotion(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)), out = new Audit(), skels = realSkeletons(), open = await sessions();
   for (const seed of seeds) for (const name of names) {
-    const raid = open(seed, name === 'robot' ? -1 : 0, name === 'martyr' ? 'normal' : 'hard'), troupe = new Choreographer(db, skels, seed), see = out.watch(raid.view, troupe, skels, `${name}/${seed}`, rangeOf(db));
+    const raid = open(seed, name === 'robot' ? -1 : 0, name === 'martyr' ? 'normal' : name === 'wrestler' ? 'easy' : 'hard', name === 'wrestler' ? 1 : 7), troupe = new Choreographer(db, skels, seed), see = out.watch(raid.view, troupe, skels, `${name}/${seed}`, rangeOf(db));
     const input: { -readonly [K in keyof Input]: Input[K] } = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
     for (let t = 1; t < length && raid.view.phase !== 'over'; t++) {
       input.moveX = input.moveZ = 0; input.attack = input.evade = false;

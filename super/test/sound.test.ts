@@ -56,7 +56,7 @@ const raidView = (over: Partial<RaidView> = {}): Loose => ({
 });
 const at = { actor: 0, target: 8, x: 3, y: 1, z: 1, dirX: 1, dirZ: 0 };
 const EVENTS: { [K in GameEvent['kind']]: Extract<GameEvent, { kind: K }> | GameEvent } = {
-  chargeStart: { kind: 'chargeStart', ...at }, chargeFull: { kind: 'chargeFull', ...at }, awaken: { kind: 'awaken', ...at }, dodge: { kind: 'dodge', ...at }, leapOver: { kind: 'leapOver', ...at },
+  feint: { kind: 'feint', ...at }, bite: { kind: 'bite', target: 9, ...at }, awaken: { kind: 'awaken', ...at }, dodge: { kind: 'dodge', ...at }, leapOver: { kind: 'leapOver', ...at },
   crossedMidline: { kind: 'crossedMidline', ...at }, baulk: { kind: 'baulk', ...at }, bonus: { kind: 'bonus', ...at }, burst: { kind: 'burst', ...at }, strike: { kind: 'strike', ...at, limb: 'handR', power: 1 },
   tag: { kind: 'tag', ...at, limb: 'handR', power: 1, combo: 2 }, phantom: { kind: 'phantom', ...at }, telegraph: { kind: 'telegraph', ...at, actor: 9, target: 0, tackle: 'waist' },
   tackleMiss: { kind: 'tackleMiss', ...at, actor: 9, target: 0, tackle: 'waist' }, grab: { kind: 'grab', ...at, actor: 9, target: 0, tackle: 'waist', holders: 2 }, breakFree: { kind: 'breakFree', ...at, holders: 1 },
