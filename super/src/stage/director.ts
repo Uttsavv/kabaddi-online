@@ -35,7 +35,7 @@ const ROUND = 2.1;
 const SLIDE = 0.85;
 
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
-const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 2, back: 4, behind: 6, first: 0.75, step: 0.17, orbit: 0.6, lead: 0.4, loose: 0.2 } as const;
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 2, back: 4, behind: 6, first: 0.75, step: 0.17, orbit: 0.6, lead: 0.4, loose: 0.08 } as const;
 
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
@@ -286,7 +286,7 @@ export class Director {
     this.low = raid.low;
     const held = r.act === 'struggle' && raid.phase === 'raid' && (!me || me.act === 'hold');
     this.heldFor = held ? this.heldFor + dt : 0;
-    this.looseFor = held ? 0 : this.looseFor + dt;
+    this.looseFor = held || r.act === 'burst' ? 0 : this.looseFor + dt;
     if (this.heldFor > SIDE.after) this.play('clinch', r, raid);
     else if (this.shot?.kind === 'clinch' && this.looseFor > SIDE.loose && raid.phase === 'raid') { this.shot = null; this.cut = true; }
   }
