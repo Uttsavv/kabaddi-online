@@ -33,6 +33,18 @@ const V = new Vector3();
 
 const outAt = (r: SimPlayer): 'side' | 'end' | 'short' => (Math.abs(r.x) >= COURT.halfLength - 0.1 ? 'end' : Math.abs(r.x) > 0.3 ? 'side' : 'short');
 
+/** What is different about this raid, or the plain job when nothing is. */
+function opening(v: SimView, us: number, raiding: boolean): Words {
+  const lead = v.score[us]! - v.score[1 - us]!, left = v.players.filter((p) => p.onMat && p.side !== v.raidingSide).length;
+  if (v.doOrDie) return ['DO OR DIE', raiding ? 'Two empty raids. Touch someone or you are out' : 'Two empty raids. They must touch someone or they are out'];
+  if (v.raidNumber === v.raids) {
+    if (raiding) return ['LAST RAID', lead > 0 ? 'Get home and you win' : lead === 0 ? 'One point wins it' : `You need ${1 - lead} to win`];
+    return ['LAST RAID', lead > 0 ? 'Stop them and you win' : lead === 0 ? 'One stop wins it' : lead === -1 ? 'One stop makes it level' : 'Stop the raider getting back home'];
+  }
+  if (v.lastStand) return raiding ? ['YOU RAID', `Only ${left} left. If they catch you, they get 2`] : ['YOU DEFEND', `Only ${left} of you left. A catch is worth 2`];
+  return raiding ? ['YOU RAID', 'Touch someone and get back home'] : ['YOU DEFEND', 'Stop the raider getting back home'];
+}
+
 function ending(e: End, r: SimPlayer, tags: number, mine: boolean): Words {
   const points = `${e.points} point${e.points === 1 ? '' : 's'}`;
   switch (e.result) {
@@ -41,7 +53,8 @@ function ending(e: End, r: SimPlayer, tags: number, mine: boolean): Words {
     case 'breathless': return mine ? ['OUT OF BREATH', 'Get home before your breath runs out'] : ['OUT OF BREATH', `You kept them out. +${points}`];
     case 'empty': return mine ? ['EMPTY RAID', 'Home safe, but nobody was touched'] : ['EMPTY RAID', 'No touch, no points'];
     case 'out': {
-      const where = { side: 'over the side line', end: 'over the end line', short: 'home before the first white line' }[outAt(r)];
+      const where = { side: 'over the side line', end: 'over the end line', short: '' }[outAt(r)];
+      if (!where) return mine ? ['OUT', 'Do or die, and nobody was touched'] : ['RAIDER OUT', `Do or die, and they touched nobody. +${points}`];
       return mine ? ['OUT', `You went ${where}`] : ['RAIDER OUT', `They went ${where}. +${points}`];
     }
   }
@@ -118,7 +131,7 @@ export class Hud {
     this.clock += dt;
     if (this.callUntil && this.clock > this.callUntil) { this.callUntil = 0; this.call.classList.remove('on'); }
     const r = v.players[v.raider]!, self = v.players[me] ?? r, raiding = self.side === v.raidingSide, held = raiding && r.act === 'struggle';
-    if (v.phase === 'intro' && this.phase !== 'intro') this.shout(raiding ? 'YOU RAID' : 'YOU DEFEND', raiding ? 'Touch someone and get back home' : 'Stop the raider getting back home', 'turn', 2, 1.5);
+    if (v.phase === 'intro' && this.phase !== 'intro') { const [title, sub] = opening(v, self.side, raiding); this.shout(title, sub, 'turn', 2, 1.5); }
     this.phase = v.phase;
     for (const e of events) this.react(e, v, self, raiding);
     this.air(v.breath);
@@ -276,6 +289,7 @@ export class Hud {
       say = near ? 'Tap Grab when they reach or turn' : 'Move close to the raider';
       if (near && v.open > 0.3) ask = 'attack';
     } else if (!knows('block')) { say = 'Tap Block to cut off their way home'; if (v.tags) ask = 'evade'; }
+    if (!say && raiding && v.phase === 'raid' && v.doOrDie && !v.tags && !v.bonusTaken) say = 'Touch someone or you are out';
     for (const b of ['attack', 'evade'] as const) this.pads[b].classList.toggle('ask', ask === b);
     if (this.callUntil) say = '';
     const read = v.tick - this.hintedAt;
