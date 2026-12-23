@@ -157,7 +157,7 @@ impl Sim {
         let r = self.rm();
         let step = r.vel * dt;
         r.pos += step;
-        r.pos.x = r.pos.x.max(-T.court.half_length + 0.3);
+        r.keep_in(v2(0.3 - T.court.half_length, f32::NEG_INFINITY), v2(f32::INFINITY, f32::INFINITY));
         if r.lean >= 1.0 {
             return;
         }

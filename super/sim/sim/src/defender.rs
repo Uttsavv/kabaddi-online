@@ -169,8 +169,7 @@ impl Sim {
         }
         let p = &mut self.p[i];
         if p.active() && p.act != Act::Hold {
-            p.pos.x = p.pos.x.clamp(0.22, T.court.half_length - 0.05);
-            p.pos.z = p.pos.z.clamp(-line + 0.1, line - 0.1);
+            p.keep_in(v2(0.22, 0.1 - line), v2(T.court.half_length - 0.05, line - 0.1));
         }
     }
 

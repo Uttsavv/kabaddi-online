@@ -31,6 +31,8 @@ const TOUCH = 2.2, GRAB = 1.75, BREATH = 12, SQUAD = 7;
 const BEAT = 0.8;
 /** A raider this near the middle line can step home before anyone gets a grip. */
 const SHALLOW = 1.4;
+/** A grab this near the middle line leaves them one pull from home. */
+const RUSHED = 1.8;
 const V = new Vector3();
 
 const outAt = (r: SimPlayer): 'side' | 'end' | 'short' => (Math.abs(r.x) >= COURT.halfLength - 0.1 ? 'end' : Math.abs(r.x) > 0.3 ? 'side' : 'short');
@@ -54,10 +56,10 @@ function opening(v: SimView, us: number, raiding: boolean): Words {
   return raiding ? ['YOU RAID', READ[v.guard]] : ['YOU DEFEND', 'Stop the raider getting back home'];
 }
 
-function ending(e: End, r: SimPlayer, tags: number, mine: boolean): Words {
+function ending(e: End, r: SimPlayer, tags: number, mine: boolean, rushed: boolean): Words {
   const points = `${e.points} point${e.points === 1 ? '' : 's'}`;
   switch (e.result) {
-    case 'escape': return mine ? ['HOME', `${tags ? `${tags} out. ` : ''}+${points}`] : ['THEY GOT HOME', `${tags ? `You lose ${tags} player${tags === 1 ? '' : 's'}. ` : ''}${points} to them`];
+    case 'escape': return mine ? ['HOME', `${tags ? `${tags} out. ` : ''}+${points}`] : ['THEY GOT HOME', rushed ? 'You grabbed too near their side. Let them come in first' : `${tags ? `You lose ${tags} player${tags === 1 ? '' : 's'}. ` : ''}${points} to them`];
     case 'caught': return mine ? ['CAUGHT', tags ? 'Not home, so nobody you touched is out' : 'They held you before you got home'] : ['STOPPED', `${tags ? 'Everyone they touched stays in. ' : ''}+${points}`];
     case 'breathless': return mine ? ['OUT OF BREATH', 'Get home before your breath runs out'] : ['OUT OF BREATH', `You kept them out. +${points}`];
     case 'empty': return mine ? ['EMPTY RAID', 'Home safe, but nobody was touched'] : ['EMPTY RAID', 'No touch, no points'];
@@ -89,6 +91,7 @@ export class Hud {
     return row;
   });
   private readonly call = el('call');
+  private rushed = false;
   private readonly hint = el('hint');
   private readonly mark = el('mark');
   private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade') };
@@ -236,15 +239,16 @@ export class Hud {
         break;
       case 'grab':
         if (raiding) this.shout('HELD', '', 'lost', 3, 0.6);
-        else if (e.actor === self.id) { this.shout('GOT THEM', '', 'good', 3, 0.9); this.learn('grab'); }
+        else if (e.actor === self.id) { this.shout('GOT THEM', '', 'good', 3, 0.9); this.learn('grab'); this.rushed = Math.abs(v.players[v.raider]!.x) < RUSHED; }
         break;
       case 'bonus': this.shout('BONUS LINE', raiding ? '+1 if you get home' : '+1 if they get home', 'hit', 1, 0.8); break;
       case 'breakFree': this.shout('BROKE FREE', '', raiding ? 'good' : 'lost', 4, 0.8); break;
       case 'dodge': if (e.actor === self.id && !raiding) this.learn('block'); break;
       case 'raidEnd': {
-        const [title, sub] = ending(e, v.players[v.raider]!, v.tags, raiding), won = (e.result === 'escape' || e.result === 'empty') === raiding;
+        const [title, sub] = ending(e, v.players[v.raider]!, v.tags, raiding, this.rushed), won = (e.result === 'escape' || e.result === 'empty') === raiding;
         this.shout(e.superRaid ? 'SUPER RAID' : e.superTackle ? 'SUPER TACKLE' : title, sub, won ? 'good' : 'lost', 9, 2.5);
         this.result = e.result;
+        this.rushed = false;
         if (raiding && e.result === 'escape') this.learn('home');
         break;
       }
@@ -290,9 +294,9 @@ export class Hud {
       else if (v.tags && !knows('home')) say = 'Get home! Then they are out';
       else if (v.tags) say = '';
       else if (home && !knows('home')) say = 'Go over the middle line';
-      else if (r.act === 'strike' || r.act === 'dodge') say = '';
+      else if (r.act === 'strike' || r.act === 'dodge' || r.act === 'feint') say = '';
       else if (!knows('touch')) { say = near ? 'Tap Touch' : 'Get close to a defender'; if (near) ask = 'attack'; }
-      else if (knows('home') && !knows('fake')) { say = 'Hold Touch near a defender to fake it'; if (near && r.act !== 'feint') ask = 'attack'; }
+      else if (knows('home') && !knows('fake')) { say = 'Hold Touch near a defender to fake it'; if (near) ask = 'attack'; }
     } else if (r.act === 'struggle') {
       if (self.act !== 'hold') { say = 'Grab on and help'; if (near) ask = 'attack'; }
     } else if (!knows('grab')) {

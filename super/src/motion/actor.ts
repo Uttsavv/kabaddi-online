@@ -436,7 +436,7 @@ export class Actor {
       return s;
     });
     this.facingFree = 1;
-    this.play(c, Math.max(0, c.hit - (dash ? 4 : 8)), dash ? 0.05 : 0.055);
+    this.play(c, Math.max(0, c.hit - (dash ? 4 : 5)), dash ? 0.05 : 0.055);
     this.strikePart = 0;
     this.strikeJoint = -1;
     this.strikeOn = target;
@@ -749,6 +749,8 @@ export class Actor {
       const side = Math.sin(this.clock * 4.1 + this.seed * 9) * 0.03 * this.sway;
       b.shift(0, JOINTS, Math.cos(this.theta) * side, -0.012 * this.sway, -Math.sin(this.theta) * side);
     }
+    this.crouch += ((act === 'strike' && this.strikeFoot ? this.nerve.tension : 0) - this.crouch) * damp(0.05, dt);
+    if (this.crouch > 0.02) b.shift(0, JOINTS, 0, -clamp(b.p[1] - 0.8 * b.scale, 0, 0.2) * this.crouch, 0);
     this.nerve.body(b, p, this.theta, dt);
     this.breathe(p, dt);
     if (act === 'blown') this.trail(p);
@@ -920,6 +922,7 @@ export class Actor {
     b.swing(J.spine1, J.thighL, q0);
   }
   private wrestleWeight = 0;
+  private crouch = 0;
   private sit = 0;
   private sway = 0;
   private pushSide = 0;

@@ -273,6 +273,21 @@ fn a_catch_plays_at_the_speed_of_everything_else() {
 }
 
 #[test]
+fn nobody_runs_on_the_spot_against_a_line() {
+    let mut s = quiet(Mode::Raid, 7);
+    let mut back = STILL;
+    back[0] = Some(Input { stick: v2(-1.0, 0.0), ..Input::default() });
+    run(&mut s, &back, 200);
+    assert!(s.p[0].pos.x < -5.5 && s.p[0].vel.len() < 0.1, "raider at {:?} moving {:?}", s.p[0].pos, s.p[0].vel);
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    let mut deep = STILL;
+    deep[9] = Some(Input { stick: v2(1.0, 0.0), ..Input::default() });
+    run(&mut s, &deep, 150);
+    assert!(s.p[9].pos.x > 5.5 && s.p[9].vel.len() < 0.1, "defender at {:?} moving {:?}", s.p[9].pos, s.p[9].vel);
+}
+
+#[test]
 fn a_touch_keeps_the_limb_and_the_man_it_began_with() {
     for (gap, stick) in [(1.7, v2(-1.0, 0.0)), (1.8, v2(1.0, 0.0)), (1.2, v2(0.0, -1.0))] {
         let mut s = quiet(Mode::Raid, 2);
