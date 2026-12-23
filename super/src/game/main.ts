@@ -5,7 +5,7 @@ import { HERO, ROSTER } from '../athlete/roster.ts';
 import { Choreographer, loadMotion } from '../motion/index.ts';
 import type { MotionDb } from '../motion/index.ts';
 import { loadSim, Raid } from '../sim/index.ts';
-import type { Difficulty, SimModule } from '../sim/index.ts';
+import type { Difficulty, RaidOptions, SimModule } from '../sim/index.ts';
 import { Sound } from '../sound/index.ts';
 import { Stage } from '../stage/index.ts';
 import { Controls } from './input.ts';
@@ -18,7 +18,7 @@ declare const PACK_SIZE: number;
 const TICK = 1 / 60;
 const REST: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
 /** Everyone starts at the bottom. A won match goes up a step and a lost one comes down, but never back to the first. */
-const LADDER: readonly Difficulty[] = ['first', 'easy', 'easy', 'normal', 'normal', 'hard'];
+const LADDER: readonly (readonly [Difficulty, RaidOptions['raiderSkill']])[] = [['first', 'basher'], ['easy', 'basher'], ['easy', 'competent'], ['normal', 'basher'], ['normal', 'competent'], ['hard', 'expert']];
 const RAIDS = 6;
 const RANK = 'super.rank';
 
@@ -110,9 +110,10 @@ class Game {
   start(mode: 'demo' | 'play'): void {
     this.mode = mode;
     const human = mode === 'play' && !query.has('auto');
+    const [difficulty, raiderSkill] = LADDER[mode === 'demo' ? LADDER.length - 1 : this.rank]!;
     this.raid?.dispose();
     this.raid = new Raid(this.sim, {
-      seed: this.seed++, difficulty: mode === 'demo' ? 'hard' : LADDER[this.rank]!,
+      seed: this.seed++, difficulty, raiderSkill,
       humanSide: human ? 0 : -1, humanSlot: HERO, mode: mode === 'demo' ? 'lineUp' : 'match', raids: RAIDS, defenders: 7,
     });
     this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed);
