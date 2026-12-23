@@ -72,7 +72,7 @@ class Witness {
       switch (m.act) {
         case 'feint': say({ kind: 'feint', actor, x, z }); break;
         case 'strike': say({ kind: 'strike', actor, target: m.target, limb: m.limb, power: Math.max(0.3, m.charge), x, z }); break;
-        case 'dodge': case 'slide': say({ kind: 'dodge', actor, x, z }); break;
+        case 'dodge': say({ kind: 'dodge', actor, x, z }); break;
         case 'leap': say({ kind: 'leapOver', actor, x, z }); break;
         case 'burst': {
           say({ kind: 'burst', actor, x, z });

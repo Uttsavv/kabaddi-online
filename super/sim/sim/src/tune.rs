@@ -110,7 +110,6 @@ pub struct Tune {
     pub tap_recover_miss: f32,
     pub hand_reach: f32,
     pub foot_reach: f32,
-    pub kick_from: f32,
     pub tap_power: f32,
     pub tap_stamina: f32,
     pub tap_tired: f32,
@@ -128,14 +127,11 @@ pub struct Tune {
     pub bite_windup: f32,
     pub bite_whiff: f32,
     pub shrug: f32,
-    pub knock: [f32; 2],
-    pub knock_up: [f32; 2],
     pub combo_window: f32,
 
     pub step: Evade,
     pub spin: Evade,
     pub leap: Evade,
-    pub slide: Evade,
     pub evade_stamina: f32,
     pub stamina_regen: f32,
 
@@ -233,6 +229,9 @@ pub struct Tune {
     pub stagger_time: f32,
     pub intro: f32,
     pub result: f32,
+    /// How far into his own half a raider who got home runs before he celebrates, and the longest he takes over it.
+    pub run_on: f32,
+    pub run_on_time: f32,
     pub raids: u8,
 
     pub near_radius: f32,
@@ -310,7 +309,6 @@ pub const GAME: Tune = Tune {
     tap_recover_miss: 0.4,
     hand_reach: 0.98,
     foot_reach: 1.18,
-    kick_from: 2.0,
     tap_power: 0.3,
     tap_stamina: 0.17,
     tap_tired: 0.6,
@@ -325,14 +323,11 @@ pub const GAME: Tune = Tune {
     bite_windup: 0.34,
     bite_whiff: 1.5,
     shrug: 2.6,
-    knock: [4.5, 12.5],
-    knock_up: [1.9, 5.2],
     combo_window: 1.7,
 
     step: Evade { span: 0.32, distance: 1.9, safe: 0.2, height: 0.0 },
     spin: Evade { span: 0.44, distance: 2.1, safe: 0.3, height: 0.0 },
     leap: Evade { span: 0.56, distance: 2.9, safe: 0.12, height: 1.05 },
-    slide: Evade { span: 0.52, distance: 3.0, safe: 0.12, height: 0.0 },
     evade_stamina: 0.26,
     stamina_regen: 0.27,
 
@@ -431,6 +426,8 @@ pub const GAME: Tune = Tune {
     stagger_time: 0.5,
     intro: 1.0,
     result: 2.6,
+    run_on: 2.6,
+    run_on_time: 1.1,
     raids: 30,
 
     near_radius: 3.35,

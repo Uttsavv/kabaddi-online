@@ -518,7 +518,7 @@ impl Human {
         let open = match r.act {
             Act::Strike => !r.live && r.launched,
             Act::Feint => true,
-            Act::Dodge | Act::Leap | Act::Slide => r.act_t > r.act_span * 0.5,
+            Act::Dodge | Act::Leap => r.act_t > r.act_span * 0.5,
             _ => false,
         };
         let fleeing = r.vel.x < -2.0;

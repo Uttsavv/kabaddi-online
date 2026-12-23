@@ -222,7 +222,7 @@ export class Actor {
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
     const rootTheta = this.stance(p, dt);
-    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || (raid.phase === 'intro' && this.phase !== 'intro');
+    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over') && this.phase !== null && this.phase !== raid.phase);
     this.phase = raid.phase;
     this.rootX = p.x; this.rootZ = p.z;
     if (jumped) this.driftX = this.driftZ = 0;
@@ -345,12 +345,6 @@ export class Actor {
         this.heading(p, 0);
         const c = this.pick('leap', () => 0);
         this.play(c, Math.max(0, c.hit - 9), 0.06);
-        break;
-      }
-      case 'slide': {
-        this.heading(p, 0);
-        const c = this.pick('slide', (k) => (k.style === 'feet' ? 0 : 0.9));
-        this.play(c, 2, 0.06);
         break;
       }
       case 'tackle': {
@@ -558,12 +552,6 @@ export class Actor {
       }
       case 'dodge': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * (c.style === 'spin' ? 1.02 : 1.25)); this.facing += wrap(this.theta - this.facing) * smooth(t / p.actSpan, 0.4, 1) * damp(0.08, dt); return;
       case 'leap': this.settle(dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
-      case 'slide': {
-        this.settle(dt);
-        const feet = c.style === 'feet', low = feet ? c.hit + 5 : c.hit;
-        if (t < p.actSpan * 0.3) this.until(t, dt, low, p.actSpan * 0.3, 2.8); else if (t < p.actSpan * 0.55) this.time += dt * 9; else this.until(t, dt, c.n - 1, p.actSpan * (feet ? 1.2 : 1.05), 2.6);
-        return;
-      }
       case 'tackle': this.settle(dt); if (t < p.actSpan * 0.7) this.until(t, dt, c.hit, p.actSpan * 0.7, 2.6); else this.time = Math.min(Math.max(this.time, Math.min(c.n - 1, c.hit + 2)), this.time + dt * FPS * 0.8); return;
       case 'whiff': case 'stagger': case 'burst': this.settle(dt); this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.2); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
@@ -712,7 +700,7 @@ export class Actor {
     b.roll = jumped ? 9 : 0.06 + dt * 24;
     const holding = act === 'hold' && this.holds >= 0;
     const reel = act === 'blown' && this.clip.style === 'stumble';
-    const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && !(act === 'slide' && this.clip.style === 'feet') && !(act === 'whiff' && this.clip.style === 'low') && !(act === 'tackle' && p.tackle === 'ankle') && !(act === 'hold' && this.role === 'ankle');
+    const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && !(act === 'whiff' && this.clip.style === 'low') && !(act === 'tackle' && p.tackle === 'ankle') && !(act === 'hold' && this.role === 'ankle');
 
     const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.12 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
@@ -1357,7 +1345,7 @@ export class Actor {
   private look(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const b = this.body, head = J.head * 3;
     this.lookFor -= dt;
-    const busy = p.act === 'dodge' && this.clip.style === 'spin' || p.act === 'awaken' || p.act === 'celebrate' || p.act === 'dejected' || p.act === 'bench' || p.act === 'slide' || (p.act === 'whiff' && this.clip.style === 'low');
+    const busy = p.act === 'dodge' && this.clip.style === 'spin' || p.act === 'awaken' || p.act === 'celebrate' || p.act === 'dejected' || p.act === 'bench' || (p.act === 'whiff' && this.clip.style === 'low');
     let tx = 0, ty = 0, tz = 0, some = false;
     if (p.raider) {
       if (p.act === 'strike' && p.target >= 0) { this.lookAt = p.target; this.lookFor = 0.25; }

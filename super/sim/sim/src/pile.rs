@@ -162,7 +162,7 @@ impl Sim {
         }
     }
 
-    /// Holders who lose their grip stumble a step and come again; only an awakened burst puts them on the mat.
+    /// Holders who lose their grip stumble a step and come again.
     pub(crate) fn throw_off(&mut self, burst: bool) {
         let ri = self.raider as usize;
         let rpos = self.p[ri].pos;
@@ -171,14 +171,10 @@ impl Sim {
             let away = self.p[i].pos - rpos;
             if self.p[i].act == Act::Hold {
                 let away = away.norm_or(v2(1.0, 0.0));
-                if burst {
-                    self.throw_down(i, away, 0.8);
-                } else {
-                    let p = &mut self.p[i];
-                    p.vel = away * T.shrug;
-                    p.start(Act::Stagger, T.stagger_time, 0.0);
-                }
-            } else if burst && self.p[i].active() && away.len() < T.burst_radius && self.p[i].act != Act::Blown {
+                let p = &mut self.p[i];
+                p.vel = away * T.shrug * if burst { 1.8 } else { 1.0 };
+                p.start(Act::Stagger, T.stagger_time, 0.0);
+            } else if burst && self.p[i].active() && away.len() < T.burst_radius {
                 let p = &mut self.p[i];
                 p.vel = away.norm_or(v2(1.0, 0.0)) * 5.0;
                 p.live = false;

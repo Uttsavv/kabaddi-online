@@ -71,10 +71,12 @@ export class Post {
   counting = false;
   private readonly scene: THREE.WebGLRenderTarget;
   readonly mirror: THREE.WebGLRenderTarget;
+  private readonly soft: THREE.WebGLRenderTarget;
   private readonly far: THREE.WebGLRenderTarget;
   private readonly glow: THREE.WebGLRenderTarget[];
   private readonly quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly softPass: THREE.ShaderMaterial;
   private readonly farPass: THREE.ShaderMaterial;
   private readonly brightPass: THREE.ShaderMaterial;
   private readonly down: THREE.ShaderMaterial;
@@ -96,22 +98,26 @@ export class Post {
     });
     this.scene = rt(samples, true);
     this.mirror = rt(0, true);
+    this.soft = rt(0, false);
     this.far = rt(0, false);
     this.glow = [rt(0, false), rt(0, false), rt(0, false), rt(0, false)];
     const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) =>
       new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
     const src = () => uniform<THREE.Texture | null>(null);
-    this.farPass = pass({ tSrc: uniform(this.scene.texture), uUv: this.uv, uTexel: this.texel, uSpread: this.spread }, /* glsl */ `
+    // The figures are weighed out before the blur, so their colour does not bleed into the stands.
+    this.softPass = pass({ tSrc: uniform(this.scene.texture), uUv: this.uv, uTexel: this.texel }, /* glsl */ `
+      uniform sampler2D tSrc; uniform vec2 uUv, uTexel; varying vec2 vUv;
+      vec4 tap(vec2 o) { vec4 c = texture2D(tSrc, min(vUv * uUv + o * uTexel, uUv - uTexel)); float w = 1.0 - smoothstep(${ALPHA.stands.toFixed(2)}, ${ALPHA.body.toFixed(2)}, c.a) * 0.985; return vec4(min(c.rgb, 6.0) * w, w); }
+      void main() { gl_FragColor = (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.25; }`);
+    this.farPass = pass({ tSrc: uniform(this.soft.texture), uTexel: this.texel, uUv: this.uv, uSpread: this.spread }, /* glsl */ `
       uniform sampler2D tSrc; uniform vec2 uUv, uTexel; uniform float uSpread; varying vec2 vUv;
       void main() {
         vec4 s = vec4(0.0);
-        for (int i = 0; i < 12; i++) {
-          float a = float(i) * 2.39996, r = sqrt(float(i) + 0.5) * uSpread;
-          vec4 c = texture2D(tSrc, min(vUv * uUv + vec2(cos(a), sin(a)) * r * uTexel, uUv - uTexel));
-          float w = 1.0 - smoothstep(${ALPHA.stands.toFixed(2)}, ${ALPHA.body.toFixed(2)}, c.a) * 0.985;
-          s += vec4(min(c.rgb, 6.0) * w, w);
+        for (int i = 0; i < 16; i++) {
+          float a = float(i) * 2.39996, r = sqrt((float(i) + 0.5) * 0.75) * uSpread;
+          s += texture2D(tSrc, vUv + vec2(cos(a), sin(a)) * r * uTexel / uUv);
         }
-        gl_FragColor = vec4(s.rgb / s.a, s.a / 12.0);
+        gl_FragColor = vec4(s.rgb / s.a, s.a / 16.0);
       }`);
     this.brightPass = pass({ tSrc: uniform(this.scene.texture), uUv: this.uv, uTexel: this.texel }, /* glsl */ `
       uniform sampler2D tSrc; uniform vec2 uUv, uTexel; varying vec2 vUv;
@@ -223,10 +229,10 @@ export class Post {
           }
           keep = max(smoothstep(0.74, 0.92, mask), fig * 0.8);
           float l = dot(c, vec3(0.25, 0.65, 0.10));
-          vec3 cold = mix(vec3(0.30, 0.22, 0.95), vec3(0.70, 0.62, 1.22), smoothstep(0.0, 1.2, l)) * min(l, 1.25) * 1.2 + vec3(0.012, 0.004, 0.045);
-          c = mix(c, cold, uPhantom * (1.0 - keep) * 0.6);
+          vec3 hush = mix(vec3(l), c, 0.6) * 0.62;
+          c = mix(c, hush, uPhantom * (1.0 - keep));
           float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
-          c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * 0.20;
+          c += vec3(1.0, 0.62, 0.18) * halo * uPhantom * 0.10;
         }
 
         vec2 fd = (vUv - uFocus) * asp; float fr = length(fd);
@@ -302,6 +308,7 @@ export class Post {
     this.scene.setSize(w, h);
     const q = (d: number): [number, number] => [Math.max(2, Math.round(w / d)), Math.max(2, Math.round(h / d))];
     this.mirror.setSize(...q(3));
+    this.soft.setSize(...q(4));
     this.far.setSize(...q(4));
     this.glow.forEach((t, i) => t.setSize(...q(4 << i)));
     this.final.uniforms.uAspect!.value = w / h;
@@ -344,6 +351,7 @@ export class Post {
   }
 
   private finish(): void {
+    this.draw(this.softPass, this.soft);
     this.draw(this.farPass, this.far);
     const g = this.glow;
     this.draw(this.brightPass, g[0]!);

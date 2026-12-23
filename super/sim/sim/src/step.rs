@@ -44,6 +44,11 @@ impl Sim {
     pub fn step(&mut self, people: &[Option<Input>; PLAYERS]) {
         self.event_count = 0;
         if self.phase == Phase::Over {
+            self.tick += 1;
+            self.flow = 1.0;
+            for p in &mut self.p {
+                p.act_t += TICK;
+            }
             return;
         }
         self.tick += 1;

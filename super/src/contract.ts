@@ -9,7 +9,7 @@ export const COURT = {
 export const TICK = 1 / 60;
 
 export const ACTS = [
-  'move', 'feint', 'strike', 'dodge', 'leap', 'slide', 'struggle', 'burst',
+  'move', 'feint', 'strike', 'dodge', 'leap', 'struggle', 'burst',
   'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise',
   'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench',
 ] as const;

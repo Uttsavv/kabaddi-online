@@ -85,6 +85,7 @@ symbol, .pad svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
 @keyframes ask { to { scale: 1.1; } }
 #beat { position: absolute; inset: 0; border-radius: 50%; border: 5px solid var(--ink); opacity: 0; }
 #hud.held #beat { opacity: .9; }
+#hud.held #evade { opacity: 0; pointer-events: none; }
 #beat.now { border-color: var(--gold); }
 #hud.still :is(.pad, #breath, #stick) { opacity: 0; transition: opacity .3s; }
 

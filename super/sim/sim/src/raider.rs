@@ -26,7 +26,7 @@ impl World {
                     0.5
                 }
             }
-            Act::Dodge | Act::Leap | Act::Slide if r.act_t > r.act_span * 0.75 => 0.6,
+            Act::Dodge | Act::Leap if r.act_t > r.act_span * 0.75 => 0.6,
             Act::Feint => 0.35,
             Act::Struggle => 1.0,
             _ => 0.0,
@@ -98,8 +98,7 @@ impl World {
         let t = r.act_t / r.act_span.max(0.01);
         match r.act {
             Act::Leap => (0.08..0.88).contains(&t) && matches!(kind, TackleKind::Ankle | TackleKind::Thigh),
-            Act::Slide => (0.05..0.85).contains(&t) && matches!(kind, TackleKind::Dash | TackleKind::Block | TackleKind::Waist),
-            Act::Dodge if r.evade == EvadeKind::Spin => t < 0.85 && matches!(kind, TackleKind::Waist | TackleKind::Block | TackleKind::Thigh),
+            Act::Dodge if r.evade == EvadeKind::Spin => t < 0.85 && !matches!(kind, TackleKind::Ankle),
             _ => false,
         }
     }
@@ -114,7 +113,7 @@ impl Sim {
             r.act_t += dt;
             r.safe_t = (r.safe_t - dt).max(0.0);
             r.awake_t = (r.awake_t - dt).max(0.0);
-            let tired = matches!(r.act, Act::Struggle | Act::Dodge | Act::Leap | Act::Slide);
+            let tired = matches!(r.act, Act::Struggle | Act::Dodge | Act::Leap);
             if !tired {
                 r.stamina = sat(r.stamina + T.stamina_regen * dt);
             }
@@ -140,7 +139,7 @@ impl Sim {
             }
             Act::Feint => self.feint_step(input, dt),
             Act::Strike => self.strike_step(input, dt),
-            Act::Dodge | Act::Leap | Act::Slide => self.evade_step(dt),
+            Act::Dodge | Act::Leap => self.evade_step(dt),
             Act::Awaken | Act::Burst => {
                 slide_to_rest(self.rm(), 14.0, dt);
                 self.glide(dt);
@@ -176,6 +175,17 @@ impl Sim {
     }
 
     fn settle(&mut self, dt: f32) {
+        if self.outcome == Outcome::Escape && self.r().act == Act::Move {
+            let clear = self.r().pos.x < -T.run_on || self.phase_t > T.run_on_time;
+            let r = self.rm();
+            if clear {
+                r.go(Act::Celebrate);
+            } else {
+                let way = v2(-1.0, -r.pos.z * 0.1).norm_or(V2::ZERO);
+                locomote(r, way * 0.8, way.yaw(), &T.raider, 1.0, dt);
+            }
+        }
+        let running = self.r().act == Act::Move;
         let r = self.rm();
         if matches!(r.act, Act::Pinned) {
             return;
@@ -183,7 +193,9 @@ impl Sim {
         if r.y > 0.0 {
             r.y = (r.y - 4.0 * dt).max(0.0);
         }
-        slide_to_rest(r, 12.0, dt);
+        if !running {
+            slide_to_rest(r, 12.0, dt);
+        }
         r.pos += r.vel * dt;
         r.pos.x = r.pos.x.max(0.3 - T.court.half_length);
         r.pos.z = r.pos.z.clamp(0.3 - T.court.half_width, T.court.half_width - 0.3);
@@ -286,18 +298,7 @@ impl Sim {
 
     pub(crate) fn limb_for(&self, t: usize) -> Limb {
         let r = self.r();
-        let d = &self.p[t];
-        let gap = d.pos - r.pos;
-        let dist = gap.len();
-        let f = r.facing();
-        let right = gap.dot(f.right()) > 0.0;
-        let behind = gap.norm_or(f).dot(f) < -0.35;
-        match (dist > T.kick_from || behind, right) {
-            (true, true) => Limb::FootR,
-            (true, false) => Limb::FootL,
-            (false, true) => Limb::HandR,
-            (false, false) => Limb::HandL,
-        }
+        if (self.p[t].pos - r.pos).dot(r.facing().right()) > 0.0 { Limb::HandR } else { Limb::HandL }
     }
 
     /// The hand is out but has not gone. Letting go sends it, or takes it back when nobody is there.
@@ -599,12 +600,11 @@ impl Sim {
             let side = if side.dot(if steering { stick } else { dir }) < 0.0 { -side } else { side };
             kind = match d.tackle {
                 TackleKind::Ankle => EvadeKind::Leap,
-                TackleKind::Dash => EvadeKind::Slide,
                 TackleKind::Thigh => EvadeKind::Step,
-                TackleKind::Waist | TackleKind::Block => EvadeKind::Spin,
+                TackleKind::Waist | TackleKind::Block | TackleKind::Dash => EvadeKind::Spin,
             };
             dir = match (steering, kind) {
-                (true, EvadeKind::Leap | EvadeKind::Slide) => stick.norm_or(side),
+                (true, EvadeKind::Leap) => stick.norm_or(side),
                 (true, _) if stick.norm_or(side).dot(away).abs() < 0.8 => stick.norm_or(side),
                 (false, _) => dir,
                 _ => (side + away * 0.35).norm_or(side),
@@ -634,7 +634,6 @@ impl Sim {
         r.safe_t = r.safe_t.max(if fresh { shape.safe } else { 0.0 });
         let act = match kind {
             EvadeKind::Leap => Act::Leap,
-            EvadeKind::Slide => Act::Slide,
             _ => Act::Dodge,
         };
         r.start(act, shape.span, 0.0);
@@ -671,9 +670,6 @@ impl Sim {
         let glide = if r.evade == EvadeKind::Leap { 1.0 } else { 1.7 - 1.4 * t };
         r.vel = r.dir * (shape.distance / shape.span * glide * r.power);
         r.y = 4.0 * shape.height * t * (1.0 - t);
-        if r.evade == EvadeKind::Slide {
-            r.yaw = turn(r.yaw, r.dir.yaw(), 14.0 * dt);
-        }
         let act_out = r.buf_attack > 0 && t > 0.62 || r.buf_evade > 0 && t > 0.88;
         if t >= 1.0 || act_out {
             r.y = 0.0;
@@ -753,5 +749,5 @@ impl Sim {
 
 fn evade_shape(k: EvadeKind) -> &'static Evade {
     let t = shared();
-    [&t.step, &t.spin, &t.leap, &t.slide][k as usize]
+    [&t.step, &t.spin, &t.leap][k as usize]
 }

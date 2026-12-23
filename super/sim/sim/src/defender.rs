@@ -258,7 +258,7 @@ impl Sim {
         let ri = self.raider as usize;
         let immune = self.immune(self.p[i].tackle);
         let room = self.holders() < T.max_holders as usize;
-        let near_miss = matches!(self.r().act, Act::Dodge | Act::Leap | Act::Slide);
+        let near_miss = matches!(self.r().act, Act::Dodge | Act::Leap);
         let raid = self.phase == Phase::Raid;
         let r = self.p[ri];
         let p = &mut self.p[i];
@@ -315,22 +315,6 @@ impl Sim {
             let side = self.raiding as usize;
             self.meter[side] = sat(self.meter[side] + T.meter_near);
         }
-    }
-
-    pub(crate) fn throw_down(&mut self, i: usize, dir: V2, power: f32) {
-        let ri = self.raider as i8;
-        let p = &mut self.p[i];
-        p.clasp = 0;
-        p.charge = 0.0;
-        p.live = false;
-        p.intent = 0.0;
-        p.dir = dir;
-        p.target = ri;
-        p.power = power;
-        p.vel = dir * lerp(T.knock[0], T.knock[1], power);
-        p.vy = lerp(T.knock_up[0], T.knock_up[1], power);
-        p.y = p.y.max(0.02);
-        p.start(Act::Blown, 2.0 * p.vy / 9.81, 0.0);
     }
 
     fn fallen(&mut self, i: usize, dt: f32) {

@@ -222,7 +222,8 @@ export class Arena {
           l *= mix(0.8, 1.0, chip);
           gPaint = l;
           c = mix(c, vec3(0.86, 0.85, 0.80), l);
-          vec2 muv = vec2(mp.y * sign(mp.x) / 6.6, (am.x - 2.1) / 1.24) + 0.5;
+          float ahead = viewMatrix[2][0] < 0.0 ? -1.0 : 1.0, run = mp.x * ahead;
+          vec2 muv = vec2(mp.y * ahead / 6.6, (run - 2.1 * sign(run)) / 1.24) + 0.5;
           if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
             vec3 s = texture2D(tSigns, vec2(muv.x * 0.5, 1.0 - (4.0 + 1.0 - muv.y) / 16.0)).rgb;
             float k = smoothstep(0.12, 0.45, max(s.r, max(s.g, s.b)));

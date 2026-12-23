@@ -30,7 +30,7 @@ const solo = (act: Act, length: number, walks = false) => (): Scene => {
   if (!walks) s.step = (dt) => { step(dt); m.vx = m.vz = m.x = m.z = 0; };
   return { stage: s, focus: 0, length };
 };
-const evade = (act: 'dodge' | 'leap' | 'slide', x: number, z: number, spin = false, length = 1.3) => (): Scene => {
+const evade = (act: 'dodge' | 'leap', x: number, z: number, spin = false, length = 1.3) => (): Scene => {
   const s = new Stand(), r = s.add(0, 0, 0, true);
   s.at(0.05, () => { r.stickX = 0.8; }).at(0.4, () => { r.stickX = 0; s.evade(r, act, x, z, spin); });
   return { stage: s, focus: 0, length };
@@ -63,7 +63,6 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
     { id: 'hop-back', name: 'Hop back', note: 'Straight back out of reach.', scene: evade('dodge', -1, 0) },
   ],
   leap: [{ id: 'leap', name: 'Leap', note: 'Over a low hold.', scene: evade('leap', 1, 0.2, false, 1.5) }],
-  slide: [{ id: 'slide', name: 'Slide', note: 'Under a high tackle.', scene: evade('slide', 1, 0.1, false, 1.5) }],
   struggle: [
     { id: 'struggle', name: 'Held by one', note: 'Caught round the waist and pulling for the line.', scene: scene('hold'), from: 0.6 },
     { id: 'pile', name: 'Held by three', note: 'Three men join one after another, then he blows them off.', scene: scene('pile'), from: 0.5 },
@@ -104,7 +103,7 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
 };
 
 export const ACT_NAMES: Record<Act, string> = {
-  move: 'Running', feint: 'Feint', strike: 'Touch and strike', dodge: 'Dodge', leap: 'Leap', slide: 'Slide', struggle: 'Struggle', burst: 'Burst', windup: 'Tackle wind-up',
+  move: 'Running', feint: 'Feint', strike: 'Touch and strike', dodge: 'Dodge', leap: 'Leap', struggle: 'Struggle', burst: 'Burst', windup: 'Tackle wind-up',
   tackle: 'Tackle', whiff: 'Missed tackle', hold: 'Hold', blown: 'Knocked off his feet', stagger: 'Stagger', down: 'On the mat', rise: 'Getting up', pinned: 'Pinned', awaken: 'Awaken',
   celebrate: 'Celebrations', dejected: 'Defeat', ready: 'Ready', bench: 'Bench',
 };

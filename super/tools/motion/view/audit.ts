@@ -23,8 +23,8 @@ export function realSkeletons(): Skeleton[] {
 const BENDS: readonly (readonly [string, number])[] = [['spine', J.spine1], ['spine', J.chest], ['neck', J.neck], ['neck', J.head], ['shoulder', J.upperArmL], ['shoulder', J.upperArmR], ['wrist', J.handL], ['wrist', J.handR], ['hip', J.thighL], ['hip', J.thighR], ['ankle', J.footL], ['ankle', J.footR]];
 const turned = new Float64Array(4);
 
-/** Acts in which a foot may slide: a baulk line slide is one. */
-const GLIDING: ReadonlySet<string> = new Set(['slide', 'down', 'blown', 'leap']);
+/** Acts in which a foot may slide. */
+const GLIDING: ReadonlySet<string> = new Set(['down', 'blown', 'leap']);
 
 type Table = Record<string, number[]>;
 const add = (t: Table, k: string, v: number) => { (t[k] ??= []).push(v); };
