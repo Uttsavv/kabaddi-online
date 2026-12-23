@@ -11,10 +11,10 @@ export const RULES = {
 } as const;
 
 /** Where the lens hangs behind the raider: high enough to read the mat between the men, far enough to hold both side lines near him. */
-const PLAY = { back: 4.5, height: 3.4, ahead: 2.1, look: 0.35 } as const;
+const PLAY = { back: 3.75, height: 2.8, ahead: 2.1, look: 0.5 } as const;
 
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
-const GUARD = { back: 4.9, height: 3.7, ahead: 2.4, look: 0.2, lens: 52 } as const;
+const GUARD = { back: 4.6, height: 3.45, ahead: 2.4, look: 0.28, lens: 52 } as const;
 
 const SEATS = 16;
 const SWINGS = 13;
@@ -516,7 +516,7 @@ export class Director {
       const inWay = along > 0.1 && along < run - 0.3 && q.act !== 'hold' && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
       const front = !play && along < run - 1.1 ? smooth(1.0, 0.7, across) : 0;
-      const veil = Math.max(front, play && q.side === s.side ? smooth(3.6, 2.6, away) : smooth(play ? 1.45 : 2.1, play ? RULES.clearance : 1.6, away), this.blocked[i]! * (play ? 0.55 : 1));
+      const veil = Math.max(front, play && q.side === s.side ? smooth(3.6, 2.6, away) : smooth(play ? 1.45 : 2.7, play ? RULES.clearance : 2, away), this.blocked[i]! * (play ? 0.55 : 1));
       if (play) { this.veil[i] = veil; continue; }
       // A portrait shows a man whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
       const was = this.veil[i]!, goal = veil > (was > 0.5 ? 0.2 : 0.45) ? 1.02 : 0;

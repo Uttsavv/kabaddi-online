@@ -19,6 +19,7 @@ codes! {
     pub enum Temper {
         Ghost = "ghost", Hothead = "hothead", Wall = "wall", Captain = "captain", Patient = "patient", Rookie = "rookie", Hunter = "hunter",
     }
+    pub enum Guard { Even = "even", High = "high", Deep = "deep", Loaded = "loaded" }
     pub enum Plan { Stalk = "stalk", Close = "close", Feint = "feint", Commit = "commit", Recoil = "recoil" }
     pub enum EventKind {
         Feint = "feint", Bite = "bite", Awaken = "awaken", Dodge = "dodge", LeapOver = "leapOver",

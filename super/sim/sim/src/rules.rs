@@ -3,7 +3,7 @@ use crate::math::*;
 use crate::tune::T;
 use crate::world::*;
 
-const START: [V2; TEAM] = [v2(3.7, -3.3), v2(4.4, -2.4), v2(4.9, -1.2), v2(5.2, 0.0), v2(4.9, 1.2), v2(4.4, 2.4), v2(3.7, 3.3)];
+pub(crate) const START: [V2; TEAM] = [v2(4.0, -3.4), v2(4.8, -2.5), v2(5.5, -1.3), v2(5.8, 0.0), v2(5.5, 1.3), v2(4.8, 2.5), v2(4.0, 3.4)];
 const WEDGE: [V2; TEAM] = [v2(1.0, -1.1), v2(0.0, 1.9), v2(-0.9, -0.8), v2(2.0, 0.0), v2(0.9, 1.0), v2(-0.1, -2.0), v2(-1.0, 0.7)];
 const HOME: [V2; TEAM] = [v2(-3.0, -3.0), v2(-3.9, -2.0), v2(-4.6, -1.0), v2(-5.0, 0.0), v2(-4.6, 1.0), v2(-3.9, 2.0), v2(-3.0, 3.0)];
 
@@ -66,6 +66,7 @@ impl Sim {
         w.stood = false;
         w.rally_t = 0.0;
         w.do_or_die = w.empties[side as usize] >= 2;
+        w.squad = w.next_guard(1 - side as usize);
         let on = |w: &World, s: usize, slot: usize| !w.outs[s].contains(&(slot as i8));
         let mut slot = w.next_raider[side as usize] as usize;
         while !on(w, side as usize, slot) {
@@ -86,15 +87,15 @@ impl Sim {
             (p.pos, p.yaw) = match (raids, here, attack) {
                 (true, ..) => (v2(-1.4, 0.0), 0.0),
                 (_, true, true) => (HOME[spread], 0.0),
-                (_, true, false) => (START[spread], PI),
+                (_, true, false) => (w.squad.stance(START[spread], rank), PI),
                 (_, false, _) => (v2((1.4 + k as f32 * 0.8) * if attack { -1.0 } else { 1.0 }, 6.4), -PI * 0.5),
             };
+            p.brain.post = p.pos;
             p.go(if here { Act::Ready } else { Act::Bench });
             p.brain.nerve = T.person(p.temper).nerve;
             w.p[i] = p;
         }
         w.bonus_open = w.active() >= 6;
-        w.squad = Squad { trigger: 0.35, cool: 0.0, ..Squad::default() };
         let r = *w.r();
         w.seen = [Glimpse { pos: r.pos, ..Glimpse::default() }; MEMORY];
         self.pilot_reset();
@@ -319,7 +320,7 @@ impl Sim {
 }
 
 /// Where the n-th of `total` stands so a thinned team still covers both corners first.
-fn spread(rank: usize, total: usize) -> usize {
+pub(crate) fn spread(rank: usize, total: usize) -> usize {
     const TABLE: [[usize; 7]; 7] =
         [[3, 3, 3, 3, 3, 3, 3], [1, 5, 3, 3, 3, 3, 3], [0, 3, 6, 3, 3, 3, 3], [0, 2, 4, 6, 3, 3, 3], [0, 2, 3, 4, 6, 3, 3], [0, 1, 2, 4, 5, 6, 3], [0, 1, 2, 3, 4, 5, 6]];
     TABLE[total.clamp(1, 7) - 1][rank.min(6)]

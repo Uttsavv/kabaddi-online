@@ -1,7 +1,7 @@
 import type { ACTS, COURT, GameEvent, Input, LIMBS, PlayerView, RaidView, Side, TACKLES } from '../contract';
 import {
   ACT, DIFFICULTY, EVADE, EVENT, EVENT_FIELD as E, EVENT_STRIDE, EVENTS_AT, HEAD as H, LIMB, MODE, PHASE, PLAYER as P, PLAYER_STRIDE,
-  PLAYERS_AT, RESULT, SKILL, TACKLE, TEMPER, VIEW_LENGTH,
+  GUARD, PLAYERS_AT, RESULT, SKILL, TACKLE, TEMPER, VIEW_LENGTH,
 } from './abi';
 import type { COURT_CHECK } from './abi';
 
@@ -48,6 +48,8 @@ export interface SimView extends RaidView {
   heave: number;
   /** How exposed the raider is, 0 set to 1 helpless. */
   open: number;
+  /** How the defence has set itself up for this raid. */
+  guard: (typeof GUARD)[number];
   players: readonly SimPlayer[];
 }
 
@@ -108,7 +110,7 @@ function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false,
     bonusTaken: false, tags: 0, chain: 0, struggle: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false,
-    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, heave: 0, open: 0, players: Array.from({ length: TEAM * 2 }, blankPlayer),
+    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, heave: 0, open: 0, guard: 'even', players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
 
@@ -269,6 +271,7 @@ export class Raid {
     v.raidNumber = d[H.raidNumber];
     v.holders = d[H.holders];
     v.doOrDie = d[H.doOrDie] !== 0;
+    v.guard = GUARD[d[H.guard]!]!;
     v.lobbiesOpen = d[H.lobbiesOpen] !== 0;
     v.lastStand = d[H.lastStand] !== 0;
     v.phantom = d[H.phantom] !== 0;

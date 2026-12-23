@@ -1,5 +1,6 @@
 use crate::kinds::*;
 use crate::math::*;
+use crate::rules::{START, spread};
 use crate::sense::in_sight;
 use crate::tune::{Level, T, TICK, shared};
 use crate::world::*;
@@ -74,6 +75,42 @@ impl World {
     }
 }
 
+impl World {
+    /// A different set-up from this side's last, once there are enough men to make one.
+    pub(crate) fn next_guard(&mut self, side: usize) -> Squad {
+        let last = self.guards[side];
+        let full = TEAM - self.out_count[side] as usize >= 5 && self.raid_no > 2;
+        let pick = (self.rng.unit() * 3.0) as usize;
+        let guard = [Guard::Even, Guard::High, Guard::Deep, Guard::Loaded].into_iter().filter(|&g| g != last).nth(pick).filter(|_| full).unwrap_or_default();
+        self.guards[side] = guard;
+        let thin = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+        Squad { trigger: 0.35, guard, thin, ..Squad::default() }
+    }
+}
+
+impl Squad {
+    fn depth(&self) -> f32 {
+        match self.guard {
+            Guard::High => -T.guard_shift,
+            Guard::Deep => T.guard_shift,
+            _ => 0.0,
+        }
+    }
+
+    /// Where a place in the even line moves to in this set-up. A crowded side stands in two rows.
+    pub(crate) fn stance(&self, at: V2, rank: usize) -> V2 {
+        let loaded = self.guard == Guard::Loaded;
+        let z = if loaded { self.load(at.z * self.thin / 3.4) * self.thin * 3.4 } else { at.z };
+        let row = if loaded && rank % 2 == 1 { 0.8 } else { 0.0 };
+        v2((at.x + self.depth() + row).min(T.court.half_length - 0.6), z)
+    }
+
+    /// Slides everyone but the last man on the thin side across. -1 to 1, the thin side positive.
+    fn load(&self, share: f32) -> f32 {
+        if share > 0.95 { share } else { lerp(-1.0, 1.0, (share + 1.0) * 0.5 * T.guard_load) }
+    }
+}
+
 impl Sim {
     /// The bench's shared mind: spacing, and who goes when.
     pub(crate) fn squad_think(&mut self, dt: f32) {
@@ -125,7 +162,12 @@ impl Sim {
             + g.open * (0.8 + hard)
             + if fleeing { 1.2 + 1.6 * level.coordination } else { 0.0 }
             + 3.0 * idle;
-        let gain = gain * (1.0 + T.anger * self.tags as f32);
+        let mood = match self.squad.guard {
+            Guard::High => T.guard_press,
+            Guard::Deep if g.vel.x > -0.5 && self.tags == 0 => 1.0 / T.guard_press,
+            _ => 1.0,
+        };
+        let gain = gain * mood * (1.0 + T.anger * self.tags as f32);
         self.squad.heat += gain * dt * if self.awake() && !self.stood { 0.6 } else { 1.0 } * if led.is_some() { 0.45 } else { 1.0 };
         let ripe = self.squad.heat > self.squad.trigger && (self.squad.cool == 0.0 || idle >= 1.0 || fleeing || g.open > 0.8 && hard > 0.4);
         // Nobody leaves the line to chase a man who is not really in yet.
@@ -321,7 +363,15 @@ impl Sim {
         let crowded = n > 3 && (hi - lo) / (n as f32 - 1.0) < 0.42;
         for (k, &(_, i)) in order[..n].iter().enumerate() {
             self.p[i].brain.row = if crowded && k % 2 == 1 { T.row_gap } else { 0.0 };
-            self.p[i].brain.angle = if n == 1 { (lo + hi) * 0.5 } else { lerp(lo, hi, k as f32 / (n - 1) as f32) };
+            self.p[i].brain.post = self.squad.stance(START[spread(k, n)], k);
+            self.p[i].brain.angle = if n == 1 {
+                (lo + hi) * 0.5
+            } else {
+                let even = lerp(-1.0, 1.0, k as f32 / (n - 1) as f32);
+                let (guard, thin) = (self.squad.guard, self.squad.thin);
+                let share = if guard == Guard::Loaded { self.squad.load(even * thin) * thin } else { even };
+                lerp(lo, hi, (share + 1.0) * 0.5)
+            };
         }
     }
 
@@ -450,15 +500,15 @@ impl Sim {
             let round = if away.right().dot(open) > 0.0 { away.right() } else { -away.right() };
             to = me.pos + (away * (1.0 - pinned) + round * (0.35 + pinned)) * 1.6;
         }
-        // They hold a deep line and let him walk into it; the bag only closes behind a man who is properly in.
-        if self.tags == 0 && !fleeing && g.pos.x < 2.6 {
-            to.x = to.x.max(lerp(T.stand_off, 2.4, ramp(g.pos.x, 1.7, 2.6)));
-        }
+        // They hold their set-up and let him walk into it; the bag only closes behind a man who is properly in.
+        let set = if self.tags == 0 && !fleeing && !hunted { ramp(g.pos.x, 2.6, 1.7) * ramp(g.vel.x, 4.4, 3.2) } else { 0.0 };
+        to = to.lerp(b.post + v2(0.0, g.pos.z * T.guard_slide), set);
         // Bunched men fall to one strike, so they keep an arm's length and a half between them.
+        let spacing = T.spacing - 0.7 * set;
         for j in self.defenders() {
             let apart = me.pos - self.p[j].pos;
-            if j != i && self.p[j].active() && apart.len() < T.spacing {
-                to += apart.norm_or(v2(0.0, if i < j { -1.0 } else { 1.0 })) * ((T.spacing - apart.len()) * 0.9);
+            if j != i && self.p[j].active() && apart.len() < spacing {
+                to += apart.norm_or(v2(0.0, if i < j { -1.0 } else { 1.0 })) * ((spacing - apart.len()) * 0.9);
             }
         }
         let line = self.side_line() - 0.45;

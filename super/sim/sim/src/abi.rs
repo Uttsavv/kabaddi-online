@@ -29,6 +29,7 @@ pub fn typescript(o: &mut dyn Write) -> Result {
     list(o, "RESULT", Outcome::NAMES)?;
     list(o, "EVADE", EvadeKind::NAMES)?;
     list(o, "TEMPER", Temper::NAMES)?;
+    list(o, "GUARD", Guard::NAMES)?;
     list(o, "MODE", Mode::NAMES)?;
     list(o, "DIFFICULTY", Difficulty::NAMES)?;
     list(o, "SKILL", Skill::NAMES)?;
