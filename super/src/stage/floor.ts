@@ -9,7 +9,10 @@ const DASH = [2.6, 6] as const;
 const KIND = { contact: 0, print: 1, reach: 2, lane: 3, line: 4, ring: 5 } as const;
 const STRIDE = 12;
 export const MARKS = 14 * 3 + 40;
+/** What the simulation adds to the shared view. Absent in scripted scenes. */
+type Bounds = RaidView & { readonly lobbiesOpen?: boolean };
 const WHITE = new THREE.Color(1, 0.95, 0.85);
+const EDGE = new THREE.Color(1, 0.93, 0.8), OUT = new THREE.Color(1, 0.12, 0.05), LINE = new THREE.Color();
 const COLD = new THREE.Color(0.55, 0.62, 0.75);
 
 /** Everything painted on the mat, in one draw: contact shadows, the reach arc, footprints that glow as a defender coils, the dash lane and the way home. */
@@ -22,6 +25,7 @@ export class Floor {
   private readonly geometry = new THREE.InstancedBufferGeometry();
   private readonly near = new Float32Array(16);
   private home = 0;
+  private side: number = COURT.halfWidth - COURT.lobby;
   private ring = 0;
 
   constructor(private readonly shared: Shared) {
@@ -97,7 +101,7 @@ export class Floor {
     this.home = 0;
   }
 
-  update(raid: RaidView, events: readonly GameEvent[], poses: readonly Pose[], dt: number): void {
+  update(raid: Bounds, events: readonly GameEvent[], poses: readonly Pose[], dt: number): void {
     for (const e of events) if (e.kind === 'tag') this.tagged.add(e.target);
     this.count = 0;
     const P = raid.players;
@@ -115,6 +119,7 @@ export class Floor {
     }
     if (!r) return;
     const live = raid.phase === 'raid', attack = raid.raidingSide === 0 ? 1 : -1, held = r.act === 'struggle' || r.act === 'pinned';
+    const depth = r.x * attack;
     const team = ramp(r.side), reach = REACH * (r.awake ? LONG_REACH : 1), time = this.shared.time.value;
     let best = Infinity, pick = -1;
     for (let i = 0; i < P.length; i++) {
@@ -147,7 +152,20 @@ export class Floor {
       const l = (DASH[0] + (DASH[1] - DASH[0]) * r.charge) * (r.awake ? LONG_REACH : 1), full = r.charge > 0.97;
       this.mark(KIND.lane, r.x + (Math.cos(r.yaw) * l) / 2, r.z + (Math.sin(r.yaw) * l) / 2, r.yaw, l / 2, 0.42, 3.4, 0.5 + 0.5 * r.charge, full ? team.hot : team.main, 1.1 + r.charge);
     }
-    const depth = r.x * attack, earned = raid.tags > 0 || raid.bonusTaken || held;
+    const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
+    this.side = raid.lobbiesOpen ? damp(this.side, COURT.halfWidth, 9, dt) : inner;
+    if (live) {
+      const pulse = 0.75 + 0.25 * Math.sin(time * 16);
+      for (let e = -1; e < 2; e += 2) {
+        const near = smooth(1.3, 0.25, this.side - r.z * e);
+        LINE.copy(EDGE).lerp(OUT, near);
+        this.mark(KIND.line, (attack * far) / 2, this.side * e, Math.PI / 2, 0.16 + 0.12 * near, far / 2, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + 1.6 * near);
+      }
+      const near = smooth(1.3, 0.25, far - depth);
+      LINE.copy(EDGE).lerp(OUT, near);
+      this.mark(KIND.line, attack * far, 0, 0, 0.16 + 0.12 * near, this.side, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + 1.6 * near);
+    }
+    const earned = raid.tags > 0 || raid.bonusTaken || held;
     this.home = damp(this.home, live && earned ? 1 : 0, 5, dt);
     if (this.home > 0.02) {
       this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * (0.5 + 0.2 * Math.sin(time * 5)), team.main, 1.5);

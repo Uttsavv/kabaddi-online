@@ -82,7 +82,6 @@ export class Stage {
   private height = 390;
   private dpr = 1;
   private beat = 0;
-  private threat = 0;
   private last = 0;
   private tick = -1;
   private phase: RaidView['phase'] = 'over';
@@ -333,7 +332,7 @@ export class Stage {
     p.floor.flush();
     this.sort(raid, poses);
     p.particles.flush();
-    this.screen(raid, raider, pose, dt);
+    this.screen(raider, pose, dt);
   }
 
   /** Bounds and orders the bodies: nearest drawn first, only the nearest few reflected. */
@@ -410,16 +409,16 @@ export class Stage {
 
   private readonly q = new THREE.Vector2();
 
-  private screen(raid: RaidView, r: PlayerView | undefined, pose: Pose | undefined, dt: number): void {
+  private screen(r: PlayerView | undefined, pose: Pose | undefined, dt: number): void {
     const { effects: e, post } = this.parts!, L = post.look, s = this.shared, d = this.director, q = this.q;
     if (r) {
       const h = pose ? pose.world[JOINT.chest + 1]! : 1.1;
       this.project(r.x, h, r.z, q);
       L.focus.value.set(clamp(q.x, 0.15, 0.85), clamp(q.y, 0.2, 0.8));
     }
-    L.speed.value = d.cut ? 0 : e.rip;
+    L.speed.value = d.cut ? 0 : 0.4 * e.rip;
     const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
-    L.lines.value = damp(L.lines.value, d.staged === 'hero' ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, s.phantom.value * 0.35), 12, dt);
+    L.lines.value = damp(L.lines.value, d.staged === 'hero' ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.25 : 0), strike * 0.6, s.phantom.value * 0.2), 12, dt);
     L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r ? Math.max(r.act === 'charge' ? r.charge : 0, r.awake ? 0.7 : 0) : 0, 8, dt);
     L.ink.value = e.ink;
@@ -450,16 +449,7 @@ export class Stage {
     this.beat = (this.beat + dt * (1.1 + 1.5 * danger)) % 1;
     const b = this.beat;
     L.beat.value = Math.exp(-b * 9) + 0.65 * Math.exp(-Math.max(0, b - 0.24) * 11) * (b > 0.24 ? 1 : 0);
-    L.danger.value = danger;
-    const mag = Math.hypot(raid.threatX, raid.threatZ);
-    this.threat = damp(this.threat, mag > 0.01 && !d.staged ? smooth(0.2, 0.55, raid.danger) : 0, mag > 0.01 ? 16 : 6, dt);
-    if (mag > 0.01) {
-      const y = d.yaw, side = (-Math.sin(y) * raid.threatX + Math.cos(y) * raid.threatZ) / mag, front = (Math.cos(y) * raid.threatX + Math.sin(y) * raid.threatZ) / mag;
-      L.threat.value.set(side, Math.min(front, 0), this.threat);
-      const n = Math.hypot(L.threat.value.x, L.threat.value.y) || 1;
-      L.threat.value.x /= n;
-      L.threat.value.y /= n;
-    } else L.threat.value.z = this.threat;
+    L.danger.value = 0.35 * danger;
   }
 
   render(): void {

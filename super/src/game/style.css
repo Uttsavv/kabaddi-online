@@ -24,8 +24,8 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 #tags span { font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px var(--dark); paint-order: stroke fill; }
 #tags.on { opacity: 1; }
 
-#call { position: absolute; left: 50%; top: 27%; text-align: center; translate: -50% -50%; opacity: 0; white-space: nowrap; }
-#call b { display: block; font-size: clamp(44px, calc(15 * var(--h)), 120px); font-weight: 900; font-stretch: 112%; letter-spacing: -.03em; -webkit-text-stroke: .12em var(--dark); paint-order: stroke fill; transform: skewX(-6deg); }
+#call { position: absolute; left: 50%; top: 17%; text-align: center; translate: -50% -50%; opacity: 0; white-space: nowrap; }
+#call b { display: block; font-size: clamp(30px, calc(9.5 * var(--h)), 84px); font-weight: 900; font-stretch: 112%; letter-spacing: -.03em; -webkit-text-stroke: .12em var(--dark); paint-order: stroke fill; transform: skewX(-6deg); }
 #call span { display: inline-block; margin-top: 4px; font-size: clamp(14px, calc(4.4 * var(--h)), 28px); -webkit-text-stroke: 4px var(--dark); paint-order: stroke fill; }
 #call[data-tone=hit] b, #call[data-tone=awaken] b { color: var(--gold); }
 #call[data-tone=phantom] b { color: var(--violet); }

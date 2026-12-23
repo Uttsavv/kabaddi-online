@@ -33,7 +33,7 @@ export class Hud {
   private callUntil = 0;
   private callRank = 0;
   private clock = 0;
-  private shownTags = -1;
+  private shownPoints = -1;
   private hinted = '';
   /** What a new player has already done, so each lesson shows once. */
   readonly learned = new Set<string>();
@@ -41,7 +41,7 @@ export class Hud {
 
   show(on: boolean): void {
     this.root.classList.toggle('on', on);
-    if (on) { this.shownTags = -1; this.callUntil = 0; this.call.classList.remove('on'); }
+    if (on) { this.shownPoints = -1; this.callUntil = 0; this.call.classList.remove('on'); }
   }
 
   private shout(text: string, sub: string, tone: string, rank: number, span: number): void {
@@ -64,10 +64,11 @@ export class Hud {
     this.breath.style.setProperty('--left', v.breath.toFixed(3));
     this.breathBox.classList.toggle('low', v.breath < 0.3 && v.phase === 'raid');
     this.breathBox.classList.toggle('burn', r.act === 'charge');
-    if (v.tags !== this.shownTags) {
-      this.shownTags = v.tags;
-      if (v.tags) this.tags.children[0].textContent = `+${v.tags + (v.bonusTaken ? 1 : 0)}`;
-      this.tags.classList.toggle('on', v.tags > 0);
+    const points = v.phase === 'raid' ? v.tags + (v.bonusTaken ? 1 : 0) : 0;
+    if (points !== this.shownPoints) {
+      this.shownPoints = points;
+      if (points) this.tags.children[0].textContent = `+${points}`;
+      this.tags.classList.toggle('on', points > 0);
     }
     this.attack.style.setProperty('--charge', String(r.act === 'charge' ? r.charge : r.primed > 0 ? 1 : 0));
     this.awaken.style.setProperty('--meter', String(r.awake ? 1 : v.meter));

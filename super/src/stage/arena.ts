@@ -204,7 +204,7 @@ export class Arena {
           float lobby = inPlay * step(I, am.y);
           vec2 tileId = floor(mp + 0.0);
           float tint = fract(sin(dot(tileId, vec2(12.99, 78.23))) * 43758.5);
-          vec3 field = mix(vec3(0.016, 0.028, 0.058), vec3(0.021, 0.036, 0.072), tint);
+          vec3 field = mix(vec3(0.026, 0.048, 0.105), vec3(0.031, 0.056, 0.120), tint);
           vec3 lane = mix(vec3(0.210, 0.044, 0.016), vec3(0.250, 0.054, 0.020), tint);
           vec3 outer = mix(vec3(0.012, 0.013, 0.020), vec3(0.016, 0.017, 0.026), tint);
           vec3 c = mix(outer, mix(field, lane, lobby), inPlay);
@@ -212,16 +212,16 @@ export class Arena {
           c += (gWear.g * 0.030 + gWear.b * 0.022) * vec3(1.0, 0.97, 0.9);
           float l = 0.0;
           float inX = smoothstep(L + 0.03, L + 0.02, am.x), inZ = smoothstep(W + 0.03, W + 0.02, am.y);
-          l = max(l, band(mp.x, 0.040) * inZ);
+          l = max(l, band(mp.x, 0.055) * inZ);
           l = max(l, band(am.x - ${COURT.baulk.toFixed(2)}, 0.025) * inZ * step(am.y, I));
           l = max(l, band(am.x - ${COURT.bonus.toFixed(2)}, 0.025) * inZ * step(am.y, I));
-          l = max(l, band(am.x - L, 0.03) * inZ);
-          l = max(l, band(am.y - W, 0.03) * inX);
-          l = max(l, band(am.y - I, 0.025) * inX);
+          l = max(l, band(am.x - L, 0.045) * inZ);
+          l = max(l, band(am.y - W, 0.045) * inX);
+          l = max(l, band(am.y - I, 0.04) * inX);
           float chip = smoothstep(0.10, 0.34, texture2D(tNoise, mp * 0.9).r * 0.7 + texture2D(tNoise, mp * 0.21).r * 0.5 - gWear.g * 0.5 - gWear.b * 0.35);
-          l *= mix(0.45, 1.0, chip);
+          l *= mix(0.8, 1.0, chip);
           gPaint = l;
-          c = mix(c, vec3(0.70, 0.69, 0.64), l * 0.94);
+          c = mix(c, vec3(0.86, 0.85, 0.80), l);
           vec2 muv = vec2(mp.y * sign(mp.x) / 6.6, (am.x - 2.1) / 1.24) + 0.5;
           if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
             vec3 s = texture2D(tSigns, vec2(muv.x * 0.5, 1.0 - (4.0 + 1.0 - muv.y) / 16.0)).rgb;

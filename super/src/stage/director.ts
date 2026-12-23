@@ -5,10 +5,13 @@ import { clamp, damp, smooth, wrap } from './shared';
 export const RULES = {
   minHeight: 0.32, boundX: 10.1, boundZ: 7.4,
   /** The play view never leaves this cone about the attacking direction, so the stick never flips. */
-  maxSwing: 0.6, maxYawRate: 1.5,
+  maxSwing: 0.12, maxYawRate: 0.5,
   /** Anybody this close to the lens is wholly dissolved. */
   clearance: 0.85,
 } as const;
+
+/** Where the lens hangs behind the raider: high enough to read the mat between the men, far enough to hold both side lines near him. */
+const PLAY = { back: 4.5, height: 3.4, ahead: 2.1, look: 0.35 } as const;
 
 export const INTRO = 1.0;
 const SEATS = 16;
@@ -87,12 +90,12 @@ export class Director {
   private age = 0;
   private readonly fx = new Spring(0);
   private readonly fz = new Spring(0);
-  private readonly dist = new Spring(2.9);
-  private readonly height = new Spring(1.55);
+  private readonly dist = new Spring(PLAY.back);
+  private readonly height = new Spring(PLAY.height);
   private readonly lens = new Spring(50);
   private readonly tilt = new Spring(0);
-  private readonly shoulder = new Spring(0.55);
-  private readonly ahead = new Spring(2.3);
+  private readonly shoulder = new Spring(0);
+  private readonly ahead = new Spring(PLAY.ahead);
   private readonly lookY = new Spring(1);
   private readonly kickDist = new Spring(0);
   private readonly kickLens = new Spring(0);
@@ -284,7 +287,7 @@ export class Director {
     this.base = this.controlYaw = this.heading = this.attack > 0 ? 0 : Math.PI;
     this.swing = this.swingRate = this.aim_ = 0;
     const set = (s: Spring, x: number) => { s.x = x; s.v = 0; };
-    set(this.fx, r.x); set(this.fz, r.z); set(this.dist, 2.9); set(this.height, 1.6); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, 0.55); set(this.ahead, 2.3); set(this.lookY, 1);
+    set(this.fx, r.x); set(this.fz, r.z); set(this.dist, PLAY.back); set(this.height, PLAY.height); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, 0); set(this.ahead, PLAY.ahead); set(this.lookY, PLAY.look);
     this.started = true;
     this.cut = true;
     if (raid.phase === 'intro') this.play('opening', r, raid);
@@ -327,14 +330,14 @@ export class Director {
     if (slack > 0.9) { this.fx.x = r.x + (gx * 0.9) / slack; this.fz.x = r.z + (gz * 0.9) / slack; }
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
-    const away = held ? clamp(depth + 1.5, 3.0, 4.4) : clamp(depth + 2.4, 3.9, 5.9) - 0.5 * brink;
-    const pack = 2.9 + 0.2 * clamp(close, 0, 1) + this.rush * 0.2 + 1.0 * behind - charge * 0.5 + (r.awake ? 0.2 : 0);
+    const away = held ? clamp(depth + 1.5, 3.0, 4.4) : clamp(depth + 2.9, 5, 6.6) - 0.5 * brink;
+    const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind - charge * 0.5 + (r.awake ? 0.2 : 0);
     this.dist.to(pack + (away - pack) * home, 4.5 + 2 * home, dt);
-    this.height.to(1.62 + 0.3 * behind - charge * 0.35 + ((held ? 1.15 : 1.6) - 1.62 - 0.3 * behind) * home - 0.75 * brink, 4.5, dt);
+    this.height.to(PLAY.height - charge * 0.3 + (held ? -1 : 0) * home, 4.5, dt);
     this.lens.to(50 + this.rush * 5 - charge * 7 + home * 4 + (r.awake ? 3 : 0), 6, dt);
-    this.shoulder.to((1 - home) * (0.55 * (1 - edge) + inward * -0.7 * edge), 3, dt);
-    this.ahead.to((1 - home) * (2.3 - 1.3 * behind), 5, dt);
-    this.lookY.to(0.98 - 0.12 * behind - home * (held ? 0.35 : 0.5) + 0.35 * brink, 5, dt);
+    this.shoulder.to(0, 3, dt);
+    this.ahead.to((1 - home) * (PLAY.ahead - behind), 5, dt);
+    this.lookY.to(PLAY.look + home * (held ? 0.35 : 0.1), 5, dt);
     const lateral = r.vx * rtX + r.vz * rtZ;
     this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025) + charge * 0.03, 4, dt);
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
@@ -416,7 +419,7 @@ export class Director {
         // Low and long behind him, up past the shoulder until the seven fill the lens, then settling into the play view.
         const f = this.yaw, fx = Math.cos(f), fz = Math.sin(f), rx = -fz, rz = fx;
         const rise = smooth(0, 0.62, k), settle = smooth(0.5, 1, k);
-        const back = 3.6 - 2.05 * rise, side = s.side * (1.35 - 0.65 * rise) * (1 - settle) + 0.55 * settle, y = 0.42 + 1.1 * rise;
+        const back = 3.6 - 2.05 * rise, side = s.side * (1.35 - 0.65 * rise) * (1 - settle) , y = 0.42 + 1.1 * rise;
         p.set(subject.x - fx * back + rx * side, y, subject.z - fz * back + rz * side);
         l.set(subject.x + fx * 5, 1.35 - 0.25 * rise, subject.z + fz * 5 - rz * 0.1);
         fov = 33 + 6 * rise; roll = s.side * 0.07 * (1 - rise);
@@ -477,7 +480,7 @@ export class Director {
       const inWay = along > 0.1 && along < run - 0.3 && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
       const front = !play && along < run - 1.1 ? smooth(2.1, 1.4, across) : 0;
-      this.veil[i] = Math.max(front, play && q.side === s.side ? smooth(2.7, 1.8, away) : smooth(play ? 1.45 : 1.7, RULES.clearance, away), this.blocked[i]! * (play ? 0.86 : 1));
+      this.veil[i] = Math.max(front, play && q.side === s.side ? smooth(4.8, 3.6, away) : smooth(play ? 1.45 : 1.7, RULES.clearance, away), this.blocked[i]! * (play ? 0.55 : 1));
     }
   }
 
