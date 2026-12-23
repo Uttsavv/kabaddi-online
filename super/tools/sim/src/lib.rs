@@ -39,6 +39,8 @@ pub fn scripted(tick: u32, k: u32) -> Input {
         stick: v2(axis(3), axis(9)),
         touch: (n >> 13).is_multiple_of(3),
         dodge: (n >> 17).is_multiple_of(7),
+        burst: (n >> 21).is_multiple_of(9),
+        awaken: (n >> 24).is_multiple_of(5),
     }
 }
 

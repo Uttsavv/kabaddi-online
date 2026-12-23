@@ -16,7 +16,7 @@ macro_rules! names {
     };
 }
 
-names!(Style { Newcomer = "newcomer", Decent = "decent", Expert = "expert", Masher = "masher", Straight = "straight", Tourist = "tourist", Edger = "edger", Cornered = "cornered", Dawdler = "dawdler", Hands = "hands only", Bonus = "bonus" });
+names!(Style { Newcomer = "newcomer", Decent = "decent", Expert = "expert", Masher = "masher", Straight = "straight", Tourist = "tourist", Edger = "edger", Cornered = "cornered", Dawdler = "dawdler", Hands = "hands only", Bonus = "bonus", Dasher = "dasher", Rusher = "rusher" });
 
 /// Which answers he knows; tests take one away to see what it was worth.
 #[derive(Clone, Copy)]
@@ -96,6 +96,10 @@ const EXPERT: Hands = Hands {
     mash: 17.0,
 };
 
+fn off_balance(old: &World, i: usize) -> bool {
+    matches!(old.p[i].act, Act::Stagger | Act::Whiff)
+}
+
 const SEEN: usize = 32;
 
 pub struct Human {
@@ -112,6 +116,10 @@ pub struct Human {
     eye: f32,
     touch_for: i32,
     dodge_for: i32,
+    burst_for: i32,
+    /// Ticks until the touch that a dash was for.
+    strike_in: i32,
+    prey: usize,
     dodge_in: i32,
     dodge_way: V2,
     noticed: [bool; 14],
@@ -129,7 +137,7 @@ impl Human {
         let mut rng = Rng::new(seed.wrapping_mul(977) + 5);
         let hands = match style {
             Style::Newcomer => NEWCOMER,
-            Style::Expert => EXPERT,
+            Style::Expert | Style::Dasher => EXPERT,
             _ => DECENT,
         };
         let mut knows = ALL_ANSWERS;
@@ -153,6 +161,9 @@ impl Human {
             eye: 1.0 + rng.signed() * hands.misjudge,
             touch_for: 0,
             dodge_for: 0,
+            burst_for: 0,
+            strike_in: -1,
+            prey: 0,
             dodge_in: -1,
             dodge_way: V2::ZERO,
             noticed: [false; 14],
@@ -182,10 +193,11 @@ impl Human {
         self.fake_rest -= 1;
         self.touch_for -= 1;
         self.dodge_for -= 1;
+        self.burst_for -= 1;
         self.sway += TICK;
         let stick = match self.style {
             Style::Masher => self.mash(s),
-            Style::Straight => self.straight(s),
+            Style::Straight | Style::Rusher => self.straight(s),
             Style::Tourist => v2(if s.baulk { -1.0 } else { 1.0 }, 0.0),
             _ => self.think(s, &old),
         };
@@ -203,6 +215,12 @@ impl Human {
             stick: self.point,
             touch: self.touch_for > 0,
             dodge: self.dodge_for > 0,
+            burst: self.burst_for > 0,
+            awaken: self.style == Style::Dasher
+                && s.tags == 0
+                && s.baulk
+                && s.time > 3.0
+                && s.breath > 14.0,
         }
     }
 
@@ -248,6 +266,9 @@ impl Human {
             return v2(-1.0, 0.0);
         }
         let (i, dist) = self.nearest(s).unwrap_or((s.raider as usize, 9.0));
+        if self.style == Style::Rusher && s.tick.is_multiple_of(40) {
+            self.burst_for = 3;
+        }
         if dist < T.touch_range {
             self.press_touch(0.6);
         }
@@ -301,11 +322,48 @@ impl Human {
     }
 
     fn probe(&mut self, s: &Sim, old: &World, me: V2) -> V2 {
+        if self.strike_in >= 0 {
+            self.strike_in -= 1;
+            self.next_point = 0;
+            if self.strike_in <= 0 {
+                self.touch_for = 4;
+            }
+            return (s.p[self.prey].pos - me).norm_or(V2::ZERO);
+        }
         let near = self.nearest(old);
+        // Out of nowhere at a man a dash away, while the legs are there for it.
+        if self.style == Style::Dasher
+            && let Some((i, dist)) = near
+            && (T.touch_range + 0.3..T.touch_range + 1.8).contains(&dist)
+            && s.baulk
+            && s.r().stamina > 0.6
+            && self.rng.chance(self.dare(old, i))
+        {
+            self.prey = i;
+            self.burst_for = 3;
+            self.next_point = 0;
+            let to = (s.p[i].pos - me).norm_or(V2::ZERO);
+            if !off_balance(old, i) {
+                // He draws the set man out and is not there when he comes.
+                self.dodge_in = 9 + (self.rng.signed() * self.hands.timing * 0.6) as i32;
+                self.dodge_way = to.right() * -me.z.signum() * to.right().z.signum();
+                return to;
+            }
+            self.strike_in = ((dist - T.touch_range) / 9.6 / TICK) as i32 + 2;
+            self.next_point = 0;
+            return (s.p[i].pos - me).norm_or(V2::ZERO);
+        }
         // Somebody fell for it: take him before he has his feet back.
         let lured = old
             .defenders()
-            .filter(|&i| old.p[i].active() && old.p[i].act == Act::Stagger)
+            .filter(|&i| {
+                old.p[i].active()
+                    && if self.style == Style::Dasher {
+                        off_balance(old, i)
+                    } else {
+                        old.p[i].act == Act::Stagger
+                    }
+            })
             .min_by(|&a, &b| {
                 let d = |i: usize| (old.p[i].pos - me).len();
                 d(a).total_cmp(&d(b))
@@ -364,6 +422,11 @@ impl Human {
             deep = 6.5;
         }
         ((v2(deep, wide) - me) * 1.3).clamp_len(1.0)
+    }
+
+    /// He goes at once for a man off balance and seldom at a set one.
+    fn dare(&self, old: &World, i: usize) -> f32 {
+        if off_balance(old, i) { 0.5 } else { 0.003 }
     }
 
     /// Home by the emptiest lane he can see, or straight back if he does not know better.

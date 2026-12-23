@@ -16,10 +16,12 @@ export const MOVES = {
   perfect: { name: 'Perfect sidestep', tier: 'skilled', how: 'Dodge as the ring fills' },
   leap: { name: 'Jump escape', tier: 'skilled', how: 'Dodge a man going for your ankle', seen: 15 },
   dubki: { name: 'Dubki', tier: 'rare', how: 'Dodge at two men holding hands', seen: 9 },
+  rush: { name: 'Dash touch', tier: 'rare', how: 'Dash in and touch before he is set' },
   counter: { name: 'Dodge and touch', tier: 'rare', how: 'Perfect dodge, then touch at once' },
   double: { name: 'Double touch', tier: 'rare', how: 'Two touches within two seconds' },
   escape: { name: 'Break free', tier: 'rare', how: 'Pull out of one man\u2019s hold', seen: 13 },
   lastBreath: { name: 'Last breath', tier: 'rare', how: 'Get home in the last two seconds' },
+  slip: { name: 'Dash and dodge', tier: 'epic', how: 'Dash at a set man, and dodge as he comes to meet you' },
   frog: { name: 'Perfect jump', tier: 'epic', how: 'Jump an ankle hold as the ring fills', seen: 7 },
   backKick: { name: 'Back kick', tier: 'epic', how: 'Touch a man behind you', seen: 1 },
   dubkiPerfect: { name: 'Perfect dubki', tier: 'epic', how: 'Duck joined hands as the ring fills' },
@@ -31,7 +33,7 @@ export const MOVES = {
   ankle: { name: 'Ankle hold', tier: 'common', how: 'Tackle as a corner, low', seen: 22 },
   block: { name: 'Block', tier: 'skilled', how: 'Stand in his way as he turns home', seen: 9 },
   waist: { name: 'Waist hold', tier: 'rare', how: 'Tackle from close behind', seen: 7 },
-  dash: { name: 'Dash', tier: 'rare', how: 'Tackle him near the side line', seen: 5 },
+  dash: { name: 'Dash tackle', tier: 'rare', how: 'Tackle him near the side line', seen: 5 },
   thigh: { name: 'Thigh hold', tier: 'rare', how: 'Tackle from the side', seen: 4 },
   chain: { name: 'Chain tackle', tier: 'skilled', how: 'Hold on as a team mate joins' },
   superTackle: { name: 'Super tackle', tier: 'legendary', how: 'Stop him with three men or fewer' },
@@ -46,7 +48,7 @@ export type Rank = (typeof RANKS)[number][0];
 export const rankOf = (style: number): Rank => RANKS.find(([, least]) => style >= least)![0];
 
 /** Seconds a run of moves stays alive, how many links go on raising what a move is worth, and seconds in which one move answers another. */
-const LINK = 4, LONGEST = 4, ANSWER = 1.6, RUSH = 2.5;
+const LINK = 4, LONGEST = 4, ANSWER = 1.6, RUSH = 2.5, DASH = 0.6;
 const RUNNING = 3.6, BEHIND = -0.35, LAST = 0.08, SWIFT = 3;
 const HOLD: Record<Tackle, Move> = { ankle: 'ankle', thigh: 'thigh', waist: 'waist', block: 'block', dash: 'dash' };
 
@@ -60,7 +62,7 @@ export class Run {
   /** 0 to 1, how much of the run's time is left. */
   life = 0;
   private clock = 0;
-  private readonly at = { feint: -9, perfect: -9, dodge: -9 };
+  private readonly at = { feint: -9, perfect: -9, dodge: -9, burst: -9 };
   private readonly tags: number[] = [];
   private readonly out = new Set<number>();
   private dodging: Move = 'cut';
@@ -87,6 +89,7 @@ export class Run {
     const { at, clock } = this, r = v.players[v.raider]!;
     switch (e.kind) {
       case 'feint': at.feint = clock; break;
+      case 'burst': at.burst = clock; break;
       case 'dodge': case 'leapOver': case 'dubki':
         at.dodge = clock;
         this.dodging = e.kind === 'dodge' ? 'cut' : e.kind === 'leapOver' ? 'leap' : 'dubki';
@@ -94,7 +97,7 @@ export class Run {
       case 'perfect':
         at.perfect = clock;
         at.dodge = -9;
-        this.add(this.dodging === 'cut' ? 'perfect' : this.dodging === 'leap' ? 'frog' : 'dubkiPerfect');
+        this.add(clock - at.burst < DASH ? 'slip' : this.dodging === 'cut' ? 'perfect' : this.dodging === 'leap' ? 'frog' : 'dubkiPerfect');
         if (++this.perfects === SWIFT) this.add('untouchable');
         break;
       case 'tackleMiss': if (clock - at.dodge < ANSWER) { at.dodge = -9; this.add(this.dodging); } break;
@@ -106,7 +109,7 @@ export class Run {
         this.tags.push(clock);
         const last = this.tags.at(-2) ?? -9, before = this.tags.at(-3) ?? -9;
         this.add(clock - before < RUSH * 1.6 ? 'triple' : clock - last < RUSH ? 'double' : clock - at.perfect < ANSWER ? 'counter' : foot && behind ? 'backKick'
-          : clock - at.feint < ANSWER ? 'feint' : Math.hypot(r.vx, r.vz) > RUNNING ? 'running' : foot ? 'toe' : 'hand');
+          : clock - at.burst < DASH ? 'rush' : clock - at.feint < ANSWER ? 'feint' : Math.hypot(r.vx, r.vz) > RUNNING ? 'running' : foot ? 'toe' : 'hand');
         break;
       }
       case 'bonus': this.add('bonus'); break;

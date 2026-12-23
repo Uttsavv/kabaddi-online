@@ -71,7 +71,7 @@ pub unsafe extern "C" fn destroy(s: *mut Session) {
 pub unsafe extern "C" fn control(s: *mut Session, player: usize, x: f32, z: f32, buttons: u32) {
     let s = unsafe { &mut *s };
     if let Some(slot) = s.inputs.get_mut(player) {
-        *slot = Some(Input { stick: v2(x, z), touch: buttons & 1 != 0, dodge: buttons & 2 != 0 });
+        *slot = Some(Input { stick: v2(x, z), touch: buttons & 1 != 0, dodge: buttons & 2 != 0, burst: buttons & 4 != 0, awaken: buttons & 8 != 0 });
     }
 }
 

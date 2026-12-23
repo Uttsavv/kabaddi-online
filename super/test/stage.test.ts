@@ -180,6 +180,19 @@ test('the raider can be seen past whoever stands in front of him', () => {
   }
 });
 
+test('a defender never loses sight of the raider he is about to grab, or of a teammate running in to help', () => {
+  const raid = kit.blank(), r = raid.players[0]!, me = raid.players[9]!, mate = raid.players[10]!;
+  raid.me = me.id;
+  me.x = 4; me.z = 0;
+  for (const gap of [1, 1.8, 2.6, 3.4]) for (const z of [-0.3, 0, 0.3]) for (const side of [1, -1]) {
+    const d = new kit.Director();
+    r.x = me.x + side * gap; r.z = z;
+    mate.x = r.x - side * 1.2; mate.z = z;
+    settle(d, raid);
+    assert.ok(Math.max(d.veil[0]!, d.veil[10]!) < 0.05, `${side * gap} m away: ${d.veil[0]}, ${d.veil[10]}`);
+  }
+});
+
 test('a hold eases the same view closer deep in their half, and near home keeps the line he has to reach in it', () => {
   const d = new kit.Director(), raid = kit.blank(), r = raid.players[0]!, tall = (): number => seen(d, r.x, 1.83, r.z)![1] - seen(d, r.x, 0, r.z)![1];
   for (const x of [2, 5.5]) {

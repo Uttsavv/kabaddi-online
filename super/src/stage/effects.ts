@@ -200,7 +200,6 @@ export class Effects {
         this.phantomDeep = this.phantomRest > RARE ? 0.35 : 0.1;
         this.phantomRest = 0;
         this.phantomFor = 0;
-        this.ghosts.spawn(at, PHANTOM, 0.7, 0.8, true);
         this.ring(e.x, e.z, PHANTOM.main, 0.3, 2.2, 0.4, 0.35);
         for (let i = 0; i < 14; i++) p.emit(K.mote, PHANTOM.hot, e.x + this.r(-0.8, 0.8), this.r(0.2, 1.8), e.z + this.r(-0.8, 0.8), this.r(0.015, 0.04), 1.3, this.r(-0.3, 0.3), this.r(0.1, 0.5), this.r(-0.3, 0.3), 0, this.r(-2, 2));
         this.shock(e.x, 1, e.z, 0.7, 0.9, 0.7);
@@ -208,13 +207,36 @@ export class Effects {
         this.excite = Math.min(1.1, this.excite + 0.3);
         break;
       case 'dodge':
-        this.ghosts.spawn(at, c, 0.32, actor?.raider ? 0.8 : 0.4);
+        this.ghosts.spawn(at, c, 0.22, actor?.raider ? 0.45 : 0.3, true);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         break;
       case 'dubki':
       case 'leapOver':
-        this.ghosts.spawn(at, c, 0.34, 0.8);
+        this.ghosts.spawn(at, c, 0.24, 0.45, true);
         this.dust(e.x, e.z, 3, 1.8, 0.22, 0, 0, 0.18);
+        break;
+      case 'burst': {
+        this.ghosts.spawn(at, c, 0.3, 0.6);
+        this.dust(e.x, e.z, 7, 2.6, 0.28, -ax * 2.4, -az * 2.4);
+        for (let i = -1; i < 2; i++) this.streak(K.streakSoft, e.x - az * i * 0.3, e.z + ax * i * 0.3, ax, az, 2.6 - 0.5 * Math.abs(i), i ? 0.07 : 0.13, i ? c.main : c.hot, 0.45, 1.5);
+        this.ring(e.x, e.z, c.main, 0.25, 2.4, 0.3, 0.8);
+        this.rip = Math.max(this.rip, 0.45);
+        break;
+      }
+      case 'awaken':
+        this.punch(false, c.main, e.x, 0.9, e.z);
+        for (let i = 0; i < 3; i++) this.ring(e.x, e.z, i === 1 ? c.hot : c.main, 0.4, 5 + 2 * i, 0.5 + 0.1 * i, 1 - 0.25 * i, i * 0.06);
+        this.crack(e.x, e.z, 1.9, 2.4, c.main, 2.2);
+        for (let i = 0; i < 34; i++) {
+          const a = this.r(0, 6.283), d = this.r(0.5, 1.5);
+          p.emit(K.rise, c.hot, e.x + Math.cos(a) * d, 0.04, e.z + Math.sin(a) * d, this.r(0.03, 0.06), this.r(0.5, 1.1), 0, this.r(2.5, 6), 0);
+        }
+        this.dust(e.x, e.z, 10, 4.5, 0.4);
+        this.shock(e.x, 0.9, e.z, 0.6, 1.2, 1.3);
+        this.light(c.hot, 0.6, e.x, 0.9, e.z);
+        this.flash = Math.max(this.flash, 0.16);
+        this.rip = 0.6;
+        this.excite = 1.1;
         break;
       case 'crossedMidline': this.lineRipple(0, e.z, c.main, c.hot, 1.4); break;
       case 'baulk': this.lineRipple(Math.sign(e.x) * COURT.baulk, e.z, c.main, c.hot, 0.8); break;
@@ -331,8 +353,9 @@ export class Effects {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.stepAt = t.skidAt = 0;
     const speed = Math.hypot(p.vx, p.vz), hot = p.raider && raid.phase === 'raid' ? this.glow : 0;
-    const won = this.earned?.id === p.id && this.earned.age < 5, aura = won ? 0.6 : 0.26 * hot;
-    this.shades.aura(p.id, w, c, aura, 0.5 * hot * hot);
+    const won = this.earned?.id === p.id && this.earned.age < 5, free = p.act !== 'struggle' && p.act !== 'hold', awake = p.awake === true && raid.phase === 'raid';
+    const aura = won ? 0.6 : awake ? (free ? 0.5 : 0.25) : 0.26 * hot;
+    this.shades.aura(p.id, w, c, aura, awake ? 0.6 : 0.5 * hot * hot);
     if (aura > 0.08 && real > t.riseAt) {
       t.riseAt = real + 0.07 / (0.3 + aura);
       const a = this.r(0, 6.283), d = this.r(0.35, 0.95), ca = Math.cos(a), sa = Math.sin(a);
@@ -349,7 +372,7 @@ export class Effects {
       this.strikeTrail(p, 'footR', w, k, 0.045, now, 0.7, 1.4, 0.22);
       if (p.raider && now > t.ghostAt) {
         t.ghostAt = now + 0.1;
-        this.ghosts.spawn(i, k, 0.25, 0.35);
+        this.ghosts.spawn(i, k, k === PHANTOM ? 0.2 : 0.25, k === PHANTOM ? 0.22 : 0.35, true);
       }
       if (p.act === 'slide' && now > t.skidAt) this.skid(p, t, now, 0.35);
     } else if (p.act === 'tackle') {
@@ -358,8 +381,12 @@ export class Effects {
     } else if (p.act === 'whiff' && w[JOINT.hips + 1]! < 0.6 && speed > 1.4 && now > t.skidAt) {
       this.skid(p, t, now, 0.4);
       this.dust(p.x, p.z, 1, 0.8, 0.22, p.vx * 0.3, p.vz * 0.3);
-    } else if (hot > 0.35 && speed > 3) {
-      for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.035 : 0.025, now, 0.35, 1.3 * hot, 0.24);
+    } else if ((hot > 0.35 || awake) && speed > 3) {
+      for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.035 : 0.025, now, 0.35, 1.3 * Math.max(hot, awake ? 0.8 : 0), 0.24);
+    }
+    if ((p.burst ?? 0) > 0 && now > t.ghostAt) {
+      t.ghostAt = now + 0.07;
+      this.ghosts.spawn(i, c, 0.2, 0.45, true);
     }
     if (hot > 0.7 && speed > 4 && now > t.ghostAt) {
       t.ghostAt = now + 0.13;

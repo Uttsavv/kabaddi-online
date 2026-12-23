@@ -357,6 +357,9 @@ class Game {
   advance(ticks: number, draw = true): void {
     const { raid, stage } = this, v = raid.view, side = raid.options.humanSide;
     this.controls.guard(this.playing && side >= 0 && v.raidingSide !== side);
+    const { off } = this.controls, guided = this.lesson ?? this.drill;
+    if (guided) off.add('burst'); else off.delete('burst');
+    if (guided || v.fire < 1) off.add('awaken'); else off.delete('awaken');
     this.happened.length = 0;
     let dilated = 0;
     for (let i = 0; i < ticks; i++) {
@@ -374,7 +377,7 @@ class Game {
     this.athletes.forEach((a, i) => {
       const p = v.players[i];
       const { gaze, gazing } = this.troupe.actors[i];
-      a.heat = p.raider ? this.run.heat : 0;
+      a.heat = p.awake ? 1 : p.raider ? this.run.heat : 0;
       a.lookAt(gazing ? this.gaze.fromArray(gaze) : null);
       a.apply(poses[i], p, dilated, stage.camera);
     });
@@ -392,7 +395,7 @@ class Game {
   private praise(v: SimView, dt: number): void {
     const found = this.run.update(v, this.happened, dt), guided = this.lesson ?? this.drill;
     for (const e of this.happened) {
-      if (e.kind === 'tag') this.athletes[e.target].flash = 1;
+      if (e.kind === 'tag') this.athletes[e.target].flash = 0.35;
       else if (e.kind === 'grab' && e.target === v.me && e.holders === 1 && (settings.hints.held ?? 0) < HELP.times && !guided) {
         save({ hints: { ...settings.hints, held: (settings.hints.held ?? 0) + 1 } });
         this.help = HELP.seconds;

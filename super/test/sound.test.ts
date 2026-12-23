@@ -60,6 +60,7 @@ const EVENTS: { [K in GameEvent['kind']]: GameEvent } = {
   strike: { kind: 'strike', ...at, limb: 'handR', power: 1 }, tag: { kind: 'tag', ...at, limb: 'handR', power: 1, combo: 2 }, perfect: { kind: 'perfect', ...at }, telegraph: { kind: 'telegraph', ...at, actor: 9, target: 0, tackle: 'waist' },
   tackleMiss: { kind: 'tackleMiss', ...at, actor: 9, target: 0, tackle: 'waist' }, grab: { kind: 'grab', ...at, actor: 9, target: 0, tackle: 'waist', holders: 2 }, breakFree: { kind: 'breakFree', ...at, holders: 1 },
   land: { kind: 'land', ...at, force: 1 }, play: { kind: 'play', ...at, play: 'gate' }, raidEnd: { kind: 'raidEnd', result: 'escape', points: 2, side: 0, superRaid: false, superTackle: false },
+  burst: { kind: 'burst', ...at }, awaken: { kind: 'awaken', ...at }, stray: { kind: 'stray', ...at },
 };
 /** Lines and plays are for the eyes; only bodies and the crowd make a noise. */
 const SILENT = ['crossedMidline', 'baulk', 'play'];

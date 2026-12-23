@@ -1,27 +1,30 @@
 import type { Input } from '../contract.ts';
-import { ARROWS, KEY, LEFT, RIGHT, WASD, round, thumb } from './caps.ts';
+import { ACTIONS, ARROWS, KEY, LEFT, RIGHT, WASD, round, thumb } from './caps.ts';
 import type { Action, Cap, Caps, Device } from './caps.ts';
 import { el } from './dom.ts';
 
-const ACTIONS: readonly Action[] = ['touch', 'dodge', 'swap'];
-const KEYS: Record<string, Action> = { KeyJ: 'touch', KeyK: 'dodge', Space: 'dodge', KeyL: 'swap', Tab: 'swap' };
+const KEYS: Record<string, Action> = { KeyJ: 'touch', KeyK: 'dodge', Space: 'dodge', KeyL: 'swap', Tab: 'swap', ShiftLeft: 'burst', ShiftRight: 'burst', KeyE: 'awaken' };
 const MOVES: Record<string, readonly [right: number, up: number]> = {
   KeyW: [0, 1], KeyA: [-1, 0], KeyS: [0, -1], KeyD: [1, 0], ArrowUp: [0, 1], ArrowLeft: [-1, 0], ArrowDown: [0, -1], ArrowRight: [1, 0],
 };
-const PAD: Record<Action, readonly number[]> = { touch: [0, 2, 7], dodge: [1, 5], swap: [3, 4] };
-const FACES = { xbox: ['A', 'B', 'Y'], sony: ['\u2715', '\u25CB', '\u25B3'] } as const;
+const PAD: Record<Action, readonly number[]> = { touch: [0, 7], dodge: [1, 5], burst: [2, 6], awaken: [3], swap: [4] };
+const FACES = {
+  xbox: { touch: 'A', dodge: 'B', burst: 'X', awaken: 'Y', swap: 'LB' }, sony: { touch: '\u2715', dodge: '\u25CB', burst: '\u25A1', awaken: '\u25B3', swap: 'L1' },
+} as const satisfies Record<string, Record<Action, string>>;
 const DEAD = 0.12, REACH = 46;
 
-/** Reads touch, mouse, keys and gamepad into one stick and three buttons, the third only for a defender, in the layout's own space so a turned layout still steers true. */
+/** Reads touch, mouse, keys and gamepad into one stick and the buttons that do something now, in the layout's own space so a turned layout still steers true. */
 export class Controls {
-  readonly input: Input & { swap: boolean } = { moveX: 0, moveZ: 0, touch: false, dodge: false, swap: false };
+  readonly input: Input & Record<Action, boolean> = { moveX: 0, moveZ: 0, touch: false, dodge: false, burst: false, awaken: false, swap: false };
+  /** Buttons that do nothing now, so they are not on the screen and a thumb near them means another. */
+  readonly off = new Set<Action>(['awaken']);
   /** He is defending, so the buttons say and do what a defender's do. */
   guarding = false;
   turned = false;
   private device: Device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   private arrows = false;
-  private readonly lastCap: Record<Action, Cap> = { touch: KEY.KeyJ, dodge: KEY.KeyK, swap: KEY.KeyL };
-  private faces: readonly [string, string, string] = FACES.xbox;
+  private readonly lastCap: Record<Action, Cap> = { touch: KEY.KeyJ, dodge: KEY.KeyK, swap: KEY.KeyL, burst: KEY.ShiftLeft, awaken: KEY.KeyE };
+  private faces: Record<Action, string> = FACES.xbox;
   private right = 0;
   private up = 0;
   private stick: { id: number; x: number; y: number } | null = null;
@@ -32,7 +35,7 @@ export class Controls {
   private readonly held = new Set<Action>();
   private readonly base = el('stick');
   private readonly knob = el('knob');
-  private readonly pads: Record<Action, HTMLElement> = { touch: el('touch'), dodge: el('dodge'), swap: el('swap') };
+  private readonly pads: Record<Action, HTMLElement> = { touch: el('touch'), dodge: el('dodge'), swap: el('swap'), burst: el('burst'), awaken: el('awaken') };
   private readonly moveKeys = [...document.querySelectorAll<HTMLElement>('#moves kbd')];
 
   constructor(private readonly field: HTMLElement, private readonly changed: (caps: Caps) => void) {
@@ -63,9 +66,9 @@ export class Controls {
 
   get caps(): Caps {
     const { device } = this;
-    if (device === 'touch') return { device, move: [thumb('left thumb')], touch: thumb(this.guarding ? 'Tackle' : 'Touch'), dodge: thumb(this.guarding ? 'Hop back' : 'Dodge'), swap: thumb('Switch') };
-    if (device === 'pad') return { device, move: [round('L')], touch: round(this.faces[0]), dodge: round(this.faces[1]), swap: round(this.faces[2]) };
-    return { device, move: this.arrows ? ARROWS : WASD, touch: this.lastCap.touch, dodge: this.lastCap.dodge, swap: this.lastCap.swap };
+    if (device === 'touch') return { device, move: [thumb('left thumb')], touch: thumb(this.guarding ? 'Tackle' : 'Touch'), dodge: thumb(this.guarding ? 'Hop back' : 'Dodge'), swap: thumb('Switch'), burst: thumb('Dash'), awaken: thumb('Awaken') };
+    if (device === 'pad') return { device, move: [round('L')], touch: round(this.faces.touch), dodge: round(this.faces.dodge), swap: round(this.faces.swap), burst: round(this.faces.burst), awaken: round(this.faces.awaken) };
+    return { device, move: this.arrows ? ARROWS : WASD, ...this.lastCap };
   }
 
   guard(on: boolean): void {
@@ -125,7 +128,7 @@ export class Controls {
       return;
     }
     let act: Action = 'touch';
-    for (const a of ACTIONS) if ((a !== 'swap' || this.guarding) && this.outside(a, x, y) < this.outside(act, x, y)) act = a;
+    for (const a of ACTIONS) if (!this.off.has(a) && (a !== 'swap' || this.guarding) && this.outside(a, x, y) < this.outside(act, x, y)) act = a;
     this.fingers.set(e.pointerId, act);
     this.tapped.add(act);
   };

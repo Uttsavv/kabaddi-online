@@ -30,7 +30,7 @@ kbd.mouse-right::before { left: 50%; border-right: 0; border-left: 1px solid #16
 #score i, #end-score i { font-style: normal; opacity: .6; }
 #score b, #end-score b { padding: 1px 7px 0; border-radius: 4px; text-shadow: none; color: var(--on-kesari); background: var(--kesari); }
 #score b + i + b, #end-score b + i + b { color: #04222e; background: var(--aasmani); }
-.lesson #score, .lesson #men, .lesson #badges, #hud:not(.match) #men-0, #hud:not(.guards) #swap { display: none; }
+.lesson #score, .lesson #men, .lesson #badges, .lesson #burst, .lesson #awaken, #hud:not(.match) #men-0, #hud:not(.guards) #swap { display: none; }
 
 #air { position: absolute; left: 50%; top: calc(var(--t) - 6px); translate: -50% 0; display: grid; justify-items: center; gap: 5px; }
 #breath { display: flex; align-items: center; gap: 9px; width: 330px; font: italic 900 17px/1 Archivo; font-stretch: 62%; }
@@ -79,6 +79,7 @@ kbd.mouse-right::before { left: 50%; border-right: 0; border-left: 1px solid #16
 #pop { position: absolute; right: calc(var(--r) + 10px); top: 27%; display: grid; justify-items: end; font: italic 900 33px/.95 Archivo; font-stretch: 62%; opacity: 0; }
 #pop i { font-size: 15px; line-height: 1; padding: 3px 9px 2px; transform: skewX(-10deg); background: var(--tier); color: #12100c; text-shadow: none; text-transform: capitalize; }
 #pop b { color: var(--tier); padding: 4px 0; } #pop span { font-size: 19px; }
+[data-device=touch] #pop { top: 17%; }
 #pop.on { animation: pop 1.5s cubic-bezier(.2, 1, .3, 1); }
 @keyframes pop { 0% { opacity: 0; transform: translateX(46px) skewX(-14deg); } 14% { opacity: 1; transform: none; } 78% { opacity: 1; } 100% { opacity: 0; } }
 [data-tier=common] { --tier: #dfe3ea; } [data-tier=skilled] { --tier: #5fe08a; } [data-tier=rare] { --tier: #54c4ff; } [data-tier=epic] { --tier: #d18bff; } [data-tier=legendary] { --tier: #ffc53d; }
@@ -98,14 +99,26 @@ kbd.mouse-right::before { left: 50%; border-right: 0; border-left: 1px solid #16
 [data-device=touch] #dodge { right: calc(var(--r) + 112px); bottom: calc(var(--b) + 2px); width: 86px; height: 86px; font-size: 21px; }
 [data-device=touch] .guards #touch { font-size: 23px; } [data-device=touch] .guards #dodge { font-size: 17px; line-height: 1; width: 90px; height: 90px; }
 [data-device=touch] #swap { right: calc(var(--r) + 24px); bottom: calc(var(--b) + 162px); width: 66px; height: 66px; font-size: 15px; }
+[data-device=touch] #burst { right: calc(var(--r) + 116px); bottom: calc(var(--b) + 98px); width: 78px; height: 78px; font-size: 20px; }
+[data-device=touch] #awaken { right: calc(var(--r) + 22px); bottom: calc(var(--b) + 160px); width: 70px; height: 70px; font-size: 15px; }
+[data-device=touch] .guards #swap { right: calc(var(--r) + 122px); bottom: calc(var(--b) + 184px); }
 [data-device=touch] .act.ready { box-shadow: inset 0 0 0 3px var(--haldi); background: #ffc53d40; }
 [data-device=touch] .act.down { scale: .93; background: #f2f0ec55; }
 body:not([data-device=touch]) .act { bottom: calc(var(--b) + 6px); display: grid; justify-items: center; gap: 8px; font-size: 18px; width: 92px; }
 body:not([data-device=touch]) .act i { font-size: 26px; order: -1; }
 body:not([data-device=touch]) #touch { right: calc(var(--r) + 104px); }
 body:not([data-device=touch]) #dodge { right: calc(var(--r) + 4px); }
-body:not([data-device=touch]) #swap { right: calc(var(--r) + 204px); }
+body:not([data-device=touch]) #burst { right: calc(var(--r) + 204px); }
+body:not([data-device=touch]) #awaken { right: calc(var(--r) + 304px); }
+body:not([data-device=touch]) #swap { right: calc(var(--r) + 404px); }
 .act.ready { color: var(--haldi); }
+.act.spent { opacity: .4; }
+#awaken::before { content: ''; border-radius: 50%; background: conic-gradient(var(--haldi) calc(var(--fire, 0) * 360deg), #ffffff30 0); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); }
+[data-device=touch] #awaken::before { position: absolute; inset: 0; }
+body:not([data-device=touch]) #awaken::before { position: absolute; top: -8px; width: 48px; height: 48px; }
+#awaken:not(.ready, .lit) { opacity: .6; }
+#awaken.ready { animation: want .55s infinite alternate ease-in-out; }
+#awaken.lit { color: #12100c; text-shadow: none; } #awaken.lit span { background: var(--haldi); padding: 2px 8px; }
 #legs { display: flex; gap: 3px; } #legs b { width: 15px; height: 5px; transform: skewX(-20deg); background: #ffffff38; } #legs b.on { background: var(--aasmani); }
 [data-device=touch] #legs { position: absolute; bottom: 17px; } .guards #legs { display: none; }
 body:not([data-device=touch]) .act.ready kbd { background: var(--haldi); box-shadow: 0 .16em 0 #a87a10, 0 .2em .3em #0008; }

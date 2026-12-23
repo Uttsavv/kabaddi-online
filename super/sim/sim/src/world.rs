@@ -80,8 +80,16 @@ wire! {
         pub travel: f32,
         pub was_touch: bool,
         pub was_dodge: bool,
+        pub was_burst: bool,
+        pub was_awaken: bool,
         pub buf_touch: u8,
         pub buf_dodge: u8,
+        pub buf_burst: u8,
+        /// Seconds left of a dash, then seconds he is off balance after it.
+        pub burst_t: f32,
+        pub open_t: f32,
+        /// The touch he throws came out of a dash.
+        pub rushed: bool,
         pub safe_t: f32,
         pub offset: V2,
         pub lean: f32,
@@ -194,6 +202,12 @@ wire! {
         pub extra: u8,
         pub outcome: Outcome,
         pub points: u8,
+        /// How near a person on each side is to awakening, 0 to 1. It carries over from raid to raid.
+        pub fire: [f32; 2],
+        /// Who is awake or worn out by it, seconds left of the one, then of the other.
+        pub awake: i8,
+        pub awake_t: f32,
+        pub weary_t: f32,
         pub squad: Squad,
         pub pilot: Pilot,
         pub seen: [Glimpse; 24],
@@ -210,7 +224,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0005;
+const VERSION: u32 = 0x5355_0006;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {
@@ -227,7 +241,7 @@ impl core::ops::DerefMut for Sim {
 
 impl Sim {
     pub fn new(config: Config) -> Sim {
-        let mut w = World { config, rng: Rng::new(config.seed), flow: 1.0, pace: 1.0, outs: [[NOBODY; 7]; 2], ..World::default() };
+        let mut w = World { config, rng: Rng::new(config.seed), flow: 1.0, pace: 1.0, outs: [[NOBODY; 7]; 2], awake: NOBODY, ..World::default() };
         for (i, p) in w.p.iter_mut().enumerate() {
             p.id = i as u8;
             p.side = (i / TEAM) as u8;

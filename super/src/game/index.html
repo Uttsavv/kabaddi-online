@@ -30,6 +30,8 @@
     <div id="moves" aria-hidden="true"><kbd></kbd><kbd></kbd><kbd></kbd><kbd></kbd><span>Move</span></div>
     <div id="stick"><i id="knob"></i></div>
     <div id="dodge" class="act"><span id="dodge-name">Dodge</span><u id="legs"><b></b><b></b><b></b></u><i id="dodge-cap"></i></div>
+    <div id="burst" class="act"><span>Dash</span><i id="burst-cap"></i></div>
+    <div id="awaken" class="act"><span>Awaken</span><i id="awaken-cap"></i></div>
     <div id="swap" class="act"><span>Switch</span><i id="swap-cap"></i></div>
     <div id="touch" class="act"><span id="touch-name">Touch</span><i id="touch-cap"></i></div>
   </div>
@@ -55,7 +57,7 @@
     <div>
       <h2>Cross, touch a man, get home on one breath.</h2>
       <ol><li>Go over the middle line into their half, and past the baulk line.</li><li>Get close to one of the seven and touch him. He is out, and you have a point.</li><li>The rest try to hold you there. When a ring under you fills red, dodge at the last moment.</li><li>Get back over the middle line to keep your points. Caught? Push for that line and keep tapping Touch.</li></ol>
-      <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch</dt><dd data-way="touch"></dd><dt>Dodge</dt><dd data-way="dodge"></dd></dl>
+      <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch</dt><dd data-way="touch"></dd><dt>Dodge</dt><dd data-way="dodge"></dd><dt>Dash</dt><dd data-way="burst"></dd></dl>
       <p>When they raid, the same two buttons tackle and hop back.</p>
       <div class="row"><button id="guide" class="main">Guided raid</button><button id="drill" class="plain">Guided defence</button><button id="skip" class="plain">Skip</button></div>
     </div>
@@ -108,7 +110,7 @@
     <div class="card">
       <h2 id="pause-title">Paused</h2>
       <div class="cols">
-        <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch, tackle</dt><dd data-way="touch"></dd><dt>Dodge, hop back</dt><dd data-way="dodge"></dd><dt>Switch defender</dt><dd data-way="swap"></dd><dt>When held</dt><dd>Push for your line, keep pressing Touch</dd><dt>Pause</dt><dd class="keyed"></dd></dl>
+        <dl class="ways"><dt>Move</dt><dd data-way="move"></dd><dt>Touch, tackle</dt><dd data-way="touch"></dd><dt>Dodge, hop back</dt><dd data-way="dodge"></dd><dt>Dash</dt><dd data-way="burst"></dd><dt>Awaken</dt><dd data-way="awaken"></dd><dt>Switch defender</dt><dd data-way="swap"></dd><dt>When held</dt><dd>Push for your line, keep pressing Touch</dd><dt>Pause</dt><dd class="keyed"></dd></dl>
         <div class="set">
           <label>Sound<input id="volume" type="range" min="0" max="100"></label>
           <label>Music<input id="music" type="range" min="0" max="100"></label>

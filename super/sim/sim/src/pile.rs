@@ -1,6 +1,6 @@
 use crate::kinds::*;
 use crate::math::*;
-use crate::tune::T;
+use crate::tune::{T, TICK};
 use crate::world::*;
 
 impl Sim {
@@ -12,6 +12,7 @@ impl Sim {
         let r = self.p[ri];
         let p = &mut self.p[i];
         let hold = T.hold(p.tackle);
+        let dared = p.human;
         let sure = if p.human { p.odds } else { 0.0 };
         p.pull_t = 0.0;
         p.offset = (p.pos - r.pos).norm_or(-p.dir) * hold.offset;
@@ -38,11 +39,17 @@ impl Sim {
         r.lean = 0.0;
         r.buf_touch = 0;
         r.buf_dodge = 0;
+        r.burst_t = 0.0;
+        r.open_t = 0.0;
+        r.rushed = false;
         r.vel = r.vel * 0.35 + shove;
         if r.act != Act::Struggle {
             r.go(Act::Struggle);
         }
         self.hit_stop(T.stop_grab);
+        if dared {
+            self.stoke(i, T.fire[6]);
+        }
         let count = self.holders() as u8;
         self.emit(Event { count, ..e });
     }
@@ -123,7 +130,7 @@ impl Sim {
             }
             let p = &mut w.p[i];
             p.offset = p.offset.norm_or(v2(1.0, 0.0)) * T.hold(p.tackle).offset;
-            p.pos = p.pos.lerp(rpos + p.offset, 0.35);
+            p.pos = (p.pos + rvel * TICK).lerp(rpos + p.offset, 0.18);
             p.vel = rvel;
             p.yaw = turn(p.yaw, (-p.offset).yaw(), 0.2);
         }
@@ -146,6 +153,8 @@ impl Sim {
         r.running = r.wish.x < -0.3;
         r.go(Act::Move);
         self.grip = 0.0;
+        let me = self.raider as usize;
+        self.stoke(me, T.fire[5]);
         self.emit(Event { kind: EventKind::BreakFree, actor: self.w.raider as i8, target: NOBODY, count, pos, ..Event::default() });
     }
 }

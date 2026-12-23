@@ -151,6 +151,7 @@ impl Keeper {
                 stick,
                 touch: self.touch_for > 0,
                 dodge: self.dodge_for > 0,
+                ..Input::default()
             },
         )
     }

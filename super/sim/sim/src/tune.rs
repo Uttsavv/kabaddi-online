@@ -54,6 +54,8 @@ pub struct Level {
     pub bite: f32,
     /// Chance that a set man hops out of a touch thrown from full reach.
     pub slip: f32,
+    /// Chance that a set man goes to meet a dash that comes at him.
+    pub brace: f32,
     /// Chance that a mistake is punished at all.
     pub punish: f32,
     /// Chance that a second man goes with the first.
@@ -106,6 +108,37 @@ pub struct Tune {
     pub hand_reach: f32,
     pub foot_reach: f32,
     pub kick_from: f32,
+    /// At a run he reaches with the hand, however far.
+    pub kick_pace: f32,
+    /// A dash, with the seconds of safety a well timed dodge out of it gives, and seconds off balance after one nothing came of.
+    pub burst: Evade,
+    pub burst_open: f32,
+    /// What is left of his pace while he is.
+    pub burst_pace: f32,
+    pub burst_stamina: f32,
+    /// Breath it burns, how much farther a touch reaches out of it, and how much of a set man's chance to hop away is left.
+    pub burst_breath: f32,
+    pub burst_reach: f32,
+    pub burst_slip: f32,
+    pub brace_range: f32,
+    pub brace_windup: [f32; 2],
+    /// Last seconds of a dash in which a dodge comes out of it safe and free.
+    pub burst_dodge: f32,
+    pub wrong_foot: f32,
+    /// Seconds awake, and worn out after it, and how much faster and slower he is in each.
+    pub awake: f32,
+    pub weary: f32,
+    pub awake_pace: f32,
+    pub weary_pace: f32,
+    /// How fast breath goes while he is awake, how much wider the moment for a perfect dodge is, and how much of a tackle's miss chance is left.
+    pub awake_breath: f32,
+    pub awake_perfect: f32,
+    pub awake_hold: f32,
+    /// Grip a held man throws off by awakening.
+    pub awake_wrench: f32,
+    /// What a perfect dodge, a touch, one deep in their half, one out of a dash, the bonus, a broken hold, a hold and a touch slipped add to it.
+    pub fire: [f32; 8],
+
     pub feint_span: f32,
     pub feint_hit: f32,
     pub feint_sight: f32,
@@ -254,7 +287,28 @@ pub const GAME: Tune = Tune {
     touch_recover: [0.2, 0.5],
     hand_reach: 0.95,
     foot_reach: 1.15,
-    kick_from: 1.35,
+    kick_from: 1.42,
+    kick_pace: 3.4,
+    burst: Evade { span: 0.28, distance: 2.7, safe: 0.3 },
+    burst_open: 0.45,
+    burst_pace: 0.6,
+    burst_stamina: 0.26,
+    burst_breath: 1.5,
+    burst_reach: 0.45,
+    burst_slip: 0.8,
+    brace_range: 3.8,
+    brace_windup: [0.06, 0.24],
+    burst_dodge: 0.17,
+    wrong_foot: 3.2,
+    awake: 5.0,
+    weary: 3.0,
+    awake_pace: 1.16,
+    weary_pace: 0.8,
+    awake_breath: 2.0,
+    awake_perfect: 1.5,
+    awake_hold: 0.6,
+    awake_wrench: 0.35,
+    fire: [0.3, 0.12, 0.1, 0.16, 0.15, 0.3, 0.3, 0.2],
     feint_span: 0.34,
     feint_hit: 0.12,
     feint_sight: 3.6,
@@ -355,6 +409,7 @@ pub const GAME: Tune = Tune {
             aim_error: 0.12,
             bite: 1.6,
             slip: 0.9,
+            brace: 0.6,
             punish: 0.9,
             together: 0.45,
             join_delay: 0.9,
@@ -377,6 +432,7 @@ pub const GAME: Tune = Tune {
             aim_error: 0.08,
             bite: 1.0,
             slip: 0.9,
+            brace: 0.72,
             punish: 0.9,
             together: 0.55,
             join_delay: 0.75,
@@ -399,6 +455,7 @@ pub const GAME: Tune = Tune {
             aim_error: 0.05,
             bite: 0.82,
             slip: 0.84,
+            brace: 0.82,
             punish: 0.9,
             together: 0.52,
             join_delay: 0.62,

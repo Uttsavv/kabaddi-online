@@ -20,6 +20,11 @@ const V = new Vector3();
 /** The tackle odds in a word, shown under the name of the man he steers. */
 const ODDS = { no: '', risky: 'Risky', open: 'Open!' } as const;
 
+/** Stamina a dash takes, and metres from which one still reaches a man. */
+const DASH = { legs: 0.21, far: 4.4 } as const;
+/** Off balance, so a dash at him pays. */
+export const wobbly = (p: SimPlayer): boolean => p.onMat && (p.act === 'stagger' || p.act === 'whiff') && p.open === 1;
+
 /** Seconds each move is left alone before the next one takes its place. */
 const POP = 0.8;
 
@@ -86,7 +91,9 @@ export class Hud {
   private readonly odds = new Words(el('odds'));
   private onto = -1;
   private since = 0;
-  private readonly ready = { touch: new Flag(el('touch'), 'ready'), dodge: new Flag(el('dodge'), 'ready'), swap: new Flag(el('swap'), 'ready') };
+  private readonly ready = { touch: new Flag(el('touch'), 'ready'), dodge: new Flag(el('dodge'), 'ready'), burst: new Flag(el('burst'), 'ready'), awaken: new Flag(el('awaken'), 'ready'), swap: new Flag(el('swap'), 'ready') };
+  private readonly spent = new Flag(el('burst'), 'spent');
+  private readonly lit = new Flag(el('awaken'), 'lit');
   private readonly want = { moves: new Flag(el('moves'), 'want'), touch: new Flag(el('touch'), 'want'), dodge: new Flag(el('dodge'), 'want'), swap: new Flag(el('swap'), 'want') };
   private readonly men: readonly [HTMLElement[], HTMLElement[]];
 
@@ -96,6 +103,8 @@ export class Hud {
     writer.say('touch-cap', '{touch}');
     writer.say('dodge-cap', '{dodge}');
     writer.say('swap-cap', '{swap}');
+    writer.say('burst-cap', '{burst}');
+    writer.say('awaken-cap', '{awaken}');
     writer.say('free-how', 'Hold {back} and tap {touch}');
   }
 
@@ -184,7 +193,7 @@ export class Hud {
     this.bonus.set(v.bonusOn && !v.bonusTaken);
     this.double.set(v.superTackleOn);
     for (const p of v.players) this.men[p.side][p.side ? 6 - p.slot : p.slot].className = this.standing(p) ? '' : 'out';
-    for (const e of events) if (!guards && (e.kind === 'tag' || e.kind === 'bonus')) this.pop(e.x, e.kind === 'tag' ? e.y + 0.5 : 1.8, e.z, camera, width, height);
+    for (const e of events) if (!guards && (e.kind === 'tag' || e.kind === 'bonus' || e.kind === 'stray')) this.pop(e.x, e.kind === 'tag' ? e.y + 0.5 : 1.8, e.z, camera, width, height);
       else if (e.kind === 'tackleMiss' && guards && e.actor === v.me) replay(this.missed);
       else if (e.kind === 'raidEnd' && !match) this.root.classList.add('quiet');
     const odds = chance(me.hold), has = me.act === 'hold';
@@ -192,6 +201,12 @@ export class Hud {
     this.dodgeName.set(guards ? 'Hop back' : 'Dodge');
     this.ready.touch.set(live && line.want !== 'dodge' && (guards ? has || odds === 'open' : held || v.mark >= 0));
     this.ready.dodge.set(live && (guards ? v.mark === me.id : v.tackler >= 0));
+    const able = !me.weary && !me.winded && (me.awake || me.stamina >= DASH.legs);
+    this.spent.set(live && !able);
+    this.ready.burst.set(live && able && !guards && !held && v.players.some((p) => p.side !== me.side && wobbly(p) && Math.hypot(p.x - me.x, p.z - me.z) < DASH.far));
+    this.ready.awaken.set(live && v.fire >= 1);
+    this.lit.set(me.awake);
+    el('awaken').style.setProperty('--fire', v.fire.toFixed(2));
     this.ready.swap.set(live && line.want === 'swap');
     this.warn(v, me, live && !guards && !held, camera);
     this.name(v, me, guards, camera, width, height, dt);

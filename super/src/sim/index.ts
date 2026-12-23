@@ -38,6 +38,12 @@ export interface SimPlayer extends PlayerView {
   open: number;
   /** 0 to 1, how surely a tackle he started now would hold. 0 for the raider and his side. */
   hold: number;
+  burst: number;
+  /** 1 as a dash ends to 0 when he has his balance back. */
+  winded: number;
+  awake: boolean;
+  /** Worn out by an awakening. */
+  weary: boolean;
 }
 
 /** What carries over to the next raid of a run. Both teams are listed as slots on the mat. */
@@ -57,6 +63,8 @@ export interface SimView extends RaidView {
   lobbiesOpen: boolean;
   /** 0 to 1 while the raider pushes at a line he is about to step over. */
   lean: number;
+  /** 0 to 1 for the side of the person at this screen, 1 when he can awaken. */
+  fire: number;
   /** Whom a touch thrown now would go for, or -1 when it would be a feint. */
   mark: number;
   /** The man whose tackle arrives next, or -1. */
@@ -145,6 +153,7 @@ function blankPlayer(): SimPlayer {
   return {
     id: 0, side: 0, slot: 0, role: 'centre', link: -1, raider: false, human: false, onMat: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act: 'ready', actTime: 0,
     actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', aura: 0, intent: 0, stamina: 1, touched: false, spent: false, baiting: false, open: 0, hold: 0,
+    burst: 0, winded: 0, awake: false, weary: false,
   };
 }
 
@@ -152,7 +161,7 @@ function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, play: 'shape', bonusOn: false, superTackleOn: false, doOrDie: false, danger: 0,
     threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: 0, struggle: 0, score: [0, 0], raider: 0, raidNumber: 1, raids: 1, holders: 0,
-    lobbiesOpen: false, lean: 0, mark: -1, tackler: -1, stake: 0, lesson: 'wait', heading: 1, me: -1, relief: -1, clock: 0, half: 1, interval: false, extra: 0,
+    lobbiesOpen: false, lean: 0, fire: 0, mark: -1, tackler: -1, stake: 0, lesson: 'wait', heading: 1, me: -1, relief: -1, clock: 0, half: 1, interval: false, extra: 0,
     style: 'any', players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
@@ -191,7 +200,7 @@ type Field = keyof typeof READ;
 
 const PLACE = ['actor', 'x', 'z'] as const;
 const FIELDS = {
-  feint: PLACE, dodge: PLACE, leapOver: PLACE, dubki: PLACE, crossedMidline: PLACE, baulk: PLACE, bonus: PLACE,
+  feint: PLACE, dodge: PLACE, leapOver: PLACE, dubki: PLACE, crossedMidline: PLACE, baulk: PLACE, bonus: PLACE, burst: PLACE, awaken: PLACE, stray: PLACE,
   play: [...PLACE, 'play'],
   strike: [...PLACE, 'target', 'limb', 'power'],
   tag: [...PLACE, 'target', 'limb', 'power', 'combo', 'y', 'dirX', 'dirZ'],
@@ -306,7 +315,7 @@ export class Raid {
   }
 
   private control(id: number, i: Input): void {
-    this.sim.control(this.session, id, i.moveX, i.moveZ, (i.touch ? 1 : 0) | (i.dodge ? 2 : 0));
+    this.sim.control(this.session, id, i.moveX, i.moveZ, (i.touch ? 1 : 0) | (i.dodge ? 2 : 0) | (i.burst ? 4 : 0) | (i.awaken ? 8 : 0));
   }
 
   private advance(): void {
@@ -345,6 +354,7 @@ export class Raid {
     v.holders = d[H.holders];
     v.lobbiesOpen = d[H.lobbiesOpen] !== 0;
     v.lean = d[H.lean];
+    v.fire = d[this.options.humanSide === 1 ? H.fire1 : H.fire0];
     v.mark = d[H.mark];
     v.tackler = d[H.tackler];
     v.stake = d[H.stake];
@@ -426,4 +436,8 @@ function readPlayer(p: SimPlayer, d: Float32Array, at: number): void {
   p.baiting = d[at + P.baiting] !== 0;
   p.open = d[at + P.open];
   p.hold = d[at + P.hold];
+  p.burst = d[at + P.burst];
+  p.winded = d[at + P.winded];
+  p.awake = d[at + P.awake] !== 0;
+  p.weary = d[at + P.weary] !== 0;
 }

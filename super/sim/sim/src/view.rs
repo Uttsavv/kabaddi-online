@@ -65,9 +65,11 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "interval" => flag(out_w.interval),
     "extra" => out_w.extra,
     "style" => out_w.pilot.style as u8,
+    "fire0" => out_w.fire[0],
+    "fire1" => out_w.fire[1],
 });
 
-fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame, open: f32, hold: f32) {
+fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame, open: f32, hold: f32, awake: f32, weary: f32) {
     "id" => p.id,
     "side" => p.side,
     "slot" => p.slot,
@@ -99,6 +101,10 @@ fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame, open: f32, hold: f32) {
     "baiting" => flag(p.baiting),
     "open" => open,
     "hold" => hold,
+    "burst" => sat(p.burst_t / T.burst.span),
+    "winded" => sat(p.open_t / T.burst_open),
+    "awake" => awake,
+    "weary" => weary,
 });
 
 fields!(EVENT, EVENT_LEN, event(e: &Event, f: Frame) {
@@ -131,7 +137,9 @@ pub fn write(s: &Sim, out: &mut [f32; VIEW_LEN]) {
     head(out, s, f);
     for (i, p) in s.p.iter().enumerate() {
         let live = s.phase == Phase::Raid && p.side != s.raiding;
-        player(&mut out[PLAYERS_AT + i * PLAYER_LEN..], p, f, if live { s.opening(i) } else { 0.0 }, if live { s.hold_odds(i) } else { 0.0 });
+        let (awake, weary) = if s.awake == i as i8 { (s.awake_t / T.awake, s.weary_t / T.weary) } else { (0.0, 0.0) };
+        let (open, hold) = if live { (s.opening(i), s.hold_odds(i)) } else { (0.0, 0.0) };
+        player(&mut out[PLAYERS_AT + i * PLAYER_LEN..], p, f, open, hold, awake, weary);
     }
     out[EVENTS_AT] = s.event_count as f32;
     for (i, e) in s.events[..s.event_count].iter().enumerate() {

@@ -15,7 +15,7 @@ const module = await loadSim(readFileSync(path.join(root, 'assets/sim.wasm')));
 /** Mirrors `scripted` in super/tools/sim/src/lib.rs. */
 const scripted = (tick, k) => {
   const n = Math.imul(tick >> 3, 2654435761) + k >>> 0;
-  return { moveX: ((n >>> 3) % 5 - 2) / 2, moveZ: ((n >>> 9) % 5 - 2) / 2, touch: (n >>> 13) % 3 === 0, dodge: (n >>> 17) % 7 === 0 };
+  return { moveX: ((n >>> 3) % 5 - 2) / 2, moveZ: ((n >>> 9) % 5 - 2) / 2, touch: (n >>> 13) % 3 === 0, dodge: (n >>> 17) % 7 === 0, burst: (n >>> 21) % 9 === 0, awaken: (n >>> 24) % 5 === 0 };
 };
 
 const native = execFileSync('cargo', ['run', '-q', '--release', '-p', 'super-sim-tools', '--bin', 'golden'], { cwd: path.join(root, 'sim'), encoding: 'utf8' })

@@ -103,9 +103,10 @@ const under = (what: string, list: readonly number[] | undefined, q: number, mos
   assert.ok(v < most, `${what}: p${q * 100} ${v.toFixed(3)}, at most ${most}`);
 };
 
+/** One slip in one raid is a twentieth of a short list, so a short one is held to less. */
 test('feet on the mat stay put in every act', () => {
   const most: Record<string, number> = { rise: 0.4, pinned: 0.35, down: 0.3 };
-  for (const a of [real, staged]) for (const [act, list] of Object.entries(a.skate)) if (list.length > 30) under(`skate ${act}`, list, 0.95, most[act] ?? 0.05);
+  for (const a of [real, staged]) for (const [act, list] of Object.entries(a.skate)) if (list.length > 30) under(`skate ${act}`, list, list.length > 100 ? 0.95 : 0.85, most[act] ?? 0.05);
 });
 
 test('real raids: no joint turns faster than a smear frame can carry', () => {

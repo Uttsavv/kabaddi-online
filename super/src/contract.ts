@@ -68,6 +68,10 @@ export interface PlayerView {
   /** 0 calm to 1 about to launch a tackle. */
   intent: number;
   stamina: number;
+  /** 1 as a dash begins to 0 at its end. */
+  burst?: number;
+  /** Faster and harder to throw off for a few seconds, and worn out after. */
+  awake?: boolean;
 }
 
 export interface RaidView {
@@ -100,11 +104,13 @@ export interface RaidView {
   tags: number;
   struggle: number;
   score: readonly [number, number];
+  /** After a touch the lobbies are in play and the court is wider. */
+  lobbiesOpen?: boolean;
   players: readonly PlayerView[];
 }
 
 export type GameEvent =
-  | { kind: 'feint' | 'dodge' | 'leapOver' | 'dubki' | 'crossedMidline' | 'baulk' | 'bonus'; actor: number; x: number; z: number }
+  | { kind: 'feint' | 'dodge' | 'leapOver' | 'dubki' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst' | 'awaken'; actor: number; x: number; z: number }
   | { kind: 'strike'; actor: number; target: number; limb: Limb; power: number; x: number; z: number }
   | { kind: 'tag'; actor: number; target: number; limb: Limb; power: number; combo: number; x: number; y: number; z: number; dirX: number; dirZ: number }
   /** A dodge inside the last moment of a tackle. */
@@ -114,6 +120,8 @@ export type GameEvent =
   | { kind: 'breakFree'; actor: number; holders: number; x: number; z: number }
   | { kind: 'land'; actor: number; force: number; x: number; z: number }
   | { kind: 'play'; play: Play; actor: number; x: number; z: number }
+  /** A defender stepped off the court, so he is out and it is a point. */
+  | { kind: 'stray'; actor: number; x: number; z: number }
   | { kind: 'raidEnd'; result: 'escape' | 'caught' | 'breathless' | 'out' | 'empty'; points: number; side: Side; superRaid: boolean; superTackle: boolean };
 
 export interface Input {
@@ -124,6 +132,9 @@ export interface Input {
   touch: boolean;
   /** Dodge when he raids, hop back when he defends. */
   dodge: boolean;
+  /** A dash: fast, and off balance after it. */
+  burst?: boolean;
+  awaken?: boolean;
   /** Take over the best placed team mate. Only while defending. */
   swap?: boolean;
 }
