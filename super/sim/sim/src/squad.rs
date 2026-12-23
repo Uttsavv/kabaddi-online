@@ -101,7 +101,7 @@ impl Squad {
     pub(crate) fn stance(&self, at: V2, rank: usize) -> V2 {
         let loaded = self.guard == Guard::Loaded;
         let z = if loaded { self.load(at.z * self.thin / 3.4) * self.thin * 3.4 } else { at.z };
-        let row = if loaded && rank % 2 == 1 { 0.8 } else { 0.0 };
+        let row = if loaded && rank % 2 == 1 { 0.3 } else { 0.0 };
         v2((at.x + self.depth() + row).min(T.court.half_length - 0.6), z)
     }
 
@@ -502,11 +502,11 @@ impl Sim {
         }
         // They hold their set-up and let him walk into it; the bag only closes behind a man who is properly in.
         let set = if self.tags == 0 && !fleeing && !hunted { ramp(g.pos.x, 2.6, 1.7) * ramp(g.vel.x, 4.4, 3.2) } else { 0.0 };
-        let beat = self.time * 1.9 + i as f32 * 2.3;
+        let beat = self.time * 1.9 + me.slot as f32 * 0.5;
         let sway = v2(sin(beat * 0.7) * 0.6, sin(beat)) * T.guard_sway;
         to = to.lerp(b.post + v2(0.0, g.pos.z * T.guard_slide) + sway, set);
         // Bunched men fall to one strike, so they keep an arm's length and a half between them.
-        let spacing = T.spacing - 0.7 * set;
+        let spacing = T.spacing - 0.45 * set;
         for j in self.defenders() {
             let apart = me.pos - self.p[j].pos;
             if j != i && self.p[j].active() && apart.len() < spacing {

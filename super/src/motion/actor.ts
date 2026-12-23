@@ -137,6 +137,8 @@ export class Actor {
   /** The man he has hold of, or -1. */
   holds = -1;
   ring = 0;
+  /** Where each hand meets a neighbour's, and how firmly. */
+  readonly clasp = new Float64Array(8);
   /** How far down on the mat the hold has taken him: 0 on his feet, 1 on hands and knees. */
   private low = 0;
   private readonly press = new Float64Array(2);
@@ -793,7 +795,7 @@ export class Actor {
     this.legs(grounded, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
-    if (!lying) { this.nerve.head(b); this.nerve.hands(b, p, this.theta); }
+    if (!lying) { this.nerve.head(b); this.nerve.hands(b, p, this.theta); this.link(); }
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
@@ -1165,7 +1167,7 @@ export class Actor {
       this.bare[e * 2] = x; this.bare[e * 2 + 1] = z;
       const hop = barred[e] ? Math.min(0.07, Math.hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? Math.hypot(vx, vz) / dt : 0;
-      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' ? 0.4 : 0.05), 0, clamp(pace * 0.02, 0.045, 0.1)) : 0;
+      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, clamp(pace * 0.02, 0.045, 0.1)) : 0;
       this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? 0.012 : 0.03, dt);
       const wanted = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) - y;
       this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);
@@ -1357,6 +1359,16 @@ export class Actor {
     }
   }
 
+  private link() {
+    const b = this.body, { clasp } = this, back = 0.05 * b.scale;
+    for (let e = 0; e < 2; e++) {
+      const o = e * 4, w = clasp[o + 3], a = J.upperArmL + e * 4, h = (a + 2) * 3;
+      if (w < 0.02) continue;
+      const x = clasp[o] - b.p[a * 3], y = clasp[o + 1] - b.p[a * 3 + 1], z = clasp[o + 2] - b.p[a * 3 + 2], k = 1 - back / (Math.hypot(x, y, z) || 1);
+      b.limb(a, lerp(b.p[h], b.p[a * 3] + x * k, w), lerp(b.p[h + 1], b.p[a * 3 + 1] + y * k, w), lerp(b.p[h + 2], b.p[a * 3 + 2] + z * k, w), 0, -1, 0, 0.4 * w, 0.99);
+    }
+  }
+
   private letGo(dt: number) {
     const f = 1 - damp(0.05, dt), x = this.closing[0] + this.shove[0], z = this.closing[1] + this.shove[1];
     this.stoop *= f; this.closing[0] *= f; this.closing[1] *= f; this.shove[0] *= f; this.shove[1] *= f;
@@ -1518,7 +1530,7 @@ export class Actor {
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
-      if (p.act === 'hold') { curl = 0.95; spread = 0.3; thumb = 0.5; }
+      if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 0.95; spread = 0.3; thumb = 0.5; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
       h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k;
     }

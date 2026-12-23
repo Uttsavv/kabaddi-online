@@ -1,6 +1,7 @@
 import type { Pose, RaidView, Skeleton } from '../contract.ts';
 import { Actor, budget } from './actor.ts';
 import type { MotionDb } from './db.ts';
+import { link } from './link.ts';
 import { arrange } from './pile.ts';
 
 export { loadMotion, MotionDb } from './db.ts';
@@ -22,6 +23,7 @@ export class Choreographer {
     let held = -1;
     for (let i = 0; i < n; i++) if (raid.players[i].act === 'struggle' || raid.players[i].act === 'pinned') held = i;
     if (held >= 0) arrange(raid, actors, held, dt); else for (let i = 0; i < n; i++) if (raid.players[i].act !== 'hold') { actors[i].role = null; actors[i].holds = -1; }
+    link(raid, actors, dt);
     for (let i = 0; i < n; i++) if (raid.players[i].raider) actors[i].update(raid, raid.players[i], actors, dt);
     for (let i = 0; i < n; i++) if (!raid.players[i].raider) actors[i].update(raid, raid.players[i], actors, dt);
     return this.poses;
