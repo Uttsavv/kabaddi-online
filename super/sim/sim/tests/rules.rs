@@ -1042,12 +1042,14 @@ fn help_comes_quicker_than_the_first_tackle() {
     cross(&mut s);
     put(&mut s, 0, v2(4.0, 0.0));
     wind_up(&mut s, 9, v2(5.2, 0.0));
-    let first = s.p[9].act_span;
     assert!(has(&run(&mut s, &STILL, 40), EventKind::Grab));
+    let mut others = ROBOTS;
+    others[0] = STILL[0];
     let helper = (0..240).find_map(|_| {
-        run(&mut s, &STILL, 1);
+        run(&mut s, &others, 1);
         (7..14).find(|&i| s.p[i].act == Act::Windup)
     });
     let helper = helper.expect("nobody came to help");
-    assert!(s.p[helper].act_span < first * 0.8, "{} against {first}", s.p[helper].act_span);
+    let free = T.level(s.w.config.difficulty).windup * T.hold(s.p[helper].tackle).windup;
+    assert!(s.p[helper].act_span < free * 0.6, "{} against {free}", s.p[helper].act_span);
 }
