@@ -22,35 +22,33 @@
   <div id="alarm"></div>
   <div id="hud">
     <div id="score">
-      <div class="team"><div class="men"></div><b></b><em id="promised"></em></div>
+      <div class="team"><div class="men"></div><b></b><em id="points"></em><em id="promised"></em></div>
       <div id="raids"></div>
       <div class="team"><b></b><div class="men"></div></div>
     </div>
     <div id="breath" role="meter" aria-label="Breath" aria-valuemin="0" aria-valuemax="12"><b id="breath-count"></b><div><i id="breath-fill"></i></div></div>
-    <b id="points"></b>
     <div id="pop"><b>+1</b></div>
     <i id="foe"></i>
     <i id="way"></i>
     <div id="pull"><i id="pull-fill"></i></div>
     <div id="stick"><i id="nudge"></i><i id="knob"></i></div>
     <div id="evade" class="pad">
-      <svg viewBox="0 0 256 256"><path class="face" d="M2 262A254 254 0 0 1 79.6 73.4Q90.4 62.6 100.4 74.2L133.6 113Q143.4 124.6 132.6 135.4A176 176 0 0 0 80 262Z" />
-        <path class="read" pathLength="1" d="M-8 254A264 264 0 0 1 14.6 145.7" /><path class="read" pathLength="1" d="M18.4 137.8A264 264 0 0 1 83.9 55.9" /><path id="zone-left" pathLength="1" d="M-8 254A264 264 0 0 1 83.9 55.9" /></svg>
+      <svg viewBox="0 0 92 92"><circle class="face" cx="46" cy="46" r="44" /><circle class="read" pathLength="1" cx="46" cy="46" r="52" transform="rotate(98 46 46)" /><circle class="read" pathLength="1" cx="46" cy="46" r="52" transform="rotate(-82 46 46)" /><circle id="zone-left" pathLength="1" cx="46" cy="46" r="52" transform="rotate(-90 46 46)" /></svg>
       <svg class="icon" viewBox="0 0 24 24"><use></use></svg>
     </div>
     <div id="attack" class="pad">
-      <svg viewBox="0 0 168 168"><path class="face" d="M1.5 176V168A166.5 166.5 0 0 1 168 1.5H176V176Z" /><path id="charge" pathLength="1" d="M9 168A159 159 0 0 1 168 9" /><circle id="beat" cx="168" cy="168" r="152" /></svg>
+      <svg viewBox="0 0 124 124"><circle class="face" cx="62" cy="62" r="60" /><circle id="charge" pathLength="1" cx="62" cy="62" r="68" transform="rotate(-90 62 62)" /><circle id="beat" cx="62" cy="62" r="60" /></svg>
       <svg class="icon" viewBox="0 0 24 24"><use></use></svg>
     </div>
   </div>
-  <p id="said" role="status"></p>
   <section id="title">
-    <p id="chant" lang="hi">कबड्डी</p>
-    <button id="play">Play</button>
+    <h1><span lang="hi">कबड्डी</span> Super Raid</h1>
+    <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5Z" /></svg></button>
     <p class="keys">WASD to move. J or click to touch or grab, hold it to fake. Space or right click to dodge or block.</p>
   </section>
   <section id="after">
-    <button id="again">Next</button>
+    <p id="verdict" role="status"></p>
+    <button id="again" aria-label="Next match"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5Z" /></svg></button>
   </section>
   <div id="load"><div><i id="load-fill"></i></div><p id="load-note"></p></div>
 </div>

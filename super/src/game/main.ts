@@ -46,7 +46,7 @@ class Game {
   private readonly app = el('app');
   readonly stage: Stage;
   readonly controls: Controls;
-  readonly hud: Hud;
+  readonly hud = new Hud();
   readonly sound = new Sound();
   private readonly report = new Report();
   raid!: Raid;
@@ -72,7 +72,6 @@ class Game {
     const q = quality();
     this.stage = new Stage(el('view') as HTMLCanvasElement, q);
     this.controls = new Controls(el('field'));
-    this.hud = new Hud(this.stage.banner);
   }
 
   async load(progress: (share: number) => void): Promise<void> {
@@ -83,7 +82,6 @@ class Game {
     const [kit, motion, wasm] = await Promise.all([
       count(loadAthletes('assets/athletes', q)), count(bytes('assets/motion.bin')), count(bytes('assets/sim.wasm')),
       count(this.stage.load('assets/stage/')), count(this.sound.load('assets/sound/')),
-      document.fonts.load('800 100px Sofia'),
     ]);
     this.motion = loadMotion(motion);
     this.sim = await loadSim(new Uint8Array(wasm));
@@ -129,7 +127,6 @@ class Game {
     this.report.begin();
     this.controls.clear();
     this.hud.show(mode === 'play');
-    if (mode === 'demo') this.stage.banner.show({ text: 'SUPER RAID', at: 0.4, tall: 0.46, gap: 0.07 });
     document.body.dataset.mode = mode;
   }
 
@@ -206,10 +203,9 @@ class Game {
   private settle(us: number, them: number): void {
     const won = us > them;
     localStorage.setItem(RANK, String(won ? Math.min(LADDER.length - 1, this.rank + 1) : Math.max(Math.min(1, this.rank), this.rank - (us < them ? 1 : 0))));
-    const verdict = won ? 'YOU WIN' : us < them ? 'YOU LOSE' : 'LEVEL';
-    this.stage.banner.show({ text: verdict, tall: 0.5, at: 0.45 });
-    el('said').textContent = `${verdict}, ${us} to ${them}`;
-    el('again').textContent = won ? 'Next' : 'Again';
+    const verdict = won ? 'You win' : us < them ? 'You lose' : 'Level';
+    el('verdict').textContent = verdict;
+    el('again').ariaLabel = won ? 'Next match' : 'Play again';
     this.mode = 'after';
     document.body.dataset.mode = 'after';
   }
