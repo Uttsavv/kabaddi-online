@@ -26,9 +26,11 @@ const KNOWN = 'super.learned';
 type End = Extract<GameEvent, { kind: 'raidEnd' }>;
 type Words = readonly [title: string, sub: string];
 
-const TOUCH = 2.2, GRAB = 1.75, BREATH = 20, SQUAD = 7;
+const TOUCH = 2.2, GRAB = 1.75, BREATH = 12, SQUAD = 7;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
+/** A raider this near the middle line can step home before anyone gets a grip. */
+const SHALLOW = 1.4;
 const V = new Vector3();
 
 const outAt = (r: SimPlayer): 'side' | 'end' | 'short' => (Math.abs(r.x) >= COURT.halfLength - 0.1 ? 'end' : Math.abs(r.x) > 0.3 ? 'side' : 'short');
@@ -293,7 +295,7 @@ export class Hud {
     } else if (r.act === 'struggle') {
       if (self.act !== 'hold') { say = 'Grab on and help'; if (near) ask = 'attack'; }
     } else if (!knows('grab')) {
-      say = near ? 'Tap Grab when they reach or turn' : 'Move close to the raider';
+      say = near ? 'Tap Grab when they reach or turn' : !v.tags && Math.abs(r.x) < SHALLOW ? 'Hold back. Let them come in' : 'Move close to the raider';
       if (near && v.open > 0.3) ask = 'attack';
     } else if (!knows('block')) { say = 'Tap Block to cut off their way home'; if (v.tags) ask = 'evade'; }
     if (!say && raiding && v.phase === 'raid' && v.doOrDie && !v.tags && !v.bonusTaken) say = 'Touch someone or you are out';

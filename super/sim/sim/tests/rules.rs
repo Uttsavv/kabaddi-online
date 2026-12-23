@@ -198,9 +198,19 @@ fn a_defender_pulls_up_at_every_line() {
 #[test]
 fn breath_runs_out() {
     let mut s = quiet(Mode::Raid, 7);
-    let events = run(&mut s, &STILL, (T.breath * 60.0) as usize + 5);
+    let events = run(&mut s, &STILL, ((T.count_from + T.breath) * 60.0) as usize + 5);
     assert!(events.iter().any(|e| e.kind == EventKind::RaidEnd && e.outcome == Outcome::Breathless));
     assert_eq!(s.score, [0, 1]);
+}
+
+#[test]
+fn breath_waits_for_him_to_cross() {
+    let mut s = quiet(Mode::Raid, 7);
+    run(&mut s, &STILL, 120);
+    assert_eq!(s.breath, T.breath);
+    cross(&mut s);
+    run(&mut s, &STILL, 60);
+    assert!((T.breath - s.breath - 1.0).abs() < 0.1, "{} left", s.breath);
 }
 
 #[test]

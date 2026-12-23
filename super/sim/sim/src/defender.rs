@@ -60,6 +60,7 @@ impl Sim {
         let rpos = self.r().pos;
         let stand = self.fired_up() && self.p[i].active();
         let line = self.side_line();
+        let untested = raid && self.tags == 0 && !self.baulk && self.r().vel.x > -1.5;
         let side = self.p[i].side as usize;
         if raid && self.config.powers && self.p[i].buf_awaken > 0 && self.meter[side] >= 1.0 && matches!(self.p[i].act, Act::Move | Act::Windup) {
             self.rally(i);
@@ -98,7 +99,16 @@ impl Sim {
                 if line - p.pos.z.abs() < T.edge && stick.z * p.pos.z > 0.0 {
                     stick.z *= 0.2;
                 }
-                if p.pos.x < T.edge && stick.x < 0.0 || p.pos.x > T.court.half_length - T.edge && stick.x > 0.0 {
+                if stick.x < 0.0 {
+                    // Nobody meets him on his own doorstep: until he has touched someone they let him come in.
+                    stick.x *= if untested {
+                        ramp(p.pos.x, T.hold_back - 1.2, T.hold_back).max(0.1)
+                    } else if p.pos.x < T.edge {
+                        0.1
+                    } else {
+                        1.0
+                    };
+                } else if p.pos.x > T.court.half_length - T.edge {
                     stick.x *= 0.1;
                 }
                 locomote(p, stick, (rpos - p.pos).yaw(), &T.defender, if stand { T.stand_speed } else { 1.0 }, dt);

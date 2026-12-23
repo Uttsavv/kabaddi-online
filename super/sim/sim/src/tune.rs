@@ -119,6 +119,10 @@ pub struct Tune {
     pub set_late: f32,
 
     pub press_speed: f32,
+    /// How much of his pace a raider uses before his first touch, and how much less the defence attacks him until then.
+    pub wary: f32,
+    pub hold_back: f32,
+    pub untested: f32,
     /// Seconds to put the whole arm out, how far into that it reads as a touch, and who is near enough to fall for it.
     pub feint_time: f32,
     pub feint_sell: f32,
@@ -158,6 +162,8 @@ pub struct Tune {
     pub stand_flow: f32,
 
     pub breath: f32,
+    /// The count starts as he crosses, or after this long if he will not.
+    pub count_from: f32,
     pub feint_burn: f32,
     pub held_burn: f32,
     pub awake_burn: f32,
@@ -264,6 +270,8 @@ pub struct Tune {
     pub guard_load: f32,
     /// How far the set-up slides across with the raider before he is in.
     pub guard_slide: f32,
+    /// Nobody waits flat-footed: they drift this far to and fro.
+    pub guard_sway: f32,
     pub opening: f32,
     /// Every touch makes the rest come sooner and closer together.
     pub anger: f32,
@@ -323,6 +331,9 @@ pub const GAME: Tune = Tune {
     set_late: 0.7,
 
     press_speed: 0.85,
+    wary: 0.55,
+    hold_back: 3.6,
+    untested: 0.5,
     feint_time: 0.5,
     feint_sell: 0.6,
     feint_range: 3.2,
@@ -359,7 +370,8 @@ pub const GAME: Tune = Tune {
     stand_ticks: 26,
     stand_flow: 0.45,
 
-    breath: 20.0,
+    breath: 12.0,
+    count_from: 4.0,
     feint_burn: 1.4,
     held_burn: 1.3,
     awake_burn: 0.5,
@@ -391,7 +403,7 @@ pub const GAME: Tune = Tune {
     clasp_ticks: 4,
     walk_in_ticks: 9,
     sprint_depth: 2.6,
-    sprint_speed: 4.6,
+    sprint_speed: 3.4,
     quick_windup: 0.1,
     coil_from: 0.17,
     coil_time: 0.6,
@@ -459,7 +471,8 @@ pub const GAME: Tune = Tune {
     guard_shift: 1.0,
     guard_press: 1.5,
     guard_load: 0.64,
-    guard_slide: 0.25,
+    guard_slide: 0.4,
+    guard_sway: 0.55,
     opening: 7.0,
     anger: 0.55,
     rash: 1.4,
