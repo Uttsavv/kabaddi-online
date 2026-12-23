@@ -350,7 +350,7 @@ pub const GAME: Tune = Tune {
     evade_stamina: 0.26,
     stamina_regen: 0.27,
 
-    phantom_ticks: 34,
+    phantom_ticks: 54,
     phantom_flow: 0.25,
     phantom_raider: 0.82,
     phantom_safe: 0.4,
