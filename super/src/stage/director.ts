@@ -17,7 +17,7 @@ const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.95, shoulder: 0.5 } 
 const CLINCH = { height: 1.8, look: 0.45 } as const;
 
 /** While a reach hangs in the air the lens sinks to the height of the hand. */
-const STILL = { drop: 0.75, near: 0.5 } as const;
+const STILL = { drop: 0.75, near: 0.5, lift: 0.35 } as const;
 
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
 const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.8, lens: 52 } as const;
@@ -30,7 +30,10 @@ const ROUND = 2.1;
 /** How much of a sidestep the aim goes along with: at 1 the lens never turns. */
 const SLIDE = 0.85;
 
-export type ShotKind = 'awaken' | 'hero' | 'finale';
+/** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.9, gain: 0.8 } as const;
+
+export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
   kind: ShotKind;
   t: number;
@@ -46,6 +49,7 @@ interface Shot {
 
 const SPANS: Record<ShotKind, readonly [span: number, ease: number, leave: number, rank: number]> = {
   awaken: [0.62, 0, 0, 3],
+  clinch: [1e9, 0, 0, 2],
   hero: [1e9, 0, 0, 4],
   finale: [1e9, 0, 0, 5],
 };
@@ -119,6 +123,8 @@ export class Director {
   private readonly kickX = new Spring(0);
   private readonly kickZ = new Spring(0);
   private readonly blocked = new Float32Array(SEATS);
+  private heldFor = 0;
+  private low = 0;
   private trauma = 0;
   private lean = 0;
   private shot: Shot | null = null;
@@ -169,6 +175,7 @@ export class Director {
     this.shot = { kind, t: 0, span, ease, leave, subject: subject.id, side, yaw: 0, from: { ...this.was } };
     if (kind === 'finale') this.shot.side = Math.sign(Math.cos(raid.players.find((p) => p.act !== 'dejected')!.yaw));
     if (kind === 'hero') this.shot.yaw = this.stand(raid, subject, 3.7, null);
+    if (kind === 'clinch') this.shot.yaw = this.beside(raid, subject).yaw;
     if (kind === 'awaken') this.shot.yaw = this.stand(raid, subject, 2.4, null);
     if (ease === 0) this.cut = true;
   }
@@ -238,11 +245,32 @@ export class Director {
     for (const p of raid.players) {
       if (p.id === s.id) continue;
       const px = p.x + p.vx * lead, pz = p.z + p.vz * lead, dx = px - s.x, dz = pz - s.z;
-      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx), tall = stature(p) > 1.2 ? 1 : 0.35;
+      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx), tall = stature(p) > 1.2 && !(p.act === 'hold' && this.low > 0.5) ? 1 : 0.35;
       if (along > 0.3 && along < d) cost += tall * clamp(1.25 - across / (0.62 + 0.25 * (along / d)), 0, 1) * (0.8 + 0.5 * (along / d));
       cost += tall * 0.9 * clamp(room - Math.hypot(px - lx, pz - lz), 0, 1);
     }
     return cost + Math.max(0, Math.abs(lx) - RULES.boundX) * 2 + Math.max(0, Math.abs(lz) - 6.9) * 3;
+  }
+
+  /** The bearing, to either side of the way home, from which the fewest backs hide a held man. */
+  private beside(raid: RaidView, r: PlayerView, now = NaN): { yaw: number; cost: number; here: number } {
+    const home = this.attack > 0 ? Math.PI : 0;
+    const price = (a: number) => this.crowding(raid, r, Math.cos(a), Math.sin(a), SIDE.near, 0, 1.1) + 0.5 * Math.abs(Math.abs(wrap(a - home)) - 1.25);
+    let yaw = home + 1.25, cost = Infinity;
+    for (const side of [1, -1]) for (let k = 0; k < 7; k++) {
+      const a = home + side * (0.75 + k * 0.17), c = price(a);
+      if (c < cost) { cost = c; yaw = a; }
+    }
+    return { yaw, cost, here: Number.isNaN(now) ? cost : price(now) };
+  }
+
+  /** Cuts to the struggle once the grip has been seen to land, and back the moment he is loose. */
+  private clinch(raid: RaidView, r: PlayerView, me: PlayerView | null, dt: number): void {
+    this.low = raid.low;
+    const held = r.act === 'struggle' && raid.phase === 'raid' && (!me || me.act === 'hold');
+    this.heldFor = held ? this.heldFor + dt : 0;
+    if (this.heldFor > SIDE.after) this.play('clinch', r, raid);
+    else if (this.shot?.kind === 'clinch' && !held && raid.phase === 'raid') { this.shot = null; this.cut = true; }
   }
 
   /** Bearing from a subject to the best place for a portrait: his face, his side behind him, nobody in the way. */
@@ -283,6 +311,7 @@ export class Director {
     const me = this.guard(raid, r);
     if (me) this.cover(me, r, dt);
     else this.rig(raid, r, dt);
+    this.clinch(raid, r, me, dt);
     if (raid.phase === 'over' && !this.finale) {
       this.finale = true;
       if (raid.players.every((p) => p.onMat)) this.play('finale', r, raid);
@@ -387,9 +416,9 @@ export class Director {
     if (slack > 0.9) { this.fx.x = r.x + (gx * 0.9) / slack; this.fz.x = r.z + (gz * 0.9) / slack; }
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
-    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.3, 5.1, 6.7) - 0.1 * brink;
+    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.3, 5.1, 6.7) * (raid.zone > 0 ? 0.75 : 1) - 0.1 * brink;
     const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind + (r.awake ? 0.2 : 0);
-    const sink = this.sink.to(raid.still && raid.phase === 'raid' && !held ? 1 : 0, raid.still ? 9 : 4, dt);
+    const sink = this.sink.to(raid.phase !== 'raid' || held ? 0 : raid.still ? 1 : raid.zone > 0 ? 0.8 : 0, raid.still ? 9 : 4, dt);
     this.dist.to(pack + (away - pack) * home, 4.5 + 3 * home, dt);
     this.height.to(PLAY.height + (held ? CLINCH.height - PLAY.height : 0.7) * home + (held ? 0.35 : 0.95) * Math.min(1, behind), 4.5 + 2.5 * home, dt);
     this.lens.to(50 + this.rush * 5 + home * (held ? -3 : 4) + (r.awake ? 3 : 0), 6, dt);
@@ -406,7 +435,7 @@ export class Director {
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
     const a = this.ahead.x;
-    this.look.set(this.fx.x + fwX * a + rtX * off * SLIDE + kx, this.lookY.x + y, this.fz.x + fwZ * a + rtZ * off * SLIDE + kz);
+    this.look.set(this.fx.x + fwX * a + rtX * off * SLIDE + kx, this.lookY.x + y + STILL.lift * sink, this.fz.x + fwZ * a + rtZ * off * SLIDE + kz);
     this.fov = this.lens.x + kl;
     this.roll = this.tilt.x + kr;
     this.hold(r);
@@ -492,6 +521,17 @@ export class Director {
         fov = 50 - 4 * k; roll = s.side * (0.09 - 0.04 * k);
         break;
       }
+      case 'clinch': {
+        if (s.t > SIDE.stay && raid.phase === 'raid') {
+          const next = this.beside(raid, subject, s.yaw);
+          if (next.cost < next.here - SIDE.gain) { s.yaw = next.yaw; s.t = 0; this.cut = true; }
+        }
+        const d = SIDE.far + (SIDE.near - SIDE.far) * smooth(0, 1.6, s.t), x = subject.x - this.attack * SIDE.home, low = raid.low;
+        p.set(x + Math.cos(s.yaw) * d, SIDE.high + (SIDE.low - SIDE.high) * low, subject.z + Math.sin(s.yaw) * d);
+        l.set(x, SIDE.chest + (SIDE.floor - SIDE.chest) * low, subject.z);
+        fov = 46;
+        break;
+      }
       case 'finale': {
         const push = 1 - Math.exp(-s.t * 0.35), drift = Math.sin(s.t * 0.22) * 0.9;
         p.set((7.4 - 1.5 * push) * s.side, 1.0 + 0.15 * push, drift);
@@ -528,7 +568,7 @@ export class Director {
     let s = r;
     if (this.shot) for (const q of P) if (q.id === this.shot.subject) s = q;
     const dx = s.x - p.x, dz = s.z - p.z, run = Math.max(0.1, Math.hypot(dx, dz)), ux = dx / run, uz = dz / run;
-    const chest = (stature(s) > 1.2 ? 1.25 : 0.4) + s.y, play = this.shot?.kind !== 'hero', caught = P.some((q) => q.raider && q.act === 'struggle');
+    const chest = (stature(s) > 1.2 ? 1.25 : 0.4) + s.y, play = this.shot?.kind !== 'hero' && this.shot?.kind !== 'clinch', caught = P.some((q) => q.raider && q.act === 'struggle');
     for (let i = 0; i < P.length && i < SEATS; i++) {
       const q = P[i]!;
       if (q === s || (q.raider && play)) { this.veil[i] = 0; continue; }

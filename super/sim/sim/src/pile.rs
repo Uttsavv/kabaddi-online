@@ -39,6 +39,7 @@ impl Sim {
         if first {
             self.grip = T.grip_start + firm - if late { 0.1 } else { 0.0 };
             self.held_t = 0.0;
+            self.flat = 0.0;
             self.hang();
             self.fall_at = hold.fall * if own { T.own_fall } else { 1.0 };
             self.heave_t = T.heave_lead;
@@ -50,7 +51,7 @@ impl Sim {
         let r = &mut self.p[ri];
         r.live = false;
         r.y = 0.0;
-        r.vel = r.vel * T.drag_keep + shove;
+        r.vel = r.vel * T.drag_keep + shove + if first { V2::ZERO } else { v2(T.join_haul * ramp(r.pos.x, 3.5, 1.5), 0.0) };
         if r.act != Act::Struggle {
             r.go(Act::Struggle);
         }
@@ -103,10 +104,12 @@ impl Sim {
         }
         let r = self.p[ri];
         self.held_t += dt;
+        self.flat = sat(self.flat + if n > 1.0 { dt } else { -dt } / T.flat_time);
         self.heave_t += dt;
         let away = -(centre.norm_or(V2::ZERO));
         let home = v2(-1.0, 0.0);
-        let stick = r.wish;
+        // The lens leaves his back while he is held, so any push on the stick is a pull for home.
+        let stick = if r.human && r.wish.len() > 0.3 { home * r.wish.len() } else { r.wish };
         // Pulling against the hold loosens it; pulling into it only tires you.
         let angle = stick.dot((away * 0.5 + home).norm_or(home));
         let tired = 0.55 + 0.45 * r.stamina;

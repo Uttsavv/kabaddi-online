@@ -167,6 +167,7 @@ wire! {
         pub chain_t: f32,
         pub grip: f32,
         pub held_t: f32,
+        pub flat: f32,
         pub heave_t: f32,
         pub low: f32,
         pub fall_at: f32,
