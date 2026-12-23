@@ -63,6 +63,7 @@ class Game {
   private seed = Number(query.get('seed')) || (Date.now() & 0xffffff);
   private readonly happened: GameEvent[] = [];
   private readonly gaze = new Vector3();
+  private touched = -1;
   private readonly spot = new Vector2();
   private readonly ahead = new Vector2();
   paused = false;
@@ -114,6 +115,7 @@ class Game {
 
   start(mode: 'demo' | 'play'): void {
     this.mode = mode;
+    this.touched = -1;
     const human = mode === 'play' && !query.has('auto');
     const [difficulty, raiderSkill] = LADDER[mode === 'demo' ? LADDER.length - 1 : this.rank]!;
     this.raid?.dispose();
@@ -174,6 +176,12 @@ class Game {
     stage.target = cue?.target ?? -1;
     const foe = v.players[v.raider]!, up = (poses[v.raider]?.world[JOINT.head + 1] ?? 1.6) + 0.42;
     this.hud.follow(cue !== null && v.phase === 'raid' && !foe.human && stage.project(foe.x, up, foe.z, this.spot) ? this.spot : null, this.width, this.height);
+    for (const e of this.happened) if (e.kind === 'tag' && cue && v.players[e.actor]?.human) { this.touched = e.target; this.hud.pop(); }
+    const hit = v.players[this.touched];
+    if (hit) {
+      const seen = v.phase === 'raid' && stage.project(hit.x, (poses[hit.id]?.world[JOINT.head + 1] ?? 1.6) + 0.2, hit.z, this.spot);
+      this.hud.popAt(seen ? this.spot : null, this.width, this.height);
+    }
     this.guide(cue?.way ?? null);
     this.finish();
     if (draw) stage.render();
