@@ -71,6 +71,13 @@ export const EFFECTS: readonly Effect[] = [
       .at(0.76, () => { s.flow = 1; });
     return { focus: 0, length: 1.7 };
   }) },
+  { id: 'zone', name: 'The Zone', group: 'Evade', note: 'Two clean dodges in a raid: the hall goes black and everyone but him slows down.', at: 0.6, script: make((s, say) => {
+    const r = s.add(0, 0, 0, true), f = s.add(2.1, 0.2, Math.PI, false, watch(r));
+    s.at(0.1, () => s.windup(f, 'waist', r, 0.3))
+      .at(0.5, () => { s.evade(r, 'dodge', 0.2, 1, true); s.zone = 200; say({ kind: 'zone', actor: 0, x: r.x, z: r.z }); })
+      .at(2.4, () => { s.zone = 0; });
+    return { focus: 0, length: 3 };
+  }) },
   { id: 'awaken', name: 'Awaken', group: 'Awaken', note: 'The burst when he turns it on.', script: make((s) => {
     const r = s.add(0, 0, 0, true);
     s.at(0.25, () => { s.begin(r, 'awaken', 0.55, 0.3); r.awake = true; });
@@ -121,5 +128,5 @@ export const EFFECTS: readonly Effect[] = [
 export const SHOWS: Record<Kind, string> = {
   feint: 'feint', bite: 'bite', awaken: 'awaken', dodge: 'dodge', leapOver: 'leap', crossedMidline: 'lines', baulk: 'lines', bonus: 'lines', burst: 'burst', strike: 'touch', tag: 'touch',
   phantom: 'phantom',
-  zone: 'phantom', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
+  zone: 'zone', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
 };
