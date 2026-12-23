@@ -47,6 +47,8 @@ export class Audit {
   readonly bump: Table = {};
   /** How far past the line the fingers of a man who is still held go. */
   readonly past: Table = {};
+  /** Hips of a man with two or more on him, once he is down. */
+  readonly piled: Table = {};
   readonly worst: Record<string, Worst[]> = {};
   ticks = 0;
 
@@ -108,6 +110,7 @@ export class Audit {
       const held = raid.players.filter((p) => p.act === 'struggle' || p.act === 'pinned'), holders = raid.players.filter((p) => p.act === 'hold' && p.actTime > 0.2);
       if (held.length && held[0].actTime > 0.15) {
         const w = troupe.actors[held[0].id].body.pose.world, side = raid.raidingSide === 0 ? 1 : -1, far = Math.max(...REACHES.map((b) => -w[at[b] * 3] * side));
+        if (raid.low >= 1 && holders.length > 1) add(this.piled, held[0].act, w[1]);
         add(this.past, held[0].act, far); this.note('past', far, `${label}@${tick} ${held[0].act} ${raid.low.toFixed(2)}`);
       }
       if (held.length) for (const [k, h] of holders.entries()) {
@@ -147,6 +150,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'tall', 'life', 'fly', 'past'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'tall', 'life', 'fly', 'past', 'piled'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }

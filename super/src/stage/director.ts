@@ -427,7 +427,7 @@ export class Director {
     if (slack > 0.9) { this.fx.x = r.x + (gx * 0.9) / slack; this.fz.x = r.z + (gz * 0.9) / slack; }
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
-    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.3, 5.1, 6.7) * (raid.zone > 0 ? 0.75 : 1) - 0.1 * brink;
+    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.1, 4.9, 5.8) * (raid.zone > 0 ? 0.75 : 1) - 0.1 * brink;
     const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind + (r.awake ? 0.2 : 0);
     const sink = this.sink.to(raid.phase !== 'raid' || held ? 0 : raid.still ? 1 : raid.zone > 0 ? 0.8 : 0, raid.still ? 9 : 4, dt);
     this.dist.to(pack + (away - pack) * home, 4.5 + 3 * home, dt);
