@@ -96,6 +96,7 @@ export class Audit {
               add(this.life, who, (g('handL') + g('handR') + g('head')) / 3);
             }
           }
+          if (raid.phase === 'raid' && (p.act === 'down' || p.act === 'rise')) add(this.fly, 'floored', 1);
           if (p.act === 'blown') { add(this.fly, 'hips', w[1]); add(this.fly, 'top', Math.max(...['head', 'footL', 'footR', 'handL', 'handR'].map((b) => w[at[b as Bone] * 3 + 1]))); add(this.fly, 'inverted', w[at.hips * 3 + 1] - w[at.head * 3 + 1] > 0.35 && w[1] > 0.9 ? 1 : 0); }
         }
         rot[i].set(pose.rot); o.set(w); w0.x = p.x; w0.z = p.z; w0.act = p.act;

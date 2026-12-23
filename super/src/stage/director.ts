@@ -16,11 +16,10 @@ const PLAY = { back: 4.5, height: 3.4, ahead: 2.1, look: 0.35 } as const;
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
 const GUARD = { back: 4.9, height: 3.7, ahead: 2.4, look: 0.2, lens: 52 } as const;
 
-export const INTRO = 1.0;
 const SEATS = 16;
 const SWINGS = 13;
 
-export type ShotKind = 'opening' | 'awaken' | 'hero';
+export type ShotKind = 'awaken' | 'hero';
 interface Shot {
   kind: ShotKind;
   t: number;
@@ -35,7 +34,6 @@ interface Shot {
 }
 
 const SPANS: Record<ShotKind, readonly [span: number, ease: number, leave: number, rank: number]> = {
-  opening: [INTRO, 0, 0, 1],
   awaken: [0.62, 0, 0, 3],
   hero: [1e9, 0, 0, 4],
 };
@@ -152,10 +150,6 @@ export class Director {
     if (this.shot && (this.shot.kind === kind || SPANS[this.shot.kind][3] > rank)) return;
     const side = this.openSide(raid, subject);
     this.shot = { kind, t: 0, span, ease, leave, subject: subject.id, side, yaw: 0, from: { ...this.was } };
-    if (kind === 'opening') {
-      const cost = (z: number) => this.crowding(raid, subject, -this.attack * 0.94, z * this.attack * 0.35, 3.8, 0);
-      this.shot.side = cost(1) <= cost(-1) ? 1 : -1;
-    }
     if (kind === 'hero') this.shot.yaw = this.stand(raid, subject, 3.7, null);
     if (kind === 'awaken') this.shot.yaw = this.stand(raid, subject, 2.4, null);
     if (ease === 0) this.cut = true;
@@ -328,7 +322,7 @@ export class Director {
     if (me) {
       const face = -this.attack;
       set(this.fx, me.x - face * clamp((me.x - r.x) * face, 0, 2.4)); set(this.fz, me.z + clamp((r.z - me.z) * 0.45, -1.8, 1.8)); set(this.dist, GUARD.back); set(this.height, GUARD.height); set(this.lens, GUARD.lens); set(this.lookY, GUARD.look); set(this.ahead, GUARD.ahead);
-    } else if (raid.phase === 'intro') this.play('opening', r, raid);
+    }
   }
 
   private rig(raid: RaidView, r: PlayerView, dt: number): void {
@@ -439,10 +433,10 @@ export class Director {
 
   private stage(raid: RaidView, r: PlayerView, dt: number): void {
     const s = this.shot;
-    this.focus = damp(this.focus, s?.kind === 'hero' || s?.kind === 'awaken' ? 1 : s?.kind === 'opening' ? 0.5 : 0, this.cut ? 1e3 : 6, dt);
+    this.focus = damp(this.focus, s?.kind === 'hero' || s?.kind === 'awaken' ? 1 : 0, this.cut ? 1e3 : 6, dt);
     if (!s) return;
     s.t += dt;
-    if (s.t >= s.span || (s.kind === 'opening' && raid.phase !== 'intro' && s.t > s.span * 0.9)) {
+    if (s.t >= s.span) {
       if (s.kind === 'awaken') this.cut = true;
       this.shot = null;
       return;
@@ -452,17 +446,6 @@ export class Director {
     const p = A, l = B, k = s.t / s.span, up = Math.max(0, subject.y) * 0.6;
     let fov = 46, roll = 0, w = 1;
     switch (s.kind) {
-      case 'opening': {
-        // Low and long behind him, up past the shoulder until the seven fill the lens, then settling into the play view.
-        const f = this.yaw, fx = Math.cos(f), fz = Math.sin(f), rx = -fz, rz = fx;
-        const rise = smooth(0, 0.62, k), settle = smooth(0.5, 1, k);
-        const back = 3.6 - 2.05 * rise, side = s.side * (1.35 - 0.65 * rise) * (1 - settle) , y = 0.42 + 1.1 * rise;
-        p.set(subject.x - fx * back + rx * side, y, subject.z - fz * back + rz * side);
-        l.set(subject.x + fx * 5, 1.35 - 0.25 * rise, subject.z + fz * 5 - rz * 0.1);
-        fov = 33 + 6 * rise; roll = s.side * 0.07 * (1 - rise);
-        w = 1 - settle;
-        break;
-      }
       case 'awaken': {
         const a = s.yaw - s.side * 0.2 * k, d = 2.7 - 0.45 * smooth(0, 1, k);
         p.set(subject.x + Math.cos(a) * d, 0.45 + 0.1 * k, subject.z + Math.sin(a) * d);

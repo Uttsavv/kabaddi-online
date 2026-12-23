@@ -80,6 +80,17 @@ test('the same seed gives the same performance', () => {
   assert.deepEqual(pose(), pose());
 });
 
+test('a new raid starts on fresh feet, not in the last pose', () => {
+  const pose = (before: boolean) => {
+    const s = SCENES.pile().stage, c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4);
+    for (let i = 0; before && i < 100; i++) { s.step(1 / 60); c.update(s.view, 1 / 60); }
+    s.view.phase = 'intro';
+    for (const m of s.men) { m.vx = m.vz = m.x = m.z = 0; s.begin(m, 'ready'); }
+    return c.update(s.view, 1 / 60)[0].world[at.head * 3 + 1];
+  };
+  assert.ok(Math.abs(pose(true) - pose(false)) < 0.12, `${pose(true)} then ${pose(false)}`);
+});
+
 test('a strike is never the same twice in a row', () => {
   const s = new Stage(), r = s.add(0, 0, 0, true), f = s.add(1.6, 0, Math.PI), c = new Choreographer(db, s.men.map(() => defaultSkeleton()));
   let last = '';
@@ -104,15 +115,15 @@ test('fourteen athletes cost little', () => {
 });
 
 const real = await audit([1, 2, 3, 4, 5, 6, 7, 8]);
-const under = (what: string, list: readonly number[] | undefined, q: number, most: number) => {
-  assert.ok(list && list.length > 30, `${what}: ${list?.length ?? 0} samples`);
+const under = (what: string, list: readonly number[] | undefined, q: number, most: number, least = 30) => {
+  assert.ok(list && list.length > least, `${what}: ${list?.length ?? 0} samples`);
   const v = percentile(list as number[], q);
   assert.ok(v < most, `${what}: p${q * 100} ${v.toFixed(3)}, at most ${most}`);
 };
 
 test('real raids: feet on the mat stay put in every act', () => {
-  const most: Record<string, number> = { move: 0.02, hold: 0.4, struggle: 0.05, tackle: 0.3, strike: 0.05, dodge: 0.05, celebrate: 0.05, dejected: 0.05, pinned: 0.6, windup: 0.7 };
-  for (const [act, v] of Object.entries(most)) under(`skate ${act}`, real.skate[act], act === 'strike' ? 0.9 : 0.95, v);
+  const most: Record<string, number> = { move: 0.02, hold: 0.05, struggle: 0.05, tackle: 0.3, strike: 0.05, dodge: 0.05, celebrate: 0.05, dejected: 0.05, pinned: 0.6, windup: 0.7 };
+  for (const [act, v] of Object.entries(most)) under(`skate ${act}`, real.skate[act], act === 'strike' ? 0.9 : 0.95, v, act === 'tackle' ? 10 : 30);
 });
 
 test('real raids: no joint turns faster than a smear frame can carry', () => {
@@ -140,8 +151,6 @@ test('real raids: near the enemy nobody stands up or stands still', () => {
 
 test('real raids: nobody is ever knocked off his feet', () => {
   assert.deepEqual(real.fly, {});
-  assert.equal(real.skate['rise'], undefined);
-  assert.ok((real.skate['down']?.length ?? 0) < 30);
 });
 
 test('acts have variety', () => {

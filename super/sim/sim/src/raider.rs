@@ -228,26 +228,25 @@ impl Sim {
             }
             let gap = d.pos - r.pos;
             let dist = gap.len();
-            let score = dist + wrap(gap.yaw() - yaw).abs() * 0.9 - d.intent * 0.5;
+            let score = dist + wrap(gap.yaw() - yaw).abs() * 0.9 - d.intent * 0.5 - if r.facing_at == i as i8 { 0.7 } else { 0.0 };
             if dist < T.focus_range && score < best {
                 best = score;
-                focus = Some(gap.yaw());
+                focus = Some((i, gap.yaw()));
             }
         }
+        let turned = r.turned;
+        self.rm().facing_at = focus.map_or(NOBODY, |(i, _)| i as i8);
         let push = stick.len();
-        let Some(focus) = focus else {
+        let Some((_, focus)) = focus else {
             return if push > 0.15 { stick.yaw() } else { yaw };
         };
         if push < 0.15 {
             return focus;
         }
         let off = wrap(stick.yaw() - focus);
-        match off.abs() {
-            a if a < 0.8 => wrap(focus + off * 0.6),
-            a if a < 2.0 => wrap(focus + off * 0.65),
-            _ if push > 0.72 => stick.yaw(),
-            _ => focus,
-        }
+        let turned = push > if turned { 0.6 } else { 0.72 } && off.abs() > if turned { 1.5 } else { 2.0 };
+        self.rm().turned = turned;
+        if turned { stick.yaw() } else { wrap(focus + off * lerp(0.62, 0.0, ramp(off.abs(), 1.6, 2.6))) }
     }
 
     fn raider_choices(&mut self) -> bool {

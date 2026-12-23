@@ -6,7 +6,10 @@ use crate::world::*;
 pub(crate) fn locomote(p: &mut Player, stick: V2, face: f32, gait: &Gait, boost: f32, dt: f32) {
     let stick = stick.clamp_len(1.0);
     let speed = p.vel.len();
-    p.yaw = turn(p.yaw, face, lerp(gait.turn_still, gait.turn_run, sat(speed / gait.forward)) * dt);
+    let most = lerp(gait.turn_still, gait.turn_run, sat(speed / gait.forward));
+    let spin = (wrap(face - p.yaw) * T.turn_ease).clamp(-most, most);
+    p.spin = toward(p.spin, spin, T.turn_accel * dt);
+    p.yaw = wrap(p.yaw + p.spin * dt);
     let way = stick.norm_or(V2::ZERO);
     let c = way.dot(p.facing());
     let top = if c >= 0.0 { lerp(gait.side, gait.forward, c * c) } else { lerp(gait.side, gait.back, c * c) };

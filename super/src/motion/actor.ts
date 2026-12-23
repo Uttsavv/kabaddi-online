@@ -114,6 +114,8 @@ export class Actor {
   private readonly barred = new Uint8Array(2);
   /** Planted feet that the leg can no longer reach. */
   private readonly strained = new Uint8Array(2);
+  /** Seconds before a foot that could not reach its hold on the mat tries again. */
+  private readonly tired = new Float64Array(2);
   private readonly lock = new Float64Array(4);
   /** Where the clip alone had the feet last frame. */
   private readonly bare = new Float64Array(4);
@@ -135,6 +137,7 @@ export class Actor {
   /** How far the body stands from where the simulation has it: a planted hand or foot, or a place in the pile, outranks the root. */
   private driftX = 0;
   private driftZ = 0;
+  private phase: RaidView['phase'] | null = null;
   private strayX = 0;
   private strayZ = 0;
   private rootX = 0;
@@ -219,7 +222,8 @@ export class Actor {
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
     const rootTheta = this.stance(p, dt);
-    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9;
+    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || (raid.phase === 'intro' && this.phase !== 'intro');
+    this.phase = raid.phase;
     this.rootX = p.x; this.rootZ = p.z;
     if (jumped) this.driftX = this.driftZ = 0;
     this.clock += dt;
@@ -588,8 +592,9 @@ export class Actor {
         return;
       case 'hold': case 'struggle': {
         const v = speed;
-        this.stride += (clamp(v / 0.8, 0.7, 1.4) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
-        this.cycle(dt, clamp(0.65 + v * 0.6, 0.65, 1.7));
+        const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
+        this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
+        this.cycle(dt, lerp(clamp(0.65 + v * 0.6, 0.65, 1.7), 0.1, still));
         this.facing = this.theta;
         return;
       }
@@ -930,6 +935,8 @@ export class Actor {
   private pushSide = 0;
   private pushTurn = 0;
   private readonly pushWeight = new Float64Array(2);
+  /** Where his two hands are shoving, from the hips. */
+  private readonly shoving = new Float64Array(6);
 
   /** One hand shoves the nearest holder off, the other claws for the line. */
   private wrestle(raid: RaidView, others: readonly Actor[], dt: number) {
@@ -955,7 +962,9 @@ export class Actor {
       const cx = b.p[a * 3] + fx * out + lx * m * 0.08, cy = b.p[a * 3 + 1] + b.arm * (0.02 - 0.2 * beat), cz = b.p[a * 3 + 2] + fz * out + lz * m * 0.08;
       const s = J.neck * 3, gx = b.p[0] - o[s], gz = b.p[2] - o[s + 2], gl = Math.hypot(gx, gz) || 1;
       const k = push[e], x = lerp(cx, o[s] + (gx / gl) * 0.1, k), y = lerp(cy, o[s + 1] + 0.06 + 0.03 * beat, k), z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k), w = this.wrestleWeight * lerp(0.72, 0.92, k);
-      b.limb(a, lerp(b.p[h], x, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], z, w), lx * m, -0.6, lz * m, 0.5 * w, 0.985);
+      const at = this.shoving, i = e * 3, ease = this.wrestleWeight < 0.1 ? 1 : damp(0.045, dt);
+      at[i] += (x - b.p[0] - at[i]) * ease; at[i + 1] += (y - b.p[1] - at[i + 1]) * ease; at[i + 2] += (z - b.p[2] - at[i + 2]) * ease;
+      b.limb(a, lerp(b.p[h], b.p[0] + at[i], w), lerp(b.p[h + 1], b.p[1] + at[i + 1], w), lerp(b.p[h + 2], b.p[2] + at[i + 2], w), lx * m, -0.6, lz * m, 0.5 * w, 0.985);
     }
   }
 
@@ -1075,11 +1084,12 @@ export class Actor {
         lock[e * 2] = x + slip[o] + carry[0]; lock[e * 2 + 1] = z + slip[o + 2] + carry[1];
       }
       if (locked[e]) {
-        const dx = lock[e * 2] - x, dz = lock[e * 2 + 1] - z, far = Math.hypot(dx, dz);
-        const hipFar = Math.hypot(lock[e * 2] - b.p[(t - 3) * 3], lock[e * 2 + 1] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle);
+        const dx = lock[e * 2] - x, dz = lock[e * 2 + 1] - z, far = Math.hypot(dx - carry[0], dz - carry[1]);
+        const hipFar = Math.hypot(lock[e * 2] - carry[0] - b.p[(t - 3) * 3], lock[e * 2 + 1] - carry[1] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle);
         const limit = this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? 0.34 : 0.17 + speed * 0.02;
         if (!down || far > limit || hipFar > b.leg * 1.06 || this.strained[e]) {
           locked[e] = 0;
+          if (this.strained[e]) this.tired[e] = 0.3;
           if (down) { barred[e] = 1; this.step[e] = Math.min(1, far * 3); }
           slip[o] -= carry[0]; slip[o + 2] -= carry[1];
           const sharp = this.reseat || dt < 1e-3;
@@ -1089,7 +1099,8 @@ export class Actor {
       if (!locked[e]) {
         const hl = barred[e] ? 0.06 : 0.055;
         spring(slip, slipVel, o, hl, dt); spring(slip, slipVel, o + 2, hl, dt);
-        if (barred[e] && Math.hypot(slip[o], slip[o + 2]) < 0.025) { barred[e] = 0; }
+        this.tired[e] -= dt;
+        if (barred[e] && this.tired[e] <= 0 && Math.hypot(slip[o], slip[o + 2]) < 0.025) { barred[e] = 0; }
       }
       this.bare[e * 2] = x; this.bare[e * 2 + 1] = z;
       const hop = barred[e] ? Math.min(0.07, Math.hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
@@ -1379,7 +1390,7 @@ export class Actor {
     let off = wrap(Math.atan2(dx, dz) - chest);
     if (Math.abs(off) > 2.2 && off * this.lookYaw < 0) off = -off;
     off = clamp(off, -1.45, 1.45);
-    const k = damp(p.raider ? 0.032 : 0.05, dt), most = 17 * dt;
+    const k = damp(0.05, dt), most = 9 * dt;
     this.lookYaw += clamp((off - this.lookYaw) * k, -most, most);
     this.lookPitch += (pitch - this.lookPitch) * k;
     const yaw = chest + this.lookYaw, lx = Math.sin(yaw) * Math.cos(this.lookPitch), ly = Math.sin(this.lookPitch), lz = Math.cos(yaw) * Math.cos(this.lookPitch);

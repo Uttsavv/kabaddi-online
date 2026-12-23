@@ -12,11 +12,12 @@ const el = (id: string): HTMLElement => {
 
 type Role = 'raid' | 'fake' | 'defend' | 'held';
 type Button = 'attack' | 'evade';
-const LABELS: Record<Role, Record<Button, readonly [name: string, held: string]>> = {
-  raid: { attack: ['Touch', 'hold to fake'], evade: ['Dodge', ''] },
-  fake: { attack: ['Let go', 'to touch'], evade: ['Dodge', ''] },
-  defend: { attack: ['Grab', 'hold to dive'], evade: ['Block', ''] },
-  held: { attack: ['Twist', ''], evade: ['Twist', ''] },
+type Icon = 'touch' | 'grab' | 'dodge' | 'block' | 'twist';
+const LABELS: Record<Role, Record<Button, readonly [icon: Icon, name: string, held: string]>> = {
+  raid: { attack: ['touch', 'Touch', 'hold to fake'], evade: ['dodge', 'Dodge', ''] },
+  fake: { attack: ['touch', 'Let go', 'to touch'], evade: ['dodge', 'Dodge', ''] },
+  defend: { attack: ['grab', 'Grab', 'hold to dive'], evade: ['block', 'Block', ''] },
+  held: { attack: ['twist', 'Twist', ''], evade: ['twist', 'Twist', ''] },
 };
 const SKILLS = ['touch', 'home', 'fake', 'dodge', 'close', 'grab', 'block'] as const;
 type Skill = (typeof SKILLS)[number];
@@ -25,7 +26,7 @@ const KNOWN = 'super.learned';
 type End = Extract<GameEvent, { kind: 'raidEnd' }>;
 type Words = readonly [title: string, sub: string];
 
-const TOUCH = 2.2, GRAB = 1.75, BREATH = 20;
+const TOUCH = 2.2, GRAB = 1.75, BREATH = 20, SQUAD = 7;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
 const V = new Vector3();
@@ -55,6 +56,11 @@ export class Hud {
   private seconds = -1;
   private readonly score = el('score');
   private readonly tags = el('tags');
+  private readonly lights = [0, 1].map((team) => {
+    const row = Array.from({ length: SQUAD }, () => document.createElement('i'));
+    this.score.children[team]!.lastElementChild!.append(...row);
+    return row;
+  });
   private readonly call = el('call');
   private readonly hint = el('hint');
   private readonly mark = el('mark');
@@ -77,6 +83,7 @@ export class Hud {
     this.root.classList.toggle('on', on);
     if (!on) return;
     this.shownPoints = -1;
+    this.shownScore = '';
     this.callUntil = 0;
     this.phase = 'over';
     this.call.classList.remove('on');
@@ -153,22 +160,32 @@ export class Hud {
       }
       this.tags.classList.toggle('on', points > 0);
     }
+    this.men(v, side);
     const score = `${v.score[side]} ${v.score[side ? 0 : 1]} ${v.raidNumber}`;
     if (score === this.shownScore) return;
     this.shownScore = score;
-    const [line, note] = this.score.children;
-    line!.children[0]!.textContent = String(v.score[side]);
-    line!.children[2]!.textContent = String(v.score[side ? 0 : 1]);
-    note!.textContent = `Raid ${v.raidNumber} of ${v.raids}`;
+    const [us, them, note] = this.score.children;
+    us!.firstElementChild!.textContent = String(v.score[side]);
+    them!.firstElementChild!.textContent = String(v.score[side ? 0 : 1]);
+    note!.textContent = `Raid ${v.raidNumber}/${v.raids}`;
+  }
+
+  /** A light for every player: lit on the mat, ringed while a touch hangs over him, dark when out. */
+  private men(v: SimView, side: 0 | 1): void {
+    for (const p of v.players) {
+      const light = this.lights[p.side === side ? 0 : 1]![p.slot]!, state = !p.onMat ? 'out' : p.touched && v.phase === 'raid' ? 'risk' : 'in';
+      if (light.className !== state) light.className = state;
+    }
   }
 
   private relabel(role: Role): void {
     if (role === this.role) return;
     this.role = role;
     for (const b of ['attack', 'evade'] as const) {
-      const [name, held] = LABELS[role][b];
-      this.pads[b].children[0]!.textContent = name;
-      this.pads[b].children[1]!.textContent = held;
+      const [icon, name, held] = LABELS[role][b], [glyph, title, note] = this.pads[b].children;
+      glyph!.firstElementChild!.setAttribute('href', `#icon-${icon}`);
+      title!.textContent = name;
+      note!.textContent = held;
     }
   }
 

@@ -244,6 +244,11 @@ pub struct Tune {
     pub spot_snap: f32,
     pub reach_spot: f32,
     pub leave_spot: f32,
+    /// How soon a turn slows as he comes to face the way he wants, and how fast it builds.
+    pub turn_ease: f32,
+    pub turn_accel: f32,
+    /// How fast the robot raider moves his stick, whole lengths a second.
+    pub thumb: f32,
     pub stalk_shift: f32,
     pub chase_shift: f32,
     pub stand_off: f32,
@@ -436,6 +441,9 @@ pub const GAME: Tune = Tune {
     spot_snap: 0.15,
     reach_spot: 0.15,
     leave_spot: 0.8,
+    turn_ease: 14.0,
+    turn_accel: 130.0,
+    thumb: 9.0,
     stalk_shift: 3.5,
     chase_shift: 5.0,
     stand_off: 4.2,
