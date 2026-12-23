@@ -31,6 +31,8 @@ export interface PlayerView {
   raider: boolean;
   human: boolean;
   onMat: boolean;
+  /** Has been touched, so is out if the raider gets home. */
+  touched: boolean;
   x: number;
   y: number;
   z: number;

@@ -7,7 +7,7 @@ const nearest = (v: SimView) => {
   const r = v.players[v.raider];
   let at = -1, best = 1e9;
   for (const p of v.players) {
-    if (p.side === r.side || !p.onMat || p.spent || p.act === 'blown' || p.act === 'down') continue;
+    if (p.side === r.side || !p.onMat || p.act === 'blown' || p.act === 'down') continue;
     const d = Math.hypot(p.x - r.x, p.z - r.z);
     if (d < best) { best = d; at = p.id; }
   }

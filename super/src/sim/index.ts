@@ -24,10 +24,6 @@ export interface SimPlayer extends PlayerView {
   /** Which evade `act` is, since 'dodge' covers both a sidestep and a spin. */
   evade: (typeof EVADE)[number];
   temper: (typeof TEMPER)[number];
-  /** Has touched the raider, so is out if he gets home. */
-  touched: boolean;
-  /** Plays no further part in this raid. */
-  spent: boolean;
   /** Lunging at a feint. */
   bit: boolean;
 }
@@ -104,7 +100,7 @@ function blankPlayer(): SimPlayer {
   return {
     id: 0, side: 0, slot: 0, raider: false, human: false, onMat: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act: 'ready', actTime: 0, actSpan: 0,
     actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, evade: 'step',
-    temper: 'ghost', touched: false, spent: false, bit: false,
+    temper: 'ghost', touched: false, bit: false,
   };
 }
 
@@ -348,6 +344,5 @@ function readPlayer(p: SimPlayer, d: Float32Array, at: number): void {
   p.evade = EVADE[d[at + P.evade]];
   p.temper = TEMPER[d[at + P.temper]];
   p.touched = d[at + P.touched] !== 0;
-  p.spent = d[at + P.spent] !== 0;
   p.bit = d[at + P.bit] !== 0;
 }

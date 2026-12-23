@@ -75,7 +75,6 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
   hold: [{ id: 'hold', name: 'Hangs on', note: 'Grip round the raider while he drags.', scene: () => ({ ...scene('hold')(), focus: 1 }), from: 0.6 }],
   blown: [
     { id: 'blown', name: 'Blown away', note: 'Thrown off by the raider.', scene: scene('blown') },
-    { id: 'knock', name: 'Knocked over', note: 'A plain touch.', scene: scene('knock') },
   ],
   stagger: [{ id: 'stagger', name: 'Stagger', note: 'Shoved back, sideways and forward.', scene: scene('reel') }],
   down: [{ id: 'down', name: 'Down', note: 'Lies where he landed.', scene: scene('blown'), from: 1.25 }],

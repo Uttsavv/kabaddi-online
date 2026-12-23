@@ -110,7 +110,7 @@ fn frame(o: &mut String, s: &Sim, trail: &[[V2; 14]], notes: &str, k: usize, col
                 p.tackle.name()
             );
         }
-        if !p.raider && !p.spent {
+        if !p.raider {
             let _ = write!(
                 o,
                 "<text x='{:.0}' y='{:.0}' fill='#9ab' font-size='9'>{}</text>",

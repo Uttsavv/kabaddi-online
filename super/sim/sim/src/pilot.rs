@@ -169,7 +169,7 @@ impl Sim {
         let mut low = f32::MAX;
         for i in self.defenders() {
             let d = &self.p[i];
-            if !d.active() || matches!(d.act, Act::Blown | Act::Down | Act::Rise) || d.touched && self.active() > 1 && matches!(d.act, Act::Move) && !expert {
+            if !d.active() || matches!(d.act, Act::Blown | Act::Down | Act::Rise) || d.touched {
                 continue;
             }
             let mut cost = (d.pos - r.pos).len();

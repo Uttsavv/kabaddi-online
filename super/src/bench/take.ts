@@ -7,7 +7,6 @@ import type { Say } from './effects.ts';
 
 export const TEAM = 7;
 export const TICK = 1 / 60;
-const FALL = 9.81;
 const FPS = 30;
 const HAND = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Limb, number>;
 
@@ -47,31 +46,32 @@ export function readActors(troupe: Choreographer, poses: readonly Pose[], slotOf
 }
 
 const parked = (slot: number): PlayerView => ({
-  id: slot, side: sideOf(slot), slot: slot % TEAM, raider: false, human: false, onMat: false, x: slot < TEAM ? -60 : 60, y: 0, z: slot * 2, vx: 0, vz: 0, yaw: 0, act: 'bench', actTime: 0, actSpan: 0, actHit: 0,
+  id: slot, side: sideOf(slot), slot: slot % TEAM, raider: false, human: false, onMat: false, touched: false, x: slot < TEAM ? -60 : 60, y: 0, z: slot * 2, vx: 0, vz: 0, yaw: 0, act: 'bench', actTime: 0, actSpan: 0, actHit: 0,
   dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1,
 });
 
 /** Works out from the acts what the simulation would have reported. */
 class Witness {
-  private readonly was: { act: string; time: number }[] = [];
+  private readonly was: { act: string; time: number; touched: boolean }[] = [];
   private combo = 0;
+
+  private tag(m: PlayerView, men: readonly PlayerView[], poses: readonly Pose[], say: Say): void {
+    const by = men.find((o) => o.act === 'strike' && o.side !== m.side);
+    if (!by) return;
+    const w = poses[by.id].world, h = HAND[by.limb] * 3, dx = m.x - by.x, dz = m.z - by.z, d = Math.hypot(dx, dz) || 1;
+    say({ kind: 'tag', actor: by.id, target: m.id, limb: by.limb, power: Math.max(0.3, by.charge), combo: ++this.combo, x: (w[h] + m.x) / 2, y: Math.max(0.5, w[h + 1]), z: (w[h + 2] + m.z) / 2, dirX: dx / d, dirZ: dz / d });
+  }
 
   look(men: readonly PlayerView[], poses: readonly Pose[], say: Say): void {
     men.forEach((m, i) => {
       const b = this.was[i], fresh = b ? m.act !== b.act || m.actTime < b.time - 1e-4 : m.act !== 'move', { x, z } = m, actor = m.id;
-      this.was[i] = { act: m.act, time: m.actTime };
+      this.was[i] = { act: m.act, time: m.actTime, touched: m.touched };
+      if (b && m.touched && !b.touched) this.tag(m, men, poses, say);
       if (!fresh) return;
       const holders = men.filter((o) => o.act === 'hold').length;
       switch (m.act) {
         case 'feint': say({ kind: 'feint', actor, x, z }); break;
         case 'strike': say({ kind: 'strike', actor, target: m.target, limb: m.limb, power: Math.max(0.3, m.charge), x, z }); break;
-        case 'blown': {
-          const by = men.find((o) => o.act === 'strike' && o.side !== m.side);
-          if (!by) break;
-          const w = poses[by.id].world, h = HAND[by.limb] * 3, power = Math.max(0.3, Math.min(1, ((m.actSpan * FALL) / 2 - 1.9) / 3.3));
-          say({ kind: 'tag', actor: by.id, target: actor, limb: by.limb, power, combo: ++this.combo, x: (w[h] + x) / 2, y: Math.max(0.5, w[h + 1]), z: (w[h + 2] + z) / 2, dirX: m.dirX, dirZ: m.dirZ });
-          break;
-        }
         case 'dodge': case 'slide': say({ kind: 'dodge', actor, x, z }); break;
         case 'leap': say({ kind: 'leapOver', actor, x, z }); break;
         case 'burst': {

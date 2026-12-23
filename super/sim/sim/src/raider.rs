@@ -71,7 +71,7 @@ impl World {
         let mut best_score = f32::MAX;
         for i in self.defenders() {
             let d = &self.p[i];
-            if !d.active() || matches!(d.act, Act::Hold | Act::Blown | Act::Down | Act::Rise) || skip >> (i % TEAM) & 1 == 1 {
+            if !d.active() || d.touched || matches!(d.act, Act::Hold | Act::Blown | Act::Down | Act::Rise) || skip >> (i % TEAM) & 1 == 1 {
                 continue;
             }
             let gap = d.pos + (d.vel - r.vel * 0.3) * 0.08 - r.pos;
@@ -509,7 +509,7 @@ impl Sim {
         let reach = if matches!(at.limb, Limb::HandL | Limb::HandR) { T.hand_reach } else { T.foot_reach };
         for i in self.defenders() {
             let d = self.p[i];
-            if !d.active() || at.hits != 0 {
+            if !d.active() || d.touched || at.hits != 0 {
                 continue;
             }
             let gap = d.pos - at.pos;
@@ -552,6 +552,9 @@ impl Sim {
     }
 
     pub(crate) fn tag(&mut self, i: usize, power: f32, limb: Limb) {
+        if self.p[i].touched {
+            return;
+        }
         let r = *self.r();
         let counter = matches!(self.p[i].act, Act::Windup | Act::Tackle);
         let power = sat(power + if counter { 0.25 } else { 0.0 } + if self.awake() { 0.2 } else { 0.0 });
@@ -559,7 +562,6 @@ impl Sim {
         self.chain = if self.chain_t > 0.0 { self.chain.saturating_add(1) } else { 1 };
         self.chain_t = T.combo_window;
         self.touch(i);
-        self.mark_out(i, dir);
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_tag);
         self.hit_stop(if counter { T.stop_counter } else { T.stop_tap });
@@ -569,7 +571,7 @@ impl Sim {
         };
         let e = Event { kind: EventKind::Tag, actor: r.id as i8, target: i as i8, limb, power, count: self.chain, pos: r.pos.lerp(self.p[i].pos, 0.8), y, dir, ..Event::default() };
         self.emit(e);
-        self.shake_nerves(i);
+        self.rouse(i);
     }
 
     pub(crate) fn note(&mut self, kind: EventKind) {

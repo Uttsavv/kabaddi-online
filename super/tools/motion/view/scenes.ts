@@ -80,12 +80,6 @@ export const SCENES: Record<string, () => Scene> = {
     s.at(0.3, () => s.blow(f, 1, 0.1, 1)); void r;
     return { stage: s, focus: 1, length: 4.2 };
   },
-  knock() {
-    const s = new Stage(), r = s.add(0, 0, 0, true);
-    const f = s.add(1.4, 0, Math.PI, false, watch(r));
-    s.at(0.3, () => s.blow(f, 1, 0.1, 0.3)); void r;
-    return { stage: s, focus: 1, length: 3.2 };
-  },
   moods() {
     const s = new Stage();
     (['celebrate', 'celebrate', 'dejected', 'ready', 'bench', 'feint', 'windup'] as const).forEach((a, i) => { const m = s.add((i % 2) * 0.6, (i - 3) * 1.2, 0, i === 5); m.act = a; if (a === 'dejected') m.mind = () => { m.stickZ = 0; m.vz = 0; }; });

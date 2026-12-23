@@ -332,7 +332,7 @@ export class Stage {
     p.ribbons.update(s.worldTime.value);
     p.shades.update(this.camera, dt);
     p.ghosts.update();
-    p.floor.update(raid, events, poses, dt, this.follow);
+    p.floor.update(raid, poses, dt, this.follow);
     p.floor.flush();
     this.sort(raid, poses);
     p.particles.flush();

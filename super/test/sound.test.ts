@@ -47,7 +47,7 @@ class FakeContext {
 const silence = { sampleRate: RATE, getChannelData: () => new Float32Array(RATE) } as unknown as AudioBuffer;
 const player = (id: number, over: Partial<PlayerView> = {}): PlayerView => ({
   id, side: id < 7 ? 0 : 1, slot: id % 7, raider: id === 0, human: id === 0, onMat: id === 0 || id > 6, x: id === 0 ? 3 : 4, y: 0, z: id - 10, vx: 0, vz: 0, yaw: 0, act: 'move', actTime: 0, actSpan: 0, actHit: 0,
-  dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, ...over,
+  touched: false, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, ...over,
 });
 type Loose = { -readonly [K in keyof RaidView]: RaidView[K] };
 const raidView = (over: Partial<RaidView> = {}): Loose => ({
@@ -123,6 +123,23 @@ test('a phantom drops the world an octave and hit stop does not', () => {
   }
 });
 
+test('nobody says the name of the game and nobody is heard walking', () => {
+  const names = [...Object.keys(kit.SHOTS), ...Object.keys(kit.LOOPS)];
+  assert.deepEqual(names.filter((n) => /kabaddi|chant|step|squeak|ouch/.test(n)), []);
+});
+
+test('the music climbs and the last five seconds are counted as the breath runs out', () => {
+  const { ctx, score, mixer, heard } = rig(), view = raidView({ danger: 0 }), paces: number[] = [], tempo = mixer.tempo.bind(mixer);
+  mixer.tempo = (rate) => { paces.push(rate); tempo(rate); };
+  for (let i = 0; i < 1200; i++) {
+    score.update({ ...view, tick: i + 1, breath: 1 - i / 1200 }, [], 0.5, TICK, 0);
+    ctx.currentTime += TICK;
+  }
+  assert.ok(paces.every((p, i) => !i || p >= paces[i - 1]!), 'never slows');
+  assert.ok(paces[0] === 1 && paces.at(-1)! > 1.1);
+  assert.equal(heard.filter((h) => h.name === 'tick').length, 5);
+});
+
 test('a frantic minute adds one node a sound and nothing a frame', () => {
   const { ctx, score, mixer } = rig(), kinds = Object.values(EVENTS).filter((e) => e.kind !== 'raidEnd');
   const built = { ...ctx.made }, view = raidView();
@@ -143,7 +160,7 @@ test('a frantic minute adds one node a sound and nothing a frame', () => {
 
 const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const decode = (file: string): { left: Float32Array; channels: number } => {
-  const channels = kit.FILES.includes(file as never) && /bass|sfx|voice/.test(file) ? 1 : 2;
+  const channels = kit.FILES.includes(file as never) && /bass|sfx/.test(file) ? 1 : 2;
   const { stdout } = spawnSync('ffmpeg', ['-v', 'error', '-i', join(assets, `${file}.mp3`), '-f', 'f32le', '-ar', String(RATE), '-ac', String(channels), '-'], { maxBuffer: 1 << 28 });
   const all = new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + stdout.byteLength));
   return { left: channels === 1 ? all : all.filter((_, i) => i % 2 === 0), channels };

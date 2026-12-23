@@ -6,6 +6,11 @@ use crate::world::*;
 
 const BUSY: [Plan; 3] = [Plan::Close, Plan::Feint, Plan::Commit];
 
+/// Having tried and missed, a man with nothing to lose does not back away.
+fn after_miss(p: &Player) -> Plan {
+    if p.touched { Plan::Stalk } else { Plan::Recoil }
+}
+
 impl World {
     fn level(&self) -> &'static Level {
         shared().level(self.difficulty())
@@ -101,10 +106,12 @@ impl Sim {
         self.squad.join_t = level.join_delay;
         self.hotheads(&g, dt);
         self.punish_the_feint(&g, level);
+        self.punish_the_sprint(&g, level);
         let busy = self.defenders().any(|i| BUSY.contains(&self.p[i].brain.plan) || matches!(self.p[i].act, Act::Windup | Act::Tackle));
-        let fleeing = g.vel.x < -2.0 && self.tags > 0;
+        let hunt = self.tags > 0;
+        let fleeing = g.vel.x < -2.0 && hunt;
         let going = self.defenders().filter(|&i| BUSY.contains(&self.p[i].brain.plan)).count();
-        if busy && !(fleeing && (going as f32) < 1.0 + 2.0 * level.coordination) {
+        if busy && !(hunt && (going as f32) < 1.0 + 2.0 * level.coordination) {
             return;
         }
         let late = 1.0 - ramp(self.breath, 2.0, 9.0);
@@ -245,6 +252,27 @@ impl Sim {
         }
     }
 
+    /// A man who runs flat out for the bonus line has to turn, and two of them are waiting where he does.
+    fn punish_the_sprint(&mut self, g: &Glimpse, level: &Level) {
+        if self.sprinted || g.pos.x < T.sprint_depth || g.vel.x < T.sprint_speed || self.difficulty() == Difficulty::First {
+            return;
+        }
+        self.sprinted = true;
+        if !self.rng.chance(level.cutoff) {
+            return;
+        }
+        for delay in [0.0, 0.22] {
+            let next = self.defenders().filter(|&i| self.robots_ready(i)).min_by(|&a, &b| {
+                let turn = v2(T.court.bonus, g.pos.z);
+                (self.p[a].pos - turn).len().total_cmp(&(self.p[b].pos - turn).len())
+            });
+            if let Some(i) = next {
+                self.p[i].brain.nerve = 1.0;
+                self.send(i, Plan::Close, delay);
+            }
+        }
+    }
+
     fn pile_in(&mut self, level: &Level, dt: f32) {
         self.squad.join_t -= dt;
         if self.squad.join_t > 0.0 {
@@ -297,17 +325,21 @@ impl Sim {
         }
     }
 
-    pub(crate) fn shake_nerves(&mut self, near: usize) {
-        let at = self.p[near].pos;
-        self.squad.heat += 0.4 * self.level().coordination;
+    /// A touch puts him out only if the raider gets home, so he goes straight for the hold and the rest come with him.
+    pub(crate) fn rouse(&mut self, touched: usize) {
+        let level = self.level();
         for i in self.defenders() {
-            if i != near && (self.p[i].pos - at).len() < 3.0 {
-                self.p[i].brain.nerve = (self.p[i].brain.nerve - 0.3).max(0.0);
-                if self.robots_ready(i) && self.p[i].pos.x > at.x - 0.8 {
-                    self.send(i, Plan::Recoil, 0.0);
-                }
+            let b = &mut self.p[i].brain;
+            b.nerve = 1.0;
+            b.decided = false;
+            if b.plan == Plan::Recoil {
+                b.plan = Plan::Stalk;
             }
         }
+        if self.robots_ready(touched) {
+            self.send(touched, Plan::Close, level.reaction_ticks as f32 * TICK * 2.0);
+        }
+        self.squad.cool = 0.0;
     }
 
     pub(crate) fn defender_think(&mut self, i: usize, dt: f32) -> Input {
@@ -358,7 +390,10 @@ impl Sim {
         let hidden = !in_sight(g.yaw, gap);
         let fleeing = g.vel.x < -2.2;
         let closing = (g.vel - me.vel).dot(gap.norm_or(V2::ZERO));
-        let hunted = !hidden && (g.act == Act::Strike && dist < 2.5 || dist < 2.95 && closing > 2.5);
+        if me.touched && self.robots_ready(i) && b.plan_t > level.join_delay {
+            self.send(i, Plan::Close, 0.0);
+        }
+        let hunted = !me.touched && !hidden && (g.act == Act::Strike && dist < 2.5 || dist < 2.95 && closing > 2.5);
         // The man in his path sets himself for the catch instead of waiting for the call.
         if fleeing && self.tags > 0 && !b.decided && me.pos.x < g.pos.x - 0.6 && dist < 3.6 && (me.pos.z - g.pos.z).abs() < 1.9 && self.robots_ready(i) {
             self.p[i].brain.decided = true;
@@ -407,7 +442,7 @@ impl Sim {
         }
         if !fleeing && let Some(lane) = self.guard_lane(i, g, level) {
             to = v2((g.pos.x - 2.3).clamp(0.8, 2.6), g.pos.z * 0.8 + lane);
-        } else if !fleeing && !hidden && dist < 3.3 && closing > 0.6 && front > 0.0 {
+        } else if !fleeing && !me.touched && !hidden && dist < 3.3 && closing > 0.6 && front > 0.0 {
             // Give ground to a charge, and run round him rather than into a corner.
             let away = gap.norm_or(v2(1.0, 0.0));
             let pinned = ramp(T.court.half_length - me.pos.x, 1.5, 0.5).max(ramp(self.side_line() - me.pos.z.abs(), 1.4, 0.5));
@@ -477,7 +512,7 @@ impl Sim {
         let p = &mut self.p[i];
         p.intent = toward(p.intent, 0.92, 2.6 * dt);
         if lost {
-            p.brain.plan = Plan::Recoil;
+            p.brain.plan = after_miss(&me);
             p.brain.plan_t = 0.0;
             return Input::default();
         }
@@ -504,7 +539,7 @@ impl Sim {
             Act::Tackle | Act::Whiff | Act::Hold => Input::default(),
             _ => {
                 let b = &mut self.p[i].brain;
-                b.plan = Plan::Recoil;
+                b.plan = after_miss(&me);
                 b.plan_t = 0.0;
                 Input::default()
             }

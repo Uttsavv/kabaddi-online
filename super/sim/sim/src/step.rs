@@ -150,6 +150,18 @@ impl Sim {
     }
 
     fn bodies(&mut self) {
+        self.shove_apart();
+        let line = self.side_line() - 0.05;
+        for i in self.defenders() {
+            let p = &mut self.p[i];
+            if p.active() && p.act != Act::Hold {
+                p.pos.x = p.pos.x.clamp(0.1, T.court.half_length - 0.02);
+                p.pos.z = p.pos.z.clamp(-line, line);
+            }
+        }
+    }
+
+    fn shove_apart(&mut self) {
         let w = &mut self.w;
         let ri = w.raider as usize;
         let foes = w.defenders();
@@ -172,7 +184,7 @@ impl Sim {
         let mut brushed = None;
         let mut caught = None;
         for i in foes {
-            if !w.p[i].solid() || w.p[i].spent {
+            if !w.p[i].solid() {
                 continue;
             }
             let closing = w.p[ri].vel.dot((w.p[i].pos - w.p[ri].pos).norm_or(V2::ZERO));

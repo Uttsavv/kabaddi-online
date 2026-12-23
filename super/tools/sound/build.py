@@ -1,4 +1,4 @@
-"""python super/tools/sound/build.py [voice|crowd|sfx|music|pack ...] renders the parts, then packs every part it has into super/assets/sound and super/src/sound/bank.ts."""
+"""python super/tools/sound/build.py [crowd|sfx|music|pack ...] renders the parts, then packs every part it has into super/assets/sound and super/src/sound/bank.ts."""
 import json
 import pickle
 import subprocess
@@ -13,23 +13,14 @@ from speech import LAB
 
 ROOT = Path(__file__).resolve().parents[2]
 MARK, LEAD, PAD, GAP = 0.02, 0.15, 0.1, 0.06
-KBPS = {'sfx': 96, 'voice': 80, 'crowd': 112, 'pulse': 96, 'drums': 128, 'bass': 64, 'lead': 128}
+KBPS = {'sfx': 96, 'crowd': 112, 'pulse': 96, 'drums': 128, 'bass': 64, 'lead': 128}
 
 
 def render(part):
-    if part == 'voice':
-        import voice
-        out = {}
-        for level in range(4):
-            words = voice.words(level)
-            out |= {f'kabaddi{level}{chr(97 + i)}': w for i, w in enumerate(words)}
-        out['gasp'] = voice.gasp()
-        out['relief'] = voice.relief()
-        return {'voice': (out, {})}
     if part == 'crowd':
         import crowd
         loops, _ = crowd.build()
-        return {'crowd': ({k: x for k, x in loops.items() if k not in ('bed', 'heat', 'chant')}, {k: loops[k] for k in ('bed', 'heat', 'chant')})}
+        return {'crowd': ({k: x for k, x in loops.items() if k not in ('bed', 'heat')}, {k: loops[k] for k in ('bed', 'heat')})}
     if part == 'sfx':
         import music
         import sfx
@@ -75,7 +66,7 @@ def pack(name, shots, loops):
 def main():
     cache = LAB / 'cache'
     cache.mkdir(exist_ok=True)
-    for part in [p for p in sys.argv[1:] if p != 'pack'] if sys.argv[1:] else ['voice', 'crowd', 'sfx', 'music']:
+    for part in [p for p in sys.argv[1:] if p != 'pack'] if sys.argv[1:] else ['crowd', 'sfx', 'music']:
         for name, made in render(part).items():
             pickle.dump(made, open(cache / f'{name}.part', 'wb'))
     shots, loops = {}, {}

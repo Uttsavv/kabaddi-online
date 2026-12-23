@@ -4,7 +4,7 @@ import type { Loop, Shot } from './bank.ts';
 export type Buffers = Record<(typeof FILES)[number], AudioBuffer>;
 export const BUSES = { hits: 10, body: 8, voice: 3, others: 4, crowd: 4, heart: 3, desk: 4 } as const;
 export type Bus = keyof typeof BUSES;
-const LOOP_BUS = { pulse: 'music', drums: 'music', bass: 'music', lead: 'music', bed: 'stands', heat: 'stands', chant: 'stands', aura: 'power' } as const satisfies Record<Loop, string>;
+const LOOP_BUS = { pulse: 'music', drums: 'music', bass: 'music', lead: 'music', bed: 'stands', heat: 'stands', aura: 'power' } as const satisfies Record<Loop, string>;
 const LOOP_NAMES = Object.keys(LOOPS) as Loop[];
 const STEAL = 0.005;
 /** Where each bus sits: blows on top, then the raider's voice and heart, then the stands, then the music. */
@@ -57,6 +57,8 @@ export class Mixer {
   private readonly slots: Record<Bus, Slot[]>;
   private readonly loops = new Map<Loop, { source: AudioBufferSourceNode; level: Dial; rate: Dial }>();
   private readonly speed: Dial[] = [];
+  private readonly stems: Dial[] = [];
+  private pace = 1;
   readonly hits: Dial;
   readonly body: Dial;
   readonly voice: Dial;
@@ -125,12 +127,19 @@ export class Mixer {
       source.start(start, at);
       const loop = { source, level: new Dial(gain.gain, 0), rate: new Dial(source.playbackRate, 1) };
       this.loops.set(name, loop);
-      if (name !== 'aura') this.speed.push(loop.rate);
+      if (name !== 'aura') (LOOP_BUS[name] === 'music' ? this.stems : this.speed).push(loop.rate);
     }
   }
 
   loop(name: Loop, level: number, ease = 0.15, at = this.ctx.currentTime): void {
     this.loops.get(name)!.level.to(level, at, ease);
+  }
+
+  /** Speeds the music up on top of the tape speed, every stem together so they stay in step. */
+  tempo(rate: number): void {
+    if (Math.abs(rate - this.pace) < 0.004) return;
+    this.pace = rate;
+    for (const d of this.stems) d.to(rate * this.flow, this.ctx.currentTime, 0.2);
   }
 
   loopRate(name: Loop, rate: number): void {
@@ -143,6 +152,7 @@ export class Mixer {
     this.flow = speed;
     const now = this.ctx.currentTime;
     for (const d of this.speed) d.to(speed, now, ease);
+    for (const d of this.stems) d.to(speed * this.pace, now, ease);
     for (const bus in this.slots) for (const s of this.slots[bus as Bus]) if (s.source && s.dilated && s.until > now) {
       s.source.playbackRate.setTargetAtTime(s.rate * speed, now, ease);
       s.until = now + (s.until - now) * 2;

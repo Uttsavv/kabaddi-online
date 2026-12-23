@@ -25,19 +25,19 @@ const KNOWN = 'super.learned';
 type End = Extract<GameEvent, { kind: 'raidEnd' }>;
 type Words = readonly [title: string, sub: string];
 
-const TOUCH = 2.2, GRAB = 1.75;
+const TOUCH = 2.2, GRAB = 1.75, BREATH = 20;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
 const V = new Vector3();
 
 const outAt = (r: SimPlayer): 'side' | 'end' | 'short' => (Math.abs(r.x) >= COURT.halfLength - 0.1 ? 'end' : Math.abs(r.x) > 0.3 ? 'side' : 'short');
 
-function ending(e: End, r: SimPlayer, mine: boolean): Words {
+function ending(e: End, r: SimPlayer, tags: number, mine: boolean): Words {
   const points = `${e.points} point${e.points === 1 ? '' : 's'}`;
   switch (e.result) {
-    case 'escape': return mine ? ['HOME', `+${points}`] : ['THEY GOT HOME', `${points} to them`];
-    case 'caught': return mine ? ['CAUGHT', 'They held you before you got home'] : ['STOPPED', `+${points}`];
-    case 'breathless': return mine ? ['OUT OF BREATH', 'Get home before the chant runs out'] : ['OUT OF BREATH', `You kept them out. +${points}`];
+    case 'escape': return mine ? ['HOME', `${tags ? `${tags} out. ` : ''}+${points}`] : ['THEY GOT HOME', `${tags ? `You lose ${tags} player${tags === 1 ? '' : 's'}. ` : ''}${points} to them`];
+    case 'caught': return mine ? ['CAUGHT', tags ? 'Not home, so nobody you touched is out' : 'They held you before you got home'] : ['STOPPED', `${tags ? 'Everyone they touched stays in. ' : ''}+${points}`];
+    case 'breathless': return mine ? ['OUT OF BREATH', 'Get home before your breath runs out'] : ['OUT OF BREATH', `You kept them out. +${points}`];
     case 'empty': return mine ? ['EMPTY RAID', 'Home safe, but nobody was touched'] : ['EMPTY RAID', 'No touch, no points'];
     case 'out': {
       const where = { side: 'over the side line', end: 'over the end line', short: 'home before the first white line' }[outAt(r)];
@@ -51,6 +51,8 @@ export class Hud {
   private readonly root = el('hud');
   private readonly breath = el('breath-fill');
   private readonly breathBox = el('breath');
+  private readonly breathCount = el('breath-count');
+  private seconds = -1;
   private readonly score = el('score');
   private readonly tags = el('tags');
   private readonly call = el('call');
@@ -105,10 +107,7 @@ export class Hud {
     if (v.phase === 'intro' && this.phase !== 'intro') this.shout(raiding ? 'YOU RAID' : 'YOU DEFEND', raiding ? 'Touch someone and get back home' : 'Stop the raider getting back home', 'turn', 2, 1.5);
     this.phase = v.phase;
     for (const e of events) this.react(e, v, self, raiding);
-    this.breath.style.setProperty('--left', v.breath.toFixed(3));
-    this.breathBox.classList.toggle('low', v.breath < 0.3 && v.phase === 'raid');
-    this.breathBox.classList.toggle('burn', r.act === 'feint');
-    this.breathBox.classList.toggle('theirs', !raiding);
+    this.air(v.breath);
     this.root.classList.toggle('still', v.phase !== 'raid' && v.phase !== 'intro');
     this.root.classList.toggle('held', held);
     this.board(v, self.side, raiding);
@@ -128,6 +127,20 @@ export class Hud {
     this.pads.evade.classList.toggle('hot', threat);
     this.point(prey, prey?.bit ? 'Off balance' : caught ? 'Now' : '', camera, width, height);
     this.lesson(v, r, self, raiding, prey !== null, threat);
+  }
+
+  private air(left: number): void {
+    this.breath.style.scale = `1 ${left.toFixed(3)}`;
+    const seconds = Math.ceil(left * BREATH);
+    if (seconds === this.seconds) return;
+    this.seconds = seconds;
+    this.breathCount.textContent = String(seconds);
+    this.breathBox.setAttribute('aria-valuenow', String(seconds));
+    this.breathBox.classList.toggle('half', seconds <= BREATH / 2 && seconds > BREATH / 4);
+    this.breathBox.classList.toggle('low', seconds <= BREATH / 4);
+    this.breathCount.classList.remove('beat');
+    void this.breathCount.offsetWidth;
+    this.breathCount.classList.add('beat');
   }
 
   private board(v: SimView, side: 0 | 1, raiding: boolean): void {
@@ -163,7 +176,7 @@ export class Hud {
     switch (e.kind) {
       case 'tag':
         if (raiding) { this.shout(v.tags > 1 ? `${v.tags} TOUCHES` : 'TOUCH', '', 'hit', 3, 0.8); this.learn('touch'); }
-        else this.shout(e.target === self.id ? 'YOU WERE TOUCHED' : 'TOUCHED', 'Stop them getting home', 'lost', 3, 1);
+        else this.shout(e.target === self.id ? 'YOU WERE TOUCHED' : 'TOUCHED', e.target === self.id ? 'You are out if they get home. Stop them!' : 'Stop them getting home', 'lost', 3, 1);
         break;
       case 'bite': if (raiding) { this.shout('FELL FOR IT', '', 'read', 2, 0.8); this.learn('fake'); } break;
       case 'phantom': if (raiding) { this.shout('CLEAN DODGE', '', 'read', 2, 0.8); this.learn('dodge'); } break;
@@ -179,7 +192,7 @@ export class Hud {
       case 'breakFree': this.shout('BROKE FREE', '', raiding ? 'good' : 'lost', 4, 0.8); break;
       case 'dodge': if (e.actor === self.id && !raiding) this.learn('block'); break;
       case 'raidEnd': {
-        const [title, sub] = ending(e, v.players[v.raider]!, raiding), won = (e.result === 'escape' || e.result === 'empty') === raiding;
+        const [title, sub] = ending(e, v.players[v.raider]!, v.tags, raiding), won = (e.result === 'escape' || e.result === 'empty') === raiding;
         this.shout(e.superRaid ? 'SUPER RAID' : e.superTackle ? 'SUPER TACKLE' : title, sub, won ? 'good' : 'lost', 9, 2.5);
         if (raiding && e.result === 'escape') this.learn('home');
         break;
@@ -192,7 +205,7 @@ export class Hud {
   private reachable(v: SimView, r: SimPlayer): SimPlayer | null {
     let best: SimPlayer | null = null, score = Infinity;
     for (const p of v.players) {
-      if (p.side === r.side || !p.onMat || p.spent || p.touched) continue;
+      if (p.side === r.side || !p.onMat || p.touched) continue;
       const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
       if (d > TOUCH) continue;
       const s = d - 0.6 * ((dx * Math.cos(r.yaw) + dz * Math.sin(r.yaw)) / (d || 1)) - (p.bit ? 1 : 0);
@@ -223,7 +236,7 @@ export class Hud {
       if (r.act === 'struggle') { say = 'Pull for home. Tap Twist when the ring closes'; if (v.heave > BEAT) ask = 'attack'; }
       else if (threat && !knows('dodge')) { say = 'They are coming. Dodge!'; ask = 'evade'; }
       else if (Math.abs(r.z) > COURT.halfWidth - (v.lobbiesOpen ? 0 : COURT.lobby) - 0.5) say = 'Careful, over the red line is out';
-      else if (v.tags && !knows('home')) say = 'Now run back over the middle line';
+      else if (v.tags && !knows('home')) say = 'Get home! They are out only if you make it back';
       else if (v.tags) say = '';
       else if (home && !knows('home')) say = 'Go over the middle line';
       else if (!knows('touch')) { say = near ? 'Tap Touch' : 'Get close to a defender'; if (near) ask = 'attack'; }

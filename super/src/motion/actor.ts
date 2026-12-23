@@ -10,7 +10,6 @@ import type { Role } from './pile.ts';
 import { clamp, damp, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
 
 const FPS = 30;
-const STRUCK: ReadonlySet<Act> = new Set(['blown', 'stagger']);
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts in which a foot is only planted once it has slowed down. */
 const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected']);
@@ -781,9 +780,9 @@ export class Actor {
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);
 
-    const chant = p.raider && raid.phase === 'raid' ? 0.05 + 0.13 * Math.max(0, Math.sin(this.clock * 21)) * (0.6 + 0.4 * Math.sin(this.clock * 7)) : 0.02 + 0.03 * (1 - p.stamina);
+    const panting = p.raider && raid.phase === 'raid' ? 0.04 + 0.03 * Math.sin(this.clock * 7) : 0;
     const roar = act === 'awaken' || act === 'burst' ? 0.42 : act === 'struggle' ? 0.2 : 0;
-    b.write(this.hands, Math.max(chant, roar));
+    b.write(this.hands, Math.max(panting, roar));
   }
 
   /** Keeps whatever limb is on the mat where it is and lets the body move over it. */
@@ -1188,17 +1187,18 @@ export class Actor {
     const b = this.body, on = p.act === 'strike' && this.strikePart >= 0, real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
     this.seenTick = raid.tick;
     let goal = 0, quick = this.strikeFoot ? 0.022 : 0.012;
-    if (on) {
+    if (!on) for (let i = 0; i < raid.players.length; i++) { if (raid.players[i].touched) this.wereTouched.add(i); else this.wereTouched.delete(i); }
+    else {
       for (let i = 0; i < raid.players.length && i < others.length; i++) {
         const o = raid.players[i];
-        if (i === this.strikeOn || o.side === p.side || !STRUCK.has(o.act) || o.actTime > 0.03 || Math.hypot(o.x - p.x, o.z - p.z) > 1.45) continue;
+        if (i === this.strikeOn || o.side === p.side || !o.touched || this.wereTouched.has(i) || Math.hypot(o.x - p.x, o.z - p.z) > 1.45) continue;
         this.strikeOn = i; this.strikeFrozen = 0; this.strikeJoint = -1;
       }
     }
     const at = this.strikeOn;
     if (on && at >= 0 && at < others.length) {
       const victim = raid.players[at], o = others[at].body, a = this.strikeFoot ? J.thighL + this.strikeSide * 4 : J.upperArmL + this.strikeSide * 4;
-      const tagged = STRUCK.has(victim.act), speed = Math.hypot(p.vx - victim.vx, p.vz - victim.vz);
+      const tagged = victim.touched && !this.wereTouched.has(at), speed = Math.hypot(p.vx - victim.vx, p.vz - victim.vz);
       const flat = Math.hypot(p.x - victim.x, p.z - victim.z) || 1, nx = (p.x - victim.x) / flat, nz = (p.z - victim.z) / flat;
       if (!tagged || this.strikeJoint < 0) {
         const list = this.strikeFoot ? KICKED : TOUCHED;
@@ -1246,6 +1246,7 @@ export class Actor {
   }
   private strikeJoint = -1;
   private strikeOn = -1;
+  private readonly wereTouched = new Set<number>();
 
   private strikeArm() {
     if (this.strikeFoot || this.strikeWeight < 0.01) return;
