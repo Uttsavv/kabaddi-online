@@ -394,7 +394,7 @@ export class Actor {
         this.play(c, this.rng.range(0, c.n * 0.4), 0.09);
         break;
       }
-      case 'burst': this.play(this.pick('burst', () => 0), 0, 0.04); this.time = Math.max(0, this.clip.hit - 5); break;
+      case 'burst': this.play(this.pick('burst', () => 0), 0, lerp(0.04, 0.1, this.low)); this.time = Math.max(0, this.clip.hit - lerp(5, 14, this.low)); break;
       case 'awaken': this.play(this.pick('awaken', () => 0), 0, 0.07); this.time = this.clip.hit - 12; break;
       case 'blown': {
         const power = clamp((p.actSpan - 0.4) / 0.6, 0, 1), like = BLOWN[power > 0.45 ? 1 : 0];

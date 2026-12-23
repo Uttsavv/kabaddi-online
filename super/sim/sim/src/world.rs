@@ -168,6 +168,7 @@ wire! {
         pub grip: f32,
         pub held_t: f32,
         pub flat: f32,
+        pub mark: i8,
         pub heave_t: f32,
         pub low: f32,
         pub fall_at: f32,
@@ -218,7 +219,7 @@ const TEMPERS: [Temper; 7] = [Temper::Ghost, Temper::Hothead, Temper::Wall, Temp
 
 impl Sim {
     pub fn new(config: Config) -> Sim {
-        let mut w = World { config, rng: Rng::new(config.seed), flow: 1.0, pace: 1.0, meter: [0.0; 2], outs: [[NOBODY; 7]; 2], ..World::default() };
+        let mut w = World { config, rng: Rng::new(config.seed), flow: 1.0, pace: 1.0, meter: [0.0; 2], outs: [[NOBODY; 7]; 2], mark: NOBODY, ..World::default() };
         for (i, p) in w.p.iter_mut().enumerate() {
             p.id = i as u8;
             p.side = (i / TEAM) as u8;

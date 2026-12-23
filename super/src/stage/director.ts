@@ -14,6 +14,9 @@ export const RULES = {
 /** `look` and `clear` aim low and to the right, so the play sits above and left of the thumb buttons. */
 const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.58, shoulder: 0.5, clear: 0.32 } as const;
 
+/** Facing home but still in the fight, the lens keeps close; it stands off to show the line once he runs. */
+const FIGHT = { back: 3.9, rise: 0.25, over: 0.5, drop: -0.2, lag: 0 } as const;
+
 /** Once he is held the lens drops to the height of the fight and comes in. */
 const CLINCH = { height: 1.8, look: 0.45 } as const;
 
@@ -32,7 +35,7 @@ const ROUND = 2.1;
 const SLIDE = 0.85;
 
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
-const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 0.5, back: 1.2, behind: 0.9, lead: 0.4, loose: 0.2 } as const;
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 2, back: 4, behind: 6, first: 0.75, step: 0.17, orbit: 0.6, lead: 0.4, loose: 0.2 } as const;
 
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
@@ -105,6 +108,7 @@ export class Director {
   private swingRate = 0;
   private aim_ = 0;
   private home = 0;
+  private flight = 0;
   private attack = 1;
   private started = false;
   private age = 0;
@@ -260,18 +264,18 @@ export class Director {
     for (const p of raid.players) if (p.act === 'hold') {
       const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz) || 1;
       const toward = (dx * cx + dz * cz) / d;
-      cost += toward > 0 ? SIDE.back * toward : -SIDE.behind * toward;
+      cost += (toward > 0 ? SIDE.back : SIDE.behind) * toward * toward;
     }
     return cost;
   }
 
   /** The bearing, to either side of the way home, from which the fewest backs hide a held man. */
-  private beside(raid: RaidView, r: PlayerView, now = NaN): { yaw: number; cost: number; here: number } {
+  private beside(raid: RaidView, r: PlayerView, now = NaN, sides: readonly number[] = [1, -1]): { yaw: number; cost: number; here: number } {
     const home = this.attack > 0 ? Math.PI : 0;
     const price = (a: number) => this.backs(raid, r, Math.cos(a), Math.sin(a)) + this.crowding(raid, r, Math.cos(a), Math.sin(a), SIDE.near, SIDE.lead, 1.1) + 0.5 * Math.abs(Math.abs(wrap(a - home)) - 1.25);
-    let yaw = home + 1.25, cost = Infinity;
-    for (const side of [1, -1]) for (let k = 0; k < 7; k++) {
-      const a = home + side * (0.75 + k * 0.17), c = price(a);
+    let yaw = home + 1.25 * sides[0]!, cost = Infinity;
+    for (const side of sides) for (let k = 0; k < 7; k++) {
+      const a = home + side * (SIDE.first + k * SIDE.step), c = price(a);
       if (c < cost) { cost = c; yaw = a; }
     }
     return { yaw, cost, here: Number.isNaN(now) ? cost : price(now) };
@@ -406,7 +410,9 @@ export class Director {
     else if (vHome > 1.6 && depth > 0.2) this.home = Math.min(1, this.home + dt * (earned ? 3 : 1.5) * clamp(vHome / 4, 0.4, 1.2));
     else if (vHome < -1.2) this.home = Math.max(0, this.home - dt * 2);
     else if (depth < -0.5 && raid.phase === 'raid') this.home = Math.max(0, this.home - dt * 1.2);
-    const home = smooth(0.15, 0.95, this.home);
+    const home = smooth(0.15, 0.95, this.home), fleeing = smooth(0.6, 2.4, vHome);
+    this.flight = damp(this.flight, fleeing, fleeing > this.flight ? 8 : 1.6, dt);
+    const run = this.flight, mix = (near: number, far: number): number => near + (far - near) * run;
 
     let pull = 0, sum = 0.6, close = 0, behind = 0;
     for (const p of raid.players) {
@@ -430,15 +436,15 @@ export class Director {
     if (slack > 0.9) { this.fx.x = r.x + (gx * 0.9) / slack; this.fz.x = r.z + (gz * 0.9) / slack; }
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
-    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.1, 4.9, 5.8) * (raid.zone > 0 ? 0.75 : 1) - 0.1 * brink;
+    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : mix(FIGHT.back, clamp(depth + 3.1, 4.9, 5.8)) * (raid.zone > 0 ? 0.75 : 1) - 0.1 * brink;
     const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind + (r.awake ? 0.2 : 0);
     const sink = this.sink.to(raid.phase !== 'raid' || held ? 0 : raid.still ? 1 : raid.zone > 0 ? 0.8 : 0, raid.still ? 9 : 4, dt);
     this.dist.to(pack + (away - pack) * home, 4.5 + 3 * home, dt);
-    this.height.to(PLAY.height + (held ? CLINCH.height - PLAY.height : 0.7) * home + (held ? 0.35 : 0.95) * Math.min(1, behind), 4.5 + 2.5 * home, dt);
+    this.height.to(PLAY.height + (held ? CLINCH.height - PLAY.height : mix(FIGHT.rise, 0.7)) * home + (held ? 0.35 : home > 0.5 ? mix(FIGHT.over, 0.95) : 0.95) * Math.min(1, behind), 4.5 + 2.5 * home, dt);
     this.lens.to(50 + this.rush * 5 + home * (held ? -3 : 4) + (r.awake ? 3 : 0), 6, dt);
     this.shoulder.to(this.clear(raid, r, held ? ROUND : SIDESTEP, (1 - home) * (PLAY.shoulder * (1 - edge) + inward * -0.6 * edge), fwX, fwZ), 3.2, dt);
-    this.ahead.to((1 - home) * (PLAY.ahead - behind) - (held ? 0 : 0.9 * home), 5 + 3 * home, dt);
-    this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -0.3), 5, dt);
+    this.ahead.to((1 - home) * (PLAY.ahead - behind) - (held ? 0 : mix(FIGHT.lag, 0.9) * home), 5 + 3 * home, dt);
+    this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -mix(FIGHT.drop, 0.3)), 5, dt);
     const lateral = r.vx * rtX + r.vz * rtZ;
     this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025), 4, dt);
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
@@ -541,6 +547,8 @@ export class Director {
           const next = this.beside(raid, subject, s.yaw);
           if (next.cost < next.here - SIDE.gain) { s.yaw = next.yaw; s.t = 0; this.cut = true; }
         }
+        const home = this.attack > 0 ? Math.PI : 0, off = wrap(this.beside(raid, subject, s.yaw, [Math.sign(wrap(s.yaw - home)) || 1]).yaw - s.yaw);
+        s.yaw = wrap(s.yaw + clamp(off * 2.5, -SIDE.orbit, SIDE.orbit) * smooth(0.5, 0.1, raid.low) * dt);
         const d = SIDE.far + (SIDE.near - SIDE.far) * smooth(0, 1.6, s.t), x = subject.x - this.attack * SIDE.home, low = raid.low;
         p.set(x + Math.cos(s.yaw) * d, SIDE.high + (SIDE.low - SIDE.high) * low, subject.z + Math.sin(s.yaw) * d);
         l.set(x, SIDE.chest + (SIDE.floor - SIDE.chest) * low, subject.z);

@@ -114,6 +114,8 @@ pub struct Tune {
     pub foot_reach: f32,
     /// Past this gap he stretches a toe instead of a hand.
     pub toe_from: f32,
+    /// How much better another man must be before the mark moves to him.
+    pub mark_keep: f32,
     pub tap_power: f32,
     pub tap_stamina: f32,
     pub tap_tired: f32,
@@ -369,6 +371,7 @@ pub const GAME: Tune = Tune {
     hand_reach: 0.98,
     foot_reach: 1.32,
     toe_from: 2.0,
+    mark_keep: 0.4,
     tap_power: 0.3,
     tap_stamina: 0.17,
     tap_tired: 0.6,
