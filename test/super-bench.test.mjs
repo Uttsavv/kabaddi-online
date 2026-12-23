@@ -72,11 +72,10 @@ test('every game event has an effect in the workbench that raises it', async () 
   }
 });
 
-test('every sound, chant word and music layer can be played in the workbench', () => {
+test('every sound and music layer can be played in the workbench', () => {
   const { VOICES, takesOf, crowdRoar, LAYER_NAMES } = b.bench_voices, played = [...Object.keys(VOICES).flatMap((v) => takesOf(v)), ...crowdRoar];
   assert.deepEqual([...played].sort(), Object.keys(b.sound_bank.SHOTS).sort());
   assert.deepEqual(Object.keys(LAYER_NAMES).sort(), Object.keys(b.sound_bank.LOOPS).sort());
-  for (const w of b.sound_score.WORDS.flat()) assert.ok(played.includes(w));
 });
 
 test('every tunable number has a slider that holds its value, and every slider a number', async () => {

@@ -61,7 +61,7 @@ impl Sim {
         let stand = self.fired_up() && self.p[i].active();
         let line = self.side_line();
         let side = self.p[i].side as usize;
-        if raid && self.config.powers && self.p[i].buf_awaken > 0 && self.meter[side] >= 1.0 && matches!(self.p[i].act, Act::Move | Act::Windup) && !self.p[i].spent {
+        if raid && self.config.powers && self.p[i].buf_awaken > 0 && self.meter[side] >= 1.0 && matches!(self.p[i].act, Act::Move | Act::Windup) {
             self.rally(i);
             return;
         }
@@ -76,11 +76,11 @@ impl Sim {
         p.aura = toward(p.aura, if stand { 1.0 } else { 0.0 }, 2.5 * dt);
         match p.act {
             Act::Move | Act::Ready => {
-                if raid && !p.spent && p.buf_attack > 0 {
+                if raid && p.buf_attack > 0 {
                     self.start_windup(i);
                     return;
                 }
-                if raid && !p.spent && p.buf_evade > 0 {
+                if raid && p.buf_evade > 0 {
                     if p.human && p.wish.len() < 0.3 && p.stamina > 0.3 {
                         p.sham = true;
                         self.start_windup(i);
@@ -136,7 +136,7 @@ impl Sim {
                 p.intent = toward(p.intent, 0.0, 3.0 * dt);
                 if p.act_t >= p.act_span {
                     p.bit = false;
-                    p.go(if p.spent { Act::Dejected } else { Act::Move });
+                    p.go(Act::Move);
                 }
             }
             Act::Dodge => {
@@ -147,8 +147,8 @@ impl Sim {
                     p.go(Act::Move);
                 }
             }
-            Act::Blown | Act::Down | Act::Rise | Act::Dejected => self.fallen(i, dt),
-            Act::Celebrate | Act::Awaken => {
+            Act::Blown | Act::Down | Act::Rise => self.fallen(i, dt),
+            Act::Celebrate | Act::Dejected | Act::Awaken => {
                 slide_to_rest(p, 14.0, dt);
                 p.pos += p.vel * dt;
                 if p.act == Act::Awaken && p.act_t >= p.act_span {
@@ -159,11 +159,8 @@ impl Sim {
         }
         let p = &mut self.p[i];
         if p.active() && p.act != Act::Hold {
-            p.pos.x = p.pos.x.min(T.court.half_length - 0.05);
-            if p.act != Act::Tackle && p.act != Act::Whiff {
-                p.pos.x = p.pos.x.max(0.22);
-                p.pos.z = p.pos.z.clamp(-line + 0.1, line - 0.1);
-            }
+            p.pos.x = p.pos.x.clamp(0.22, T.court.half_length - 0.05);
+            p.pos.z = p.pos.z.clamp(-line + 0.1, line - 0.1);
         }
     }
 
@@ -221,7 +218,7 @@ impl Sim {
         }
     }
 
-    /// The defending side's full meter: everyone lifts, and the raider's chant frays.
+    /// The defending side's full meter: everyone lifts, and the raider's breath goes faster.
     fn rally(&mut self, i: usize) {
         let side = self.p[i].side as usize;
         self.meter[side] = 0.0;
@@ -320,26 +317,9 @@ impl Sim {
         }
     }
 
-    /// A touched man rocks back, knows it, and plays no further part.
-    pub(crate) fn mark_out(&mut self, i: usize, dir: V2) {
+    pub(crate) fn throw_down(&mut self, i: usize, dir: V2, power: f32) {
         let ri = self.raider as i8;
         let p = &mut self.p[i];
-        p.spent = true;
-        p.clasp = 0;
-        p.charge = 0.0;
-        p.live = false;
-        p.bit = false;
-        p.intent = 0.0;
-        p.dir = dir;
-        p.target = ri;
-        p.vel = dir * T.touch_rock;
-        p.start(Act::Stagger, T.stagger_time, 0.0);
-    }
-
-    pub(crate) fn knock_out(&mut self, i: usize, dir: V2, power: f32) {
-        let ri = self.raider as i8;
-        let p = &mut self.p[i];
-        p.spent = true;
         p.clasp = 0;
         p.charge = 0.0;
         p.live = false;
@@ -377,15 +357,10 @@ impl Sim {
             Act::Rise => {
                 slide_to_rest(p, 12.0, dt);
                 if p.act_t >= p.act_span {
-                    p.go(if p.spent { Act::Dejected } else { Act::Move });
+                    p.go(Act::Move);
                 }
             }
-            _ => {
-                let to = v2(p.pos.x.clamp(1.0, 6.0), (T.court.half_width + 0.9) * p.pos.z.signum()) - p.pos;
-                let stick = if to.len() > 0.15 { to.norm_or(V2::ZERO) * T.walk_off } else { V2::ZERO };
-                let face = if stick.len() > 0.0 { to.yaw() } else { p.yaw };
-                locomote(p, stick, face, &T.defender, 1.0, dt);
-            }
+            _ => {}
         }
         p.pos += p.vel * dt;
         p.pos.x = p.pos.x.clamp(-8.5, 8.5);

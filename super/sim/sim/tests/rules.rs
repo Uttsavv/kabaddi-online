@@ -57,7 +57,6 @@ fn cross(s: &mut Sim) {
 fn touch(s: &mut Sim, n: usize) {
     for i in 7..7 + n {
         s.w.p[i].touched = true;
-        s.w.p[i].spent = true;
     }
     s.w.tags = n as u8;
     s.w.lobbies = true;
@@ -179,16 +178,21 @@ fn leaning_into_a_man_is_a_touch_even_at_a_walk() {
 }
 
 #[test]
-fn a_defender_over_the_line_is_out() {
-    let mut s = quiet(Mode::Match, 7);
-    cross(&mut s);
-    s.w.p[9].go(Act::Whiff);
-    s.w.p[9].act_span = 1.0;
-    put(&mut s, 9, v2(3.0, 4.3));
-    s.step(&STILL);
-    assert!(s.p[9].spent);
-    assert_eq!(go_home(&mut s).count, 1);
-    assert_eq!(s.out_count, [0, 1]);
+fn a_defender_pulls_up_at_every_line() {
+    for (at, dir) in [(v2(3.0, 3.8), v2(0.0, 1.0)), (v2(3.0, -3.8), v2(0.0, -1.0)), (v2(6.2, 0.0), v2(1.0, 0.0)), (v2(0.5, 0.0), v2(-1.0, 0.0))] {
+        let mut s = quiet(Mode::Match, 7);
+        cross(&mut s);
+        put(&mut s, 9, at);
+        s.w.p[9].start(Act::Tackle, 0.4, 0.0);
+        s.w.p[9].dir = dir;
+        s.w.p[9].vel = dir * 9.0;
+        for _ in 0..150 {
+            s.step(&STILL);
+            let p = s.p[9].pos;
+            assert!(p.z.abs() < s.side_line() && p.x > 0.0 && p.x < T.court.half_length, "{p:?}");
+        }
+        assert_eq!(s.p[9].act, Act::Move);
+    }
 }
 
 #[test]
@@ -313,6 +317,26 @@ fn defenders_do_not_change_their_minds_every_moment() {
 }
 
 #[test]
+fn a_blind_sprint_for_the_bonus_line_seldom_gets_home() {
+    let home = (0..40)
+        .filter(|&seed| {
+            let mut s = Sim::new(config(seed, Mode::Raid, 7));
+            let mut inputs = ROBOTS;
+            let mut back = false;
+            let mut events = vec![];
+            for _ in 0..600 {
+                back |= s.bonus || s.r().pos.x > 5.0;
+                inputs[0] = Some(Input { stick: v2(if back { -1.0 } else { 1.0 }, 0.0), ..Input::default() });
+                s.step(&inputs);
+                events.extend_from_slice(&s.events[..s.event_count]);
+            }
+            events.iter().any(|e| e.kind == EventKind::RaidEnd && e.outcome == Outcome::Escape)
+        })
+        .count();
+    assert!(home <= 14, "{home} of 40 got home");
+}
+
+#[test]
 fn the_same_feint_wears_off() {
     let bites = |feints: u8| {
         (0..60)
@@ -336,19 +360,91 @@ fn the_same_feint_wears_off() {
 }
 
 #[test]
-fn a_touched_man_stays_on_his_feet_and_walks_off() {
+fn a_touch_neither_moves_nor_stops_the_man_touched() {
     let mut s = quiet(Mode::Raid, 7);
     cross(&mut s);
     put(&mut s, 0, v2(3.0, 0.0));
     put(&mut s, 10, v2(4.5, 0.0));
     let mut events = run(&mut s, &press(0, true, false), 2);
-    events.extend(run(&mut s, &STILL, 12));
-    assert!(has(&events, EventKind::Tag) && s.p[10].act == Act::Stagger);
-    put(&mut s, 0, v2(1.0, 0.0));
-    events = run(&mut s, &STILL, 200);
-    assert!(!has(&events, EventKind::Land));
-    assert_eq!(s.p[10].act, Act::Dejected);
-    assert!(s.p[10].pos.z.abs() > T.court.half_width - T.court.lobby);
+    for _ in 0..60 {
+        events.extend(run(&mut s, &STILL, 1));
+        assert_eq!(s.p[10].act, Act::Move);
+        assert!(s.p[10].vel.len() < 0.6, "{:?}", s.p[10].vel);
+    }
+    assert!(has(&events, EventKind::Tag) && s.p[10].touched && s.p[10].on_mat);
+    assert_eq!((s.phase, s.out_count), (Phase::Raid, [0, 0]));
+}
+
+#[test]
+fn a_touched_man_goes_straight_for_the_raider() {
+    for difficulty in [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard] {
+        let mut went = 0;
+        for seed in 0..40 {
+            let mut s = Sim::new(Config { difficulty, ..config(seed, Mode::Raid, 7) });
+            let mut inputs = ROBOTS;
+            inputs[0] = Some(Input::default());
+            while s.phase == Phase::Intro {
+                s.step(&inputs);
+            }
+            put(&mut s, 0, v2(3.0, 0.0));
+            put(&mut s, 10, v2(4.4, 0.0));
+            inputs[0] = Some(Input { attack: true, ..Input::default() });
+            run(&mut s, &inputs, 2);
+            inputs[0] = Some(Input::default());
+            let grabbing = |s: &Sim| matches!(s.p[10].act, Act::Windup | Act::Tackle | Act::Hold);
+            went += (0..90).any(|_| {
+                s.step(&inputs);
+                s.p[10].touched && grabbing(&s) || s.r().act == Act::Struggle
+            }) as u32;
+        }
+        assert!(went >= 34, "{difficulty:?}: {went} of 40");
+    }
+}
+
+#[test]
+fn nobody_goes_out_gives_up_or_leaves_while_the_raid_is_live() {
+    let mut touched = 0;
+    for seed in 0..60 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            let before = (s.phase, s.raid_no, s.out_count, s.outs);
+            s.step(&ROBOTS);
+            if before.0 != Phase::Raid || s.phase != Phase::Raid || s.raid_no != before.1 {
+                continue;
+            }
+            assert_eq!((s.out_count, s.outs), (before.2, before.3));
+            for i in s.defenders() {
+                let p = s.p[i];
+                let benched = s.outs[i / TEAM].contains(&((i % TEAM) as i8));
+                assert_eq!(p.on_mat, !benched, "seed {seed}");
+                if p.on_mat {
+                    touched += p.touched as u32;
+                    assert!(!matches!(p.act, Act::Dejected | Act::Bench | Act::Blown | Act::Down), "seed {seed}: {:?}", p.act);
+                    let held = p.act == Act::Hold;
+                    assert!(held || p.pos.z.abs() < s.side_line() && p.pos.x > 0.0 && p.pos.x < T.court.half_length, "seed {seed}: {:?} {:?}", p.act, p.pos);
+                }
+            }
+        }
+    }
+    assert!(touched > 1000);
+}
+
+#[test]
+fn the_touched_are_out_only_if_he_gets_home() {
+    let mut home = quiet(Mode::Match, 7);
+    cross(&mut home);
+    touch(&mut home, 2);
+    assert_eq!(home.out_count, [0, 0]);
+    assert_eq!(go_home(&mut home).count, 2);
+    assert_eq!(home.out_count, [0, 2]);
+
+    let mut stopped = quiet(Mode::Match, 7);
+    cross(&mut stopped);
+    touch(&mut stopped, 2);
+    stopped.w.breath = 0.0;
+    run(&mut stopped, &STILL, 1);
+    assert_eq!(stopped.outcome, Outcome::Breathless);
+    assert_eq!(stopped.out_count, [1, 0]);
 }
 
 #[test]
@@ -633,10 +729,9 @@ fn power_ups_change_the_clock() {
 
 #[test]
 fn the_last_three_rise_once() {
-    let mut s = quiet(Mode::Raid, 7);
+    let mut s = quiet(Mode::Raid, 3);
     cross(&mut s);
-    put(&mut s, 0, v2(3.0, 0.0));
-    touch(&mut s, 4);
+    touch(&mut s, 1);
     s.step(&STILL);
     assert!(s.stood && s.last_stand());
     run(&mut s, &STILL, 2);
@@ -691,7 +786,7 @@ fn the_seat_moves_on_only_when_its_man_is_done() {
     put(&mut s, 0, v2(3.0, 1.0));
     put(&mut s, 12, v2(3.5, 2.4));
     assert_eq!(s.best_placed(1, 8), 8);
-    s.w.p[8].spent = true;
+    s.w.p[8].go(Act::Down);
     assert_eq!(s.best_placed(1, 8), 12);
     assert_eq!(s.best_placed(0, 3), 0);
 }

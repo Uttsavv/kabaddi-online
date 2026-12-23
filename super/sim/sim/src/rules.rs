@@ -52,12 +52,12 @@ impl Sim {
         w.threat_t = 0.0;
         w.baulk = false;
         w.bonus = false;
-        w.strays = 0;
         w.lobbies = false;
         w.crossed = false;
         w.tags = 0;
         w.feints = 0;
         w.alarmed = false;
+        w.sprinted = false;
         w.chain = 0;
         w.chain_t = 0.0;
         w.grip = 0.0;
@@ -174,22 +174,9 @@ impl Sim {
         }
 
         let line = self.side_line();
-        for i in self.defenders() {
-            let p = &mut self.p[i];
-            let out = p.pos.z.abs() > line || p.pos.x < 0.0 || p.pos.x > T.court.half_length;
-            if p.active() && p.act != Act::Hold && out {
-                p.spent = true;
-                p.live = false;
-                p.intent = 0.0;
-                p.go(Act::Dejected);
-                if !p.touched {
-                    self.strays |= 1 << (i % TEAM);
-                }
-            }
-        }
 
         let home = if held { r.pos.x <= T.reach_line } else { r.pos.x <= 0.12 };
-        let scored = self.tags > 0 || self.bonus || self.strays != 0;
+        let scored = self.tags > 0 || self.bonus;
         // Stepping back before he has tested anyone only resets the approach.
         if self.crossed && home && !scored && !self.baulk {
             self.crossed = false;
@@ -231,16 +218,14 @@ impl Sim {
         let raid = self.raiding as usize;
         let defend = 1 - raid;
         let stand = self.active() <= T.last_stand as usize;
-        let strays = self.strays.count_ones() as u8;
         let bonus = self.bonus as u8;
         let w = &mut self.w;
         for i in w.defenders() {
-            if w.strays >> (i % TEAM) & 1 == 1 || outcome == Outcome::Escape && w.p[i].touched {
+            if outcome == Outcome::Escape && w.p[i].touched {
                 w.send_off(defend, (i % TEAM) as i8);
             }
         }
-        w.revive(raid, strays);
-        let mut raid_points = strays + bonus;
+        let mut raid_points = bonus;
         let mut defend_points = 0;
         match outcome {
             Outcome::Escape => {

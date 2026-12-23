@@ -2,7 +2,7 @@ import numpy as np
 
 import dsp as d
 from crowd import soar
-from voice import RAIDER, shout
+from voice import RAIDER, relief, shout
 
 rng = np.random.default_rng(31)
 HALL = d.room(0.6, 0.35, seed=5, bright=0.7)
@@ -51,20 +51,6 @@ def slam(f0, seconds, decay, tone=0.0, edge=0.5, edge_decay=0.03, top=1800, atta
     top_ = d.band(d.noise(seconds, rng), 200, top, 1) * np.minimum(1, t / attack) * np.exp(-t / edge_decay)
     ring = np.sin(d.TAU * np.cumsum(f0 * (1 + 0.25 * np.exp(-t / 0.02))) / d.SR)
     return d.drive(d.peak((0.5 * low / low.std() + 1.5 * tone * ring) * e) + 2 * edge * top_ / np.abs(top_).max(), 1.6)
-
-
-def step():
-    scrape = d.band(d.noise(0.1, rng), 900, 5000) * np.sin(np.pi * d.t_of(0.1) / 0.1)
-    return d.peak(d.mix(0.18, (0, 1, slam(rng.uniform(78, 105), 0.16, 0.028, 0.08, rng.uniform(1.1, 1.5), 0.02, 3600, 0.004)), (0.03, rng.uniform(0.05, 0.16), scrape)), -4)
-
-
-def squeak():
-    """Rubber letting go of vinyl."""
-    s = rng.uniform(0.065, 0.11)
-    t = d.t_of(s) / s
-    f = np.cumsum(rng.uniform(2150, 2950) * (1 + rng.uniform(0.15, 0.3) * np.sin(np.pi * t))) / d.SR
-    x = np.sin(d.TAU * f) + 0.5 * np.sin(2 * d.TAU * f) + 0.25 * np.sin(3 * d.TAU * f) + 0.1 * d.noise(s, rng)
-    return d.peak(x * np.sin(np.pi * t) ** 0.5, -4)
 
 
 def slap():
@@ -176,8 +162,6 @@ def voices():
         out[f'effort{i}'] = cry(text, RAIDER, 1.1, (1.6, 1.5, 1.8)[i], 0.3, seed=10 + i)
     for i, text in enumerate(('ˈʌɡhːː', 'nˈɡːʌːh', 'ˈɯːːɡh')):
         out[f'strain{i}'] = cry(text, RAIDER, 0.9, 1.45 + 0.15 * i, 0.4, {'ː': 1.6, 'ʌ': 2, 'ɯ': 2}, 20 + i)
-    out['ouch0'] = cry('ˈʌh!', men[4], 1.1, 1.5, 0.3, seed=31)
-    out['ouch1'] = cry('ˈɑːh!', men[5], 1.1, 1.6, 0.3, seed=32)
     out['pack'] = None
     pack = [cry(t, men[i], 1.1, 1.8, 0.3, {'ː': 2}, 40 + i) for i, t in enumerate(('pˈəkəɖ!', 'jˈeːː!', 'pˈəkəɖ!', 'hˈoːː!', 'pˈəkəɖ!', 'jˈeːː!'))]
     out['pack'] = d.peak(d.mix(1.1, *((0.03 * i * (i % 3), 0.6, x) for i, x in enumerate(pack))), -2)
@@ -190,10 +174,6 @@ def voices():
 
 def effects(say):
     o = {}
-    for i in range(6):
-        o[f'step{i}'] = step()
-    for i in range(5):
-        o[f'squeak{i}'] = squeak()
     for i in range(3):
         o[f'lunge{i}'] = d.peak(d.mix(0.34, (0, 1, whoosh(0.3, 350, 1300 + 300 * i, 450, 0.4, 1.4)), (0.02, 0.35, cloth(0.24))), -3)
     for i in range(4):
@@ -224,6 +204,7 @@ def effects(say):
     o['tick'] = d.peak(d.mix(0.12, (0, 1, thud(320, 0.08, 0.018, 0.8, 0.006)), (0, 0.4, grain(2500, 9000, 0.03, 0.004))), -5)
     o['go'] = d.peak(small(d.mix(0.9, (0, 1, thud(78, 0.7, 0.16, 1.4, 0.03, 3)), (0, 0.5, slap()[:d.n_of(0.2)]), (0.03, 0.35, shimmer(0.8, (587, 880, 1175)))), 0.5), -2)
     o['miss'] = d.peak(d.mix(0.5, (0, 1, whoosh(0.42, 260, 900, 200, 0.35, 0.9)), (0.05, 0.3, cloth(0.3))), -3)
+    o['relief'] = relief()
     o['lub'], o['dub'] = lub(), lub(True)
     o.update({k: v for k, v in say.items() if k != 'gang'})
     return o

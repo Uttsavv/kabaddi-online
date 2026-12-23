@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT, type GameEvent, type PlayerView, type Pose, type RaidView } from '../contract';
+import { COURT, type PlayerView, type Pose, type RaidView } from '../contract';
 import { JOINT } from './shades';
 import { OVERLAY, clamp, damp, ramp, smooth, type Shared } from './shared';
 
@@ -17,7 +17,6 @@ const COLD = new THREE.Color(0.55, 0.62, 0.75);
 /** Everything painted on the mat, in one draw: contact shadows, the reach arc, footprints that glow as a defender coils, the dash lane and the way home. */
 export class Floor {
   readonly mesh: THREE.Mesh;
-  readonly tagged = new Set<number>();
   count = 0;
   private readonly data = new Float32Array(MARKS * STRIDE);
   private readonly buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
@@ -95,13 +94,11 @@ export class Floor {
   }
 
   clear(): void {
-    this.tagged.clear();
     this.near.fill(0);
     this.home = 0;
   }
 
-  update(raid: Bounds, events: readonly GameEvent[], poses: readonly Pose[], dt: number, follow = -1): void {
-    for (const e of events) if (e.kind === 'tag') this.tagged.add(e.target);
+  update(raid: Bounds, poses: readonly Pose[], dt: number, follow = -1): void {
     this.count = 0;
     const P = raid.players;
     let r: PlayerView | null = null;
@@ -125,7 +122,7 @@ export class Floor {
       const p = P[i]!, w = poses[i]?.world, k = i & 15;
       if (p.side === r.side) continue;
       const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
-      const open = live && !held && p.onMat && !this.tagged.has(p.id) && (p.act === 'move' || p.act === 'windup' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'stagger');
+      const open = live && !held && p.onMat && !p.touched && (p.act === 'move' || p.act === 'windup' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'stagger');
       this.near[k] = damp(this.near[k]!, open ? smooth(reach + 1.5, reach, d) * (d < reach ? 1 : 0.5) : 0, 14, dt);
       const n = this.near[k]!;
       if (n > 0.02) {
@@ -134,6 +131,7 @@ export class Floor {
         if (hot && d < best) { best = d; pick = i; }
       }
       if (!live || !w || !p.onMat) continue;
+      if (p.touched) this.mark(KIND.ring, p.x, p.z, 0, 0.55, 0.55, 0.08, 0.85, team.hot, 1.3);
       const winding = p.act === 'windup', coil = winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
       if (coil > 0.02) {
         const rate = p.actSpan > 0 && winding ? clamp(p.actTime / p.actSpan, 0, 1) : 0, c = ramp(p.side);

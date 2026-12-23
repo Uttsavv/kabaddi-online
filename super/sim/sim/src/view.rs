@@ -89,7 +89,6 @@ fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {
     "evade" => p.evade as u8,
     "temper" => p.temper as u8,
     "touched" => flag(p.touched),
-    "spent" => flag(p.spent),
     "bit" => flag(p.bit),
     "live" => flag(p.live),
 });

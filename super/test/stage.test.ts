@@ -149,7 +149,7 @@ test('in real raids the raider is always in view, and so are the line and the ch
       if (d.homeward > 0.95 && r.vx * attack < -2 && depth < 3.4) {
         tally.home++;
         if ([-3, -1.5, 0, 1.5, 3].some((z) => inFrame(seen(d, 0, 0, r.z + z)))) tally.line++;
-        const chase = v.players.filter((p) => p.side !== r.side && p.onMat && !p.spent && Math.hypot(p.x - r.x, p.z - r.z) < 4 && p.x * attack > depth);
+        const chase = v.players.filter((p) => p.side !== r.side && p.onMat && Math.hypot(p.x - r.x, p.z - r.z) < 4 && p.x * attack > depth);
         tally.near += chase.length;
         tally.chasers += chase.filter((p) => inFrame(seen(d, p.x, 1, p.z), 1.1)).length;
       }

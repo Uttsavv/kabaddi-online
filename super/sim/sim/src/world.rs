@@ -50,7 +50,6 @@ wire! {
         pub human: bool,
         pub on_mat: bool,
         pub touched: bool,
-        pub spent: bool,
         pub pos: V2,
         pub y: f32,
         pub vel: V2,
@@ -147,12 +146,12 @@ wire! {
         pub baulk: bool,
         pub bonus: bool,
         pub bonus_open: bool,
-        pub strays: u8,
         pub lobbies: bool,
         pub crossed: bool,
         pub tags: u8,
         pub feints: u8,
         pub alarmed: bool,
+        pub sprinted: bool,
         pub chain: u8,
         pub chain_t: f32,
         pub grip: f32,
@@ -332,7 +331,7 @@ impl World {
 
 impl Player {
     pub fn active(&self) -> bool {
-        self.on_mat && !self.spent
+        self.on_mat
     }
     pub fn start(&mut self, act: Act, span: f32, hit: f32) {
         self.act = act;

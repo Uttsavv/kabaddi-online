@@ -162,17 +162,22 @@ impl Sim {
         }
     }
 
-    /// Holders thrown clear have touched the raider, so they are out if he gets home, but they get up and come again.
+    /// Holders who lose their grip stumble a step and come again; only an awakened burst puts them on the mat.
     pub(crate) fn throw_off(&mut self, burst: bool) {
         let ri = self.raider as usize;
         let rpos = self.p[ri].pos;
         let count = self.holders() as u8;
-        let power = if burst { 0.8 } else { 0.3 };
         for i in self.defenders() {
             let away = self.p[i].pos - rpos;
             if self.p[i].act == Act::Hold {
-                self.knock_out(i, away.norm_or(v2(1.0, 0.0)), power);
-                self.p[i].spent = false;
+                let away = away.norm_or(v2(1.0, 0.0));
+                if burst {
+                    self.throw_down(i, away, 0.8);
+                } else {
+                    let p = &mut self.p[i];
+                    p.vel = away * T.shrug;
+                    p.start(Act::Stagger, T.stagger_time, 0.0);
+                }
             } else if burst && self.p[i].active() && away.len() < T.burst_radius && self.p[i].act != Act::Blown {
                 let p = &mut self.p[i];
                 p.vel = away.norm_or(v2(1.0, 0.0)) * 5.0;
