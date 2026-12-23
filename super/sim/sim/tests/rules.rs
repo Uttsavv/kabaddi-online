@@ -1,6 +1,6 @@
 use super_sim::kinds::*;
 use super_sim::math::{V2, v2, wrap};
-use super_sim::tune::T;
+use super_sim::tune::{T, TICK};
 use super_sim::view::{self, VIEW_LEN};
 use super_sim::world::*;
 use super_sim::{Config, Input};
@@ -254,6 +254,21 @@ fn a_tap_touches_within_a_fifth_of_a_second() {
         let mut events = run(&mut s, &press(0, true, false), 2);
         events.extend(run(&mut s, &STILL, 10));
         assert!(has(&events, EventKind::Tag), "missed at {d},{z}");
+    }
+}
+
+#[test]
+fn a_catch_plays_at_the_speed_of_everything_else() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    wind_up(&mut s, 9, v2(2.0, 0.0));
+    run(&mut s, &STILL, 60);
+    let before = (s.p[0].act, s.p[0].act_t, s.p[9].act, s.p[9].act_t);
+    assert_eq!((before.0, before.2), (Act::Struggle, Act::Hold));
+    run(&mut s, &STILL, 6);
+    for (who, act, from) in [(0, before.0, before.1), (9, before.2, before.3)] {
+        assert_eq!(s.p[who].act, act);
+        assert!((s.p[who].act_t - from - 6.0 * TICK).abs() < 1e-3, "{who} moved {} s in {} s", s.p[who].act_t - from, 6.0 * TICK);
     }
 }
 

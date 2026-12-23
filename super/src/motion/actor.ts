@@ -905,11 +905,8 @@ export class Actor {
     this.breathing += dt * (2.2 + tired * 4.5 + (p.raider ? 1.2 : 0));
     const a = Math.sin(this.breathing) * (0.014 + tired * 0.03);
     qrot(v0, 0, b.g, J.chest * 4, 1, 0, 0);
-    let shake = 0;
-    if (p.act === 'struggle' || p.act === 'hold') shake = Math.sin(this.clock * 61 + this.seed * 20) * 0.012;
-    qaxis(q0, 0, v0[0], v0[1], v0[2], -a + shake);
+    qaxis(q0, 0, v0[0], v0[1], v0[2], -a);
     b.swing(J.spine2, J.thighL, q0);
-    if (shake) for (let j = J.upperArmL as number; j <= J.upperArmR; j += 4) { qaxis(q0, 0, v0[2], v0[0], v0[1], shake * 1.7); b.swing(j, j + 3, q0); }
   }
 
   /** Turns the trunk toward the way out and heaves. */
@@ -954,10 +951,14 @@ export class Actor {
       const beat = Math.sin(this.clock * 7.3 + e * 2.4 + this.seed * 5), out = b.arm * (0.72 + 0.2 * beat);
       const cx = b.p[a * 3] + fx * out + lx * m * 0.08, cy = b.p[a * 3 + 1] + b.arm * (0.02 - 0.2 * beat), cz = b.p[a * 3 + 2] + fz * out + lz * m * 0.08;
       const s = J.neck * 3, gx = b.p[0] - o[s], gz = b.p[2] - o[s + 2], gl = Math.hypot(gx, gz) || 1;
-      const k = push[e], x = lerp(cx, o[s] + (gx / gl) * 0.1, k), y = lerp(cy, o[s + 1] + 0.06 + 0.03 * beat, k), z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k), w = this.wrestleWeight * lerp(0.72, 0.92, k);
+      const k = push[e], w = this.wrestleWeight * lerp(0.72, 0.92, k);
+      let x = lerp(cx, o[s] + (gx / gl) * 0.1, k) - b.p[a * 3], y = lerp(cy, o[s + 1] + 0.06 + 0.03 * beat, k) - b.p[a * 3 + 1], z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k) - b.p[a * 3 + 2];
+      const cramped = Math.max(0, b.arm * 0.62 - Math.hypot(x, y, z));
+      x += (fx * 0.8 + lx * m * 0.5) * cramped * 1.5; y -= 0.35 * cramped * 1.5; z += (fz * 0.8 + lz * m * 0.5) * cramped * 1.5;
+      x += b.p[a * 3]; y += b.p[a * 3 + 1]; z += b.p[a * 3 + 2];
       const at = this.shoving, i = e * 3, ease = this.wrestleWeight < 0.1 ? 1 : damp(0.045, dt);
       at[i] += (x - b.p[0] - at[i]) * ease; at[i + 1] += (y - b.p[1] - at[i + 1]) * ease; at[i + 2] += (z - b.p[2] - at[i + 2]) * ease;
-      b.limb(a, lerp(b.p[h], b.p[0] + at[i], w), lerp(b.p[h + 1], b.p[1] + at[i + 1], w), lerp(b.p[h + 2], b.p[2] + at[i + 2], w), lx * m, -0.6, lz * m, 0.5 * w, 0.985);
+      b.limb(a, lerp(b.p[h], b.p[0] + at[i], w), lerp(b.p[h + 1], b.p[1] + at[i + 1], w), lerp(b.p[h + 2], b.p[2] + at[i + 2], w), lx * m, -0.6, lz * m, 0.8 * w, 0.985);
     }
   }
 
@@ -1058,7 +1059,7 @@ export class Actor {
       let x = b.p[t * 3] - this.x, z = b.p[t * 3 + 2] - this.z;
       const y = Math.max(b.toe, b.p[t * 3 + 1]);
       const rx = x * c + z * s, rz = z * c - x * s;
-      const along = (rx * ux + rz * uz) * (this.stride - 1);
+      const along = (rx * ux + rz * uz) * (this.stride - 1) * smooth(speed, 0.03, 0.25);
       x = rx + ux * along; z = rz + uz * along;
       const wide = this.coil * 0.16 * (this.clip.act === 'loco' ? 1 : 0);
       if (wide > 0.001) { const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), w = (x * lx + z * lz) * wide; x += lx * w; z += lz * w; }
