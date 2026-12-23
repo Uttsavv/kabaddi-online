@@ -251,10 +251,23 @@ fn a_tap_touches_within_a_fifth_of_a_second() {
         let who = (7..14).find(|&i| s.p[i].on_mat).unwrap();
         put(&mut s, 0, v2(2.0, 0.0));
         put(&mut s, who, v2(2.0 + d, z));
+        s.w.tags = 1;
+        s.w.stood = true;
         let mut events = run(&mut s, &press(0, true, false), 2);
         events.extend(run(&mut s, &STILL, 10));
         assert!(has(&events, EventKind::Tag), "missed at {d},{z}");
     }
+}
+
+#[test]
+fn the_first_reach_of_a_raid_hangs_but_never_past_a_third_of_a_second() {
+    let mut s = quiet(Mode::Raid, 1);
+    cross(&mut s);
+    put(&mut s, 0, v2(2.0, 0.0));
+    put(&mut s, 10, v2(4.1, 0.0));
+    let mut events = run(&mut s, &press(0, true, false), 2);
+    events.extend(run(&mut s, &STILL, 18));
+    assert!(has(&events, EventKind::Tag));
 }
 
 #[test]
@@ -454,7 +467,7 @@ fn a_touched_man_goes_straight_for_the_raider() {
             run(&mut s, &inputs, 2);
             inputs[0] = Some(Input::default());
             let grabbing = |s: &Sim| matches!(s.p[10].act, Act::Windup | Act::Tackle | Act::Hold);
-            went += (0..90).any(|_| {
+            went += (0..110).any(|_| {
                 s.step(&inputs);
                 s.p[10].touched && grabbing(&s) || s.r().act == Act::Struggle
             }) as u32;
@@ -734,7 +747,7 @@ fn a_late_release_is_still_a_touch() {
     put(&mut s, 0, v2(2.0, 0.0));
     put(&mut s, 10, v2(3.6, 0.3));
     let mut events = run(&mut s, &press(0, true, false), 14);
-    events.extend(run(&mut s, &STILL, 12));
+    events.extend(run(&mut s, &STILL, 18));
     assert!(has(&events, EventKind::Tag));
 }
 

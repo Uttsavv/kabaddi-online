@@ -464,6 +464,9 @@ impl Sim {
         r.vel = dir * (run / 0.085).clamp(3.0, T.tap_speed * 1.3);
         if let Some(t) = target {
             self.maybe_slip(t);
+            if self.r().human && self.tags == 0 {
+                self.hush();
+            }
         }
         self.strike_note();
     }
@@ -729,6 +732,7 @@ impl Sim {
         r.start(Act::Awaken, 0.55, 0.3);
         self.slow = 26;
         self.slow_flow = 0.45;
+        self.slow_pace = 0.45;
         self.note(EventKind::Awaken);
         let at = self.r().pos;
         for i in self.defenders() {

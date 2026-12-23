@@ -14,7 +14,10 @@ export const RULES = {
 const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.95, shoulder: 0.5 } as const;
 
 /** Once he is held the lens drops to the height of the fight and comes in. */
-const CLINCH = { height: 1.95, look: 0.4 } as const;
+const CLINCH = { height: 1.8, look: 0.45 } as const;
+
+/** While a reach hangs in the air the lens sinks to the height of the hand. */
+const STILL = { drop: 0.75, near: 0.5 } as const;
 
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
 const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.8, lens: 52 } as const;
@@ -22,6 +25,8 @@ const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.8, lens: 52 } as co
 const SEATS = 16;
 const SWINGS = 13;
 const SIDESTEP = 1.3, SIDESTEPS = 6;
+/** The same round a pile, where standing men are the wall. */
+const ROUND = 2.1;
 /** How much of a sidestep the aim goes along with: at 1 the lens never turns. */
 const SLIDE = 0.85;
 
@@ -107,6 +112,7 @@ export class Director {
   private readonly shoulder = new Spring(0);
   private readonly ahead = new Spring(PLAY.ahead);
   private readonly lookY = new Spring(1);
+  private readonly sink = new Spring(0);
   private readonly kickDist = new Spring(0);
   private readonly kickLens = new Spring(0);
   private readonly kickRoll = new Spring(0);
@@ -381,12 +387,13 @@ export class Director {
     if (slack > 0.9) { this.fx.x = r.x + (gx * 0.9) / slack; this.fz.x = r.z + (gz * 0.9) / slack; }
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
-    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.2, 5, 6.6) - 0.1 * brink;
+    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.3, 5.1, 6.7) - 0.1 * brink;
     const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind + (r.awake ? 0.2 : 0);
+    const sink = this.sink.to(raid.still && raid.phase === 'raid' && !held ? 1 : 0, raid.still ? 9 : 4, dt);
     this.dist.to(pack + (away - pack) * home, 4.5 + 3 * home, dt);
     this.height.to(PLAY.height + (held ? CLINCH.height - PLAY.height : 0.7) * home + (held ? 0.35 : 0.95) * Math.min(1, behind), 4.5 + 2.5 * home, dt);
     this.lens.to(50 + this.rush * 5 + home * (held ? -3 : 4) + (r.awake ? 3 : 0), 6, dt);
-    this.shoulder.to(this.clear(raid, r, (1 - home) * (PLAY.shoulder * (1 - edge) + inward * -0.6 * edge), fwX, fwZ), 3.2, dt);
+    this.shoulder.to(this.clear(raid, r, held ? ROUND : SIDESTEP, (1 - home) * (PLAY.shoulder * (1 - edge) + inward * -0.6 * edge), fwX, fwZ), 3.2, dt);
     this.ahead.to((1 - home) * (PLAY.ahead - behind) - (held ? 0 : 0.9 * home), 5 + 3 * home, dt);
     this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -0.4), 5, dt);
     const lateral = r.vx * rtX + r.vz * rtZ;
@@ -394,8 +401,8 @@ export class Director {
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
     const kx = this.kickX.to(0, 12, dt), kz = this.kickZ.to(0, 12, dt);
 
-    const d = Math.max(1.9, this.dist.x + kd), off = this.shoulder.x, y = Math.max(0, r.y) * 0.5;
-    this.position.set(this.fx.x - fwX * d + rtX * off, this.height.x + y, this.fz.x - fwZ * d + rtZ * off);
+    const d = Math.max(1.9, this.dist.x + kd - STILL.near * sink), off = this.shoulder.x, y = Math.max(0, r.y) * 0.5;
+    this.position.set(this.fx.x - fwX * d + rtX * off, this.height.x + y - STILL.drop * sink, this.fz.x - fwZ * d + rtZ * off);
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
     const a = this.ahead.x;
@@ -422,11 +429,11 @@ export class Director {
   }
 
   /** The sidestep nearest the wished one that puts nobody between the lens and the raider. */
-  private clear(raid: RaidView, r: PlayerView, want: number, fwX: number, fwZ: number): number {
+  private clear(raid: RaidView, r: PlayerView, most: number, want: number, fwX: number, fwZ: number): number {
     const d = this.dist.x;
     let best = want, low = Infinity;
     for (let i = -SIDESTEPS; i <= SIDESTEPS; i++) {
-      const off = (i / SIDESTEPS) * SIDESTEP, x = -fwX * d - fwZ * off, z = -fwZ * d + fwX * off, run = Math.hypot(x, z);
+      const off = (i / SIDESTEPS) * most, x = -fwX * d - fwZ * off, z = -fwZ * d + fwX * off, run = Math.hypot(x, z);
       const cost = 1.4 * this.crowding(raid, r, x / run, z / run, run, 0.25) + 0.45 * Math.abs(off - want) + 0.35 * Math.abs(off - this.shoulder.x);
       if (cost < low) { low = cost; best = off; }
     }

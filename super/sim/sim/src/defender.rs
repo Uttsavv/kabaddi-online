@@ -240,6 +240,7 @@ impl Sim {
         self.rally_t = T.rally_time;
         self.slow = T.stand_ticks;
         self.slow_flow = T.stand_flow;
+        self.slow_pace = T.stand_flow;
         for j in self.defenders() {
             self.p[j].brain.nerve = 1.0;
             self.p[j].stamina = 1.0;

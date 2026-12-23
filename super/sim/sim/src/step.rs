@@ -98,6 +98,7 @@ impl Sim {
         self.stood = true;
         self.slow = self.slow.max(T.stand_ticks);
         self.slow_flow = T.stand_flow;
+        self.slow_pace = T.stand_flow;
         for i in self.defenders() {
             self.p[i].brain.nerve = 1.0;
         }
@@ -121,7 +122,7 @@ impl Sim {
             (T.zone_flow, T.zone_raider)
         } else if w.slow > 0 {
             w.slow -= 1;
-            (w.slow_flow, w.slow_flow)
+            (w.slow_flow, w.slow_pace)
         } else if w.phase == Phase::Raid && w.awake() {
             (T.awake_flow, 1.0)
         } else {
@@ -138,9 +139,18 @@ impl Sim {
 
     /// Lets a moment that decides the raid hang in the air.
     pub(crate) fn hang(&mut self) {
+        self.slow_to(T.hang_ticks, T.hang_flow, T.hang_flow);
+    }
+
+    pub(crate) fn hush(&mut self) {
+        self.slow_to(T.hush_ticks, T.hush_flow, T.hush_pace);
+    }
+
+    fn slow_to(&mut self, ticks: u16, flow: f32, pace: f32) {
         if self.phantom == 0 && self.zone == 0 {
-            self.slow = T.hang_ticks;
-            self.slow_flow = T.hang_flow;
+            self.slow = ticks;
+            self.slow_flow = flow;
+            self.slow_pace = pace;
         }
     }
 
@@ -189,6 +199,7 @@ impl Sim {
         let full = self.holders() >= T.max_holders as usize || self.r().act == Act::Pinned;
         let room = lerp(T.body * 2.0, if full { T.pile_ring } else { T.pile_reach }, self.low);
         let at = self.r().pos;
+        let watched = self.r().human;
         for i in self.defenders() {
             let p = &mut self.w.p[i];
             if !p.solid() || matches!(p.act, Act::Hold | Act::Tackle) {
@@ -201,6 +212,10 @@ impl Sim {
                 p.brain.plan = Plan::Stalk;
             }
             let gap = p.pos - at;
+            // The way home is what a held raider is looking at, so those who are not on him leave it open.
+            if watched && p.act != Act::Windup && gap.x < 0.0 && gap.z.abs() < T.pile_lane {
+                p.pos.z += T.pile_back * TICK * if gap.z < 0.0 { -1.0 } else { 1.0 };
+            }
             let short = room - gap.len();
             if short > 0.0 {
                 let out = gap.norm_or(v2(1.0, 0.0));

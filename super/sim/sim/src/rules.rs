@@ -238,6 +238,7 @@ impl Sim {
             self.doubted = true;
             self.slow = T.doubt_ticks;
             self.slow_flow = T.doubt_flow;
+            self.slow_pace = T.doubt_flow;
         }
     }
 
@@ -290,6 +291,7 @@ impl Sim {
         if matches!(outcome, Outcome::Escape | Outcome::Caught) {
             w.slow = T.finish_ticks;
             w.slow_flow = T.finish_flow;
+            w.slow_pace = T.finish_flow;
         }
         for i in 0..PLAYERS {
             let p = &mut w.p[i];
