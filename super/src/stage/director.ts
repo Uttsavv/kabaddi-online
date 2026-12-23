@@ -514,7 +514,7 @@ export class Director {
       const inWay = along > 0.1 && along < run - 0.3 && q.act !== 'hold' && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
       const front = !play && along < run - 1.1 ? smooth(1.0, 0.7, across) : 0;
-      this.veil[i] = Math.max(front, play && q.side === s.side ? smooth(4.8, 3.6, away) : smooth(play ? 1.45 : 1.3, RULES.clearance, away), this.blocked[i]! * (play ? 0.55 : 1));
+      this.veil[i] = Math.max(front, play && q.side === s.side ? smooth(4.8, 3.6, away) : smooth(play ? 1.45 : 2.1, play ? RULES.clearance : 1.6, away), this.blocked[i]! * (play ? 0.55 : 1));
     }
   }
 

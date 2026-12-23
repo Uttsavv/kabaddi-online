@@ -429,7 +429,7 @@ pub const GAME: Tune = Tune {
     stagger_time: 0.5,
     intro: 1.0,
     result: 2.6,
-    run_on: 2.6,
+    run_on: 1.6,
     run_on_time: 1.1,
     raids: 30,
 
