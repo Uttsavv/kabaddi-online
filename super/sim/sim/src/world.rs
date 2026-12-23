@@ -39,6 +39,8 @@ wire! {
         pub bait_t: f32,
         pub glance_t: f32,
         pub near_t: f32,
+        pub thumb: V2,
+        pub prey: i8,
     }
 
     pub struct Player {
@@ -85,6 +87,9 @@ wire! {
         pub safe_t: f32,
         pub offset: V2,
         pub lean: f32,
+        pub facing_at: i8,
+        pub spin: f32,
+        pub turned: bool,
         pub clasp: u8,
         pub sham: bool,
         pub bit: bool,
@@ -335,6 +340,7 @@ impl Player {
     }
     pub fn start(&mut self, act: Act, span: f32, hit: f32) {
         self.act = act;
+        self.spin = 0.0;
         self.act_t = 0.0;
         self.act_span = span;
         self.act_hit = hit;

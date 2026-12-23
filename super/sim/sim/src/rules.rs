@@ -275,6 +275,7 @@ impl Sim {
             if i == w.raider as usize {
                 p.go(if outcome == Outcome::Caught { Act::Pinned } else { mood });
             } else if p.act == Act::Hold {
+                p.vel = V2::ZERO;
                 if won {
                     p.go(Act::Down);
                     p.act_span = T.down_time;

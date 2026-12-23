@@ -31,10 +31,21 @@ impl Sim {
         let want = self.w.rng.range(c.greed[0], c.greed[1]);
         let weave = self.w.rng.range(0.0, TAU);
         let bait_t = self.w.rng.range(c.wait[0], c.wait[1]);
-        self.pilot = Pilot { want: libm::roundf(want) as u8, watch: NOBODY, weave, bait_t, glance_t: 1.0, ..Pilot::default() };
+        self.pilot = Pilot { want: libm::roundf(want) as u8, watch: NOBODY, prey: NOBODY, weave, bait_t, glance_t: 1.0, ..Pilot::default() };
     }
 
+    /// What a hand on the stick makes of the pilot's mind: it turns quickly, never in one frame.
     pub(crate) fn pilot_think(&mut self, dt: f32) -> Input {
+        let mut input = self.pilot_wish(dt);
+        let thumb = self.pilot.thumb;
+        if !input.evade {
+            input.stick = thumb + (input.stick - thumb).clamp_len(T.thumb * dt);
+        }
+        self.pilot.thumb = input.stick;
+        input
+    }
+
+    fn pilot_wish(&mut self, dt: f32) -> Input {
         if self.phase != Phase::Raid || self.config.skill == Skill::Idle {
             return Input::default();
         }
@@ -97,6 +108,7 @@ impl Sim {
         }
 
         let prey = self.prey(expert);
+        self.pilot.prey = prey.map_or(NOBODY, |i| i as i8);
         if home {
             input.stick = self.way_home(steady);
             let block = self.pick(HOME, 2.0, 1.1, 0);
@@ -175,6 +187,9 @@ impl Sim {
             let mut cost = (d.pos - r.pos).len();
             if !in_sight(r.yaw, d.pos - r.pos) {
                 cost += 1.4;
+            }
+            if self.pilot.prey == i as i8 {
+                cost -= 0.8;
             }
             if expert {
                 for j in self.defenders() {
