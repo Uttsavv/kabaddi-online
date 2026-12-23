@@ -236,7 +236,7 @@ export class Post {
           float l = dot(c, vec3(0.25, 0.65, 0.10));
           vec3 cold = mix(vec3(0.30, 0.22, 0.95), vec3(0.70, 0.62, 1.22), smoothstep(0.0, 1.2, l)) * min(l, 1.25) * 1.2 + vec3(0.012, 0.004, 0.045);
           float paint = smoothstep(0.55, 1.1, l) * (1.0 - fig);
-          cold *= mix(1.0, 0.16 + 0.95 * paint + 0.55 * fig, uZone);
+          cold *= mix(1.0, 0.5 + 0.8 * paint + 0.55 * fig, uZone);
           c = mix(c, cold, uPhantom * (1.0 - keep) * mix(0.93, 1.0, uZone));
           float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
           c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * 0.20;
