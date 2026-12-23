@@ -184,6 +184,8 @@ impl Sim {
         let level = T.level(self.difficulty());
         let stand = if self.fired_up() { T.stand_windup } else { 1.0 };
         let r = self.raider as i8;
+        // Nobody warns a man who is already held.
+        let rush = if self.r().act == Act::Struggle { T.pile_windup } else { 1.0 };
         let p = &mut self.p[i];
         p.buf_attack = 0;
         p.buf_evade = 0;
@@ -193,7 +195,7 @@ impl Sim {
         p.tackle = kind;
         p.target = r;
         p.intent = p.intent.max(0.8);
-        let span = if p.open_coil { 0.0 } else { level.windup * T.hold(kind).windup * stand };
+        let span = if p.open_coil { 0.0 } else { level.windup * T.hold(kind).windup * stand * rush };
         p.start(Act::Windup, span, 0.0);
         let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: r, tackle: kind, pos: p.pos, ..Event::default() };
         self.emit(e);
