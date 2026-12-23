@@ -16,6 +16,7 @@ wire! {
         pub delay: f32,
         pub nerve: f32,
         pub angle: f32,
+        pub post: V2,
         pub row: f32,
         pub settled: bool,
         pub stick: V2,
@@ -114,6 +115,8 @@ wire! {
         pub sort_t: f32,
         pub join_t: f32,
         pub quiet: f32,
+        pub guard: Guard,
+        pub thin: f32,
     }
 
     pub struct Config {
@@ -174,6 +177,7 @@ wire! {
         pub outcome: Outcome,
         pub points: u8,
         pub squad: Squad,
+        pub guards: [Guard; 2],
         pub pilot: Pilot,
         pub seen: [Glimpse; 24],
         pub seen_at: u8,

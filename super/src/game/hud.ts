@@ -33,6 +33,13 @@ const V = new Vector3();
 
 const outAt = (r: SimPlayer): 'side' | 'end' | 'short' => (Math.abs(r.x) >= COURT.halfLength - 0.1 ? 'end' : Math.abs(r.x) > 0.3 ? 'side' : 'short');
 
+/** How to beat each way the defence sets itself up. */
+const READ: Readonly<Record<SimView['guard'], string>> = {
+  even: 'Touch someone and get back home',
+  high: 'They are coming at you. Dodge, then touch',
+  deep: 'They are sitting back. Lure one out with a fake',
+  loaded: 'One side is thin. Go for the player on their own',
+};
 /** What is different about this raid, or the plain job when nothing is. */
 function opening(v: SimView, us: number, raiding: boolean): Words {
   const lead = v.score[us]! - v.score[1 - us]!, left = v.players.filter((p) => p.onMat && p.side !== v.raidingSide).length;
@@ -42,7 +49,7 @@ function opening(v: SimView, us: number, raiding: boolean): Words {
     return ['LAST RAID', lead > 0 ? 'Stop them and you win' : lead === 0 ? 'One stop wins it' : lead === -1 ? 'One stop makes it level' : 'Stop the raider getting back home'];
   }
   if (v.lastStand) return raiding ? ['YOU RAID', `Only ${left} left. If they catch you, they get 2`] : ['YOU DEFEND', `Only ${left} of you left. A catch is worth 2`];
-  return raiding ? ['YOU RAID', 'Touch someone and get back home'] : ['YOU DEFEND', 'Stop the raider getting back home'];
+  return raiding ? ['YOU RAID', READ[v.guard]] : ['YOU DEFEND', 'Stop the raider getting back home'];
 }
 
 function ending(e: End, r: SimPlayer, tags: number, mine: boolean): Words {

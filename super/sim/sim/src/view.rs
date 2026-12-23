@@ -57,6 +57,7 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "raids" => out_w.raids(),
     "heave" => if out_w.r().act == Act::Struggle { sat(out_w.heave_t / T.heave_period) } else { 0.0 },
     "open" => out_w.raider_open(),
+    "guard" => out_w.squad.guard as u8,
 });
 
 fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {
