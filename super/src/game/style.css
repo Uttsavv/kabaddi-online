@@ -67,19 +67,26 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 
 #icons { display: none; }
 symbol, .pad svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pad { position: absolute; display: grid; place-content: center; justify-items: center; border-radius: 50%; background: var(--plate); box-shadow: inset 0 0 0 2px #f2f0ec40; font-stretch: var(--narrow); transition: background-color .1s, scale .08s; }
+.pad { position: absolute; display: grid; place-content: center; justify-items: center; border-radius: 50%; background: var(--plate); box-shadow: inset 0 0 0 2px #f2f0ec40; font-stretch: var(--narrow); transition: background-color .1s, color .1s, scale .08s; }
 .pad b { font-size: 21px; font-weight: 900; line-height: .95; }
 .pad span { font-size: 13px; font-weight: 800; margin-top: 2px; }
 .pad span:empty { display: none; }
 .pad.down { scale: .9; }
 #attack { right: calc(var(--r) + 8px); bottom: calc(var(--b) + 4px); width: 120px; height: 120px; }
 #attack svg { width: 44px; height: 44px; margin-bottom: 2px; }
+#attack { box-shadow: inset 0 0 0 5px var(--ember); }
+#attack svg { color: var(--ember); }
+#attack:is(.hot, .now) svg { color: inherit; }
 #attack.hot { background: var(--ember); color: #120d08; box-shadow: none; }
 #attack.now { background: var(--gold); color: #1a1405; box-shadow: none; }
 #attack::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--charge, 0) * 360deg), transparent 0); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); }
 #evade { right: calc(var(--r) + 142px); bottom: var(--b); width: 90px; height: 90px; }
 #evade svg { width: 34px; height: 34px; }
 #evade b { font-size: 18px; }
+#evade { box-shadow: inset 0 0 0 4px var(--volt); }
+#evade svg { color: var(--volt); }
+.pad svg { transition: color .1s; }
+#evade.hot svg { color: inherit; }
 #evade.hot { background: var(--volt); color: #0b1a22; box-shadow: none; }
 .pad.ask { animation: ask .5s infinite alternate ease-in-out; }
 @keyframes ask { to { scale: 1.1; } }
@@ -93,8 +100,8 @@ symbol, .pad svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
 #stick.on { left: 0; top: 0; bottom: auto; }
 #stick::before { content: ''; position: absolute; width: 124px; height: 124px; margin: -62px; border-radius: 50%; background: #0b0d1180; box-shadow: inset 0 0 0 2px #f2f0ec40; }
 #stick::after { content: ''; position: absolute; width: 108px; height: 108px; margin: -54px; background: var(--ink); opacity: .75; mask: var(--arrows); -webkit-mask: var(--arrows); --arrows: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M47 13l7-7 7 7M47 95l7 7 7-7M13 47l-7 7 7 7M95 47l7 7-7 7'/%3E%3C/svg%3E"); }
-#knob { position: absolute; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: var(--ink); box-shadow: inset 0 0 0 6px #d8d4cb; z-index: 1; }
-#stick:not(.on) #knob { opacity: .55; }
+#knob { position: absolute; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: var(--ember); box-shadow: inset 0 0 0 5px #c9560a; z-index: 1; }
+#stick:not(.on) #knob { opacity: .8; }
 @media (hover: hover) and (pointer: fine) { .pad { zoom: .8; } #stick { display: none; } }
 
 section { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .25s; pointer-events: none; }

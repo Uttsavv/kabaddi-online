@@ -167,8 +167,8 @@ export class MotionDb {
     const weight = (d: number) => {
       if (d < 6) return [5, 3.2, 2.2][d >> 1];
       if (d < 12) return [1.3, 1.5, 1.5][(d - 6) >> 1];
-      if (d < 18) return 2.4;
-      if (d < 24) return 0.24;
+      if (d < 18) return 4;
+      if (d < 24) return 0.8;
       return d === 24 ? 4 : 0.7;
     };
     for (let d = 0; d < DIMS; d++) {

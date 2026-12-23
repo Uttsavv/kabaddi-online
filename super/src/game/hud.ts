@@ -226,7 +226,7 @@ export class Hud {
     switch (e.kind) {
       case 'tag':
         if (raiding) { this.shout(v.tags > 1 ? `${v.tags} TOUCHES` : 'TOUCH', '', 'hit', 3, 0.8); this.learn('touch'); }
-        else this.shout(e.target === self.id ? 'YOU WERE TOUCHED' : 'TOUCHED', e.target === self.id ? 'You are out if they get home. Stop them!' : 'Stop them getting home', 'lost', 3, 1);
+        else this.shout(e.target === self.id ? 'TOUCHED' : 'TOUCHED', e.target === self.id ? 'You are out if they get home. Stop them!' : 'Stop them getting home', 'lost', 3, 1);
         break;
       case 'bite': if (raiding) { this.shout('FELL FOR IT', '', 'read', 2, 0.8); this.learn('fake'); } break;
       case 'phantom': if (raiding) { this.shout('CLEAN DODGE', '', 'read', 2, 0.8); this.learn('dodge'); } break;
@@ -290,6 +290,7 @@ export class Hud {
       else if (v.tags && !knows('home')) say = 'Get home! Then they are out';
       else if (v.tags) say = '';
       else if (home && !knows('home')) say = 'Go over the middle line';
+      else if (r.act === 'strike' || r.act === 'dodge') say = '';
       else if (!knows('touch')) { say = near ? 'Tap Touch' : 'Get close to a defender'; if (near) ask = 'attack'; }
       else if (knows('home') && !knows('fake')) { say = 'Hold Touch near a defender to fake it'; if (near && r.act !== 'feint') ask = 'attack'; }
     } else if (r.act === 'struggle') {

@@ -25,6 +25,8 @@ const v1 = new Float64Array(3);
 const out2 = new Float64Array(2);
 const match: Match = { frame: -1, mirror: 0, cost: 0 };
 const query = new Float32Array(DIMS);
+/** How much better the other leg or hand must be before a hold changes to it, in metres. */
+const REGRIP = 0.3;
 const bias = new Float32Array(GROUPS.length);
 const upRot = new Float64Array(JOINTS * 4);
 const upHips = new Float64Array(3);
@@ -175,6 +177,8 @@ export class Actor {
   private strikeSide = 0;
   private strikeFoot = false;
   private readonly holdWeight = new Float64Array(2);
+  private leg = 0;
+  private crossed = false;
   private holdSide = 1;
   private readonly hands: [Hand, Hand] = [{ curl: 0.4, spread: 0.3, thumb: 0.2 }, { curl: 0.4, spread: 0.3, thumb: 0.2 }];
 
@@ -901,11 +905,8 @@ export class Actor {
     this.breathing += dt * (2.2 + tired * 4.5 + (p.raider ? 1.2 : 0));
     const a = Math.sin(this.breathing) * (0.014 + tired * 0.03);
     qrot(v0, 0, b.g, J.chest * 4, 1, 0, 0);
-    let shake = 0;
-    if (p.act === 'struggle' || p.act === 'hold') shake = Math.sin(this.clock * 61 + this.seed * 20) * 0.012;
-    qaxis(q0, 0, v0[0], v0[1], v0[2], -a + shake);
+    qaxis(q0, 0, v0[0], v0[1], v0[2], -a);
     b.swing(J.spine2, J.thighL, q0);
-    if (shake) for (let j = J.upperArmL as number; j <= J.upperArmR; j += 4) { qaxis(q0, 0, v0[2], v0[0], v0[1], shake * 1.7); b.swing(j, j + 3, q0); }
   }
 
   /** Turns the trunk toward the way out and heaves. */
@@ -950,10 +951,14 @@ export class Actor {
       const beat = Math.sin(this.clock * 7.3 + e * 2.4 + this.seed * 5), out = b.arm * (0.72 + 0.2 * beat);
       const cx = b.p[a * 3] + fx * out + lx * m * 0.08, cy = b.p[a * 3 + 1] + b.arm * (0.02 - 0.2 * beat), cz = b.p[a * 3 + 2] + fz * out + lz * m * 0.08;
       const s = J.neck * 3, gx = b.p[0] - o[s], gz = b.p[2] - o[s + 2], gl = Math.hypot(gx, gz) || 1;
-      const k = push[e], x = lerp(cx, o[s] + (gx / gl) * 0.1, k), y = lerp(cy, o[s + 1] + 0.06 + 0.03 * beat, k), z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k), w = this.wrestleWeight * lerp(0.72, 0.92, k);
+      const k = push[e], w = this.wrestleWeight * lerp(0.72, 0.92, k);
+      let x = lerp(cx, o[s] + (gx / gl) * 0.1, k) - b.p[a * 3], y = lerp(cy, o[s + 1] + 0.06 + 0.03 * beat, k) - b.p[a * 3 + 1], z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k) - b.p[a * 3 + 2];
+      const cramped = Math.max(0, b.arm * 0.62 - Math.hypot(x, y, z));
+      x += (fx * 0.8 + lx * m * 0.5) * cramped * 1.5; y -= 0.35 * cramped * 1.5; z += (fz * 0.8 + lz * m * 0.5) * cramped * 1.5;
+      x += b.p[a * 3]; y += b.p[a * 3 + 1]; z += b.p[a * 3 + 2];
       const at = this.shoving, i = e * 3, ease = this.wrestleWeight < 0.1 ? 1 : damp(0.045, dt);
       at[i] += (x - b.p[0] - at[i]) * ease; at[i + 1] += (y - b.p[1] - at[i + 1]) * ease; at[i + 2] += (z - b.p[2] - at[i + 2]) * ease;
-      b.limb(a, lerp(b.p[h], b.p[0] + at[i], w), lerp(b.p[h + 1], b.p[1] + at[i + 1], w), lerp(b.p[h + 2], b.p[2] + at[i + 2], w), lx * m, -0.6, lz * m, 0.5 * w, 0.985);
+      b.limb(a, lerp(b.p[h], b.p[0] + at[i], w), lerp(b.p[h + 1], b.p[1] + at[i + 1], w), lerp(b.p[h + 2], b.p[2] + at[i + 2], w), lx * m, -0.6, lz * m, 0.8 * w, 0.985);
     }
   }
 
@@ -1054,7 +1059,7 @@ export class Actor {
       let x = b.p[t * 3] - this.x, z = b.p[t * 3 + 2] - this.z;
       const y = Math.max(b.toe, b.p[t * 3 + 1]);
       const rx = x * c + z * s, rz = z * c - x * s;
-      const along = (rx * ux + rz * uz) * (this.stride - 1);
+      const along = (rx * ux + rz * uz) * (this.stride - 1) * smooth(speed, 0.03, 0.25);
       x = rx + ux * along; z = rz + uz * along;
       const wide = this.coil * 0.16 * (this.clip.act === 'loco' ? 1 : 0);
       if (wide > 0.001) { const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), w = (x * lx + z * lz) * wide; x += lx * w; z += lz * w; }
@@ -1201,9 +1206,9 @@ export class Actor {
       const tagged = victim.touched && !this.wereTouched.has(at), speed = Math.hypot(p.vx - victim.vx, p.vz - victim.vz);
       const flat = Math.hypot(p.x - victim.x, p.z - victim.z) || 1, nx = (p.x - victim.x) / flat, nz = (p.z - victim.z) / flat;
       if (!tagged || this.strikeJoint < 0) {
-        const list = this.strikeFoot ? KICKED : TOUCHED;
-        let best = Infinity, pick = 0;
-        for (let i = 0; i < list.length; i++) {
+        const list = this.strikeFoot ? KICKED : TOUCHED, settled = this.strikeWeight > 0.3 && this.strikeJoint >= 0;
+        let best = Infinity, pick = settled ? this.strikeJoint : 0;
+        for (let i = 0; i < list.length && !settled; i++) {
           const j = list[i][0] * 3;
           const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - this.clip.reach[1]) * 0.6 + (list[i][0] === J.head ? 0.3 : 0) - (i === this.strikeJoint ? 0.45 : 0);
           if (s < best) { best = s; pick = i; }
@@ -1240,7 +1245,7 @@ export class Actor {
 
   /** Moves the whole body so that the hand or foot meets the man it is meant for. */
   private lunge(b: Body, x: number, z: number, real: number) {
-    const k = damp(0.005, real);
+    const k = damp(0.03, real);
     this.lunged[0] += (x - this.lunged[0]) * k; this.lunged[1] += (z - this.lunged[1]) * k;
     if (Math.hypot(this.lunged[0], this.lunged[1]) > 1e-4) b.shift(0, JOINTS, this.lunged[0], 0, this.lunged[1]);
   }
@@ -1263,7 +1268,9 @@ export class Actor {
   /** Where this holder's two hands belong on the raider, and the shift that brings his chest to them. */
   private gripPoints(o: Body) {
     const g = o.p, wx = g[0] - this.x, wz = g[2] - this.z, l = Math.hypot(wx, wz) || 1, dx = wx / l, dz = wz / l, sx = dz, sz = -dx;
-    const near = Math.hypot(g[J.calfL * 3] - this.x, g[J.calfL * 3 + 2] - this.z) < Math.hypot(g[J.calfR * 3] - this.x, g[J.calfR * 3 + 2] - this.z) ? 0 : 4;
+    const nearer = Math.hypot(g[J.calfR * 3] - this.x, g[J.calfR * 3 + 2] - this.z) - Math.hypot(g[J.calfL * 3] - this.x, g[J.calfL * 3 + 2] - this.z);
+    if (Math.abs(nearer) > (this.holdWeight[0] < 0.1 ? 0 : REGRIP)) this.leg = nearer > 0 ? 0 : 4;
+    const near = this.leg;
     if (this.role === 'ankle') {
       const a = (J.footL + near) * 3, k = (J.calfL + near) * 3;
       put(0, g[a] + sx * 0.055 + dx * 0.02, lerp(g[a + 1], g[k + 1], 0.12) + 0.03, g[a + 2] + sz * 0.055 + dz * 0.02);
@@ -1328,7 +1335,9 @@ export class Actor {
     this.gripPoints(target.body);
     const dx = Math.sin(this.theta), dz = Math.cos(this.theta);
     const lx = dz, lz = -dx;
-    const cross = (grip[0] - grip[3]) * lx + (grip[2] - grip[5]) * lz < 0;
+    const apart = (grip[0] - grip[3]) * lx + (grip[2] - grip[5]) * lz;
+    if (Math.abs(apart) > (this.holdWeight[0] < 0.1 ? 0 : REGRIP)) this.crossed = apart < 0;
+    const cross = this.crossed;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = a + 2, i = (cross ? 1 - e : e) * 3, w = this.holdWeight[e], m = e === 0 ? 1 : -1;
       let x = grip[i], y = grip[i + 1], z = grip[i + 2];

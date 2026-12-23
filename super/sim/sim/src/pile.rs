@@ -74,7 +74,6 @@ impl Sim {
             if p.act != Act::Hold {
                 continue;
             }
-            p.act_t += dt;
             p.stamina = (p.stamina - 0.1 * dt).max(0.0);
             let h = T.hold(p.tackle);
             hold_rate += h.grip * (0.6 + 0.4 * p.stamina) * [1.0, 0.8, 0.6, 0.5][(n as usize).min(3)];
@@ -121,7 +120,6 @@ impl Sim {
         let goal = stick * speed + toward_line * (T.haul * n * stand / awake);
         let r = &mut self.w.p[ri];
         r.stamina = (r.stamina - 0.07 * dt).max(0.0);
-        r.act_t += dt;
         r.vel = r.vel + (goal - r.vel) * sat(9.0 * dt) + kick;
         r.vel = r.vel.clamp_len(5.0);
         r.pos += r.vel * dt;

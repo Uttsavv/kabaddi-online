@@ -204,8 +204,8 @@ export class Arena {
           float lobby = inPlay * step(I, am.y);
           vec2 tileId = floor(mp + 0.0);
           float tint = fract(sin(dot(tileId, vec2(12.99, 78.23))) * 43758.5);
-          vec3 field = mix(vec3(0.026, 0.048, 0.105), vec3(0.031, 0.056, 0.120), tint);
-          vec3 lane = mix(vec3(0.210, 0.044, 0.016), vec3(0.250, 0.054, 0.020), tint);
+          vec3 field = mix(vec3(0.018, 0.074, 0.205), vec3(0.021, 0.083, 0.228), tint);
+          vec3 lane = mix(vec3(0.270, 0.060, 0.016), vec3(0.310, 0.070, 0.020), tint);
           vec3 outer = mix(vec3(0.012, 0.013, 0.020), vec3(0.016, 0.017, 0.026), tint);
           vec3 c = mix(outer, mix(field, lane, lobby), inPlay);
           c *= 0.80 + 0.45 * gWear.r;
@@ -227,7 +227,7 @@ export class Arena {
           if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
             vec3 s = texture2D(tSigns, vec2(muv.x * 0.5, 1.0 - (4.0 + 1.0 - muv.y) / 16.0)).rgb;
             float k = smoothstep(0.12, 0.45, max(s.r, max(s.g, s.b)));
-            c = mix(c, vec3(0.30, 0.34, 0.44), k * 0.30 * chip);
+            c = mix(c, vec3(0.24, 0.32, 0.60), k * 0.16 * chip);
           }
           c *= mix(0.35, 1.0, gTile.b);
           float pool = smoothstep(1.7, 0.0, max(am.x - L, am.y - W));
