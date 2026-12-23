@@ -84,6 +84,7 @@ export class Hud {
   private readonly nudge = el('nudge');
   private readonly way = el('way');
   private readonly foe = el('foe');
+  private readonly popped = el('pop');
   private seconds = -1;
   private wordUntil = 0;
   private pending = -1;
@@ -110,6 +111,12 @@ export class Hud {
     if (this.learned.has(s)) return;
     this.learned.add(s);
     localStorage.setItem(KNOWN, [...this.learned].join(' '));
+  }
+
+  /** A point over the man who was just touched. */
+  pop(at: { x: number; y: number }, width: number, height: number): void {
+    this.popped.style.translate = `${at.x * width}px ${(1 - at.y) * height}px`;
+    replay(this.popped, 'on');
   }
 
   /** Marks the rival raider over everyone's heads. */
