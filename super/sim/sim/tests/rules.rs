@@ -258,6 +258,27 @@ fn a_tap_touches_within_a_fifth_of_a_second() {
 }
 
 #[test]
+fn a_touch_keeps_the_limb_and_the_man_it_began_with() {
+    for (gap, stick) in [(1.7, v2(-1.0, 0.0)), (1.8, v2(1.0, 0.0)), (1.2, v2(0.0, -1.0))] {
+        let mut s = quiet(Mode::Raid, 2);
+        cross(&mut s);
+        let men: Vec<usize> = (7..14).filter(|&i| s.p[i].on_mat).collect();
+        put(&mut s, 0, v2(2.4, 0.0));
+        put(&mut s, men[0], v2(2.4 + gap, 0.3));
+        put(&mut s, men[1], v2(2.4, -1.9));
+        run(&mut s, &press(0, true, false), 1);
+        let meant = (s.p[0].limb, s.p[0].target);
+        assert_eq!((s.p[0].act, meant.1), (Act::Strike, men[0] as i8));
+        let mut steer = STILL;
+        steer[0] = Some(Input { stick, ..Input::default() });
+        while s.p[0].act == Act::Strike && s.p[0].hits == 0 {
+            assert_eq!((s.p[0].limb, s.p[0].target), meant, "changed at {gap}");
+            run(&mut s, &steer, 1);
+        }
+    }
+}
+
+#[test]
 fn a_tap_at_nobody_is_a_hand_and_never_a_kick() {
     for before in [Limb::HandL, Limb::HandR, Limb::FootL, Limb::FootR] {
         let mut s = quiet(Mode::Raid, 7);

@@ -1201,9 +1201,9 @@ export class Actor {
       const tagged = victim.touched && !this.wereTouched.has(at), speed = Math.hypot(p.vx - victim.vx, p.vz - victim.vz);
       const flat = Math.hypot(p.x - victim.x, p.z - victim.z) || 1, nx = (p.x - victim.x) / flat, nz = (p.z - victim.z) / flat;
       if (!tagged || this.strikeJoint < 0) {
-        const list = this.strikeFoot ? KICKED : TOUCHED;
-        let best = Infinity, pick = 0;
-        for (let i = 0; i < list.length; i++) {
+        const list = this.strikeFoot ? KICKED : TOUCHED, settled = this.strikeWeight > 0.3 && this.strikeJoint >= 0;
+        let best = Infinity, pick = settled ? this.strikeJoint : 0;
+        for (let i = 0; i < list.length && !settled; i++) {
           const j = list[i][0] * 3;
           const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - this.clip.reach[1]) * 0.6 + (list[i][0] === J.head ? 0.3 : 0) - (i === this.strikeJoint ? 0.45 : 0);
           if (s < best) { best = s; pick = i; }
@@ -1240,7 +1240,7 @@ export class Actor {
 
   /** Moves the whole body so that the hand or foot meets the man it is meant for. */
   private lunge(b: Body, x: number, z: number, real: number) {
-    const k = damp(0.005, real);
+    const k = damp(0.03, real);
     this.lunged[0] += (x - this.lunged[0]) * k; this.lunged[1] += (z - this.lunged[1]) * k;
     if (Math.hypot(this.lunged[0], this.lunged[1]) > 1e-4) b.shift(0, JOINTS, this.lunged[0], 0, this.lunged[1]);
   }

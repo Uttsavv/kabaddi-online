@@ -282,12 +282,11 @@ impl Sim {
             r.start(Act::Strike, hit + T.tap_active + T.tap_recover_miss, hit);
             let aim = self.aim();
             let range = T.tap_range + 0.5;
-            if let Some(t) = self.pick(aim, range, PI, 0) {
-                let limb = self.limb_for(t);
-                let r = self.rm();
-                r.target = t as i8;
-                r.limb = limb;
-            }
+            let target = self.pick(aim, range, PI, 0);
+            let limb = self.reaching(target);
+            let r = self.rm();
+            r.target = target.map_or(NOBODY, |t| t as i8);
+            r.limb = limb;
             return true;
         }
         false
@@ -307,6 +306,14 @@ impl Sim {
             (true, false) => Limb::FootL,
             (false, true) => Limb::HandR,
             (false, false) => Limb::HandL,
+        }
+    }
+
+    fn reaching(&self, target: Option<usize>) -> Limb {
+        match (target, self.r().limb) {
+            (Some(t), _) => self.limb_for(t),
+            (None, Limb::HandL | Limb::FootL) => Limb::HandR,
+            (None, _) => Limb::HandL,
         }
     }
 
@@ -431,19 +438,18 @@ impl Sim {
         let aim = self.aim();
         let steering = self.r().wish.len() > 0.3;
         let range = self.tap_range();
-        let target = self.pick(aim, range, if steering { 1.9 } else { PI }, 0);
+        let reaching = self.r().act == Act::Strike && self.r().act_t > 0.0;
+        let meant = usize::try_from(self.r().target).ok().filter(|&t| reaching && self.p[t].active() && (self.p[t].pos - self.r().pos).len() < range);
+        let target = meant.or_else(|| self.pick(aim, range, if steering { 1.9 } else { PI }, 0));
         let mut dir = aim;
         let mut run = 0.7;
+        let limb = if reaching { self.r().limb } else { self.reaching(target) };
+        self.rm().limb = limb;
         if let Some(t) = target {
-            let limb = self.limb_for(t);
             let gap = self.p[t].pos + self.p[t].vel * 0.07 - self.r().pos;
             let reach = if matches!(limb, Limb::HandL | Limb::HandR) { T.hand_reach } else { T.foot_reach };
             dir = gap.norm_or(aim);
             run = (gap.len() - reach).clamp(0.12, T.tap_lunge * if self.awake() { 1.7 } else { 1.0 });
-            self.rm().limb = limb;
-        } else {
-            let r = self.rm();
-            r.limb = if matches!(r.limb, Limb::HandL | Limb::FootL) { Limb::HandR } else { Limb::HandL };
         }
         let r = self.rm();
         r.target = target.map_or(NOBODY, |t| t as i8);
