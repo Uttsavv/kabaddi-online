@@ -63,7 +63,7 @@ interface Track {
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
 const HANDS = ['handL', 'handR'] as const, FEET = ['footL', 'footR'] as const;
 /** A hand further than this from the touch is not the one that made it. */
-const REACH = 0.6;
+const REACH = 1.2;
 /** Metres a second from which a raider leaves a trail. */
 const SPRINT = 3.6;
 const TIP: Readonly<Record<Limb, number>> = { handL: JOINT.fingers1L, handR: JOINT.fingers1R, footL: JOINT.toeL, footR: JOINT.toeR };
@@ -181,11 +181,8 @@ export class Effects {
         break;
       case 'tag': {
         const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, foot = e.limb.startsWith('foot');
-        let x = e.x, y = foot ? 0.35 : e.y, z = e.z, near = REACH;
-        if (world) for (const limb of foot ? FEET : HANDS) {
-          const j = TIP[limb], d = Math.hypot(world[j]! - e.x, world[j + 2]! - e.z);
-          if (d < near) { near = d; x = world[j]!; y = world[j + 1]!; z = world[j + 2]!; }
-        }
+        const j = TIP[e.limb], reached = world && Math.hypot(world[j]! - e.x, world[j + 2]! - e.z) < REACH;
+        const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
         p.emit(K.star, c.main, x, y, z, 1.1 * k, 0.22, 0, 0, 0, this.r(0, 6), 0.6, 1.7);
         p.emit(K.halo, c.main, x, y, z, 1.2 * k, 0.2, 0, 0, 0, 0, 0, 0.3);
         p.emit(K.ringUp, c.main, x, y, z, 0.2, 0.26, 0, 0, 0, this.r(0, 6), 1.5);

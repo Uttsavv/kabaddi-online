@@ -137,6 +137,8 @@ export class Actor {
   /** The man he has hold of, or -1. */
   holds = -1;
   ring = 0;
+  /** Where each hand meets a neighbour's, and how firmly. */
+  readonly clasp = new Float64Array(8);
   /** How far down on the mat the hold has taken him: 0 on his feet, 1 on hands and knees. */
   private low = 0;
   private readonly press = new Float64Array(2);
@@ -423,10 +425,8 @@ export class Actor {
     this.strikeSide = p.limb.endsWith('L') ? 0 : 1;
     this.strikeFoot = p.limb.startsWith('foot');
     const t = target >= 0 ? raid.players[target] : undefined;
-    const gap = t ? Math.hypot(t.x - p.x, t.z - p.z) : 1.6;
     const bearing = t ? Math.atan2(t.x - p.x, t.z - p.z) : Math.hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : this.theta;
     const behind = Math.abs(wrap(bearing - this.theta)) > 1.4;
-    const low = t !== undefined && (t.act === 'whiff' || t.act === 'down' || t.act === 'rise');
     const dash = p.actHit < 0.02;
     const want = p.limb;
     const c = this.pick('strike', (k, m) => {
@@ -436,9 +436,9 @@ export class Actor {
       if (this.strikeFoot) return s + (st === 'low' ? 0 : 20);
       if (dash) s += st === 'lunge low' || st === 'flying' || st === 'whirl' ? 0 : st === 'lunge' || st === 'low lunge' ? 0.4 : 0.9;
       else if (st === 'flying' || st === 'whirl') s += 8;
-      if (low !== st.startsWith('low') && !dash) s += low ? 1.2 : 0.4;
+      if (!st.includes('low') && !dash) s += 1.4;
       if (behind !== (st === 'turn')) s += behind ? 0.8 : 1.2;
-      if (gap > 1.5 && !st.startsWith('lunge')) s += this.strikeFoot ? 0 : 0.7;
+      if (!st.includes('lunge')) s += 0.7;
       return s;
     });
     this.facingFree = 1;
@@ -731,6 +731,11 @@ export class Actor {
     const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.12 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
 
+    const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
+    const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
+    this.stretch += (out - this.stretch) * damp(0.025, dt);
+    if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
+
     const lk = damp(0.05, dt), free = grounded && !holding && act !== 'struggle' ? 1 : 0;
     const run = speed / 7;
     let gx = clamp(this.ax * 0.011, -0.3, 0.3) * free, gz = clamp(this.az * 0.011, -0.3, 0.3) * free;
@@ -742,7 +747,7 @@ export class Actor {
     b.fk(this.now, hx, hy, hz);
     this.lean(p, dt, jumped);
 
-    const drop = (this.coil * 0.11 * (this.clip.act === 'loco' || act === 'burst' ? 1 : 0.9) + (act === 'strike' && !this.strikeFoot ? 0.1 * this.strikeWeight : 0)) * b.scale;
+    const drop = (this.coil * 0.11 * (this.clip.act === 'loco' || act === 'burst' ? 1 : 0.9) + 0.16 * this.stretch) * b.scale;
     if (lean > 1e-4 || drop > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -758,6 +763,10 @@ export class Actor {
       }
     }
 
+    if (this.stretch > 0.02) {
+      qaxis(q0, 0, Math.cos(this.reachYaw), 0, -Math.sin(this.reachYaw), 0.72 * this.stretch);
+      b.swing(J.spine1, J.thighL, q0);
+    }
     if (this.coil > 0.02) {
       qrot(v0, 0, b.g, 0, 1, 0, 0);
       const f = Math.hypot(v0[0], v0[2]) || 1;
@@ -786,7 +795,7 @@ export class Actor {
     this.legs(grounded, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
-    if (!lying) { this.nerve.head(b); this.nerve.hands(b, p, this.theta); }
+    if (!lying) { this.nerve.head(b); this.nerve.hands(b, p, this.theta); this.link(); }
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
@@ -972,6 +981,9 @@ export class Actor {
   /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
   private squaring = 0;
   private crouch = 0;
+  /** How far he is laid out behind a reaching hand, and which way. */
+  private stretch = 0;
+  private reachYaw = 0;
   private dodged = false;
   private sit = 0;
   private sway = 0;
@@ -1155,7 +1167,7 @@ export class Actor {
       this.bare[e * 2] = x; this.bare[e * 2 + 1] = z;
       const hop = barred[e] ? Math.min(0.07, Math.hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? Math.hypot(vx, vz) / dt : 0;
-      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' ? 0.4 : 0.05), 0, clamp(pace * 0.02, 0.045, 0.1)) : 0;
+      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, clamp(pace * 0.02, 0.045, 0.1)) : 0;
       this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? 0.012 : 0.03, dt);
       const wanted = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) - y;
       this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);
@@ -1266,7 +1278,7 @@ export class Actor {
         let best = Infinity, pick = settled ? this.strikeJoint : 0;
         for (let i = 0; i < list.length && !settled; i++) {
           const j = list[i][0] * 3;
-          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - this.clip.reach[1]) * 0.6 + (list[i][0] === J.head ? 0.3 : 0) - (i === this.strikeJoint ? 0.45 : 0);
+          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - (this.strikeFoot ? this.clip.reach[1] : 0.8)) * 0.6 - (i === this.strikeJoint ? 0.45 : 0);
           if (s < best) { best = s; pick = i; }
         }
         const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1), k = this.strikeWeight < 0.05 ? 1 : damp(0.005, real);
@@ -1310,8 +1322,13 @@ export class Actor {
   private readonly wereTouched = new Set<number>();
 
   private strikeArm() {
-    if (this.strikeFoot || this.strikeWeight < 0.01) return;
-    const b = this.body, w = this.strikeWeight, a = J.upperArmL + this.strikeSide * 4, h = a + 2;
+    if (this.strikeFoot) return;
+    const b = this.body, w = this.strikeWeight, a = J.upperArmL + this.strikeSide * 4, h = a + 2, air = this.stretch * (1 - w);
+    if (air > 0.02) {
+      const far = b.arm * 0.93;
+      b.limb(a, lerp(b.p[h * 3], b.p[a * 3] + Math.sin(this.reachYaw) * far, air), lerp(b.p[h * 3 + 1], b.p[a * 3 + 1] - 0.3 * far, air), lerp(b.p[h * 3 + 2], b.p[a * 3 + 2] + Math.cos(this.reachYaw) * far, air), 0, -1, 0, 0.15 * air, 0.99);
+    }
+    if (w < 0.01) return;
     const x = lerp(b.p[h * 3], this.strikePoint[0], w), y = lerp(b.p[h * 3 + 1], this.strikePoint[1], w), z = lerp(b.p[h * 3 + 2], this.strikePoint[2], w);
     b.limb(a, x, y, z, 0, -1, 0, 0.15 * w, 0.995);
     const m = this.strikeSide === 0 ? 1 : -1;
@@ -1339,6 +1356,16 @@ export class Actor {
       const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, r = this.role === 'waist' ? 0.17 : 0.18, off = this.holdSide * -0.04;
       put(0, g[j] + sx * (r * 0.72 + off) + dx * 0.17, g[j + 1] - 0.03, g[j + 2] + sz * (r * 0.72 + off) + dz * 0.17);
       put(1, g[j] - sx * (r * 0.72 - off) + dx * 0.17, g[j + 1] + 0.04, g[j + 2] - sz * (r * 0.72 - off) + dz * 0.17);
+    }
+  }
+
+  private link() {
+    const b = this.body, { clasp } = this, back = 0.05 * b.scale;
+    for (let e = 0; e < 2; e++) {
+      const o = e * 4, w = clasp[o + 3], a = J.upperArmL + e * 4, h = (a + 2) * 3;
+      if (w < 0.02) continue;
+      const x = clasp[o] - b.p[a * 3], y = clasp[o + 1] - b.p[a * 3 + 1], z = clasp[o + 2] - b.p[a * 3 + 2], k = 1 - back / (Math.hypot(x, y, z) || 1);
+      b.limb(a, lerp(b.p[h], b.p[a * 3] + x * k, w), lerp(b.p[h + 1], b.p[a * 3 + 1] + y * k, w), lerp(b.p[h + 2], b.p[a * 3 + 2] + z * k, w), 0, -1, 0, 0.4 * w, 0.99);
     }
   }
 
@@ -1503,7 +1530,7 @@ export class Actor {
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
-      if (p.act === 'hold') { curl = 0.95; spread = 0.3; thumb = 0.5; }
+      if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 0.95; spread = 0.3; thumb = 0.5; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
       h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k;
     }
@@ -1513,7 +1540,7 @@ export class Actor {
 /** What a body on the mat can rest its weight on, best first by height. */
 const PROPS: readonly (readonly [number, number])[] = [[J.toeL, 0.025], [J.toeR, 0.025], [J.calfL, 0.055], [J.calfR, 0.055], [J.hips, 0.13], [J.chest, 0.13], [J.handL, 0.035], [J.handR, 0.035]];
 const ECHO: readonly number[] = [J.neck, J.head, J.upperArmL, J.foreArmL, J.handL, J.upperArmR, J.foreArmR, J.handR];
-const TOUCHED: readonly (readonly [number, number])[] = [[J.handL, 0.03], [J.handR, 0.03], [J.chest, 0.13], [J.spine2, 0.12], [J.upperArmL, 0.07], [J.upperArmR, 0.07], [J.foreArmL, 0.05], [J.foreArmR, 0.05], [J.hips, 0.13], [J.head, 0.12]];
+const TOUCHED: readonly (readonly [number, number])[] = [[J.handL, 0.03], [J.handR, 0.03], [J.chest, 0.13], [J.spine2, 0.12], [J.upperArmL, 0.07], [J.upperArmR, 0.07], [J.foreArmL, 0.05], [J.foreArmR, 0.05], [J.hips, 0.13]];
 const KICKED: readonly (readonly [number, number])[] = [[J.calfL, 0.07], [J.calfR, 0.07]];
 const SETTLED: readonly (readonly [number, number])[] = [[J.foreArmL, 0.02], [J.foreArmR, 0.02]];
 const SOLID: readonly (readonly [number, number])[] = [[J.hips, 0.115], [J.spine2, 0.105], [J.chest, 0.115], [J.head, 0.1], [J.upperArmL, 0.06], [J.upperArmR, 0.06], [J.calfL, 0.055], [J.calfR, 0.055]];
