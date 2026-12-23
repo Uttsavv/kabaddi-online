@@ -25,6 +25,8 @@ const v1 = new Float64Array(3);
 const out2 = new Float64Array(2);
 const match: Match = { frame: -1, mirror: 0, cost: 0 };
 const query = new Float32Array(DIMS);
+/** How much better the other leg or hand must be before a hold changes to it, in metres. */
+const REGRIP = 0.3;
 const bias = new Float32Array(GROUPS.length);
 const upRot = new Float64Array(JOINTS * 4);
 const upHips = new Float64Array(3);
@@ -175,6 +177,8 @@ export class Actor {
   private strikeSide = 0;
   private strikeFoot = false;
   private readonly holdWeight = new Float64Array(2);
+  private leg = 0;
+  private crossed = false;
   private holdSide = 1;
   private readonly hands: [Hand, Hand] = [{ curl: 0.4, spread: 0.3, thumb: 0.2 }, { curl: 0.4, spread: 0.3, thumb: 0.2 }];
 
@@ -1263,7 +1267,9 @@ export class Actor {
   /** Where this holder's two hands belong on the raider, and the shift that brings his chest to them. */
   private gripPoints(o: Body) {
     const g = o.p, wx = g[0] - this.x, wz = g[2] - this.z, l = Math.hypot(wx, wz) || 1, dx = wx / l, dz = wz / l, sx = dz, sz = -dx;
-    const near = Math.hypot(g[J.calfL * 3] - this.x, g[J.calfL * 3 + 2] - this.z) < Math.hypot(g[J.calfR * 3] - this.x, g[J.calfR * 3 + 2] - this.z) ? 0 : 4;
+    const nearer = Math.hypot(g[J.calfR * 3] - this.x, g[J.calfR * 3 + 2] - this.z) - Math.hypot(g[J.calfL * 3] - this.x, g[J.calfL * 3 + 2] - this.z);
+    if (Math.abs(nearer) > (this.holdWeight[0] < 0.1 ? 0 : REGRIP)) this.leg = nearer > 0 ? 0 : 4;
+    const near = this.leg;
     if (this.role === 'ankle') {
       const a = (J.footL + near) * 3, k = (J.calfL + near) * 3;
       put(0, g[a] + sx * 0.055 + dx * 0.02, lerp(g[a + 1], g[k + 1], 0.12) + 0.03, g[a + 2] + sz * 0.055 + dz * 0.02);
@@ -1328,7 +1334,9 @@ export class Actor {
     this.gripPoints(target.body);
     const dx = Math.sin(this.theta), dz = Math.cos(this.theta);
     const lx = dz, lz = -dx;
-    const cross = (grip[0] - grip[3]) * lx + (grip[2] - grip[5]) * lz < 0;
+    const apart = (grip[0] - grip[3]) * lx + (grip[2] - grip[5]) * lz;
+    if (Math.abs(apart) > (this.holdWeight[0] < 0.1 ? 0 : REGRIP)) this.crossed = apart < 0;
+    const cross = this.crossed;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = a + 2, i = (cross ? 1 - e : e) * 3, w = this.holdWeight[e], m = e === 0 ? 1 : -1;
       let x = grip[i], y = grip[i + 1], z = grip[i + 2];
