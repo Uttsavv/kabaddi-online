@@ -448,7 +448,7 @@ export class Stage {
       v.set(q.x, q.y, k.reach * (1 - (1 - t) ** 2.2), k.amp * (1 - t) ** 1.4 * smooth(0, 0.22, t));
     });
 
-    const danger = d.staged && d.staged !== 'phantom' ? 0 : s.danger.value;
+    const danger = d.staged ? 0 : s.danger.value;
     this.beat = (this.beat + dt * (1.1 + 1.5 * danger)) % 1;
     const b = this.beat;
     L.beat.value = Math.exp(-b * 9) + 0.65 * Math.exp(-Math.max(0, b - 0.24) * 11) * (b > 0.24 ? 1 : 0);

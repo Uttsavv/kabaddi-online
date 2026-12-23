@@ -1,5 +1,5 @@
 use super_sim::kinds::*;
-use super_sim::math::{V2, v2};
+use super_sim::math::{V2, v2, wrap};
 use super_sim::tune::T;
 use super_sim::view::{self, VIEW_LEN};
 use super_sim::world::*;
@@ -24,6 +24,14 @@ fn quiet(mode: Mode, defenders: u8) -> Sim {
 fn put(s: &mut Sim, who: usize, at: V2) {
     s.w.p[who].pos = at;
     s.w.p[who].vel = V2::ZERO;
+    s.w.p[who].brain.spot = at;
+    s.w.p[who].brain.stick = V2::ZERO;
+    if s.w.p[who].raider {
+        for g in &mut s.w.seen {
+            *g = Glimpse { pos: at, ..*g };
+            g.vel = V2::ZERO;
+        }
+    }
 }
 
 fn run(s: &mut Sim, inputs: &[Option<Input>; PLAYERS], ticks: usize) -> Vec<Event> {
@@ -273,6 +281,35 @@ fn a_feint_draws_a_lunge_that_finds_nobody_when_he_steps_off() {
         missed += events.iter().any(|e| e.kind == EventKind::TackleMiss && Some(e.actor) == lunger) as u32;
     }
     assert!(bit >= 15 && lunged >= 8 && missed == lunged, "bit {bit}, lunged {lunged}, missed {missed}");
+}
+
+#[test]
+fn defenders_do_not_change_their_minds_every_moment() {
+    let (mut turns, mut ticks) = (0, 0);
+    for seed in 0..4 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        let mut heading = [None::<f32>; PLAYERS];
+        for _ in 0..2400 {
+            s.step(&ROBOTS);
+            for (i, last) in heading.iter_mut().enumerate() {
+                let p = &s.p[i];
+                if p.raider || p.side == s.raiding || p.act != Act::Move || !p.on_mat || s.phase != Phase::Raid {
+                    *last = None;
+                    continue;
+                }
+                ticks += 1;
+                if p.vel.len() > 0.4 {
+                    let from = *last.get_or_insert(p.vel.yaw());
+                    if wrap(p.vel.yaw() - from).abs() > 1.05 {
+                        turns += 1;
+                        *last = Some(p.vel.yaw());
+                    }
+                }
+            }
+        }
+    }
+    let rate = 60.0 * turns as f32 / ticks as f32;
+    assert!(ticks > 10_000 && rate < 1.6, "{rate:.2} sharp turns a second over {ticks} ticks");
 }
 
 #[test]

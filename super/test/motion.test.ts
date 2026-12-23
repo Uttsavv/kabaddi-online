@@ -45,7 +45,7 @@ test('every pose is finite', () => assert.equal(runs.reduce((n, g) => n + g.bad,
 test('planted feet do not slide', () => {
   for (const act of ['move', 'feint', 'windup', 'struggle', 'hold', 'dodge', 'strike', 'ready', 'dejected']) {
     const speeds = all((g) => g.byAct[act] ?? []);
-    assert.ok(speeds.length > 30, `${act}: ${speeds.length} planted frames`);
+    assert.ok(speeds.length > 20, `${act}: ${speeds.length} planted frames`);
     assert.ok(percentile(speeds, 0.95) < 0.05, `${act}: ${percentile(speeds, 0.95).toFixed(3)} m/s`);
   }
 });
@@ -70,7 +70,10 @@ test('strikes touch and holders hold', () => {
   assert.ok(percentile(grip, 0.5) < 0.03 && percentile(grip, 0.95) < 0.105, `grip ${percentile(grip, 0.95)}`);
 });
 
-test('nobody sinks into the mat', () => assert.ok(percentile(all((g) => g.sink), 0.999) < 0.02, `${percentile(all((g) => g.sink), 0.999)}`));
+test('nobody sinks into the mat', () => {
+  const deepest = runs.flatMap((g) => g.worst).filter((w) => w.what.startsWith('sink')).sort((a, b) => b.size - a.size).slice(0, 6).map((w) => `${w.size.toFixed(3)} ${w.what}`);
+  assert.ok(percentile(all((g) => g.sink), 0.999) < 0.02, deepest.join('; '));
+});
 
 test('the same seed gives the same performance', () => {
   const pose = () => { const s = SCENES.pile().stage, c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4); let p = c.update(s.view, 1 / 60); for (let i = 0; i < 90; i++) { s.step(1 / 60); p = c.update(s.view, 1 / 60); } return Array.from(p[0].rot); };
@@ -100,7 +103,7 @@ test('fourteen athletes cost little', () => {
   assert.equal(BONE_COUNT * 4, g.troupe.actors[0].body.pose.rot.length);
 });
 
-const real = await audit([1, 2, 3, 4, 5]);
+const real = await audit([1, 2, 3, 4, 5, 6, 7, 8]);
 const under = (what: string, list: readonly number[] | undefined, q: number, most: number) => {
   assert.ok(list && list.length > 30, `${what}: ${list?.length ?? 0} samples`);
   const v = percentile(list as number[], q);

@@ -97,6 +97,7 @@ export class Particles {
           vUv = (vec2(mod(aForm.x, 4.0), 3.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.494) / 4.0;
           vColor = vec4(aColor.rgb * aColor.a, aMode.w);
           vAge = vec4(k, aMode.y, aLook.x, aLook.y * (rests && aMode.z < 1.5 ? 0.6 : 1.0));
+          if (aMode.z < 1.5 && -mv.z < 1.6) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
