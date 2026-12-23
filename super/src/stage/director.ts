@@ -15,7 +15,7 @@ export const RULES = {
 const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.58, shoulder: 0.5, clear: 0.32 } as const;
 
 /** Facing home but still in the fight, the lens keeps close; it stands off to show the line once he runs. */
-const FIGHT = { back: 3.4, rise: 0.25, over: 0.5, drop: -0.2, lag: 0 } as const;
+const FIGHT = { back: 3.9, rise: 0.25, over: 0.5, drop: -0.2, lag: 0 } as const;
 
 /** Once he is held the lens drops to the height of the fight and comes in. */
 const CLINCH = { height: 1.8, look: 0.45 } as const;
@@ -35,7 +35,7 @@ const ROUND = 2.1;
 const SLIDE = 0.85;
 
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
-const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 2, back: 4, behind: 6, first: .1, step: .28, orbit: 1.1, lead: 0.4, loose: 0.2 } as const;
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 2, back: 4, behind: 6, first: 0.75, step: 0.17, orbit: 0.6, lead: 0.4, loose: 0.2 } as const;
 
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
@@ -548,7 +548,7 @@ export class Director {
           if (next.cost < next.here - SIDE.gain) { s.yaw = next.yaw; s.t = 0; this.cut = true; }
         }
         const home = this.attack > 0 ? Math.PI : 0, off = wrap(this.beside(raid, subject, s.yaw, [Math.sign(wrap(s.yaw - home)) || 1]).yaw - s.yaw);
-        s.yaw = wrap(s.yaw + clamp(off * 2.5, -SIDE.orbit, SIDE.orbit) * dt);
+        s.yaw = wrap(s.yaw + clamp(off * 2.5, -SIDE.orbit, SIDE.orbit) * smooth(0.5, 0.1, raid.low) * dt);
         const d = SIDE.far + (SIDE.near - SIDE.far) * smooth(0, 1.6, s.t), x = subject.x - this.attack * SIDE.home, low = raid.low;
         p.set(x + Math.cos(s.yaw) * d, SIDE.high + (SIDE.low - SIDE.high) * low, subject.z + Math.sin(s.yaw) * d);
         l.set(x, SIDE.chest + (SIDE.floor - SIDE.chest) * low, subject.z);
