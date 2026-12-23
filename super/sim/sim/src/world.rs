@@ -141,6 +141,8 @@ wire! {
         pub slow: u16,
         pub slow_flow: f32,
         pub phantom: u16,
+        pub zone: u16,
+        pub reads: u8,
         pub doubted: bool,
         pub phase: Phase,
         pub phase_t: f32,

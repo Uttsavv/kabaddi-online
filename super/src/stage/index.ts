@@ -336,7 +336,7 @@ export class Stage {
     p.floor.flush();
     this.sort(raid, poses);
     p.particles.flush();
-    this.screen(raider, pose, dt);
+    this.screen(raid.zone, raider, pose, dt);
   }
 
   /** Bounds and orders the bodies: nearest drawn first, only the nearest few reflected. */
@@ -403,6 +403,7 @@ export class Stage {
     }
     this.energy.distance = team ? 14 : 7;
     MIX.copy(NEUTRAL).lerp(ramp(raid.raidingSide).main, smooth(0.45, 0.9, s.excitement.value) * 0.9).lerp(COLD, ph);
+    s.show.value = damp(s.show.value, raid.phase === 'raid' ? 0 : 1, 3, dt);
     p.arena.update(MIX, 1);
     p.crowd.wash.value.lerp(MIX, Math.min(1, dt * 4));
   }
@@ -415,7 +416,7 @@ export class Stage {
 
   private readonly q = new THREE.Vector2();
 
-  private screen(r: PlayerView | undefined, pose: Pose | undefined, dt: number): void {
+  private screen(zone: number, r: PlayerView | undefined, pose: Pose | undefined, dt: number): void {
     const { effects: e, post } = this.parts!, L = post.look, s = this.shared, d = this.director, q = this.q;
     if (r) {
       const h = pose ? pose.world[JOINT.chest + 1]! : 1.1;
@@ -433,6 +434,7 @@ export class Stage {
     L.flash.value = e.flash;
     L.flashColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.main : s.hitColor.value);
     L.phantom.value = s.phantom.value;
+    L.zone.value = damp(L.zone.value, zone > 0 ? 1 : 0, zone > 0 ? 7 : 5, dt);
     if (r && s.phantom.value > 0.01 && pose) {
       MASKED.forEach(([a, b], i) => {
         const w = pose.world, m = L.mask.value[i]!;

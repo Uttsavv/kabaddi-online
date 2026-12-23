@@ -82,6 +82,8 @@ export interface RaidView {
   tags: number;
   chain: number;
   struggle: number;
+  /** How much of the Zone is left, 1 as it opens and 0 outside it. */
+  zone: number;
   /** 0 while a held raider is on his feet, 1 once he is down on the mat. */
   low: number;
   score: readonly [number, number];
@@ -89,7 +91,7 @@ export interface RaidView {
 }
 
 export type GameEvent =
-  | { kind: 'feint' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst'; actor: number; x: number; z: number }
+  | { kind: 'feint' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst' | 'zone'; actor: number; x: number; z: number }
   | { kind: 'strike'; actor: number; target: number; limb: Limb; power: number; x: number; z: number }
   | { kind: 'tag'; actor: number; target: number; limb: Limb; power: number; combo: number; x: number; y: number; z: number; dirX: number; dirZ: number }
   | { kind: 'phantom' | 'bite'; actor: number; target: number; x: number; z: number }

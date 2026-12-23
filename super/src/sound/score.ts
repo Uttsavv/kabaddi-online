@@ -123,6 +123,11 @@ export class Score {
       this.m.play('gasp', 'crowd', 0.6, 0.7, 0, 0.1);
       this.excite = Math.min(1.2, this.excite + 0.2);
     },
+    zone: () => {
+      this.m.play('suck', 'hits', 1, 0.7, 0, 0.12);
+      this.m.play('slowed', 'hits', 0.8, 0.66, 0, 0.4);
+      this.excite = 1.2;
+    },
     telegraph: (e, raid) => {
       const d = raid.players[e.actor], dx = e.x - hero(raid).x, dz = e.z - hero(raid).z, far = Math.hypot(dx, dz) || 1;
       const ahead = (Math.cos(this.yaw) * dx + Math.sin(this.yaw) * dz) / far, unseen = ahead < 0.55 ? 1 : 0;

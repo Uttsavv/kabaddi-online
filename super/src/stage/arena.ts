@@ -66,7 +66,7 @@ export class Arena {
   }
 
   private base() {
-    return { uTime: this.shared.time, uExcite: this.shared.excitement, uWash: this.wash, uHouse: this.house };
+    return { uTime: this.shared.time, uExcite: this.shared.excitement, uWash: this.wash, uHouse: this.house, uShow: this.shared.show };
   }
 
   private buildShell(data: ArenaData): THREE.Mesh {
@@ -143,6 +143,7 @@ export class Arena {
         attribute vec2 kind; varying vec2 vUv, vKind; varying float vDist;
         void main() { vUv = uv; vKind = kind; vec4 mv = viewMatrix * vec4(position, 1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */ `
+        uniform float uShow;
         varying vec2 vUv, vKind; varying float vDist;
         ${SIGNS}
         void main() {
@@ -165,7 +166,7 @@ export class Arena {
           float fw = max(fwidth(dots.x), fwidth(dots.y));
           vec2 f = abs(fract(dots) - 0.5);
           float led = mix(smoothstep(0.5, 0.22, max(f.x, f.y)) * 1.7, 1.0, smoothstep(0.25, 0.7, fw));
-          gl_FragColor = vec4(c * led * exp(-max(0.0, vDist - 10.0) * 0.012), mix(${ALPHA.boards.toFixed(2)}, ${ALPHA.stands.toFixed(2)}, vKind.x));
+          gl_FragColor = vec4(c * led * mix(0.42, 1.0, uShow) * exp(-max(0.0, vDist - 10.0) * 0.012), mix(${ALPHA.boards.toFixed(2)}, ${ALPHA.stands.toFixed(2)}, vKind.x));
         }`,
       side: THREE.DoubleSide,
     }));
@@ -204,7 +205,7 @@ export class Arena {
           float lobby = inPlay * step(I, am.y);
           vec2 tileId = floor(mp + 0.0);
           float tint = fract(sin(dot(tileId, vec2(12.99, 78.23))) * 43758.5);
-          vec3 field = mix(vec3(0.018, 0.074, 0.205), vec3(0.021, 0.083, 0.228), tint);
+          vec3 field = mix(vec3(0.012, 0.043, 0.118), vec3(0.015, 0.050, 0.134), tint);
           vec3 lane = mix(vec3(0.270, 0.060, 0.016), vec3(0.310, 0.070, 0.020), tint);
           vec3 outer = mix(vec3(0.012, 0.013, 0.020), vec3(0.016, 0.017, 0.026), tint);
           vec3 c = mix(outer, mix(field, lane, lobby), inPlay);

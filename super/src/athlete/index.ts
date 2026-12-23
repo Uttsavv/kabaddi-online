@@ -137,6 +137,8 @@ export class Athlete {
     u.uLife.value.x = l.speed;
     u.uLife.value.y = l.clock;
     u.uLife.value.z = l.sweat;
+    const lead = view.raider ? view.act === 'struggle' ? 1 : 0.5 : 0;
+    u.uLead.value += (lead - u.uLead.value) * (1 - Math.exp(-8 * dt));
     const pulse = 0.5 + 0.5 * Math.sin(l.clock * 12);
     u.uEnergy.value.set(view.aura * (view.awake ? 1 : 0.25), view.awake ? 0.82 + 0.18 * pulse : 0, 0, pulse);
     const e = camera.matrixWorld.elements, w = pose.world, h = HEAD * 3;

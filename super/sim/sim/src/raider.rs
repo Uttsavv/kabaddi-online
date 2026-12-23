@@ -578,6 +578,9 @@ impl Sim {
         let dir = (self.p[i].pos - r.pos).norm_or(r.facing());
         self.chain = if self.chain_t > 0.0 { self.chain.saturating_add(1) } else { 1 };
         self.chain_t = T.combo_window;
+        if self.tags == 0 {
+            self.hang();
+        }
         self.touch(i);
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_tag);
@@ -671,6 +674,15 @@ impl Sim {
         let pos = r.pos;
         let id = r.id as i8;
         self.emit(Event { kind: EventKind::Phantom, actor: id, target: from as i8, pos, ..Event::default() });
+        if self.r().human {
+            self.reads += 1;
+            if self.reads >= T.zone_reads {
+                self.reads = 0;
+                self.zone = T.zone_ticks;
+                self.rm().awake_t = f32::from(T.zone_ticks) * TICK;
+                self.note(EventKind::Zone);
+            }
+        }
         for i in self.defenders() {
             self.p[i].brain.nerve *= 0.5;
         }

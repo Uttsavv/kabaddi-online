@@ -46,6 +46,7 @@ impl Sim {
         w.stop = 0;
         w.slow = 0;
         w.phantom = 0;
+        w.zone = 0;
         w.doubted = false;
         w.breath = T.breath;
         w.danger = 0.0;
@@ -173,6 +174,8 @@ impl Sim {
         };
         let burn = if self.phantom > 0 || !self.crossed && self.time < T.count_from {
             0.0
+        } else if self.zone > 0 {
+            T.zone_burn
         } else if r.act == Act::Feint {
             T.feint_burn
         } else if self.awake() {
@@ -282,6 +285,7 @@ impl Sim {
         w.phase = Phase::Result;
         w.phase_t = 0.0;
         w.phantom = 0;
+        w.zone = 0;
         w.threat = V2::ZERO;
         if matches!(outcome, Outcome::Escape | Outcome::Caught) {
             w.slow = T.finish_ticks;
