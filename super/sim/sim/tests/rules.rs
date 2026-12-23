@@ -261,7 +261,8 @@ fn a_tap_touches_within_a_fifth_of_a_second() {
 fn a_catch_plays_at_the_speed_of_everything_else() {
     let mut s = quiet(Mode::Raid, 7);
     cross(&mut s);
-    wind_up(&mut s, 9, v2(2.0, 0.0));
+    put(&mut s, 0, v2(4.0, 0.0));
+    wind_up(&mut s, 9, v2(5.3, 0.0));
     run(&mut s, &STILL, 60);
     let before = (s.p[0].act, s.p[0].act_t, s.p[9].act, s.p[9].act_t);
     assert_eq!((before.0, before.2), (Act::Struggle, Act::Hold));
@@ -943,5 +944,24 @@ fn a_match_ends_with_the_winners_lined_up_and_moving() {
         assert!(p.on_mat);
         let act = if p.side == won { Act::Celebrate } else { Act::Dejected };
         assert_eq!(p.act, if level { Act::Ready } else { act });
+    }
+}
+
+#[test]
+fn a_held_man_goes_down_within_a_second_and_a_bit_and_crawls_for_the_line() {
+    for z in [-2.0, 0.0, 1.5] {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(4.0, z));
+        wind_up(&mut s, 9, v2(5.3, z));
+        let mut home = STILL;
+        home[0] = Some(Input { stick: v2(-1.0, 0.0), ..Input::default() });
+        let caught = (0..60).find(|_| has(&run(&mut s, &STILL, 1), EventKind::Grab)).is_some();
+        assert!(caught && s.low == 0.0, "from {z}: grabbed on his feet");
+        run(&mut s, &home, 72);
+        assert_eq!((s.p[0].act, s.p[9].act, s.low), (Act::Struggle, Act::Hold, 1.0), "from {z}");
+        let from = s.p[0].pos.x;
+        run(&mut s, &home, 20);
+        assert!(s.p[0].pos.x < from - 0.05, "from {z}: {from:?} to {}", s.p[0].pos.x);
     }
 }

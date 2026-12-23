@@ -177,12 +177,13 @@ impl Sim {
     fn settle(&mut self, dt: f32) {
         if self.outcome == Outcome::Escape && self.r().act == Act::Move {
             let clear = self.r().pos.x < -T.run_on || self.phase_t > T.run_on_time;
+            let upright = 1.0 - 0.7 * self.low;
             let r = self.rm();
             if clear {
                 r.go(Act::Celebrate);
             } else {
                 let way = v2(-1.0, -r.pos.z * 0.1).norm_or(V2::ZERO);
-                locomote(r, way * 0.8, way.yaw(), &T.raider, 1.0, dt);
+                locomote(r, way * (0.8 * upright), way.yaw(), &T.raider, 1.0, dt);
             }
         }
         let running = self.r().act == Act::Move;
@@ -203,6 +204,7 @@ impl Sim {
 
     fn raider_run(&mut self, input: &Input, power: f32, dt: f32) {
         // He feels his way in, and only runs once he has something to run home with.
+        let power = power * (1.0 - 0.65 * self.low);
         let wary = self.tags == 0 && self.r().pos.x > 0.0 && input.stick.x > -0.4;
         let stick = input.stick * if wary { power * T.wary } else { power };
         let face = self.raider_face(stick);

@@ -68,7 +68,7 @@ export class Court implements Tab {
       const side = sideOf(id), i = id % TEAM, x = side ? 3.4 + (i % 2) * 0.9 : -3.4 - (i % 2) * 0.9;
       return { id, side, slot: i, raider: id === 0, human: false, onMat: this.men, touched: false, x, y: 0, z: (i - 3) * 1.25, vx: 0, vz: 0, yaw: side ? Math.PI : 0, act: 'ready', actTime: this.time, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1 };
     });
-    const view = { tick: this.count++, time: this.time, flow: 1, phase: 'raid' as const, raidingSide: 0 as const, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, score: [0, 0] as const, players };
+    const view = { tick: this.count++, time: this.time, flow: 1, phase: 'raid' as const, raidingSide: 0 as const, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, low: 0, score: [0, 0] as const, players };
     const read = readActors(this.troupe!, this.troupe!.update(view, step || TICK / 100), (i) => i), said = this.said.splice(0);
     const frame: Frame = { view, events: said, dt: step, ...read, poses: this.men ? read.poses : read.poses.map(() => null) };
     world.present(frame, null, 0, said, step);

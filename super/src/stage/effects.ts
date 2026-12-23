@@ -38,7 +38,6 @@ const K = {
   halo: look({ cell: CELL.glow, grow: 1.2, bright: 0.45, fade: FADE.soft, real: 1, behind: 1 }),
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
-  arc: look({ cell: CELL.arc, face: FACE.ground, grow: 1.6, bright: 1.6, heat: 0.4 }),
   arcUp: look({ cell: CELL.arc, grow: 1.7, bright: 0.7, heat: 0.2, real: 1, behind: 0.6 }),
   mote: look({ cell: CELL.shard, bright: 2.2, real: 1, fade: FADE.soft }),
   chip: look({ cell: CELL.shard, add: 0, gravity: 9.8, fade: FADE.soft }),
@@ -178,10 +177,7 @@ export class Effects {
         break;
       case 'strike':
         this.dust(e.x, e.z, 3 + Math.round(4 * e.power), 1.6, 0.22, -ax * 1.4, -az * 1.4);
-        if (e.power > 0.45) {
-          this.streak(K.streak, e.x, e.z, ax, az, 1.6 + 2 * e.power, 0.3, c.main, 0.5, 1.1);
-          this.rip = Math.max(this.rip, 0.5 * e.power);
-        }
+        if (e.power > 0.45) this.rip = Math.max(this.rip, 0.5 * e.power);
         break;
       case 'tag': {
         const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, foot = e.limb.startsWith('foot');
@@ -195,11 +191,9 @@ export class Effects {
         p.emit(K.ringUp, c.main, x, y, z, 0.2, 0.26, 0, 0, 0, this.r(0, 6), 1.5);
         p.emit(K.spark, WHITE, x, y, z, 0.11 + 0.08 * k, 0.12, 0, 0, 0, this.r(0, 6));
         for (let i = -1; i < 2; i++) p.emit(K.brushBack, i ? c.main : c.hot, x + dx * 0.25, y + i * 0.2, z + dz * 0.25, 0.17 * k * this.r(0.8, 1.3), 0.4, dx * 5, i * 1.6 + 0.5, dz * 5);
-        this.ring(e.x, e.z, c.main, 0.4, 4.6 * k, 0.45, 0.8);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.05, 0.45);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.11, 0.65);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
-        this.shock(x, y, z, 0.4, 0.6, 0.4 + 0.5 * e.power);
         this.light(c.hot, 0.8 * k, x, y, z);
         this.flash = Math.max(this.flash, 0.4 * k);
         this.rip = Math.max(this.rip, 0.3);
@@ -219,7 +213,6 @@ export class Effects {
         break;
       case 'dodge':
         this.ghosts.spawn(at, c, 0.32, actor?.raider ? 0.8 : 0.4);
-        p.emit(K.arc, c.main, e.x, 0.02, e.z, 0.7, 0.36, 0, 0, 0, Math.atan2(az, ax));
         if (actor?.raider) this.streak(K.streak, e.x, e.z, ax, az, 2.4, 0.26, c.main, 0.45, 1);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         break;
@@ -227,8 +220,6 @@ export class Effects {
         this.ring(e.x, e.z, c.main, 0.35, 3.4, 0.4, 1.8);
         this.dust(e.x, e.z, 7, 2.2, 0.28);
         break;
-      case 'crossedMidline': this.lineRipple(0, e.z, c.main, c.hot, 2.0); break;
-      case 'baulk': this.lineRipple(Math.sign(e.x) * COURT.baulk, e.z, c.main, c.hot, 1.2); break;
       case 'bonus':
         this.lineRipple(Math.sign(e.x) * COURT.bonus, e.z, c.hot, c.hot, 2.4);
         this.excite = Math.min(1.1, this.excite + 0.2);

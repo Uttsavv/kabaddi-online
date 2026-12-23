@@ -56,6 +56,7 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "rally" => out_w.rally_t / T.rally_time,
     "raids" => out_w.raids(),
     "heave" => if out_w.r().act == Act::Struggle { sat(out_w.heave_t / T.heave_period) } else { 0.0 },
+    "low" => out_w.low,
     "open" => out_w.raider_open(),
     "guard" => out_w.squad.guard as u8,
 });

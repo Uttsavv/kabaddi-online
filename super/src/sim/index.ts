@@ -109,7 +109,7 @@ function blankPlayer(): SimPlayer {
 function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false,
-    bonusTaken: false, tags: 0, chain: 0, struggle: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false,
+    bonusTaken: false, tags: 0, chain: 0, struggle: 0, low: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false,
     lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, heave: 0, open: 0, guard: 'even', players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
@@ -281,6 +281,7 @@ export class Raid {
     v.rally = d[H.rally];
     v.raids = d[H.raids];
     v.heave = d[H.heave];
+    v.low = d[H.low];
     v.open = d[H.open];
     for (let i = 0; i < v.players.length; i++) readPlayer(v.players[i], d, PLAYERS_AT + i * PLAYER_STRIDE);
     this.readEvents(d);

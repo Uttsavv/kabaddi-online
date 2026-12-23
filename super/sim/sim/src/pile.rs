@@ -29,10 +29,12 @@ impl Sim {
         if first {
             self.grip = T.grip_start + firm - if late { 0.1 } else { 0.0 };
             self.held_t = 0.0;
+            self.fall_at = hold.fall;
             self.heave_t = T.heave_lead;
             self.p[ri].charge = 0.0;
         } else {
             self.grip = (self.grip + T.grip_join).min(0.96);
+            self.fall_at = self.fall_at.min(self.held_t + T.fall_join);
         }
         let r = &mut self.p[ri];
         r.live = false;
@@ -60,6 +62,8 @@ impl Sim {
     pub(crate) fn pile_step(&mut self, dt: f32) {
         let ri = self.raider as usize;
         if self.p[ri].act != Act::Struggle {
+            let up = if self.p[ri].act == Act::Pinned { T.fall_time } else { -T.get_up };
+            self.low = sat(self.low + dt / up);
             return;
         }
         let foes = self.defenders();
@@ -104,6 +108,9 @@ impl Sim {
                 let timing = 1.0 - 0.4 * off / T.heave_width;
                 self.grip -= T.heave * timing * tired * awake * (0.55 + 0.45 * angle.max(0.0)) / libm::sqrtf(n);
                 kick = stick * (T.heave_kick * timing * awake / n);
+                if self.low == 0.0 {
+                    self.fall_at += T.fall_stall;
+                }
             } else {
                 self.grip += T.fumble;
             }
@@ -114,13 +121,17 @@ impl Sim {
         let ramp = 1.0 + T.grip_ramp * self.held_t;
         self.grip += (T.grip_rate * hold_rate * stand * ramp / lerp(1.0, awake, 0.6) - effort * awake) * dt;
 
+        if self.held_t > self.fall_at {
+            self.low = sat(self.low + dt / T.fall_time);
+        }
         let slack = 1.0 - 0.5 * sat(self.grip);
-        let speed = T.drag_speed * drag * awake * slack * tired / (1.0 + T.drag_share * (n - 1.0));
+        let speed = T.drag_speed * lerp(1.0, T.crawl, self.low) * drag * awake * slack * tired / (1.0 + T.drag_share * (n - 1.0));
         let toward_line = if r.pos.x < 2.0 || self.side_line() - r.pos.z.abs() > 1.1 { v2(1.0, 0.0) } else { v2(0.4, r.pos.z.signum()) };
         let goal = stick * speed + toward_line * (T.haul * n * stand / awake);
+        let settle = lerp(T.carry, 9.0, sat(self.held_t / T.carry_time));
         let r = &mut self.w.p[ri];
         r.stamina = (r.stamina - 0.07 * dt).max(0.0);
-        r.vel = r.vel + (goal - r.vel) * sat(9.0 * dt) + kick;
+        r.vel = r.vel + (goal - r.vel) * sat(settle * dt) + kick;
         r.vel = r.vel.clamp_len(5.0);
         r.pos += r.vel * dt;
         let face = (home * 0.7 + stick + away * 0.2).norm_or(home).yaw();
@@ -165,13 +176,18 @@ impl Sim {
         let ri = self.raider as usize;
         let rpos = self.p[ri].pos;
         let count = self.holders() as u8;
+        let floored = self.low > 0.5;
         for i in self.defenders() {
             let away = self.p[i].pos - rpos;
             if self.p[i].act == Act::Hold {
                 let away = away.norm_or(v2(1.0, 0.0));
                 let p = &mut self.p[i];
                 p.vel = away * T.shrug * if burst { 1.8 } else { 1.0 };
-                p.start(Act::Stagger, T.stagger_time, 0.0);
+                if floored {
+                    p.start(Act::Rise, T.rise_time, 0.0);
+                } else {
+                    p.start(Act::Stagger, T.stagger_time, 0.0);
+                }
             } else if burst && self.p[i].active() && away.len() < T.burst_radius {
                 let p = &mut self.p[i];
                 p.vel = away.norm_or(v2(1.0, 0.0)) * 5.0;
