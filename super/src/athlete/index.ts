@@ -140,7 +140,7 @@ export class Athlete {
     const lead = view.raider ? view.act === 'struggle' ? 1 : 0.5 : 0;
     u.uLead.value += (lead - u.uLead.value) * (1 - Math.exp(-8 * dt));
     const pulse = 0.5 + 0.5 * Math.sin(l.clock * 12);
-    u.uEnergy.value.set(view.aura * (view.awake ? 1 : 0.25), view.awake ? 0.82 + 0.18 * pulse : 0, 0, pulse);
+    u.uEnergy.value.set(view.aura * (view.awake ? 1 : 0.25), view.awake ? 0.42 + 0.12 * pulse : 0, 0, pulse);
     const e = camera.matrixWorld.elements, w = pose.world, h = HEAD * 3;
     const away = Math.hypot(e[12] - w[h], e[13] - w[h + 1], e[14] - w[h + 2]) * (camera instanceof THREE.PerspectiveCamera ? Math.tan((camera.fov * Math.PI) / 360) / 0.45 : 1);
     const near = (view.raider ? this.reach[1] : this.reach[0]) * (this.level === 0 ? 1.12 : 1);

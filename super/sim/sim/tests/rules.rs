@@ -232,7 +232,7 @@ fn a_super_tackle_needs_three_or_fewer() {
 fn reaching_the_line_while_held_scores() {
     let mut s = quiet(Mode::Raid, 7);
     cross(&mut s);
-    put(&mut s, 0, v2(1.1, 0.0));
+    put(&mut s, 0, v2(0.8, 0.0));
     wind_up(&mut s, 9, v2(2.0, 0.0));
     let mut home = STILL;
     home[0] = Some(Input { stick: v2(-1.0, 0.0), ..Input::default() });

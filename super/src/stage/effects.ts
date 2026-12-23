@@ -318,7 +318,7 @@ export class Effects {
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
-    const aura = live ? (p.awake ? 0.5 : 0) : 0;
+    const aura = live ? (p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0) : 0;
     this.shades.aura(p.id, w, c, aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {

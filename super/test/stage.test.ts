@@ -75,7 +75,7 @@ function check(d: InstanceType<Kit['Director']>, raid: Raid, last: Spot | null, 
   assert.ok(Math.abs(kit.wrap(d.yaw - d.baseYaw)) <= R.maxSwing + 1e-6 && Math.abs(kit.wrap(d.controlYaw - d.baseYaw)) <= R.maxSwing + 0.01, 'the view swung out of its cone');
   raid.players.forEach((b, i) => {
     if (b.raider && d.staged !== 'hero') assert.equal(d.veil[i], 0, 'the raider is never dissolved');
-    else if (d.staged !== 'hero' && Math.hypot(p.x - b.x, p.z - b.z, Math.max(0, p.y - b.y - 0.4)) < R.clearance) assert.ok(d.veil[i]! > 0.99, `player ${b.id} fills the lens`);
+    else if (d.staged !== 'hero' && d.staged !== 'clinch' && Math.hypot(p.x - b.x, p.z - b.z, Math.max(0, p.y - b.y - 0.4)) < R.clearance) assert.ok(d.veil[i]! > 0.99, `player ${b.id} fills the lens`);
   });
   if (last && !d.cut) {
     assert.ok(Math.abs(kit.wrap(d.yaw - last.yaw)) <= R.maxYawRate * dt + 1e-9, 'yaw rate');
@@ -144,7 +144,7 @@ test('in real raids the raider is always in view, and so are the line and the ch
       const r = v.players[v.raider]!, moving = Math.hypot(r.vx, r.vz) > 1;
       if (moving) yaw = Math.max(yaw, Math.abs(kit.wrap(d.controlYaw - before)));
       if (d.staged === 'awaken') continue;
-      for (const y of [0.1, 1.2, 1.7]) assert.ok(inFrame(seen(d, r.x, r.y + y, r.z), 1.02), `seed ${seed} tick ${v.tick} ${d.staged}: raider off screen at ${y}: ${seen(d, r.x, r.y + y, r.z)}`);
+      for (const y of d.staged === 'clinch' ? [0.1, 1.2 - 0.7 * v.low] : [0.1, 1.2, 1.7]) assert.ok(inFrame(seen(d, r.x, r.y + y, r.z), 1.02), `seed ${seed} tick ${v.tick} ${d.staged}: raider off screen at ${y}: ${seen(d, r.x, r.y + y, r.z)}`);
       const attack = v.raidingSide ? -1 : 1, depth = r.x * attack;
       if (d.homeward > 0.95 && r.vx * attack < -2 && depth < 3.4) {
         tally.home++;

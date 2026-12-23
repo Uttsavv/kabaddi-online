@@ -19,7 +19,7 @@ export class Script {
     const spots: [number, number][] = [[-3, 0.4], [3.4, -3.6], [4.6, -2.0], [5.1, -0.2], [5.0, 1.6], [3.6, 3.5], [4.0, 0.9], [5.6, 2.9]];
     this.raid = {
       tick: 0, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false,
-      tags: 0, chain: 0, struggle: 0, score: [0, 0], players: spots.map(([x, z], i) => player(i, i ? 1 : 0, x, z)),
+      tags: 0, chain: 0, struggle: 0, zone: 0, still: false, low: 0, score: [0, 0], players: spots.map(([x, z], i) => player(i, i ? 1 : 0, x, z)),
     };
   }
 

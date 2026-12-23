@@ -394,7 +394,7 @@ export class Stage {
     this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(fx, 0.55, fz), 1.15);
     this.energy.color.copy(s.energyColor.value).lerp(MIX.setRGB(1, 0.85, 0.7), 0.25);
     this.energy.intensity = s.energy.value * 6;
-    const d = this.director, team = d.staged === 'finale', fill = team ? 1 : d.staged === 'hero' ? d.focus : 0;
+    const d = this.director, team = d.staged === 'finale', fill = team ? 1 : d.staged === 'hero' ? d.focus : d.staged === 'clinch' && !raid.still ? 0.8 : 0;
     if (fill > 0.01) {
       this.energy.position.lerpVectors(d.look, d.position, 0.55).setY(2.1);
       this.energy.color.setRGB(1, 0.86, 0.72);
@@ -425,7 +425,7 @@ export class Stage {
     }
     L.speed.value = d.cut ? 0 : e.rip;
     const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
-    L.lines.value = damp(L.lines.value, d.staged === 'hero' ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, s.phantom.value * 0.35), 12, dt);
+    L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, s.phantom.value * 0.35), 12, dt);
     L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
     L.ink.value = e.ink;
@@ -435,7 +435,7 @@ export class Stage {
     L.flashColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.main : s.hitColor.value);
     L.phantom.value = s.phantom.value;
     L.zone.value = damp(L.zone.value, zone > 0 ? 1 : 0, zone > 0 ? 7 : 5, dt);
-    L.still.value = damp(L.still.value, still && !d.staged ? 1 : 0, still ? 18 : 7, dt);
+    L.still.value = damp(L.still.value, still && (!d.staged || d.staged === 'clinch') ? 1 : 0, still ? 18 : 7, dt);
     if (r && s.phantom.value > 0.01 && pose) {
       MASKED.forEach(([a, b], i) => {
         const w = pose.world, m = L.mask.value[i]!;

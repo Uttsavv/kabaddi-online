@@ -106,7 +106,8 @@ impl Sim {
         self.heave_t += dt;
         let away = -(centre.norm_or(V2::ZERO));
         let home = v2(-1.0, 0.0);
-        let stick = r.wish;
+        // The lens leaves his back while he is held, so any push on the stick is a pull for home.
+        let stick = if r.human && r.wish.len() > 0.3 { home * r.wish.len() } else { r.wish };
         // Pulling against the hold loosens it; pulling into it only tires you.
         let angle = stick.dot((away * 0.5 + home).norm_or(home));
         let tired = 0.55 + 0.45 * r.stamina;
