@@ -83,9 +83,9 @@ impl<T: Wire, const N: usize> Wire for [T; N] {
 
 /// Declares a struct whose every field is in the snapshot, so none can be forgotten.
 macro_rules! wire {
-    ($(pub struct $n:ident { $($(#[$m:meta])* pub $f:ident: $t:ty,)* })*) => {$(
+    ($(pub struct $n:ident { $(pub $f:ident: $t:ty,)* })*) => {$(
         #[derive(Clone, Copy, Debug, Default)]
-        pub struct $n { $($(#[$m])* pub $f: $t,)* }
+        pub struct $n { $(pub $f: $t,)* }
         impl $crate::wire::Wire for $n {
             fn put(&self, w: &mut $crate::wire::Writer) { $($crate::wire::Wire::put(&self.$f, w);)* }
             fn get(r: &mut $crate::wire::Reader) -> Self { $n { $($f: <$t as $crate::wire::Wire>::get(r),)* } }

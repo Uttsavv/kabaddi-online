@@ -1,3 +1,4 @@
+import { COURT } from '../contract.ts';
 import type { GameEvent, RaidView } from '../contract.ts';
 import { SCENES } from '../../tools/motion/view/scenes.ts';
 import type { Scene } from '../../tools/motion/view/scenes.ts';
@@ -5,13 +6,15 @@ import { Stage as Stand } from '../../tools/motion/view/stage.ts';
 import type { Man } from '../../tools/motion/view/stage.ts';
 
 export type Kind = GameEvent['kind'];
-/** Raises a game event the stand-in cannot see for itself. Actors are numbered as the scene added them, the raid goes toward +x and side 0 raids. */
+/** Raises a game event the stand-in cannot see for itself. Actors are numbered as the scene added them. */
 export type Say = (e: GameEvent) => void;
 export interface Effect {
   id: string;
   name: string;
-  group: 'On the mat' | 'Touch' | 'Dodge' | 'Tackle' | 'End of a raid';
+  group: 'Touch' | 'Charge' | 'Evade' | 'Awaken' | 'Tackle' | 'Raid';
   note: string;
+  /** Metres from the midline to where the scene starts. */
+  at?: number;
   script: (say: Say) => Scene;
 }
 
@@ -19,84 +22,106 @@ const make = (fill: (s: Stand, say: Say) => { focus: number; length: number }) =
   const stage = new Stand();
   return { stage, ...fill(stage, say) };
 };
+
 const watch = (o: Man) => (m: Man): void => { if (m.act === 'move') m.face = Math.atan2(o.z - m.z, o.x - m.x); };
 const view = (s: Stand): { -readonly [K in keyof RaidView]: RaidView[K] } => s.view;
-
-interface End { over: Partial<Extract<GameEvent, { kind: 'raidEnd' }>>; won: boolean; tags: number; out?: number }
-/** He runs over the line, or is held short of it, and the camera comes down to whoever won. */
-const finish = ({ over, won, tags, out = 0 }: End): Effect['script'] => make((s, say) => {
-  const r = s.add(won ? 1.3 : 2.2, 0, Math.PI, true), men = ([[3.4, -1.6], [4, 0.9], [3, 2.6]] as const).map(([x, z]) => s.add(x, z, Math.PI, false, watch(r)));
+const charge = (most: number): Effect['script'] => make((s) => {
+  const r = s.add(0, 0, 0, true, (m) => { if (m.act === 'charge') { m.charge = Math.min(m.charge, most); m.aura = m.charge; } });
+  s.at(0.2, () => { r.charge = 0; s.begin(r, 'charge'); }).at(2.4, () => { r.charge = r.aura = 0; s.begin(r, 'move'); });
+  return { focus: 0, length: 3 };
+});
+const finish = (over: Partial<Extract<GameEvent, { kind: 'raidEnd' }>>, won: boolean, tags: number): Effect['script'] => make((s, say) => {
+  const r = s.add(1.4, 0, Math.PI, true);
+  for (const [x, z] of [[3.2, -1.4], [3.6, 0.9], [2.8, 2.4]] as const) s.add(x, z, Math.PI, false, watch(r));
   const v = view(s);
   v.tags = tags;
-  v.bonusOn = false;
-  for (const m of men.slice(0, out)) s.begin(m, 'touched', 1.4);
-  r.stickX = -1;
-  r.face = null;
-  if (!won) for (const [i, m] of men.entries()) s.at(0.05, () => s.pounce(m, (['ankle', 'waist', 'thigh'] as const)[i], r, 2.6 - i * 1.9));
-  s.at(won ? 0.45 : 1.3, () => {
-    say({ kind: 'raidEnd', result: won ? 'escape' : 'caught', points: tags, side: won ? 0 : 1, superRaid: false, superTackle: false, ...over });
+  s.at(0.05, () => { r.stickX = -1; }).at(0.55, () => {
+    say({ kind: 'raidEnd', result: 'escape', points: tags, side: 0, superRaid: false, superTackle: false, ...over });
     v.phase = 'result';
     r.stickX = 0;
-  }).at(won ? 0.95 : 1.9, () => {
-    for (const m of s.men) { if (m.act === 'touched') continue; s.begin(m, m.raider === won ? 'celebrate' : m.raider ? 'pinned' : 'dejected'); m.mind = (q) => { q.stickX = q.stickZ = 0; }; }
-  });
-  return { focus: 0, length: 6 };
+  }).at(0.95, () => { for (const m of s.men) { s.begin(m, m.raider === won ? 'celebrate' : 'dejected'); m.mind = (q) => { q.stickX = q.stickZ = 0; }; } });
+  return { focus: 0, length: 5 };
 });
 
 export const EFFECTS: readonly Effect[] = [
-  { id: 'feet', name: 'Marks at the feet', group: 'On the mat', note: 'White under you. Gold under the man you would touch now.', script: make((s) => {
-    const r = s.add(3.4, 0, 0, true);
-    for (const z of [-1.5, 1.4]) s.add(5.6, z, Math.PI, false, watch(r));
-    s.at(0.3, () => { r.stickX = 0.7; r.stickZ = -0.4; }).at(1.2, () => { r.stickX = 0; r.stickZ = 0.9; }).at(2.4, () => { r.stickZ = 0; });
+  { id: 'touch', name: 'Hand touch', group: 'Touch', note: 'A tap lands: light ink frame, splash, sweat and a small ring.', script: SCENES.hand },
+  { id: 'kick', name: 'Toe touch', group: 'Touch', note: 'The same hit from a kick.', script: SCENES.foot },
+  { id: 'impact', name: 'Full impact', group: 'Touch', note: 'A fully charged hit on one man: full ink frames, shockwave, flash.', script: make((s) => {
+    const r = s.add(0, 0, 0, true), f = s.add(3.2, 0.2, Math.PI, false, watch(r));
+    r.charge = 1;
+    s.at(0.25, () => s.strike(r, f, 'handR', 1));
+    return { focus: 0, length: 2.6 };
+  }) },
+  { id: 'land', name: 'Body hits the mat', group: 'Touch', note: 'Dust, ring and a scuff where he lands.', script: SCENES.blown },
+  { id: 'charge-low', name: 'Charge, first level', group: 'Charge', note: 'Held to a third.', script: charge(0.33) },
+  { id: 'charge-mid', name: 'Charge, second level', group: 'Charge', note: 'Held to two thirds.', script: charge(0.67) },
+  { id: 'charge-full', name: 'Charge, full', group: 'Charge', note: 'Held until it is full, with the ready flash.', script: charge(1) },
+  { id: 'dash', name: 'Dash strike', group: 'Charge', note: 'Charge, release and through two men.', script: SCENES.dash },
+  { id: 'dodge', name: 'Dodge', group: 'Evade', note: 'After-images and dust from a sidestep.', script: make((s) => {
+    const r = s.add(0, 0, 0, true);
+    s.at(0.25, () => s.evade(r, 'dodge', 0.1, 1));
+    return { focus: 0, length: 1.2 };
+  }) },
+  { id: 'leap', name: 'Leap over a hold', group: 'Evade', note: 'Clears an ankle hold.', script: make((s) => {
+    const r = s.add(0, 0, 0, true), f = s.add(2.2, 0.2, Math.PI, false, watch(r));
+    s.at(0.1, () => s.windup(f, 'ankle', r, 0.3)).at(0.42, () => s.evade(r, 'leap', 1, 0.5));
+    return { focus: 0, length: 1.7 };
+  }) },
+  { id: 'phantom', name: 'Phantom', group: 'Evade', note: 'A dodge in the last moment: the world drops to a quarter speed.', script: make((s, say) => {
+    const r = s.add(0, 0, 0, true), f = s.add(2.1, 0.2, Math.PI, false, watch(r));
+    s.at(0.1, () => s.windup(f, 'waist', r, 0.3))
+      .at(0.5, () => { s.evade(r, 'dodge', 0.2, 1, true); s.flow = 0.25; say({ kind: 'phantom', actor: 0, target: 1, x: r.x, z: r.z }); })
+      .at(0.76, () => { s.flow = 1; });
+    return { focus: 0, length: 1.7 };
+  }) },
+  { id: 'awaken', name: 'Awaken', group: 'Awaken', note: 'The burst when he turns it on.', script: make((s) => {
+    const r = s.add(0, 0, 0, true);
+    s.at(0.25, () => { s.begin(r, 'awaken', 0.55, 0.3); r.awake = true; });
+    return { focus: 0, length: 2.4 };
+  }) },
+  { id: 'awake-run', name: 'Awakened run', group: 'Awaken', note: 'Aura, limb trails and after-images at full speed.', at: 0.5, script: make((s) => {
+    const r = s.add(0, -3, 0, true);
+    r.awake = true;
+    s.at(0.2, () => { r.stickX = 0.8; r.stickZ = 0.6; r.face = null; }).at(1.1, () => { r.stickX = -0.6; r.stickZ = 0.8; }).at(1.9, () => { r.stickX = r.stickZ = 0; });
+    return { focus: 0, length: 2.8 };
+  }) },
+  { id: 'last-stand', name: 'Last stand', group: 'Awaken', note: 'Three men left: they carry the aura now.', script: make((s) => {
+    const r = s.add(0, 0, 0, true), men = [[2.4, -1.7], [2.9, 0.1], [2.3, 1.9]].map(([x, z]) => s.add(x, z, Math.PI, false, watch(r)));
+    for (const m of men) m.aura = 1;
+    view(s).danger = 0.45;
+    s.at(0.9, () => s.windup(men[1], 'dash', r, 0.45)).at(1.35, () => s.evade(r, 'dodge', 0, 1));
+    return { focus: 0, length: 3 };
+  }) },
+  { id: 'telegraph', name: 'Tackle warning', group: 'Tackle', note: 'The glint and the streak on the mat before a tackle.', script: SCENES.miss_waist },
+  { id: 'grab', name: 'Grab', group: 'Tackle', note: 'Arms close round him.', script: SCENES.grab_waist },
+  { id: 'miss', name: 'Tackle misses', group: 'Tackle', note: 'Dust and a swipe of air.', script: SCENES.miss_dash },
+  { id: 'burst', name: 'Burst out of a pile', group: 'Tackle', note: 'Three holders thrown off at once.', script: SCENES.pile },
+  { id: 'danger', name: 'Danger behind him', group: 'Tackle', note: 'Red edge, heartbeat and the pull toward a man he cannot see.', script: make((s) => {
+    const r = s.add(0, 0, 0, true), v = view(s);
+    s.add(-2, -2.2, 0.8, false, (m) => { watch(r)(m); const k = Math.min(1, v.time / 1.6); v.danger = 0.95 * k; v.threatX = -0.67 * k; v.threatZ = -0.74 * k; m.intent = k; });
     return { focus: 0, length: 3.4 };
   }) },
-  { id: 'lines', name: 'Crossing a line', group: 'On the mat', note: 'The midline and the baulk line ripple as he goes over them.', script: make((s) => {
-    const r = s.add(-0.6, 0, 0, true);
-    for (const z of [-1.8, 1.8]) s.add(6.8, z, Math.PI, false, watch(r));
-    r.stickX = 1;
-    s.at(3, () => { r.stickX = 0; });
-    return { focus: 0, length: 4 };
+  { id: 'lines', name: 'Midline, baulk, bonus', group: 'Raid', note: 'The ripple as each line is crossed.', at: -1.6, script: make((s, say) => {
+    const v = view(s), passed = new Set<string>();
+    s.add(0, 0, 0, true, (m) => {
+      m.face = null;
+      m.stickX = m.x < 6.9 ? 0.75 : 0;
+      for (const [kind, x] of [['crossedMidline', 1.6], ['baulk', 1.6 + COURT.baulk], ['bonus', 1.6 + COURT.bonus]] as const) if (m.x >= x && !passed.has(kind)) {
+        passed.add(kind);
+        say({ kind, actor: 0, x: m.x, z: m.z });
+        if (kind === 'baulk') v.crossedBaulk = true;
+        if (kind === 'bonus') v.bonusTaken = true;
+      }
+    });
+    return { focus: 0, length: 2.4 };
   }) },
-  { id: 'warning', name: 'Tackle warning', group: 'On the mat', note: 'Red under the man about to go. The ring fills until he does, and points where he will come.', script: SCENES.dash },
-  { id: 'stake', name: 'The line lights up', group: 'On the mat', note: 'The midline glows once he has something to carry home.', script: SCENES.touch },
-  { id: 'running', name: 'Running dust', group: 'On the mat', note: 'A little dust at each hard step.', script: SCENES.home },
-  { id: 'bonus', name: 'Bonus', group: 'On the mat', note: 'The bonus line ripples and the stands lift.', script: SCENES.bonus },
-  { id: 'touch', name: 'Hand touch', group: 'Touch', note: 'One small spark where the hand lands, and a breath of dust.', script: SCENES.hand },
-  { id: 'toe', name: 'Toe touch', group: 'Touch', note: 'The same from a foot, low down.', script: SCENES.foot },
-  { id: 'cut', name: 'Cut', group: 'Dodge', note: 'Dust from the planted foot.', script: SCENES.cut },
-  { id: 'hop', name: 'Hop', group: 'Dodge', note: 'Dust as he leaves the mat over a low dive.', script: SCENES.hop },
-  { id: 'dubki', name: 'Dubki', group: 'Dodge', note: 'A scuff on the mat as he slides under joined hands.', script: SCENES.dubki },
-  { id: 'clean', name: 'Clean beat', group: 'Dodge', note: 'A dodge in the last moment: time slows for under half a second and the hall holds its breath.', script: make((s, say) => {
-    const r = s.add(3.2, 0, 0, true), f = s.add(5.4, 0.2, Math.PI, false, watch(r));
-    s.at(0.1, () => s.windup(f, 'waist', r))
-      .at(0.68, () => { s.evade(r, 'dodge', 0.1, 1); s.flow = 0.38; say({ kind: 'perfect', actor: 0, target: 1, x: r.x, z: r.z }); })
-      .at(0.84, () => { s.flow = 1; });
-    return { focus: 0, length: 1.9 };
-  }) },
-  { id: 'burst', name: 'Dash', group: 'Touch', note: 'Streaks on the mat behind him and two short afterimages. He is off balance once it is over.', script: make((s, say) => {
-    const r = s.add(2, 0, 0, true);
-    s.add(6, 0.2, Math.PI, false, watch(r));
-    s.at(0.5, () => { s.evade(r, 'dodge', 0, 1); say({ kind: 'burst', actor: 0, x: r.x, z: r.z }); });
-    return { focus: 0, length: 1.6 };
-  }) },
-  { id: 'awaken', name: 'Awaken', group: 'Touch', note: 'Rings and embers from the mat, then light round him for as long as it lasts.', script: make((s, say) => {
-    const r = s.add(2.6, 0, 0, true);
-    s.add(5.6, 0.2, Math.PI, false, watch(r));
-    s.at(0.5, () => { say({ kind: 'awaken', actor: 0, x: r.x, z: r.z }); });
-    return { focus: 0, length: 2 };
-  }) },
-  { id: 'grab', name: 'Grab', group: 'Tackle', note: 'A dull spark and dust, and the camera closes in.', script: SCENES.grab_waist },
-  { id: 'miss', name: 'Dive that misses', group: 'Tackle', note: 'He skids: a dark scuff and dust.', script: SCENES.miss_ankle },
-  { id: 'free', name: 'Breaks free', group: 'Tackle', note: 'Dust as they lose him, and a body hits the mat.', script: SCENES.shake },
-  { id: 'home', name: 'Gets home', group: 'End of a raid', note: 'The camera cuts to him. No more than that for a plain raid.', script: finish({ over: {}, won: true, tags: 1, out: 1 }) },
-  { id: 'caught', name: 'Caught', group: 'End of a raid', note: 'The camera cuts to the man who held him.', script: finish({ over: { points: 1 }, won: false, tags: 0 }) },
-  { id: 'super-raid', name: 'Super raid', group: 'End of a raid', note: 'Earned: low camera, slow time, flames, embers, brush strokes and paper from the roof.', script: finish({ over: { superRaid: true }, won: true, tags: 3, out: 2 }) },
-  { id: 'all-out', name: 'All out', group: 'End of a raid', note: 'The last men are out. It gets the same as a super raid.', script: finish({ over: {}, won: true, tags: 2, out: 3 }) },
-  { id: 'super-tackle', name: 'Super tackle', group: 'End of a raid', note: 'Three or fewer hold him. The same for the defence, in its colour.', script: finish({ over: { points: 2, superTackle: true }, won: false, tags: 0 }) },
+  { id: 'home', name: 'Gets home', group: 'Raid', note: 'Two points: roar, confetti, close-up.', at: 0, script: finish({}, true, 2) },
+  { id: 'super-raid', name: 'Super raid', group: 'Raid', note: 'Home with three or more.', at: 0, script: finish({ superRaid: true }, true, 4) },
+  { id: 'super-tackle', name: 'Super tackle', group: 'Raid', note: 'Caught by three men or fewer.', at: 1.2, script: finish({ result: 'caught', points: 2, superTackle: true }, false, 1) },
 ];
 
-/** Which effect shows each game event, or null for one that only has a sound. A new event does not compile until it is listed. */
-export const SHOWS: Record<Kind, string | null> = {
-  feint: null, dodge: 'cut', leapOver: 'hop', dubki: 'dubki', crossedMidline: 'lines', baulk: 'lines', bonus: 'bonus', strike: 'touch', tag: 'touch', perfect: 'clean', telegraph: 'warning', tackleMiss: 'miss',
-  grab: 'grab', breakFree: 'free', land: 'free', play: null, raidEnd: 'home', burst: 'burst', awaken: 'awaken', stray: null,
+/** Which effect shows each game event. A new event does not compile until it is listed. */
+export const SHOWS: Record<Kind, string> = {
+  chargeStart: 'charge-low', chargeFull: 'charge-full', awaken: 'awaken', dodge: 'dodge', leapOver: 'leap', crossedMidline: 'lines', baulk: 'lines', bonus: 'lines', burst: 'burst', strike: 'touch', tag: 'touch',
+  phantom: 'phantom', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
 };

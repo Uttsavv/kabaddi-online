@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { headingOf } from '../contract';
 import type { GameEvent, PlayerView, Pose, Quality, RaidView, Side } from '../contract';
 import { Arena, parseArena } from './arena';
 import { Crowd } from './crowd';
@@ -11,20 +10,14 @@ import { Pacer } from './pace';
 import { Particles } from './particles';
 import { Post } from './post';
 import { Ribbons } from './ribbons';
-import { Shades } from './shades';
-import { ALPHA, JOINT, PHANTOM, TEXTURE_FILES, TIERS, clamp, damp, makeShared, ramp, smooth, uniform, type Shared, type StageTextures, type Tier } from './shared';
+import { JOINT, Shades } from './shades';
+import { ALPHA, PHANTOM, TEXTURE_FILES, TIERS, clamp, damp, makeShared, ramp, smooth, uniform, type Shared, type StageTextures, type Tier } from './shared';
 
 export type { Shared } from './shared';
-export { TEAM } from './shared';
+export { TEAM, PHANTOM } from './shared';
 
 const MASKED = [['hips', 'chest'], ['chest', 'head'], ['upperArmL', 'foreArmL'], ['upperArmR', 'foreArmR'], ['foreArmL', 'handL'], ['foreArmR', 'handR'], ['thighL', 'calfL'], ['thighR', 'calfR'], ['calfL', 'footL'], ['calfR', 'footR']] as const;
 const MAX_ATHLETES = 14;
-/** Towards the big lights over the raider's half, so the defence is lit in the face. */
-const KEY = new THREE.Vector3(-0.5, 1.25, 0.42).normalize();
-/** Half the side of the square of mat that throws shadows, and how far up the court its middle sits in play. */
-const SHADE = 8.6, SHADE_AT = 3.4;
-/** Breath below which the hall starts to go dark around him, and how dark it gets. */
-const FADING = 0.35, DARK = 0.5;
 const V = new THREE.Vector3(), W = new THREE.Vector3();
 const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2, 1), MIX = new THREE.Color();
 
@@ -88,7 +81,7 @@ export class Stage {
   private width = 844;
   private height = 390;
   private dpr = 1;
-  private dusk = 0;
+  private beat = 0;
   private last = 0;
   private tick = -1;
   private phase: RaidView['phase'] = 'over';
@@ -112,13 +105,15 @@ export class Stage {
     this.key.castShadow = true;
     const s = this.key.shadow;
     s.mapSize.set(this.tier.shadow, this.tier.shadow);
-    s.camera.left = s.camera.bottom = -SHADE;
-    s.camera.right = s.camera.top = SHADE;
+    s.camera.left = s.camera.bottom = -5.2;
+    s.camera.right = s.camera.top = 5.2;
     s.camera.near = 1;
-    s.camera.far = 32;
+    s.camera.far = 24;
     s.bias = -0.0006;
     s.normalBias = 0.02;
-    s.radius = 2.5;
+    s.radius = 3;
+    this.rimWarm.position.set(-7, 5.5, 8);
+    this.rimCool.position.set(8, 6, -7);
     this.mirrorCam.layers.set(1);
     this.mirrorCam.matrixAutoUpdate = this.mirrorCam.matrixWorldAutoUpdate = false;
     for (const l of [this.key, this.rimWarm, this.rimCool, this.sky, this.energy]) l.layers.enable(1);
@@ -126,22 +121,12 @@ export class Stage {
   }
 
   get cameraYaw(): number {
-    return this.director.yaw;
+    return this.director.controlYaw;
   }
 
-  /** Speed to play the bodies at. Below 1 only in the shot of an earned moment, after the raid is over. */
-  get pace(): number {
-    return this.director.pace;
-  }
-
-  /** Id of the man a touch would go for now, or -1. */
-  get aim(): number {
-    return this.parts?.floor.aim ?? -1;
-  }
-
-  /** 0 to 1, how hot the raider's run of good moves burns. */
-  set heat(heat: number) {
-    if (this.parts) this.parts.effects.heat = heat;
+  /** Phase of the heartbeat, 0 at the first thump and 0.24 at the second. */
+  get heartbeat(): number {
+    return this.beat;
   }
 
   get stats(): { calls: number; triangles: number; particles: number; scale: number; programs: number; passes: Post['tally'] } {
@@ -326,14 +311,15 @@ export class Stage {
     this.phase = raid.phase;
     this.tick = raid.tick;
     s.time.value += dt;
-    s.worldTime.value += dt * clamp(raid.flow, 0, 1.5) * this.director.pace;
-    p.effects.update(raid, events, poses, dt, this.director.star, this.camera.position);
+    s.worldTime.value += dt * clamp(raid.flow, 0, 1.5);
+    s.danger.value = damp(s.danger.value, raid.danger, 6, dt);
+    p.effects.update(raid, events, poses, dt);
     this.director.aspect = this.width / this.height;
     for (let i = 0; i < raid.players.length && i < MAX_ATHLETES; i++) {
       const w = poses[i]?.world;
       this.director.chest[i] = w ? Math.atan2(w[JOINT.upperArmL]! - w[JOINT.upperArmR]!, w[JOINT.upperArmR + 2]! - w[JOINT.upperArmL + 2]!) : NaN;
     }
-    this.director.update(raid, events, dt, p.effects.earned !== null);
+    this.director.update(raid, events, dt);
     this.frameCamera();
     let raider: PlayerView | undefined, pose: Pose | undefined;
     for (let i = 0; i < raid.players.length; i++) if (raid.players[i]!.raider) { raider = raid.players[i]; pose = poses[i]; }
@@ -342,13 +328,11 @@ export class Stage {
     p.ribbons.update(s.worldTime.value);
     p.shades.update(this.camera, dt);
     p.ghosts.update();
-    p.floor.update(raid, poses, dt, this.director.staged !== null);
+    p.floor.update(raid, events, poses, dt);
     p.floor.flush();
-    const man = raid.me !== undefined && raid.me >= 0 ? raid.players[raid.me] : raider;
-    p.arena.bound(raid.lobbiesOpen ?? raid.tags > 0, man?.x ?? 0, man?.z ?? 0, raid.phase === 'raid' && !this.director.staged && man?.onMat ? 1 : 0, dt);
     this.sort(raid, poses);
     p.particles.flush();
-    this.screen(raid, raider, pose, dt);
+    this.screen(raider, pose, dt);
   }
 
   /** Bounds and orders the bodies: nearest drawn first, only the nearest few reflected. */
@@ -369,7 +353,6 @@ export class Stage {
       const b = athletes[i]!, shown = nearer < this.tier.reflected && b.veil.value < 0.5;
       for (const m of b.meshes) {
         m.renderOrder = nearer - 60;
-        m.castShadow = b.lead || nearer < this.tier.casters;
         if (shown) m.layers.enable(1);
         else m.layers.disable(1);
       }
@@ -381,7 +364,8 @@ export class Stage {
     c.position.copy(d.position);
     c.quaternion.copy(d.quaternion);
     c.aspect = this.width / this.height;
-    c.fov = d.fov;
+    const wide = clamp(1.78 / c.aspect, 1, 1.7);
+    c.fov = clamp(2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(d.fov / 2)) * Math.sqrt(wide))), 30, 95);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
     const m = this.mirrorCam, flip = this.flip.makeScale(1, -1, 1);
@@ -394,34 +378,27 @@ export class Stage {
   private readonly flip = new THREE.Matrix4();
 
   private lights(raid: RaidView, raider: PlayerView | undefined, dt: number): void {
-    const s = this.shared, p = this.parts!, d = this.director, f = Math.cos(d.yaw), ph = s.phantom.value;
-    // The patch of shadow stands still through play, so its edges never crawl.
-    if (d.staged) this.key.target.position.set(d.look.x, 0, d.look.z);
-    else this.key.target.position.set(headingOf(raid) * SHADE_AT, 0, 0);
-    this.key.position.copy(KEY);
-    this.key.position.x *= f;
-    this.key.position.multiplyScalar(16).add(this.key.target.position);
-    this.rimWarm.position.set(-7 * f, 5.5, 8);
-    this.rimCool.position.set(8 * f, 6, -7);
-    const spent = raid.phase === 'raid' ? smooth(FADING, 0.05, raid.breath) : 0;
-    this.dusk = damp(this.dusk, spent, 3, dt);
-    this.key.intensity = 3.1 * (1 - 0.25 * ph);
-    this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(f, 0.55, 0), 1.15);
+    const s = this.shared, p = this.parts!;
+    const x = raider?.x ?? 0, z = raider?.z ?? 0;
+    const texel = 10.4 / this.tier.shadow;
+    const fx = Math.cos(this.director.yaw), fz = Math.sin(this.director.yaw);
+    const tx = Math.round((x + fx * 1.6) / texel) * texel, tz = Math.round((z + fz * 1.6) / texel) * texel;
+    this.key.target.position.set(tx, 0, tz);
+    this.key.position.copy(s.keyLight.value).multiplyScalar(12).add(this.key.target.position);
+    const ph = s.phantom.value, dim = 1 - 0.28 * smooth(0.2, 1, s.energy.value) * (raider?.act === 'charge' ? 1 : 0);
+    this.key.intensity = 3.1 * dim * (1 - 0.25 * ph);
+    this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(fx, 0.55, fz), 1.15);
     this.energy.color.copy(s.energyColor.value).lerp(MIX.setRGB(1, 0.85, 0.7), 0.25);
-    this.energy.intensity = s.energy.value * (s.hitFlash.value > 0.05 ? 3 : 5);
-    if (d.focus > 0.01) {
+    this.energy.intensity = s.energy.value * 6;
+    const d = this.director, fill = d.staged === 'hero' ? d.focus : 0;
+    if (fill > 0.01) {
       this.energy.position.lerpVectors(d.look, d.position, 0.55).setY(2.1);
       this.energy.color.setRGB(1, 0.86, 0.72);
-      this.energy.intensity = 8 * d.focus;
-    } else if (raider && this.dusk > 0.01) {
-      this.energy.position.set(raider.x - 0.8 * f, 3, raider.z);
-      this.energy.color.setRGB(1, 0.9, 0.78);
-      this.energy.intensity = Math.max(this.energy.intensity, 7 * this.dusk);
+      this.energy.intensity = 9 * fill;
     }
     MIX.copy(NEUTRAL).lerp(ramp(raid.raidingSide).main, smooth(0.45, 0.9, s.excitement.value) * 0.9).lerp(COLD, ph);
-    p.arena.update(MIX, 1 - DARK * this.dusk);
+    p.arena.update(MIX, 1);
     p.crowd.wash.value.lerp(MIX, Math.min(1, dt * 4));
-    p.crowd.house.value = 1 - DARK * this.dusk;
   }
 
   private project(x: number, y: number, z: number, out: THREE.Vector2): boolean {
@@ -432,18 +409,18 @@ export class Stage {
 
   private readonly q = new THREE.Vector2();
 
-  private screen(raid: RaidView, r: PlayerView | undefined, pose: Pose | undefined, dt: number): void {
+  private screen(r: PlayerView | undefined, pose: Pose | undefined, dt: number): void {
     const { effects: e, post } = this.parts!, L = post.look, s = this.shared, d = this.director, q = this.q;
     if (r) {
       const h = pose ? pose.world[JOINT.chest + 1]! : 1.1;
       this.project(r.x, h, r.z, q);
       L.focus.value.set(clamp(q.x, 0.15, 0.85), clamp(q.y, 0.2, 0.8));
     }
-    L.speed.value = d.cut ? 0 : e.rip;
-    const run = r && raid.phase === 'raid' ? smooth(4, 5.2, Math.hypot(r.vx, r.vz)) * (0.12 + 0.25 * e.heat) : 0;
-    L.lines.value = damp(L.lines.value, d.staged ? 0 : Math.max(run, s.phantom.value * 0.3), 8, dt);
-    L.dof.value = 0.3 + 0.7 * d.focus;
-    L.heat.value = damp(L.heat.value, raid.phase === 'raid' ? 0.5 * e.heat : 0, 8, dt);
+    L.speed.value = d.cut ? 0 : 0.4 * e.rip;
+    const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
+    L.lines.value = damp(L.lines.value, d.staged === 'hero' ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.25 : 0), strike * 0.6, s.phantom.value * 0.2), 12, dt);
+    L.dof.value = 0.55 + 0.45 * d.focus;
+    L.heat.value = damp(L.heat.value, r ? Math.max(r.act === 'charge' ? r.charge : 0, r.awake ? 0.7 : 0) : 0, 8, dt);
     L.ink.value = e.ink;
     L.inkColor.value.copy(e.inkColor);
     this.project(e.inkAt.x, e.inkAt.y, e.inkAt.z, L.inkCenter.value);
@@ -467,6 +444,12 @@ export class Stage {
       if (t >= 1 || !this.project(k.x, k.y, k.z, q)) { v.w = 0; return; }
       v.set(q.x, q.y, k.reach * (1 - (1 - t) ** 2.2), k.amp * (1 - t) ** 1.4 * smooth(0, 0.22, t));
     });
+
+    const danger = d.staged && d.staged !== 'phantom' ? 0 : s.danger.value;
+    this.beat = (this.beat + dt * (1.1 + 1.5 * danger)) % 1;
+    const b = this.beat;
+    L.beat.value = Math.exp(-b * 9) + 0.65 * Math.exp(-Math.max(0, b - 0.24) * 11) * (b > 0.24 ? 1 : 0);
+    L.danger.value = 0.35 * danger;
   }
 
   render(): void {

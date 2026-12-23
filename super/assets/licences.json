@@ -98,24 +98,17 @@
     "changes": "None"
   },
   {
-    "asset": "sound/voice.mp3, sound/sfx.mp3 (shouts), sound/crowd.mp3",
+    "asset": "sound/voice.mp3, sound/sfx.mp3 (shouts), sound/crowd.mp3, sound/drums.mp3 (shouts)",
     "source": "Speech from Kokoro-82M v1.0 by hexgrad, an open text to speech model",
     "licence": "Apache-2.0",
     "url": "https://huggingface.co/hexgrad/Kokoro-82M",
     "changes": "Generated offline from hand-written phonemes with altered pitch, timing and loudness, then filtered, sliced and layered; no model weights are shipped"
   },
   {
-    "asset": "sound/sfx.mp3 (effects), sound/feet.mp3",
+    "asset": "sound/sfx.mp3 (effects), sound/pulse.mp3, sound/drums.mp3, sound/bass.mp3, sound/lead.mp3",
     "source": "Original, composed and synthesised by super/tools/sound",
     "licence": "Original work",
     "url": "",
     "changes": "None"
-  },
-  {
-    "asset": "sound/raid.mp3, sound/win.mp3, sound/sting.mp3",
-    "source": "The project's own tracks in audio/, generated with ElevenLabs",
-    "licence": "ElevenLabs terms of the account that made them",
-    "url": "https://elevenlabs.io/terms-of-use",
-    "changes": "Loudness evened out, the loop's ends joined, recompressed"
   }
 ]

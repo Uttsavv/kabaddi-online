@@ -52,6 +52,8 @@ export class Post {
     inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
     inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
     phantom: uniform(0),
+    danger: uniform(0),
+    beat: uniform(0),
     heat: uniform(0),
     /** How far the background is out of focus. */
     dof: uniform(0),
@@ -95,7 +97,7 @@ export class Post {
     this.scene = rt(samples, true);
     this.mirror = rt(0, true);
     this.far = rt(0, false);
-    this.glow = Array.from({ length: tier.bloom }, () => rt(0, false));
+    this.glow = [rt(0, false), rt(0, false), rt(0, false), rt(0, false)];
     const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) =>
       new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
     const src = () => uniform<THREE.Texture | null>(null);
@@ -134,12 +136,12 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter;
-      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uFlash, uMaskR, uExposure, uDof;
+      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
       uniform vec3 uInkColor, uFlashColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
@@ -219,10 +221,10 @@ export class Post {
             vec2 a = (vUv - uMask[i].xy) * asp, b = (uMask[i].zw - uMask[i].xy) * asp;
             d = min(d, length(a - b * clamp(dot(a, b) / max(1e-6, dot(b, b)), 0.0, 1.0)));
           }
-          keep = smoothstep(0.74, 0.92, mask);
+          keep = max(smoothstep(0.74, 0.92, mask), fig * 0.8);
           float l = dot(c, vec3(0.25, 0.65, 0.10));
           vec3 cold = mix(vec3(0.30, 0.22, 0.95), vec3(0.70, 0.62, 1.22), smoothstep(0.0, 1.2, l)) * min(l, 1.25) * 1.2 + vec3(0.012, 0.004, 0.045);
-          c = mix(c, cold, uPhantom * (1.0 - keep) * 0.93);
+          c = mix(c, cold, uPhantom * (1.0 - keep) * 0.6);
           float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
           c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * 0.20;
         }
@@ -243,10 +245,16 @@ export class Post {
         vec2 e = (vUv - 0.5) * vec2(1.0, 0.92);
         float edge = dot(e, e) * 2.0;
         c *= 1.0 - smoothstep(0.12, 0.75, edge) * 0.62;
+        if (uDanger > 0.02) {
+          float r = length((vUv - mix(vec2(0.5), uFocus, 0.35)) * vec2(1.0, 0.86)) * 2.0;
+          float open = 1.42 - 0.62 * uDanger - 0.07 * uBeat * uDanger;
+          float shut = smoothstep(open - 0.42, open + 0.34, r + 0.05 * (texture2D(tNoise, vUv * vec2(1.7, 0.8) + uTime * 0.02).r - 0.5));
+          c = mix(c, vec3(lum * 0.10) * vec3(0.8, 0.85, 1.1), shut * smoothstep(0.02, 0.5, uDanger) * 0.92);
+        }
         if (uInk > 2.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
-          float ln = step(0.34, rays(d, 130.0, 0.61) * smoothstep(0.3, 0.95, r) * 1.4);
-          vec3 dark = c * 0.20 + mix(uInkColor, vec3(1.0), 0.6) * ln * 0.5;
+          float ln = step(0.34, rays(d, 52.0, 0.61) * smoothstep(0.14, 0.7, r) * 1.4);
+          vec3 dark = c * 0.20 + uInkColor * ln * 0.55;
           c = mix(dark, clamp(c * 1.12 + 0.015, 0.0, 1.0), fig);
         } else if (uInk > 0.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);

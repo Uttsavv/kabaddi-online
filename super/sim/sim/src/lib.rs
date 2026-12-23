@@ -4,7 +4,6 @@
 
 pub mod abi;
 mod defender;
-mod drive;
 pub mod kinds;
 #[cfg(feature = "lab")]
 pub mod lab;

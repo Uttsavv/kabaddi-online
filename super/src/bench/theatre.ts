@@ -1,6 +1,6 @@
-import { ACTS, COURT } from '../contract.ts';
+import { ACTS } from '../contract.ts';
 import type { GameEvent } from '../contract.ts';
-import { HERO, ROSTER } from '../athlete/roster.ts';
+import { ROSTER } from '../athlete/roster.ts';
 import { EFFECTS } from './effects.ts';
 import type { Say } from './effects.ts';
 import { ACT_NAMES, MOVES } from './moves.ts';
@@ -16,20 +16,15 @@ import type { View, World } from './world.ts';
 import type { Scene } from '../../tools/motion/view/scenes.ts';
 
 export const LENSES = [['game', 'Game'], ['side', 'Side'], ['front', 'Front'], ['back', 'Back'], ['feet', 'Feet'], ['free', 'Free']] as const;
-export const RAID_LENSES = [['game', 'Game'], ['top', 'From above'], ['side', 'Side'], ['front', 'Front'], ['back', 'Back'], ['free', 'Free']] as const;
-export type Lens = (typeof LENSES)[number][0] | (typeof RAID_LENSES)[number][0];
+export type Lens = (typeof LENSES)[number][0];
 export const EVENT_NAMES: Record<GameEvent['kind'], string> = {
-  feint: 'Feint', dodge: 'Dodge', leapOver: 'Hop', dubki: 'Dubki', crossedMidline: 'Midline', baulk: 'Baulk line', bonus: 'Bonus', strike: 'Reach', tag: 'Touch', perfect: 'Clean beat', telegraph: 'Tackle coming',
-  tackleMiss: 'Tackle misses', grab: 'Grabbed', breakFree: 'Breaks free', land: 'Hits the mat', play: 'Play called', raidEnd: 'Raid over', burst: 'Dash', awaken: 'Awakens', stray: 'Steps off',
+  chargeStart: 'Charge starts', chargeFull: 'Fully charged', awaken: 'Awakens', dodge: 'Dodges', leapOver: 'Leaps', crossedMidline: 'Midline', baulk: 'Baulk line', bonus: 'Bonus line', burst: 'Bursts', strike: 'Strikes',
+  tag: 'Touch', phantom: 'Phantom', telegraph: 'Tackle coming', tackleMiss: 'Tackle misses', grab: 'Grabbed', breakFree: 'Breaks free', land: 'Hits the mat', raidEnd: 'Raid over',
 };
-export const eventTone = (k: GameEvent['kind']): string => (k === 'tag' || k === 'bonus' || k === 'raidEnd' ? 'point' : k === 'grab' || k === 'telegraph' ? 'out' : k === 'play' ? 'away' : '');
+export const eventTone = (k: GameEvent['kind']): string => (k === 'tag' || k === 'bonus' || k === 'raidEnd' ? 'point' : k === 'grab' || k === 'telegraph' ? 'out' : '');
 
 /** Where to stand to see somebody who faces `yaw` from a named side. */
-export function stand(lens: Exclude<Lens, 'game' | 'free'>, x: number, z: number, yaw: number, crowd: number, wide: number, tall: number): View {
-  if (lens === 'top') {
-    const fov = 60, at = tall < 500 ? 4.4 : 3.2, high = Math.max(6, (COURT.halfWidth + 0.7) * tall / wide) / Math.tan((fov * Math.PI) / 360);
-    return [[at - 0.02, high, 0], [at, 0, 0], fov];
-  }
+export function stand(lens: Exclude<Lens, 'game' | 'free'>, x: number, z: number, yaw: number, crowd: number): View {
   const away = lens === 'feet' ? 1.7 : crowd > 4 ? 6.4 : crowd > 2 ? 4.6 : 3.7, a = yaw + { side: Math.PI / 2, front: 0.12, back: Math.PI - 0.2, feet: Math.PI / 2 - 0.4 }[lens], c = Math.cos(a), s = Math.sin(a);
   return [[x + c * away, lens === 'feet' ? 0.3 : crowd > 4 ? 3.1 : 1.25, z + s * away], [x, lens === 'feet' ? 0.18 : 0.85, z], lens === 'feet' ? 40 : 38];
 }
@@ -53,15 +48,15 @@ export class Lensman {
   };
   private rebase = false;
 
-  constructor(first: Lens, lenses: readonly (readonly [Lens, string])[] = LENSES) {
+  constructor(first: Lens) {
     this.lens = first;
-    this.control = choice('Camera', lenses, first, (v) => { if (v === 'free') this.grab(); else { this.lens = v; this.due = true; } });
+    this.control = choice('Camera', LENSES, first, (v) => { if (v === 'free') this.grab(); else { this.lens = v; this.due = true; } });
   }
 
   enter(world: World): void {
     this.world = world;
     this.due = true;
-    if (this.lens === 'free') this.lens = 'game';
+    if (this.lens === 'free') this.lens = 'side';
     this.control.set(this.lens);
     world.camera.orbit.autoRotate = false;
     world.camera.orbit.addEventListener('start', this.grab);
@@ -81,9 +76,9 @@ export class Lensman {
     this.due = false;
     if (was) {
       camera.on = this.lens !== 'game';
-      if (this.lens !== 'game' && this.lens !== 'free') { camera.place(stand(this.lens, x, z, yaw, crowd, this.world!.width, this.world!.height)); camera.hold(x, 0, z); }
+      if (this.lens !== 'game' && this.lens !== 'free') { camera.place(stand(this.lens, x, z, yaw, crowd)); camera.hold(x, 0, z); }
     } else if (this.rebase) { this.rebase = false; camera.hold(x, 0, z); }
-    else if (camera.on && this.lens !== 'top') camera.follow(x, 0, z);
+    else if (camera.on) camera.follow(x, 0, z);
     return was;
   }
 }
@@ -93,12 +88,13 @@ interface Piece {
   title: string;
   note: string;
   scene: (say: Say) => Scene;
+  at: number;
   clip?: string | undefined;
   from?: number | undefined;
 }
 const pieces = {
-  moves: ACTS.flatMap((act) => MOVES[act].map((m: Move): Piece => ({ id: m.id, title: m.name, note: m.note, scene: m.scene, clip: m.clip, from: m.from }))),
-  effects: EFFECTS.map((e): Piece => ({ id: e.id, title: e.name, note: e.note, scene: e.script })),
+  moves: ACTS.flatMap((act) => MOVES[act].map((m: Move): Piece => ({ id: m.id, title: m.name, note: m.note, scene: m.scene, at: 2, clip: m.clip, from: m.from }))),
+  effects: EFFECTS.map((e): Piece => ({ id: e.id, title: e.name, note: e.note, scene: e.script, at: e.at ?? 2 })),
 };
 export const moveGroups: readonly Group[] = ACTS.map((act) => ({ name: ACT_NAMES[act], items: MOVES[act].map(({ id, name }) => ({ id, name })) }));
 export const effectGroups: readonly Group[] = [...new Set(EFFECTS.map((e) => e.group))].map((name) => ({ name, items: EFFECTS.filter((e) => e.group === name).map((e) => ({ id: e.id, name: e.name })) }));
@@ -117,7 +113,7 @@ export class Theatre implements Tab {
   private readonly defenders: Control<number>;
   private world: World | null = null;
   private piece: Piece;
-  private raider = HERO;
+  private raider = 0;
   private defender = 9;
   private seed = 1;
   private focus = 0;
@@ -130,7 +126,7 @@ export class Theatre implements Tab {
     this.piece = all[0];
     this.library = new Library(kind, moves ? moveGroups : effectGroups, (id) => { this.piece = all.find((p) => p.id === id)!; this.lens.again(); this.run(); });
     this.library.show(this.piece.id);
-    this.lens = new Lensman('game');
+    this.lens = new Lensman(moves ? 'side' : 'game');
     this.foot = this.transport.el;
     const names = ROSTER.map((p, i) => [i, `${p.number} ${p.full}`] as const);
     this.defenders = select('Defender', names, this.defender, (v) => { this.defender = v; if (sideOf(v) === sideOf(this.raider)) { this.raider = (this.raider + TEAM) % (TEAM * 2); raiders.set(this.raider); } this.run(); });
@@ -159,7 +155,7 @@ export class Theatre implements Tab {
     try {
       const trial = p.scene(() => {}), raids = trial.stage.men[trial.focus].raider;
       const cast = raids ? { lead: this.raider, partner: this.defender } : { lead: this.defender, partner: this.raider };
-      const take = shoot(w.motion, w.athletes.map((a) => a.skeleton), { scene: p.scene, cast, seed: this.seed, clip: p.clip, from: p.from });
+      const take = shoot(w.motion, w.athletes.map((a) => a.skeleton), { scene: p.scene, cast, seed: this.seed, at: p.at, clip: p.clip, from: p.from });
       this.focus = take.focus;
       this.men = trial.stage.men.length;
       this.reel.load(take.frames, take.from);

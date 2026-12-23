@@ -1,7 +1,6 @@
-import type { GameEvent, Quality } from '../contract.ts';
+import type { GameEvent, PlayerView, Quality } from '../contract.ts';
 import { ROSTER } from '../athlete/roster.ts';
 import { Choreographer } from '../motion/index.ts';
-import { blankMan, blankRaid } from './blank.ts';
 import type { Bench, Tab } from './tab.ts';
 import { readActors, sideOf, TEAM, TICK } from './take.ts';
 import type { Frame } from './take.ts';
@@ -40,7 +39,7 @@ export class Court implements Tab {
       section('Hall', toggle('Both teams on the mat', true, (v) => { this.men = v; }).el, toggle('Crowd and lights move', true, (v) => { this.live = v; }).el, choice<Quality>('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], bench.quality, (q) => bench.setQuality(q)).el),
       section('Crowd', h('div', { class: 'pair' },
         button('Cheer a touch', cheer({ kind: 'tag', actor: 0, target: 10, limb: 'handR', power: 1, combo: 1, x: 3, y: 1, z: 0, dirX: 1, dirZ: 0 })),
-        button('Cheer an escape', cheer({ kind: 'raidEnd', result: 'escape', points: 3, side: 0, superRaid: false, superTackle: false }))), h('p', { class: 'note' }, 'The stands rise and settle again.')));
+        button('Cheer an escape', cheer({ kind: 'raidEnd', result: 'escape', points: 3, side: 0, superRaid: true, superTackle: false }))), h('p', { class: 'note' }, 'The stands stand up and take the colour of the raiding team.')));
     this.over = h('div', { class: 'over' }, this.card);
   }
 
@@ -65,11 +64,11 @@ export class Court implements Tab {
     if (!this.live && !moved && !this.said.length) return false;
     const step = this.live ? dt : 0;
     this.time += step;
-    const players = ROSTER.map((_, id) => {
-      const side = sideOf(id), i = id % TEAM, x = side ? 4.4 + (i % 2) * 0.9 : -4.4 - (i % 2) * 0.9;
-      return blankMan(id, { raider: id === 0, onMat: this.men, x, z: (i - 3) * 1.45, yaw: side ? Math.PI : 0, act: 'ready', actTime: this.time });
+    const players = ROSTER.map((_, id): PlayerView => {
+      const side = sideOf(id), i = id % TEAM, x = side ? 3.4 + (i % 2) * 0.9 : -3.4 - (i % 2) * 0.9;
+      return { id, side, slot: i, raider: id === 0, human: false, onMat: this.men, x, y: 0, z: (i - 3) * 1.25, vx: 0, vz: 0, yaw: side ? Math.PI : 0, act: 'ready', actTime: this.time, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1 };
     });
-    const view = blankRaid(players, { tick: this.count++, time: this.time });
+    const view = { tick: this.count++, time: this.time, flow: 1, phase: 'raid' as const, raidingSide: 0 as const, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, score: [0, 0] as const, players };
     const read = readActors(this.troupe!, this.troupe!.update(view, step || TICK / 100), (i) => i), said = this.said.splice(0);
     const frame: Frame = { view, events: said, dt: step, ...read, poses: this.men ? read.poses : read.poses.map(() => null) };
     world.present(frame, null, 0, said, step);

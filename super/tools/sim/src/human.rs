@@ -1,9 +1,10 @@
-//! People with two thumbs: they see late, misjudge distance, and know only what the bodies show.
+//! People at a phone: they see late, point in eight rough directions, misjudge distance, let go late and mash.
 use std::collections::VecDeque;
+use std::f32::consts::{FRAC_PI_4, PI};
 use super_sim::kinds::*;
-use super_sim::math::{Rng, V2, ramp, v2};
+use super_sim::math::{Rng, V2, v2, wrap};
 use super_sim::tune::{T, TICK};
-use super_sim::world::{Sim, World};
+use super_sim::world::{Player, Sim, World};
 
 macro_rules! names {
     ($n:ident { $($v:ident = $s:literal),* $(,)? }) => {
@@ -16,485 +17,531 @@ macro_rules! names {
     };
 }
 
-names!(Style { Newcomer = "newcomer", Decent = "decent", Expert = "expert", Masher = "masher", Straight = "straight", Tourist = "tourist", Edger = "edger", Cornered = "cornered", Dawdler = "dawdler", Hands = "hands only", Bonus = "bonus", Dasher = "dasher", Rusher = "rusher" });
+names!(Style {
+    First = "first-timer", Casual = "casual", Good = "good",
+    Tapper = "tap spam", Dasher = "dash spam", Dodger = "evade spam", Hugger = "midline", Runner = "straight in", Edger = "sideline", Hoarder = "awaken hoard",
+});
 
-/// Which answers he knows; tests take one away to see what it was worth.
-#[derive(Clone, Copy)]
-pub struct Answers {
-    pub feint: bool,
-    pub dodge: bool,
-    pub leave_edge: bool,
-    pub go_early: bool,
-    pub round: bool,
-}
-
-pub const ALL_ANSWERS: Answers = Answers {
-    feint: true,
-    dodge: true,
-    leave_edge: true,
-    go_early: true,
-    round: true,
-};
-
-#[derive(Clone, Copy)]
 struct Hands {
-    /// Reaction in ticks.
     react: [f32; 2],
-    /// Chance that he notices a tackle setting in time.
     notice: f32,
-    /// Spread of his dodge around the right moment, in ticks.
     timing: f32,
+    aim: f32,
     misjudge: f32,
-    feints: f32,
-    patience: [f32; 2],
-    /// Chance to try a set man at full stretch, each time he could.
-    gamble: f32,
-    second: f32,
-    /// How long after a touch he starts home.
-    dawdle: [f32; 2],
-    bonus: f32,
-    mash: f32,
+    press: [f32; 2],
+    gap: [f32; 2],
+    charges: f32,
+    greed: [f32; 2],
+    mash: [f32; 2],
+    skilled: bool,
+    /// How often he steers nowhere in particular while he works out what to do.
+    lost: f32,
 }
 
-const NEWCOMER: Hands = Hands {
-    react: [19.0, 23.0],
-    notice: 0.5,
-    timing: 8.0,
-    misjudge: 0.3,
-    feints: 0.45,
-    patience: [8.0, 15.0],
-    gamble: 0.5,
-    second: 0.1,
-    dawdle: [0.1, 0.5],
-    bonus: 0.15,
-    mash: 13.0,
-};
-const DECENT: Hands = Hands {
-    react: [16.0, 20.0],
-    notice: 0.75,
+const FIRST: Hands = Hands {
+    react: [17.0, 24.0],
+    notice: 0.45,
     timing: 5.0,
-    misjudge: 0.15,
-    feints: 0.85,
-    patience: [10.0, 17.0],
-    gamble: 0.2,
-    second: 0.12,
-    dawdle: [0.0, 0.2],
-    bonus: 0.2,
-    mash: 15.0,
+    aim: 0.3,
+    misjudge: 0.28,
+    press: [5.0, 17.0],
+    gap: [0.3, 0.8],
+    charges: 0.15,
+    greed: [0.6, 2.2],
+    mash: [8.0, 16.0],
+    skilled: false,
+    lost: 0.22,
 };
-const EXPERT: Hands = Hands {
-    react: [15.0, 17.0],
-    notice: 0.93,
-    timing: 2.5,
-    misjudge: 0.06,
-    feints: 1.0,
-    patience: [12.0, 20.0],
-    gamble: 0.06,
-    second: 0.18,
-    dawdle: [0.0, 0.05],
-    bonus: 0.25,
-    mash: 17.0,
+const CASUAL: Hands = Hands {
+    react: [15.0, 20.0],
+    notice: 0.68,
+    timing: 4.0,
+    aim: 0.2,
+    misjudge: 0.18,
+    press: [4.0, 12.0],
+    gap: [0.25, 0.5],
+    charges: 0.35,
+    greed: [1.0, 3.4],
+    mash: [7.0, 13.0],
+    skilled: false,
+    lost: 0.08,
+};
+const GOOD: Hands = Hands {
+    react: [14.0, 18.0],
+    notice: 0.8,
+    timing: 3.0,
+    aim: 0.12,
+    misjudge: 0.1,
+    press: [4.0, 8.0],
+    gap: [0.2, 0.35],
+    charges: 0.6,
+    greed: [1.7, 5.2],
+    mash: [7.0, 10.0],
+    skilled: true,
+    lost: 0.02,
 };
 
-fn off_balance(old: &World, i: usize) -> bool {
-    matches!(old.p[i].act, Act::Stagger | Act::Whiff)
+impl Style {
+    fn hands(self) -> &'static Hands {
+        match self {
+            Style::First => &FIRST,
+            Style::Good | Style::Hoarder => &GOOD,
+            // A spammer is an ordinary player with one idea.
+            _ => &CASUAL,
+        }
+    }
 }
 
 const SEEN: usize = 32;
+const HOME: V2 = v2(-1.0, 0.0);
 
 pub struct Human {
     style: Style,
-    pub knows: Answers,
-    hands: Hands,
     rng: Rng,
     seen: VecDeque<World>,
     react: usize,
-    tick: u32,
-    side: f32,
-    patience: f32,
-    wants_bonus: bool,
-    eye: f32,
-    touch_for: i32,
-    dodge_for: i32,
-    burst_for: i32,
-    /// Ticks until the touch that a dash was for.
-    strike_in: i32,
-    prey: usize,
-    dodge_in: i32,
-    dodge_way: V2,
-    noticed: [bool; 14],
-    rest: i32,
-    fake_rest: i32,
-    leave_at: Option<u32>,
-    stay: bool,
-    sway: f32,
+    /// What the thumb is on its way to, and when it gets there.
+    thumb: VecDeque<V2>,
     point: V2,
     next_point: u32,
+    attack_for: i32,
+    evade_for: i32,
+    awaken_for: i32,
+    rest: i32,
+    evade_in: i32,
+    noticed: [u32; 14],
+    want: u8,
+    going_home: i32,
+    eye: f32,
+    wander: f32,
+    raid: u8,
+    tick: u32,
+    pub seat: i8,
 }
 
 impl Human {
     pub fn new(style: Style, seed: u32) -> Human {
-        let mut rng = Rng::new(seed.wrapping_mul(977) + 5);
-        let hands = match style {
-            Style::Newcomer => NEWCOMER,
-            Style::Expert | Style::Dasher => EXPERT,
-            _ => DECENT,
-        };
-        let mut knows = ALL_ANSWERS;
-        match style {
-            Style::Edger => knows.leave_edge = false,
-            Style::Dawdler => knows.go_early = false,
-            Style::Hands => knows.dodge = false,
-            Style::Cornered => knows.feint = false,
-            _ => {}
-        }
         Human {
             style,
-            knows,
-            hands,
+            rng: Rng::new(seed.wrapping_mul(977) + 5),
             seen: VecDeque::new(),
-            react: rng.range(hands.react[0], hands.react[1]) as usize,
-            tick: 0,
-            side: if rng.chance(0.5) { 1.0 } else { -1.0 },
-            patience: rng.range(hands.patience[0], hands.patience[1]),
-            wants_bonus: style == Style::Bonus || rng.chance(hands.bonus),
-            eye: 1.0 + rng.signed() * hands.misjudge,
-            touch_for: 0,
-            dodge_for: 0,
-            burst_for: 0,
-            strike_in: -1,
-            prey: 0,
-            dodge_in: -1,
-            dodge_way: V2::ZERO,
-            noticed: [false; 14],
-            rest: 60,
-            fake_rest: 100,
-            leave_at: None,
-            stay: rng.chance(hands.second),
-            sway: rng.range(0.0, 6.0),
+            react: 17,
+            thumb: VecDeque::new(),
             point: V2::ZERO,
             next_point: 0,
-            rng,
+            attack_for: 0,
+            evade_for: 0,
+            awaken_for: 0,
+            rest: 0,
+            evade_in: -1,
+            noticed: [0; 14],
+            want: 1,
+            going_home: 0,
+            eye: 1.0,
+            wander: 0.0,
+            raid: 0,
+            tick: 0,
+            seat: -1,
         }
     }
 
-    /// One tick of raiding.
-    pub fn play(&mut self, s: &Sim) -> Input {
+    fn normal(&mut self) -> f32 {
+        (self.rng.signed() + self.rng.signed() + self.rng.signed()) * 0.8
+    }
+    fn pick(&mut self, r: [f32; 2]) -> f32 {
+        self.rng.range(r[0], r[1])
+    }
+
+    /// One tick of play for whoever this person's side needs him to be.
+    pub fn play(&mut self, s: &Sim, side: u8) -> (usize, Input) {
         self.tick += 1;
+        if self.raid != s.raid_no {
+            self.raid = s.raid_no;
+            let h = self.style.hands();
+            self.want = self.pick(h.greed).round().max(1.0) as u8;
+            self.going_home = 0;
+            self.seat = -1;
+            self.seen.clear();
+            self.thumb.clear();
+            self.attack_for = 0;
+            self.evade_in = -1;
+            self.rest = 20;
+            self.noticed = [0; 14];
+            self.wander = self.rng.signed() * 2.0;
+        }
+        self.seat = s.best_placed(side, self.seat);
         self.seen.push_back(s.w);
         if self.seen.len() > SEEN {
             self.seen.pop_front();
         }
+        let who = self.seat.max(0) as usize;
         if s.phase != Phase::Raid {
-            return Input::default();
+            return (who, Input::default());
         }
-        let old = self.seen[self.seen.len() - 1 - self.react.min(self.seen.len() - 1)];
-        self.rest -= 1;
-        self.fake_rest -= 1;
-        self.touch_for -= 1;
-        self.dodge_for -= 1;
-        self.burst_for -= 1;
-        self.sway += TICK;
-        let stick = match self.style {
-            Style::Masher => self.mash(s),
-            Style::Straight | Style::Rusher => self.straight(s),
-            Style::Tourist => v2(if s.baulk { -1.0 } else { 1.0 }, 0.0),
-            _ => self.think(s, &old),
+        let ago = self.react.min(self.seen.len() - 1);
+        let old = self.seen[self.seen.len() - 1 - ago];
+        let stick = if side == s.raiding {
+            self.raid(s, &old)
+        } else {
+            self.defend(s, &old, who)
         };
-        // A thumb points in rough directions and does not change its mind sixty times a second.
-        if self.tick >= self.next_point || stick.dot(self.point) < 0.0 {
-            self.next_point = self.tick + self.rng.range(4.0, 9.0) as u32;
-            let off = self.rng.signed() * 0.12;
-            self.point = if stick.len() < 0.15 {
+        if self.tick >= self.next_point {
+            let h = self.style.hands();
+            self.next_point = self.tick + self.rng.range(7.0, 14.0) as u32;
+            let react = self.pick(h.react);
+            self.react = react as usize;
+            let off = self.normal() * h.aim;
+            let lost = side == s.raiding && self.rng.chance(h.lost) && s.r().act != Act::Struggle;
+            let stick = if lost {
+                V2::from_yaw(self.rng.signed() * PI) * self.rng.range(0.0, 1.0)
+            } else {
+                stick
+            };
+            self.point = if stick.len() < 0.2 {
                 V2::ZERO
             } else {
-                V2::from_yaw(stick.yaw() + off) * stick.len().min(1.0)
+                V2::from_yaw((stick.yaw() / FRAC_PI_4).round() * FRAC_PI_4 + off)
+                    * stick.len().min(1.0)
             };
         }
-        Input {
-            stick: self.point,
-            touch: self.touch_for > 0,
-            dodge: self.dodge_for > 0,
-            burst: self.burst_for > 0,
-            awaken: self.style == Style::Dasher
-                && s.tags == 0
-                && s.baulk
-                && s.time > 3.0
-                && s.breath > 14.0,
-        }
-    }
-
-    fn press_touch(&mut self, rest: f32) {
-        if self.rest <= 0 {
-            self.touch_for = 5;
-            self.rest = (rest / TICK) as i32;
-        }
-    }
-
-    fn held(&mut self, s: &Sim) -> Option<V2> {
-        (s.r().act == Act::Struggle).then(|| {
-            if self.rest <= 0 || self.rest > 40 {
-                self.touch_for = 4;
-                self.rest = self.hands.mash as i32 + self.rng.range(-2.0, 4.0) as i32;
-            }
-            v2(-1.0, 0.0)
-        })
-    }
-
-    /// Both thumbs hammer the buttons while he wanders at the nearest man, then he remembers to go home.
-    fn mash(&mut self, s: &Sim) -> V2 {
-        if self.tick.is_multiple_of(11) {
-            self.touch_for = 5;
-        }
-        if self.tick.is_multiple_of(29) {
-            self.dodge_for = 5;
-        }
-        if s.r().act == Act::Struggle || s.tags > 0 || s.time > 14.0 {
-            return v2(-1.0, 0.0);
-        }
-        self.nearest(s).map_or(v2(1.0, 0.0), |(i, _)| {
-            (s.p[i].pos - s.r().pos).norm_or(V2::ZERO)
-        })
-    }
-
-    /// Runs at the first man he sees, touches, runs back. No reading, no dodging.
-    fn straight(&mut self, s: &Sim) -> V2 {
-        if let Some(stick) = self.held(s) {
-            return stick;
-        }
-        if s.tags > 0 || s.time > 14.0 {
-            return v2(-1.0, 0.0);
-        }
-        let (i, dist) = self.nearest(s).unwrap_or((s.raider as usize, 9.0));
-        if self.style == Style::Rusher && s.tick.is_multiple_of(40) {
-            self.burst_for = 3;
-        }
-        if dist < T.touch_range {
-            self.press_touch(0.6);
-        }
-        (s.p[i].pos - s.r().pos).norm_or(v2(1.0, 0.0))
-    }
-
-    fn nearest(&self, w: &World) -> Option<(usize, f32)> {
-        w.defenders()
-            .filter(|&i| w.p[i].active())
-            .map(|i| (i, (w.p[i].pos - w.r().pos).len()))
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-    }
-
-    fn think(&mut self, s: &Sim, old: &World) -> V2 {
-        if let Some(stick) = self.held(s) {
-            self.dodge_in = -1;
-            return stick;
-        }
-        let me = s.r().pos;
-        self.watch(s, old);
-        if self.dodge_in >= 0 {
-            self.dodge_in -= 1;
-            if self.dodge_in < 0 {
-                self.dodge_for = 5;
-            }
-            if self.dodge_in < 6 {
-                self.next_point = 0;
-                return self.dodge_way;
-            }
-        }
-        let gone = s.time > self.patience && (s.baulk && !s.do_or_die || s.stake() > 0)
-            || s.breath < me.x / 3.0 + 3.0;
-        let owed = s.tags > 0 || s.bonus;
-        if (owed || gone) && self.leave_at.is_none() {
-            let wait = self.hands.dawdle;
-            let wait = if self.knows.go_early {
-                self.rng.range(wait[0], wait[1])
-            } else {
-                1.1
-            };
-            self.leave_at =
-                Some(self.tick + ((wait + self.react as f32 * TICK * 0.5) / TICK) as u32);
-        }
-        if let Some(at) = self.leave_at
-            && self.tick >= at
-            && (gone || !self.stay || s.tags > 1 || s.time > self.patience * 0.8)
-        {
-            return self.home(old, me);
-        }
-        self.probe(s, old, me)
-    }
-
-    fn probe(&mut self, s: &Sim, old: &World, me: V2) -> V2 {
-        if self.strike_in >= 0 {
-            self.strike_in -= 1;
-            self.next_point = 0;
-            if self.strike_in <= 0 {
-                self.touch_for = 4;
-            }
-            return (s.p[self.prey].pos - me).norm_or(V2::ZERO);
-        }
-        let near = self.nearest(old);
-        // Out of nowhere at a man a dash away, while the legs are there for it.
-        if self.style == Style::Dasher
-            && let Some((i, dist)) = near
-            && (T.touch_range + 0.3..T.touch_range + 1.8).contains(&dist)
-            && s.baulk
-            && s.r().stamina > 0.6
-            && self.rng.chance(self.dare(old, i))
-        {
-            self.prey = i;
-            self.burst_for = 3;
-            self.next_point = 0;
-            let to = (s.p[i].pos - me).norm_or(V2::ZERO);
-            if !off_balance(old, i) {
-                // He draws the set man out and is not there when he comes.
-                self.dodge_in = 9 + (self.rng.signed() * self.hands.timing * 0.6) as i32;
-                self.dodge_way = to.right() * -me.z.signum() * to.right().z.signum();
-                return to;
-            }
-            self.strike_in = ((dist - T.touch_range) / 9.6 / TICK) as i32 + 2;
-            self.next_point = 0;
-            return (s.p[i].pos - me).norm_or(V2::ZERO);
-        }
-        // Somebody fell for it: take him before he has his feet back.
-        let lured = old
-            .defenders()
-            .filter(|&i| {
-                old.p[i].active()
-                    && if self.style == Style::Dasher {
-                        off_balance(old, i)
-                    } else {
-                        old.p[i].act == Act::Stagger
-                    }
-            })
-            .min_by(|&a, &b| {
-                let d = |i: usize| (old.p[i].pos - me).len();
-                d(a).total_cmp(&d(b))
-            });
-        if let Some(i) = lured.filter(|&i| (old.p[i].pos - me).len() < 2.4) {
-            let gap = s.p[i].pos - me;
-            if gap.len() < T.touch_range * self.eye.min(1.0) {
-                self.press_touch(0.7);
-            }
-            return gap.norm_or(V2::ZERO);
-        }
-        if self.rest <= 0
-            && let Some((i, dist)) = near
-        {
-            // The marker at a man's feet tells him who is in reach now.
-            let mark = usize::try_from(old.mark_now()).ok();
-            if mark.is_some_and(|t| old.opening(t) > 0.8)
-                || mark.is_some() && self.rng.chance(self.hands.gamble * 0.08)
-            {
-                self.press_touch(1.0);
-                return (old.p[i].pos - me).norm_or(V2::ZERO);
-            }
-            if mark.is_none() && dist < 3.1 * self.eye {
-                if self.knows.feint
-                    && self.fake_rest <= 0
-                    && self.rng.chance(self.hands.feints * 0.04)
-                {
-                    self.fake_rest = (self.rng.range(1.8, 3.4) / TICK) as i32;
-                    self.press_touch(0.3);
-                    return V2::ZERO;
-                }
-                if self.rng.chance(0.006) {
-                    self.side = -self.side;
-                }
-            }
-        }
-        let line = s.side_line();
-        let mut wide = self.side * 1.8 + (self.sway * 1.1).sin() * 1.3;
-        if !self.knows.leave_edge {
-            wide = self.side * (line - 0.6);
-        }
-        // Two men coming hand in hand while he is out wide: he cuts inside before they are across.
-        let chain = old.defenders().any(|i| {
-            old.p[i].link >= 0 && old.p[i].role.inner() && (old.p[i].pos - old.r().pos).len() < 2.3
-        });
-        if self.knows.leave_edge && chain && me.z.abs() > 2.3 {
-            self.side = -me.z.signum();
-            return v2(-0.5, -me.z.signum() * 0.9);
-        }
-        let mut deep = if s.baulk {
-            4.3 + (self.sway * 0.8).sin() * 0.6
+        self.thumb.push_back(self.point);
+        let stick = if self.thumb.len() > 4 {
+            self.thumb.pop_front().unwrap_or_default()
         } else {
-            5.0
+            V2::ZERO
         };
-        if self.wants_bonus && s.bonus_open && s.time > 3.0 && !s.bonus && s.time < 12.0 {
-            deep = 6.5;
+        self.rest -= 1;
+        self.attack_for -= 1;
+        self.evade_for -= 1;
+        self.awaken_for -= 1;
+        self.evade_in -= 1;
+        if self.evade_in == 0 {
+            self.evade_for = 5;
         }
-        ((v2(deep, wide) - me) * 1.3).clamp_len(1.0)
+        let turn = if s.raiding == 1 { -1.0 } else { 1.0 };
+        (
+            who,
+            Input {
+                stick: stick * turn,
+                attack: self.attack_for > 0,
+                evade: self.evade_for > 0,
+                awaken: self.awaken_for > 0,
+            },
+        )
     }
 
-    /// He goes at once for a man off balance and seldom at a set one.
-    fn dare(&self, old: &World, i: usize) -> f32 {
-        if off_balance(old, i) { 0.5 } else { 0.003 }
+    fn tap(&mut self) {
+        if self.rest > 0 || self.attack_for > 0 {
+            return;
+        }
+        let h = self.style.hands();
+        self.attack_for = self.pick(h.press) as i32;
+        self.rest = self.attack_for + (self.pick(h.gap) / TICK) as i32;
+        self.eye = 1.0 + self.normal() * h.misjudge;
     }
 
-    /// Home by the emptiest lane he can see, or straight back if he does not know better.
-    fn home(&mut self, old: &World, me: V2) -> V2 {
-        if !self.knows.round {
-            return v2(-1.0, 0.0);
+    fn hold(&mut self, seconds: f32) {
+        if self.rest > 0 || self.attack_for > 0 {
+            return;
         }
-        let line = old.side_line() - 0.4;
-        let cost = |k: i32| {
-            let way = V2::from_yaw(std::f32::consts::PI + k as f32 * 0.25);
-            let mut c = k.abs() as f32 * 0.14
-                + if (me + way * 1.5).z.abs() > line {
-                    1.0
-                } else {
-                    0.0
-                };
-            for i in old
-                .defenders()
-                .filter(|&i| old.p[i].active() && !matches!(old.p[i].act, Act::Down | Act::Rise))
-            {
-                let gap = old.p[i].pos + old.p[i].vel * 0.3 - me;
-                let along = gap.dot(way);
-                if (0.0..3.5).contains(&along) {
-                    c += ramp((gap - way * along).len(), 1.7, 0.4) * (1.3 - along * 0.2);
-                }
-            }
-            c
+        self.attack_for = (seconds / TICK) as i32;
+        self.rest = self.attack_for + 24;
+    }
+
+    /// The camera sits behind the raider, so what is behind him is off the screen unless the threat mark shows it.
+    fn visible(&mut self, old: &World, i: usize) -> bool {
+        let gap = old.p[i].pos - old.r().pos;
+        let front = if old.r().vel.x < -2.5 {
+            gap.x < 2.0
+        } else {
+            gap.x > -1.2
         };
-        let k = (-5..=5)
-            .min_by(|&a, &b| cost(a).total_cmp(&cost(b)))
-            .unwrap_or(0);
-        V2::from_yaw(std::f32::consts::PI + k as f32 * 0.25)
+        front || old.threat.dot(gap) > 0.7 * gap.len() && self.rng.chance(0.06)
     }
 
     fn watch(&mut self, s: &Sim, old: &World) {
+        let h = self.style.hands();
         for i in s.defenders() {
-            let d = &old.p[i];
-            if !matches!(d.act, Act::Windup | Act::Tackle) || (d.pos - old.r().pos).len() > 3.4 {
-                self.noticed[i] = false;
+            let d = old.p[i];
+            let telling =
+                matches!(d.act, Act::Windup | Act::Tackle) && (d.pos - old.r().pos).len() < 3.4;
+            if !telling {
+                self.noticed[i] = 0;
                 continue;
             }
-            if self.noticed[i] || self.dodge_in >= 0 {
+            if self.noticed[i] != 0 || !self.visible(old, i) {
                 continue;
             }
-            self.noticed[i] = true;
-            if !self.knows.dodge || !self.rng.chance(self.hands.notice) {
+            self.noticed[i] = 1;
+            if !self.rng.chance(h.notice) || self.evade_in > 0 {
                 continue;
             }
-            // He has learnt the beat: hands drop, then the man comes. He goes as the man leaves the ground.
+            // A practised thumb waits for the dive; a new one goes at the first twitch.
             let left = if d.act == Act::Windup {
                 (d.act_span - d.act_t) / TICK - self.react as f32
             } else {
                 0.0
             };
-            let wait = left + 3.0 + (self.rng.signed() + self.rng.signed()) * self.hands.timing;
-            self.dodge_in = wait.max(0.0) as i32;
-            let away = (s.r().pos - d.pos).norm_or(v2(-1.0, 0.0));
-            let side = away.right();
-            let open = v2(
-                if self.leave_at.is_some() { -1.0 } else { -0.4 },
-                -s.r().pos.z * 0.25,
-            );
-            let side = if side.dot(open) < 0.0 { -side } else { side };
-            self.dodge_way = if self.leave_at.is_some() {
-                (side * 0.9 + v2(-0.6, 0.0)).norm_or(side)
+            let wait = if h.skilled {
+                left - 5.0 + self.normal() * h.timing
             } else {
-                side
+                self.normal().abs() * h.timing + left * 0.3
+            };
+            self.evade_in = wait.max(1.0) as i32;
+        }
+    }
+
+    fn raid(&mut self, s: &Sim, old: &World) -> V2 {
+        let h = self.style.hands();
+        let r = *s.r();
+        let skilled = h.skilled;
+        if s.meter[s.raiding as usize] >= 1.0 && self.awaken_for < -30 {
+            let ask = match self.style {
+                Style::First => self.rng.chance(0.01),
+                Style::Casual => self.rng.chance(0.03),
+                Style::Hoarder => {
+                    (s.danger > 0.85 || r.act == Act::Struggle && s.grip > 0.6)
+                        && self.rng.chance(0.1)
+                }
+                _ => (s.danger > 0.4 || r.act == Act::Struggle) && self.rng.chance(0.1),
+            };
+            if ask {
+                self.awaken_for = 6;
+            }
+        }
+        if old.r().act == Act::Struggle && r.act == Act::Struggle {
+            if skilled
+                && s.holders() >= 2
+                && r.stamina > T.burst_stamina
+                && s.grip < 0.65
+                && r.pos.x > 1.7
+            {
+                self.hold(T.burst_time + 0.12);
+            }
+            if self.rest <= 0 && self.attack_for <= 0 {
+                self.attack_for = 4;
+                self.rest = self.pick(h.mash) as i32;
+            }
+            return HOME;
+        }
+        self.watch(s, old);
+        let eye = self.eye;
+        let mut foes: Vec<(f32, Player)> = s
+            .defenders()
+            .filter(|&i| {
+                old.p[i].active()
+                    && !matches!(old.p[i].act, Act::Blown | Act::Down)
+                    && self.visible(old, i)
+            })
+            .map(|i| ((old.p[i].pos - r.pos).len() * eye, old.p[i]))
+            .collect();
+        foes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let need = r.pos.x / 5.5 + if skilled { 2.5 } else { 1.5 };
+        let done = old.tags >= self.want
+            || old.breath < need + 1.0
+            || skilled && old.tags >= 1 && old.danger > 0.7 && r.primed_t <= 0.0;
+        if done && self.going_home == 0 {
+            self.going_home = 1;
+        } else if self.going_home > 0 {
+            self.going_home += 1;
+        }
+        let homing = self.going_home > if skilled { 1 } else { 14 }
+            && !(skilled && r.primed_t > 0.5 && old.tags < 4);
+        match self.style {
+            Style::Dasher => return self.dash_spam(s, &foes, homing),
+            Style::Tapper => {
+                if self.rest <= 0 {
+                    self.attack_for = 4;
+                    self.rest = 11;
+                }
+            }
+            Style::Dodger => {
+                if self.evade_for < -14 {
+                    self.evade_for = 4;
+                }
+            }
+            Style::Hugger => return self.hug(s, &foes),
+            Style::Runner => {
+                self.evade_in = -1;
+                return if homing || r.pos.x > T.court.bonus + 0.2 || self.going_home > 1 {
+                    self.go_home(s)
+                } else {
+                    v2(1.0, self.wander * 0.3)
+                };
+            }
+            Style::Edger => {
+                let wide = (s.side_line() - 0.3) * self.wander.signum();
+                if homing {
+                    return v2(-1.0, (wide - r.pos.z) * 2.0);
+                }
+                if foes.first().is_some_and(|f| f.0 < 2.1) {
+                    self.tap();
+                }
+                return v2(
+                    if r.pos.x < 3.2 { 1.0 } else { 0.0 },
+                    (wide - r.pos.z) * 2.0,
+                );
+            }
+            _ => {}
+        }
+        if homing {
+            if let Some((d, p)) = foes.first()
+                && *d < 1.9
+                && p.pos.x < r.pos.x + 0.3
+            {
+                self.tap();
+            }
+            return if skilled {
+                self.gap_home(s, &foes)
+            } else {
+                self.go_home(s)
             };
         }
+        let Some(&(dist, p)) = foes.iter().find(|(_, p)| !p.touched).or(foes.first()) else {
+            return v2(1.0, 0.0);
+        };
+        let way = (p.pos - r.pos).norm_or(v2(1.0, 0.0));
+        if r.primed_t > 0.0 && dist < 5.0 && old.r().primed_t > 0.0 {
+            self.tap();
+            return way;
+        }
+        if dist < T.tap_range - 0.1 {
+            self.tap();
+        } else if dist < 5.2 && r.pos.x > 0.3 && self.rng.chance(h.charges * TICK) {
+            let secs = if skilled {
+                self.rng.range(0.75, 1.05)
+            } else {
+                self.rng.range(0.2, 1.2)
+            };
+            self.hold(secs);
+        }
+        if skilled && r.act != Act::Charge {
+            // He dances outside their reach and goes in when one shows him an opening.
+            self.wander += TICK * 2.2;
+            let ripe = matches!(p.act, Act::Whiff | Act::Stagger | Act::Windup)
+                || old.time > 6.0
+                || old.tags > 0;
+            if !ripe && dist < 2.7 {
+                return way * -0.4 + way.right() * self.wander.sin();
+            }
+        }
+        if self.style == Style::First && self.rng.chance(0.1 * TICK) {
+            self.evade_for = 6;
+        }
+        way
+    }
+
+    fn dash_spam(&mut self, s: &Sim, foes: &[(f32, Player)], homing: bool) -> V2 {
+        self.evade_in = -1;
+        let r = s.r();
+        if r.pos.x > 0.4 || !homing {
+            self.hold(1.0);
+        }
+        if homing {
+            return HOME;
+        }
+        foes.first()
+            .map_or(v2(1.0, 0.0), |f| (f.1.pos - r.pos).norm_or(HOME))
+    }
+
+    fn hug(&mut self, s: &Sim, foes: &[(f32, Player)]) -> V2 {
+        let r = s.r();
+        let near = foes.first().copied();
+        if near.is_some_and(|f| f.0 < 2.2) {
+            self.tap();
+        }
+        if s.tags > 0 {
+            return HOME;
+        }
+        v2(
+            if r.pos.x > 0.9 { -0.6 } else { 0.6 },
+            near.map_or(0.0, |f| (f.1.pos.z - r.pos.z).clamp(-1.0, 1.0)),
+        )
+    }
+
+    fn go_home(&mut self, s: &Sim) -> V2 {
+        let r = s.r();
+        v2(
+            -1.0,
+            if r.pos.z.abs() > s.side_line() - 0.7 {
+                -0.4 * r.pos.z.signum()
+            } else {
+                0.0
+            },
+        )
+    }
+
+    fn gap_home(&mut self, s: &Sim, foes: &[(f32, Player)]) -> V2 {
+        let r = s.r();
+        let line = s.side_line() - 0.5;
+        let mut best = HOME;
+        let mut top = f32::MIN;
+        for k in -2..=2 {
+            let way = V2::from_yaw(PI + k as f32 * FRAC_PI_4 * 0.8);
+            let to = r.pos + way * 1.8;
+            let mut score = -way.x - 3.0 * (to.z.abs() - line).max(0.0);
+            for (_, p) in foes {
+                score -= (2.0 - (p.pos + p.vel * 0.2 - to).len()).max(0.0) * 0.8;
+            }
+            if score > top {
+                top = score;
+                best = way;
+            }
+        }
+        best
+    }
+
+    fn defend(&mut self, s: &Sim, old: &World, who: usize) -> V2 {
+        let h = self.style.hands();
+        let me = s.p[who];
+        let r = old.r();
+        let gap = r.pos - me.pos;
+        let dist = gap.len() * self.eye;
+        let way = gap.norm_or(HOME);
+        if s.meter[me.side as usize] >= 1.0
+            && self.awaken_for < -30
+            && r.pos.x > 1.5
+            && self.rng.chance(0.03)
+        {
+            self.awaken_for = 6;
+        }
+        if me.act == Act::Hold {
+            return v2(1.0, 0.0);
+        }
+        if r.act == Act::Struggle {
+            if dist < 2.0 {
+                self.tap();
+            }
+            return way;
+        }
+        if !h.skilled {
+            if dist < 2.0 {
+                self.tap();
+            } else if dist < 3.6 && self.rng.chance(0.9 * TICK) {
+                let secs = self.rng.range(0.25, 0.9);
+                self.hold(secs);
+            }
+            return if dist < 1.1 { V2::ZERO } else { way };
+        }
+        let open = match r.act {
+            Act::Strike => !r.live && r.launched,
+            Act::Charge => true,
+            Act::Dodge | Act::Leap | Act::Slide => r.act_t > r.act_span * 0.5,
+            _ => false,
+        };
+        let fleeing = r.vel.x < -2.0;
+        if me.open_coil {
+            if me.charge > 0.25 && (dist < 3.4 && (open || fleeing) || dist < 2.4) {
+                self.attack_for = self.attack_for.min(1);
+            }
+            return way * 0.5;
+        }
+        if dist < 1.7 && (open || fleeing || wrap(r.yaw - (-way).yaw()).abs() > 1.0) {
+            self.tap();
+        } else if dist < 3.2 && self.rest <= 0 {
+            self.hold(1.1);
+        }
+        let goal = r.pos + v2(if fleeing { -1.5 } else { -0.6 }, 0.0) - way * 2.0;
+        (goal - me.pos).clamp_len(1.0)
     }
 }

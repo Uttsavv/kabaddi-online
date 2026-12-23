@@ -140,10 +140,6 @@ export class Particles {
     return at;
   }
 
-  clear(): void {
-    this.used = this.head = this.lastWorld = this.lastReal = this.dirtyCount = 0;
-  }
-
   alive(): number {
     let n = 0;
     for (let i = 0; i < this.used; i++) {

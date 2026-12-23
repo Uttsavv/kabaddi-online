@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { BONES } from '../contract.ts';
-import type { Pose, Quality, Side } from '../contract.ts';
-import { HERO, ROSTER } from '../athlete/roster.ts';
+import type { PlayerView, Pose, Quality, RaidView, Side } from '../contract.ts';
+import { ROSTER } from '../athlete/roster.ts';
 import { Choreographer } from '../motion/index.ts';
-import { blankMan, blankRaid } from './blank.ts';
 import { loadOld, OldPlayer, oldReady } from './old.ts';
 import type { Bench, Tab } from './tab.ts';
 import { readActors, sideOf, TEAM } from './take.ts';
@@ -19,9 +18,8 @@ const AHEAD = [Math.cos(YAW), Math.sin(YAW)] as const, ACROSS = [-Math.sin(YAW),
 const SPOT = [-1.6, 0] as const;
 
 export const CROWDS = [['one', 'One'], ['team', 'Team'], ['all', 'All 14']] as const;
-export const SHOTS = [['body', 'Body'], ['face', 'Face'], ['kit', 'Kit'], ['back', 'Back'], ['shoes', 'Shoes']] as const;
-/** How a man looks when he is spent, or has just earned something. The same three numbers the game drives. */
-export const STATES = [['aura', 'Aura', 0], ['sweat', 'Sweat', 0.25]] as const;
+export const SHOTS = [['body', 'Body'], ['face', 'Face'], ['back', 'Back'], ['shoes', 'Shoes']] as const;
+export const ENERGY = [['calm', 'Calm'], ['aura', 'Aura'], ['charged', 'Charged'], ['awake', 'Awakened']] as const;
 export const POSES = [['ready', 'Ready'], ['guard', 'Guard'], ['bench', 'Relaxed'], ['rest', 'T-pose']] as const;
 type Of<T extends readonly (readonly [string, string])[]> = T[number][0];
 
@@ -39,12 +37,11 @@ export class Players implements Tab {
   private readonly crowds: Control<Of<typeof CROWDS>>;
   private readonly kits: Control<Side>;
   private readonly shots: Control<Of<typeof SHOTS>>;
-  private readonly states: readonly Control<number>[];
   private world: World | null = null;
-  private slot = HERO;
+  private slot = 0;
   private crowd: Of<typeof CROWDS> = 'one';
   private shot: Of<typeof SHOTS> = 'body';
-  private readonly state: Record<(typeof STATES)[number][0], number> = { aura: 0, sweat: 0.25 };
+  private energy: Of<typeof ENERGY> = 'calm';
   private posture: Of<typeof POSES> = 'ready';
   private kit: Side = 0;
   private swapped = false;
@@ -59,6 +56,7 @@ export class Players implements Tab {
   private time = 0;
   private count = 0;
   private aimed = false;
+  private wet = 0.25;
 
   constructor(bench: Bench) {
     this.crowds = choice('Show', CROWDS, 'one', (v) => { this.crowd = v; this.stand(); });
@@ -66,30 +64,21 @@ export class Players implements Tab {
     this.shots = choice('View', SHOTS, 'body', (v) => { this.shot = v; this.aimed = false; if (v !== 'body') { this.turning = false; turn.set(false); } });
     const turn = toggle('Turntable', true, (v) => { this.turning = v; });
     const versus = toggle('Old model beside him', false, (v) => { this.versus = v; void this.compare(); });
-    this.states = STATES.map(([id, name, at]) => slider(name, { min: 0, max: 1, step: 0.01 }, at, (v) => { this.state[id] = v; this.wear(); }));
-    this.library.show(String(HERO));
+    this.library.show('0');
     this.side = h('div', {},
       section('Look', this.crowds.el, this.shots.el, this.kits.el, choice('Pose', POSES, 'ready', (v) => { this.posture = v; this.stand(false); }).el, turn.el),
       section('Compare', versus.el, h('p', { class: 'note' }, 'The same player from the game before this one, in the same pose under the same lights.')),
-      section('State', ...this.states.map((c) => c.el), h('div', { class: 'pair' }, button('Fresh', () => this.feel([0, 0.12, 0])), button('Spent', () => this.feel([0, 1, 1])), button('Earned it', () => this.feel([1, 0.6, 0.3]))),
-        h('p', { class: 'note' }, 'Sweat rises as stamina falls. Aura only comes with a super raid, a super tackle or an all out.')),
+      section('State', choice('Energy', ENERGY, 'calm', (v) => { this.energy = v; }).el, slider('Sweat', { min: 0, max: 1, step: 0.01 }, 0.25, (v) => { if (this.world) this.world.sweat = v; this.wet = v; }).el,
+        button('Hit flash', () => { for (const s of this.cast) this.world?.blink(s); })),
       section('Model', choice<Quality>('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], bench.quality, (q) => bench.setQuality(q)).el,
         toggle('Wireframe', false, (v) => { this.wire = v; this.world?.wire(v); }).el, toggle('Skeleton', false, (v) => { this.bones = v; }).el));
     this.over = h('div', { class: 'over' }, this.card, ...this.pins);
   }
-
-  private feel(to: readonly number[]): void {
-    STATES.forEach(([id], i) => { this.state[id] = to[i]; this.states[i].set(to[i]); });
-    this.wear();
-  }
-
-  private wear(): void { if (this.world) Object.assign(this.world, { sweat: this.state.sweat }); }
-
   about(): string { return this.crowd === 'one' ? `${ROSTER[this.slot].full}, ${this.shot}` : `Line-up: ${this.crowd}`; }
 
   enter(world: World): void {
     this.world = world;
-    this.wear();
+    world.sweat = this.wet;
     world.wire(this.wire);
     this.old?.dispose();
     this.old = null;
@@ -166,7 +155,6 @@ export class Players implements Tab {
         const x = hx - SPOT[0], z = hz - SPOT[1], near = (v: readonly [number, number, number]): readonly [number, number, number] => [v[0] + x, v[1], v[2] + z];
         return [near(at(0.95 + more * 0.55, head + 0.06, 0.16 + side)), near(at(0, head + 0.05, side)), 30];
       }
-      case 'kit': return [at(1.7 + more * 0.6, 1.3, 0.3 + side), at(0, 1.1, side), 32];
       case 'back': return [at(3 + more * 0.4, 1.4, -0.5 + side, -1), at(0, 1.02, side), 34];
       case 'shoes': return [at(1.35 + more * 0.4, 0.42, 0.5 + side), at(0, 0.12, side), 36];
       default: return [at(3.1 + more * 0.5, 1.2, 0.5 + side), at(0, 0.93, side), 36];
@@ -174,14 +162,20 @@ export class Players implements Tab {
   }
 
   private frame(dt: number): Frame {
-    const { posture } = this;
+    const { energy, posture } = this, live = energy !== 'calm';
     this.time += dt;
-    const act = posture === 'guard' ? 'move' : posture === 'rest' ? 'ready' : posture;
-    const players = ROSTER.map((_, s) => {
+    const players = ROSTER.map((_, s): PlayerView => {
       const i = this.cast.indexOf(s), [x, z] = i < 0 ? [60, 60] : this.spots[i];
-      return blankMan(s, { side: i < 0 || this.crowd === 'all' ? sideOf(s) : this.kit, raider: i === 0, onMat: i >= 0, x, z, yaw: YAW, act: i < 0 ? 'bench' : act, actTime: this.time, aura: this.state.aura });
+      return {
+        id: s, side: i < 0 ? sideOf(s) : this.crowd === 'all' ? sideOf(s) : this.kit, slot: s % TEAM, raider: i === 0, human: false, onMat: i >= 0, x, y: 0, z, vx: 0, vz: 0, yaw: YAW,
+        act: i < 0 ? 'bench' : energy === 'charged' ? 'charge' : posture === 'guard' ? 'move' : posture === 'rest' ? 'ready' : posture, actTime: this.time, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle',
+        charge: energy === 'charged' ? 1 : 0, aura: energy === 'aura' || energy === 'charged' ? 1 : 0, awake: energy === 'awake', intent: 0, stamina: 1,
+      };
     });
-    const view = blankRaid(players, { tick: this.count++, time: this.time, phase: 'over', raidingSide: this.kit });
+    const view: RaidView = {
+      tick: this.count++, time: this.time, flow: 1, phase: live ? 'raid' : 'over', raidingSide: this.kit, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false,
+      tags: 0, chain: 0, struggle: 0, score: [0, 0], players,
+    };
     const men = this.cast.map((s, i) => ({ ...players[s], id: i })), poses = this.troupe!.update({ ...view, players: men }, dt);
     const read = readActors(this.troupe!, poses, (i) => this.cast[i]);
     if (posture === 'rest') this.cast.forEach((s, i) => { (read.poses as (Pose | null)[])[s] = this.rest(s, this.spots[i]); (read.gaze as (Float32Array | null)[])[s] = null; });

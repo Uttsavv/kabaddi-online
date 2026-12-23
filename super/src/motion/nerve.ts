@@ -1,14 +1,14 @@
 import type { PlayerView, RaidView } from '../contract.ts';
 import type { Body } from './body.ts';
 import { J, JOINTS } from './db.ts';
-import { clamp, damp, len2, lerp, qaxis, qbetween, qexp, qlog, qrot, smooth } from './math.ts';
+import { clamp, damp, lerp, qaxis, qlog, qexp, qbetween, qrot, smooth } from './math.ts';
 import type { Random } from './math.ts';
 
 const q = new Float64Array(4);
 const v = new Float64Array(3);
-const GONE: ReadonlySet<string> = new Set(['touched', 'blown', 'down', 'bench', 'dejected', 'rise']);
+const GONE: ReadonlySet<string> = new Set(['blown', 'down', 'bench', 'dejected', 'rise']);
 
-const SETTLING: ReadonlySet<string> = new Set(['strike', 'feint', 'whiff', 'dodge', 'rise']);
+const SETTLING: ReadonlySet<string> = new Set(['strike', 'whiff', 'awaken', 'dodge', 'rise', 'burst']);
 
 /** What fear and readiness do to a body that is not going anywhere: it sinks, bounces, feints, probes with the hands and flinches. */
 export class Nerve {
@@ -44,8 +44,8 @@ export class Nerve {
 
   update(raid: RaidView, p: PlayerView, watching: Nerve | undefined, dt: number, speed: number) {
     let near = 99;
-    for (const o of raid.players) if (o.side !== p.side && o.onMat && (p.raider || o.raider) && !GONE.has(o.act)) near = Math.min(near, len2(o.x - p.x, o.z - p.z));
-    const live = raid.phase === 'raid' && p.onMat && !GONE.has(p.act);
+    for (const o of raid.players) if (o.side !== p.side && o.onMat && (p.raider || o.raider) && !GONE.has(o.act)) near = Math.min(near, Math.hypot(o.x - p.x, o.z - p.z));
+    const live = raid.phase === 'raid' && p.onMat;
     const goal = !live ? 0 : p.raider ? Math.max(1 - smooth(near, 3.4, 5.6), raid.danger) : near < 90 ? Math.max(0.55, 1 - smooth(near, 3.2, 5.5)) : 0;
     this.tension += (goal - this.tension) * damp(0.14, dt);
     const slow = 1 - smooth(speed, 2, 4.8);
@@ -59,11 +59,11 @@ export class Nerve {
       if (this.weight > 0.3 && near < 3.6 && this.rng.next() < 0.6) this.feintIn = Math.min(this.feintIn, this.rng.range(0.09, 0.2));
     }
     if (this.feintIn <= 0) {
-      this.feintIn = this.rng.range(0.9, p.raider ? 2.2 : 3);
+      this.feintIn = this.rng.range(0.3, p.raider ? 0.85 : 1.3);
       if (this.weight > 0.25) {
         this.feintSide = this.rng.next() < 0.75 ? -this.feintSide : this.feintSide;
         const k = this.feintSide * this.weight * this.rng.range(0.6, 1.15) * (p.raider ? 1 : 0.75);
-        this.turnVel[0] += 7 * k; this.turnVel[1] += 5 * k; this.turnVel[2] += 2 * k; this.turnVel[3] += 0.9 * this.weight;
+        this.turnVel[0] += 9.5 * k; this.turnVel[1] += 7 * k; this.turnVel[2] += 2.3 * k; this.turnVel[3] += 0.9 * this.weight;
         this.feints++;
         this.aside = this.feintSide * this.rng.range(0.09, 0.19);
         this.ahead = this.rng.range(-0.1, 0.1);
@@ -78,14 +78,6 @@ export class Nerve {
       a[i] = clamp(a[i] + b[i] * Math.min(dt, 0.02), -0.6, 0.6);
     }
     for (let e = 0; e < 2; e++) this.stab[e] *= 1 - damp(0.16, dt);
-  }
-
-  /** Sells a move to one side with the hips and shoulders, then snaps back. */
-  fake(side: number) {
-    this.turnVel[0] += 11 * side; this.turnVel[1] += 9 * side; this.turnVel[2] += 3.4 * side; this.turnVel[3] += 1.6;
-    this.aside = 0.16 * side; this.ahead = 0.08;
-    this.feintIn = 0.8;
-    this.feints++;
   }
 
   /** Throws the trunk along (x, z); a fright moves the head first, a blow drags it behind. */
@@ -131,10 +123,10 @@ export class Nerve {
     if (w < 0.02) return;
     const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.52 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * (p.raider ? 0.034 : 0.058);
-      const poke = this.stab[e], out = p.raider ? 0.5 + 0.17 * live + poke * 0.36 : 0.4 + 0.15 * live + poke * 0.24, wide = p.raider ? 0.3 - poke * 0.16 : 0.62 + 0.15 * live - poke * 0.2;
-      const drop = p.raider ? 0.5 + 0.17 * live - poke * 0.3 : 0.5 - 0.14 * live - poke * 0.12;
-      const x = b.p[a * 3] + (fx * out + lx * m * wide) * s, y = b.p[a * 3 + 1] - (drop + shake) * s, z = b.p[a * 3 + 2] + (fz * out + lz * m * wide) * s, k = w * (0.42 + 0.36 * poke);
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.37 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * 0.018;
+      const poke = this.stab[e], out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.46 + 0.1 * live + poke * 0.2, wide = p.raider ? 0.22 - poke * 0.12 : 0.34 + 0.1 * live;
+      const drop = p.raider ? 0.2 + 0.1 * live - poke * 0.16 : 0.5 - 0.14 * live - poke * 0.12;
+      const x = b.p[a * 3] + (fx * out + lx * m * wide) * s, y = b.p[a * 3 + 1] - (drop + shake) * s, z = b.p[a * 3 + 2] + (fz * out + lz * m * wide) * s, k = w * (0.62 + 0.3 * poke);
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx * m * 0.8 - fx * 0.3, -0.8, lz * m * 0.8 - fz * 0.3, 0.45 * w, 0.97);
       qrot(v, 0, b.g, (a + 2) * 4, m, 0, 0);
       qbetween(q, 0, v[0], v[1], v[2], fx + lx * m * 0.15, 0.55, fz + lz * m * 0.15);

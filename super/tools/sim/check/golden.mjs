@@ -15,7 +15,7 @@ const module = await loadSim(readFileSync(path.join(root, 'assets/sim.wasm')));
 /** Mirrors `scripted` in super/tools/sim/src/lib.rs. */
 const scripted = (tick, k) => {
   const n = Math.imul(tick >> 3, 2654435761) + k >>> 0;
-  return { moveX: ((n >>> 3) % 5 - 2) / 2, moveZ: ((n >>> 9) % 5 - 2) / 2, touch: (n >>> 13) % 3 === 0, dodge: (n >>> 17) % 7 === 0, burst: (n >>> 21) % 9 === 0, awaken: (n >>> 24) % 5 === 0 };
+  return { moveX: ((n >>> 3) % 5 - 2) / 2, moveZ: ((n >>> 9) % 5 - 2) / 2, attack: (n >>> 13) % 3 === 0, evade: (n >>> 17) % 7 === 0, awaken: (n >>> 20) % 5 === 0 };
 };
 
 const native = execFileSync('cargo', ['run', '-q', '--release', '-p', 'super-sim-tools', '--bin', 'golden'], { cwd: path.join(root, 'sim'), encoding: 'utf8' })
@@ -23,14 +23,14 @@ const native = execFileSync('cargo', ['run', '-q', '--release', '-p', 'super-sim
 
 let ticks = 0;
 for (const [seed, hash] of native) {
-  const raid = new Raid(module, { seed, difficulty: ['easy', 'normal', 'hard'][seed % 3], humanSide: 0, humanSlot: 0, mode: 'match', raiderSkill: 'expert' });
+  const raid = new Raid(module, { seed, difficulty: ['easy', 'normal', 'hard'][seed % 3], humanSide: 0, humanSlot: 0, mode: 'match', defenders: 7, raiderSkill: 'expert' });
   for (let t = 0; t < 6000; t++, ticks++) {
     const inputs = new Array(14).fill(null);
     if (seed % 2) inputs[0] = scripted(t, 1), inputs[9] = scripted(t, 2);
     raid.stepAll(inputs);
   }
   assert.equal(raid.hash, hash, `seed ${seed} differs between wasm and native`);
-  const idle = { moveX: 0, moveZ: 0, touch: false, dodge: false };
+  const idle = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
   raid.step(idle);
   const saved = raid.snapshot();
   const there = raid.hash;
@@ -48,8 +48,8 @@ for (const [seed, hash] of native) {
 }
 console.log(`${native.length} matches agree over ${ticks} ticks`);
 
-const raid = new Raid(module, { seed: 5, difficulty: 'normal', humanSide: -1, humanSlot: 0, mode: 'match' });
-const idle = { moveX: 0, moveZ: 0, touch: false, dodge: false };
+const raid = new Raid(module, { seed: 5, difficulty: 'normal', humanSide: -1, humanSlot: 0, mode: 'match', defenders: 7 });
+const idle = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
 const start = performance.now();
 let n = 0;
 while (raid.view.phase !== 'over' && n < 60000) raid.step(idle), n++;

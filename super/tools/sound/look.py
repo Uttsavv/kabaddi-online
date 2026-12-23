@@ -12,7 +12,7 @@ import numpy as np
 from scipy.io import wavfile
 from scipy import signal
 
-COLOUR = {'hits': '#ff5050', 'voice': '#ffe14d', 'others': '#ff9d2e', 'crowd': '#5ad1ff', 'desk': '#b6ff6b'}
+COLOUR = {'hits': '#ff5050', 'voice': '#ffe14d', 'others': '#ff9d2e', 'crowd': '#5ad1ff', 'heart': '#ff4fd8', 'desk': '#b6ff6b'}
 
 
 def run(path, out):
