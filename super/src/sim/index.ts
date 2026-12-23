@@ -312,6 +312,7 @@ export class Raid {
       this.seat = v.raider;
       return;
     }
+    if (v.phase !== 'intro' && v.phase !== 'raid') return;
     const current = v.phase === 'intro' ? humanSide * TEAM + humanSlot : this.seat;
     this.seat = this.sim.seat(this.session, humanSide, current);
   }

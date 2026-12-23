@@ -302,7 +302,7 @@ export class Hud {
     } else if (!knows('grab')) {
       say = near ? 'Tap Grab when they reach or turn' : !v.tags && Math.abs(r.x) < SHALLOW ? 'Hold back. Let them come in' : 'Move close to the raider';
       if (near && v.open > 0.3) ask = 'attack';
-    } else if (!knows('block')) { say = 'Tap Block to cut off their way home'; if (v.tags) ask = 'evade'; }
+    } else if (v.tags && !knows('block')) { say = 'Tap Block to cut off their way home'; ask = 'evade'; }
     if (!say && raiding && v.phase === 'raid' && v.doOrDie && !v.tags && !v.bonusTaken) say = 'Touch someone or you are out';
     for (const b of ['attack', 'evade'] as const) this.pads[b].classList.toggle('ask', ask === b);
     if (this.callUntil) say = '';

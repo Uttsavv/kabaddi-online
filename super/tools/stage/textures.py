@@ -188,7 +188,7 @@ def slab(dr, x, y, w, h, skew, fill): dr.polygon([(x + skew, y), (x + w + skew, 
 
 
 BRANDS = [('VAYUKA', 'RUN THE WIND', (12, 14, 22), (255, 106, 26), (255, 235, 214)), ('DHRUVON', 'HOLD YOUR GROUND', (6, 40, 62), (62, 224, 255), (235, 252, 255)),
-          ('MITTIVO', 'EARTH MADE', (120, 26, 14), (255, 190, 70), (255, 240, 220)), ('OJASRA', 'ONE MORE BREATH', (16, 12, 40), (170, 110, 255), (240, 232, 255)),
+          ('MITTIVO', 'EARTH MADE', (120, 26, 14), (255, 190, 70), (255, 240, 220)), ('OJASRA', 'ONE MORE BREATH', (6, 30, 22), (84, 206, 134), (232, 250, 240)),
           ('KABADDI ONLINE', 'RAID. TOUCH. RUN.', (8, 8, 12), (255, 84, 20), (255, 255, 255)), ('ZORANTI', 'STEEL FOR LIFE', (222, 226, 232), (14, 40, 120), (12, 20, 40))]
 sg = Image.new('RGB', (2048, 2048)); d = ImageDraw.Draw(sg)
 for i, (nm, tag, bg, ac, fg) in enumerate(BRANDS):
@@ -206,7 +206,7 @@ atl = (np.clip(atlas, 0, 1) * 255).astype(np.uint8)
 def stamp(idx, size, pos, colour, rot=0):
     r, c = divmod(idx, 4); m = Image.fromarray(atl[r * S:(r + 1) * S, c * S:(c + 1) * S, 0]).resize(size, Image.LANCZOS).rotate(rot, expand=True)
     sg.paste(Image.new('RGB', m.size, colour), pos, m)
-for i, (bg, ac, big, small) in enumerate([((20, 5, 2), (255, 92, 20), 'RAID', 'CROSS THE LINE'), ((2, 14, 26), (40, 210, 255), 'HOLD', 'SEVEN AS ONE'), ((14, 4, 30), (150, 80, 255), 'BREATHE', 'KABADDI KABADDI'), ((28, 16, 0), (255, 190, 60), 'TOUCH', 'EVERY POINT IS EARNED')]):
+for i, (bg, ac, big, small) in enumerate([((20, 5, 2), (255, 92, 20), 'RAID', 'CROSS THE LINE'), ((2, 14, 26), (40, 210, 255), 'HOLD', 'SEVEN AS ONE'), ((16, 18, 24), (196, 206, 224), 'DODGE', 'FIND THE GAP'), ((28, 16, 0), (255, 190, 60), 'TOUCH', 'EVERY POINT IS EARNED')]):
     x, y = (i % 2) * 1024, 1024 + (i // 2) * 512; d.rectangle([x, y, x + 1024, y + 512], fill=bg)
     g = np.zeros((512, 1024, 3)); Yg, Xg = np.mgrid[0:512, 0:1024]; g += np.array(bg) + (np.array(ac) - bg) * (.45 * np.exp(-((Xg - 512) ** 2 / 9e4 + (Yg - 280) ** 2 / 2.4e4)))[..., None]
     sg.paste(Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)), (x, y)); stamp(0, (1000, 420), (x + 10, y + 50), tuple(int(v * .75) for v in ac))
