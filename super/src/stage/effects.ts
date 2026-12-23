@@ -110,7 +110,7 @@ export class Effects {
     d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
   }
 
-  private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.3): void {
+  private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.15): void {
     for (let i = 0; i < n; i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a);
       const o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x + c * 0.12, 0.1, z + s * 0.12, size * this.r(0.6, 1.1), this.r(0.45, 0.95), c * v + dx, this.r(0.1, 0.5), s * v + dz, this.r(0, 6.28), this.r(-0.8, 0.8));
@@ -327,7 +327,7 @@ export class Effects {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
       if (w[f + 1]! < 0.13) {
         t.stepAt = now + 0.17;
-        this.dust(w[f]!, w[f + 2]!, p.raider ? 2 : 1, 0.5, 0.11 + 0.014 * speed, -p.vx * 0.16, -p.vz * 0.16, 0.24);
+        this.dust(w[f]!, w[f + 2]!, p.raider ? 2 : 1, 0.5, 0.11 + 0.014 * speed, -p.vx * 0.16, -p.vz * 0.16, 0.12);
         if (p.raider && speed > 5.5) this.p.emit(K.step, WHITE, w[f]!, 0.015, w[f + 2]!, 0.2, 0.3, 0, 0, 0, Math.atan2(-p.vz, -p.vx));
       }
     }
