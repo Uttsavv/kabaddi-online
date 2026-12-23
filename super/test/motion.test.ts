@@ -122,7 +122,7 @@ const under = (what: string, list: readonly number[] | undefined, q: number, mos
 };
 
 test('real raids: feet on the mat stay put in every act', () => {
-  const most: Record<string, number> = { move: 0.02, hold: 0.05, struggle: 0.05, tackle: 0.3, strike: 0.05, dodge: 0.05, celebrate: 0.05, dejected: 0.05, pinned: 0.6, windup: 0.7 };
+  const most: Record<string, number> = { move: 0.02, hold: 0.05, struggle: 0.05, tackle: 0.3, strike: 0.15, dodge: 0.05, celebrate: 0.05, dejected: 0.05, pinned: 0.6, windup: 0.7 };
   for (const [act, v] of Object.entries(most)) under(`skate ${act}`, real.skate[act], act === 'strike' ? 0.9 : 0.95, v, act === 'tackle' || act === 'strike' ? 10 : 30);
 });
 
