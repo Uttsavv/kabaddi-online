@@ -333,9 +333,9 @@ export class Director {
       let want = 0;
       if (near && q !== s && Math.hypot(ex, ez) < run + 0.3) {
         const body = across - Math.max(0, along - run) * 9;
-        // A man at grips with him, or about to be, stays whole: thinned, the hands would land on nothing.
-        const meets = Math.hypot(q.x - s.x, q.z - s.z) < MEETS || CONTACT.has(q.act);
-        want = Math.max(smooth(CHASE.clear, 0.9, Math.hypot(ex, ez)), !meets && along > 0 && along < run - 0.45 && q.act !== 'hold' ? smooth(0.7, 0.4, body) * smooth(-0.2, 0.2, q.y + stature(q) - 0.9) * 0.9 : 0);
+        // The raider, and a man at grips or about to be, stays whole: thinned, the hands would land on nothing.
+        const meets = q === r || Math.hypot(q.x - s.x, q.z - s.z) < MEETS || CONTACT.has(q.act);
+        want = Math.max(smooth(CHASE.clear, 0.9, Math.hypot(ex, ez)), !meets && along > 0 && along < run - 0.45 ? smooth(0.7, 0.4, body) * smooth(-0.2, 0.2, q.y + stature(q) - 0.9) * 0.9 : 0);
       } else if (!near && q !== s && along > 0.1 && along < run - 0.25) {
         const ray = p.y + (chest - p.y) * (along / run);
         if (this.shot) want = Math.max(smooth(1.6, 0.9, Math.hypot(ex, ez)), along < run - 0.8 ? smooth(0.8, 0.45, across) : 0);
