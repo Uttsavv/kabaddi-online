@@ -56,6 +56,7 @@ impl Drill {
             stick: v2(-1.0, 0.0),
             touch: s.r().act == Act::Struggle && s.tick % 16 < 4,
             dodge: false,
+            ..Input::default()
         };
         if s.r().act == Act::Struggle || s.stake() > 0 || s.time > 22.0 {
             return home;
@@ -71,6 +72,7 @@ impl Drill {
                 stick,
                 touch: d.pressed > 0,
                 dodge: false,
+                ..Input::default()
             }
         };
         if bait {
@@ -145,6 +147,7 @@ impl Drill {
             stick: to(v2(4.7, self.side * 4.2)),
             touch: false,
             dodge: plan == Plan::Dubki && coming && s.tick % 8 < 4,
+            ..Input::default()
         }
     }
 }

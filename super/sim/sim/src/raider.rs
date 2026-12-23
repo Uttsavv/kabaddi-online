@@ -56,7 +56,10 @@ impl World {
         let sees = d.facing().dot(gap.norm_or(d.facing())) > 0.2;
         // A man already going for him will take hold of the hand that touches him.
         if matches!(d.act, Act::Windup | Act::Tackle) {
-            return 0.3;
+            return if self.r().burst_t > 0.0 || self.r().rushed { 0.12 } else { 0.3 };
+        }
+        if d.burst_t > 0.0 || d.open_t > 0.0 {
+            return 1.0;
         }
         // A person who is already stepping away from the hand may get out of its reach; standing there he will not.
         if d.human && d.act == Act::Move && sees && d.vel.dot(gap.norm_or(V2::ZERO)) < -1.0 {
@@ -71,7 +74,8 @@ impl World {
         let (wary, pinned) = if d.baiting { (wary * 1.4, 0.0) } else { (wary, pinned) };
         // The fewer they are, the more court each has to watch.
         let spread = lerp(T.thin, 1.0, (self.active() as f32 - 3.0) / 4.0);
-        1.0 - (T.level(self.config.difficulty).slip * spread * wary * ramp(gap.len(), 0.8, 1.4) * (1.0 - 0.5 * pinned)).min(0.95)
+        let caught_short = if self.r().burst_t > 0.0 || self.r().rushed { T.burst_slip } else { 1.0 };
+        1.0 - (T.level(self.config.difficulty).slip * caught_short * spread * wary * ramp(gap.len(), 0.8, 1.4) * (1.0 - 0.5 * pinned)).min(0.95)
     }
 
     /// Whom a touch thrown now would go for: the man off balance first, then the nearest along his look or the stick.
@@ -87,7 +91,9 @@ impl World {
             let gap = self.p[i].pos - r.pos;
             gap.len() - gap.norm_or(V2::ZERO).dot(wish) * 0.35 - if self.p[i].act == Act::Stagger { 0.6 } else { 0.0 }
         };
-        self.defenders().filter(|&i| self.opening(i) > 0.0 && (self.p[i].pos - r.pos).len() < T.touch_range).min_by(|&a, &b| score(a).total_cmp(&score(b)))
+        self.defenders()
+            .filter(|&i| self.opening(i) > 0.0 && (self.p[i].pos - r.pos).len() < T.touch_range + if r.burst_t > 0.0 { T.burst_reach } else { 0.0 })
+            .min_by(|&a, &b| score(a).total_cmp(&score(b)))
     }
 
     pub fn mark_now(&self) -> i8 {
@@ -112,7 +118,8 @@ impl World {
         let f = r.facing();
         let right = gap.dot(f.right()) > 0.0;
         let behind = gap.norm_or(f).dot(f) < -0.35;
-        match (gap.len() > T.kick_from || behind, right) {
+        let sprints = r.vel.len() > T.kick_pace;
+        match (gap.len() > T.kick_from && !sprints || behind, right) {
             (true, true) => Limb::FootR,
             (true, false) => Limb::FootL,
             (false, true) => Limb::HandR,
@@ -130,6 +137,7 @@ impl Sim {
         let r = self.rm();
         r.act_t += dt;
         r.safe_t = (r.safe_t - dt).max(0.0);
+        r.open_t = (r.open_t - dt).max(0.0);
         if matches!(r.act, Act::Move | Act::Strike | Act::Feint) {
             r.stamina = sat(r.stamina + T.stamina_regen * dt);
         }
@@ -138,8 +146,9 @@ impl Sim {
             return;
         }
         match self.r().act {
+            Act::Move if self.r().burst_t > 0.0 => self.burst_step(dt),
             Act::Move => {
-                if !self.raider_choices() {
+                if self.r().open_t > 0.0 || !self.raider_choices() {
                     self.raider_run(input.stick, dt);
                 }
             }
@@ -209,12 +218,13 @@ impl Sim {
             T.prowl
         };
         let ahead = if self.r().human && !guided { self.chest(stick) } else { self.eyes() };
+        let pace = self.pace(self.w.raider as usize);
         let r = self.rm();
         r.home_t = if homeward { r.home_t + dt } else { 0.0 };
         // A short pull back is a step back with his eyes on them; holding it turns him round. Once he runs he may bend his run either way.
         r.running = if r.running { push > 0.5 && stick.x < 0.35 * push } else { r.home_t > T.turn_home };
         let (gait, face) = if r.running { (T.sprint, stick.yaw()) } else { (prowl, ahead) };
-        locomote(r, stick, face, &gait, 9.0, dt);
+        locomote(r, stick, face, &gait.times(pace), 9.0, dt);
         let mut lean = 0.0f32;
         if line - r.pos.z.abs() < WALL + 0.06 {
             lean = stick.z * r.pos.z.signum();
@@ -282,9 +292,27 @@ impl Sim {
         yaw.clamp(-1.5, 1.5)
     }
 
+    /// A dash runs on until a touch or a dodge comes out of it.
+    fn burst_step(&mut self, dt: f32) {
+        if self.r().buf_dodge > 0 {
+            let clean = self.r().burst_t <= T.burst_dodge;
+            self.rm().burst_t = 0.0;
+            self.start_dodge(clean);
+        } else if self.r().buf_touch > 0 && self.touchable().is_some() {
+            self.raider_choices();
+        } else {
+            self.burst_run(self.w.raider as usize, dt);
+            self.glide(dt);
+        }
+    }
+
     fn raider_choices(&mut self) -> bool {
         if self.r().buf_dodge > 0 {
-            self.start_dodge();
+            self.start_dodge(false);
+            return true;
+        }
+        if self.may_burst(self.w.raider as usize) {
+            self.start_burst(self.w.raider as usize);
             return true;
         }
         if self.r().buf_touch == 0 {
@@ -302,6 +330,8 @@ impl Sim {
         r.home_t = 0.0;
         r.dir = aim;
         r.limb = limb;
+        r.rushed = r.burst_t > 0.0;
+        r.burst_t = 0.0;
         r.target = target.map_or(NOBODY, |t| t as i8);
         if target.is_some() {
             r.start(Act::Strike, T.touch_startup + T.touch_active + T.touch_recover[1], T.touch_startup);
@@ -330,7 +360,7 @@ impl Sim {
             }
             let r = self.rm();
             r.live = true;
-            r.travel = T.touch_range - T.hand_reach + 0.1;
+            r.travel = T.touch_range - T.hand_reach + if r.rushed { 0.1 + T.burst_reach } else { 0.1 };
             let r = *self.r();
             self.emit(Event { kind: EventKind::Strike, actor: r.id as i8, target: r.target, limb: r.limb, power: 0.5, pos: r.pos, dir: r.dir, ..Event::default() });
         }
@@ -345,7 +375,11 @@ impl Sim {
             self.glide(dt);
             let gap = self.p[target].pos - self.r().pos;
             let slipped = self.opening(target) == 0.0 || self.guided() && self.led();
-            if gap.len() < reach_of(self.r().limb) + 0.05 && !slipped {
+            let touched = gap.len() < reach_of(self.r().limb) + 0.05 && !slipped;
+            // He ran straight at a man who was coming to meet him: the hand is taken.
+            if touched && self.r().rushed && matches!(self.p[target].act, Act::Windup | Act::Tackle) && !self.w.rng.chance(self.opening(target)) {
+                self.grab(target);
+            } else if touched {
                 self.tag(target);
                 let r = self.rm();
                 r.hit = true;
@@ -357,8 +391,11 @@ impl Sim {
                 let r = self.rm();
                 r.live = false;
                 r.act_hit = r.act_t;
-                r.act_span = r.act_t + T.touch_recover[1];
+                r.act_span = r.act_t + T.touch_recover[1] + if r.rushed { 0.2 } else { 0.0 };
                 r.vel = r.dir * 1.6;
+                if self.p[target].human && self.p[target].act == Act::Dodge {
+                    self.stoke(target, T.fire[7]);
+                }
             }
             return;
         }
@@ -368,6 +405,7 @@ impl Sim {
         let done = r.act_t >= r.act_span || r.hit && after > 0.08 && input.stick.len() > 0.4;
         if done || r.buf_dodge > 0 && after > if r.hit { 0.04 } else { 0.25 } {
             r.travel = 0.0;
+            r.rushed = false;
             r.go(Act::Move);
             // The turn for home starts the moment the touch lands.
             r.home_t = if r.wish.x < -0.4 { T.turn_home } else { 0.0 };
@@ -381,6 +419,8 @@ impl Sim {
         let dir = (self.p[i].pos - r.pos).norm_or(r.facing());
         self.touch(i);
         self.hands += 1;
+        let deep = if r.pos.x > T.court.baulk { T.fire[2] } else { 0.0 };
+        self.stoke(r.id as usize, T.fire[1] + deep + if r.rushed { T.fire[3] } else { 0.0 });
         let y = if matches!(r.limb, Limb::HandL | Limb::HandR) { 1.2 } else { 0.7 };
         let combo = self.hands;
         self.hit_stop(T.stop_touch);
@@ -412,7 +452,8 @@ impl Sim {
         self.emit(e);
     }
 
-    fn start_dodge(&mut self) {
+    /// `clean` when it comes out of the end of a dash.
+    fn start_dodge(&mut self, clean: bool) {
         let r = *self.r();
         let stick = r.wish;
         let steering = stick.len() > 0.3;
@@ -450,14 +491,14 @@ impl Sim {
             let along = if r.pos.x < 2.6 { 1.0 } else { -1.0 };
             dir = v2(if dir.x.abs() < 0.2 { along } else { dir.x }, dir.z * 0.1).norm_or(v2(-1.0, 0.0));
         }
-        let fresh = r.stamina >= T.dodge_stamina * 0.8;
+        let fresh = clean || r.stamina >= T.dodge_stamina * 0.8;
         let shape = dodge_shape(act);
-        let perfect = fresh && threat.is_some_and(|t| t.eta <= T.level(self.config.difficulty).perfect);
+        let perfect = fresh && threat.is_some_and(|t| t.eta <= T.level(self.config.difficulty).perfect * if self.awake(self.w.raider as usize) { T.awake_perfect } else { 1.0 });
         let r = self.rm();
         r.buf_dodge = 0;
         r.lean = 0.0;
         r.stamina = (r.stamina
-            - if perfect {
+            - if perfect || clean {
                 0.0
             } else if threat.is_some() {
                 T.dodge_stamina
@@ -473,7 +514,7 @@ impl Sim {
         r.safe_t = if lesson {
             1.0
         } else if fresh {
-            shape.safe
+            if clean { shape.safe.max(T.burst.safe) } else { shape.safe }
         } else {
             0.0
         };
@@ -487,6 +528,11 @@ impl Sim {
             && (perfect || lesson)
         {
             self.p[t.from].sprawl = true;
+            if clean {
+                self.wrong_foot(t.from);
+            }
+            let me = self.raider as usize;
+            self.stoke(me, T.fire[0]);
             self.slow = T.slow_ticks;
             self.slow_flow = T.slow_flow;
             self.slow_pace = T.slow_pace;
@@ -526,6 +572,7 @@ fn dodge_shape(act: Act) -> Evade {
 
 /// He jumps out of reach of a hand: a set man because he sees it coming, a person because he thinks it is.
 pub(crate) fn hop_back(p: &mut Player, from: V2) {
+    p.burst_t = 0.0;
     let away = (p.pos - from).norm_or(v2(1.0, 0.0));
     p.dir = if p.human && p.wish.len() > 0.3 { p.wish.norm_or(away) } else { away };
     p.buf_dodge = 0;

@@ -5,7 +5,7 @@ use super_sim::view::{self, VIEW_LEN};
 use super_sim::world::*;
 use super_sim::{Config, Input};
 
-const STILL: [Option<Input>; PLAYERS] = [Some(Input { stick: V2::ZERO, touch: false, dodge: false }); PLAYERS];
+const STILL: [Option<Input>; PLAYERS] = [Some(Input { stick: V2::ZERO, touch: false, dodge: false, burst: false, awaken: false }); PLAYERS];
 const ROBOTS: [Option<Input>; PLAYERS] = [None; PLAYERS];
 
 /// The first `men` slots to stay on as a team thins out.
@@ -373,7 +373,7 @@ fn a_man_who_falls_for_a_feint_cannot_slip_the_next_touch() {
         fell += 1;
         for t in 0..20 {
             let to = s.p[i].pos - s.r().pos;
-            inputs[0] = Some(Input { stick: to.norm_or(V2::ZERO), touch: t > 4 && t < 8, dodge: false });
+            inputs[0] = Some(Input { stick: to.norm_or(V2::ZERO), touch: t > 4 && t < 8, ..Input::default() });
             s.step(&inputs);
         }
         touched += s.p[i].touched as u32;
@@ -604,7 +604,7 @@ fn hammering_every_button_cannot_strand_the_guided_raid() {
         }
         let mut inputs = ROBOTS;
         let stick = if stage == Lesson::Home { v2(-1.0, 0.0) } else { V2::from_yaw(n as f32 * 0.013) + v2(0.35, 0.0) };
-        inputs[0] = Some(Input { stick, touch: n % 14 < 3, dodge: n % 90 < 3 });
+        inputs[0] = Some(Input { stick, touch: n % 14 < 3, dodge: n % 90 < 3, ..Input::default() });
         let events = run(&mut s, &inputs, 1);
         if has(&events, EventKind::Perfect) && stage == Lesson::Tackle {
             stage = Lesson::Home;
@@ -778,7 +778,7 @@ fn a_dodge_in_the_last_moment_is_free_and_an_idle_one_is_not() {
     cross(&mut s);
     put(&mut s, 0, v2(3.0, 0.0));
     let mut press = STILL;
-    press[0] = Some(Input { stick: V2::ZERO, touch: false, dodge: true });
+    press[0] = Some(Input { dodge: true, ..Input::default() });
     let full = s.r().stamina;
     s.step(&press);
     assert!(full - s.r().stamina > T.dodge_stamina * 0.9);
@@ -795,4 +795,93 @@ fn a_dodge_in_the_last_moment_is_free_and_an_idle_one_is_not() {
         }
     }
     assert!(free > 0);
+}
+
+fn dash(way: V2) -> [Option<Input>; PLAYERS] {
+    let mut inputs = STILL;
+    inputs[0] = Some(Input { stick: way, burst: true, ..Input::default() });
+    inputs
+}
+
+#[test]
+fn a_dash_covers_ground_burns_breath_and_leaves_him_open() {
+    let mut s = quiet(Mode::Raid, 1);
+    cross(&mut s);
+    put(&mut s, 7, v2(7.0, -4.0));
+    put(&mut s, 0, v2(1.5, 0.0));
+    let (from, breath) = (s.p[0].pos, s.breath);
+    s.step(&dash(v2(1.0, 0.0)));
+    run(&mut s, &hold(0, v2(1.0, 0.0)), 17);
+    assert!(s.p[0].pos.x - from.x > 2.3, "{}", s.p[0].pos.x);
+    assert!(breath - s.breath > T.burst_breath);
+    assert!(s.p[0].open_t > 0.0);
+    let events = run(&mut s, &press(0, true, true), 10);
+    assert!(!has(&events, EventKind::Dodge) && !has(&events, EventKind::Feint), "nothing comes out of him while he is off balance");
+}
+
+#[test]
+fn only_a_dodge_at_the_end_of_a_dash_is_safe_once_he_is_tired() {
+    let safe = |wait: usize| {
+        let mut s = quiet(Mode::Raid, 1);
+        cross(&mut s);
+        put(&mut s, 7, v2(7.0, -4.0));
+        put(&mut s, 0, v2(1.5, 0.0));
+        s.w.p[0].stamina = 0.22;
+        s.step(&dash(v2(1.0, 0.0)));
+        run(&mut s, &hold(0, v2(1.0, 0.0)), wait);
+        let events = run(&mut s, &press(0, false, true), 1);
+        assert!(has(&events, EventKind::Dodge));
+        s.p[0].safe_t > 0.0
+    };
+    assert!(!safe(3) && safe(12));
+}
+
+#[test]
+fn a_touch_out_of_a_dash_reaches_farther() {
+    let lands = |burst: bool| {
+        let mut s = quiet(Mode::Raid, 1);
+        cross(&mut s);
+        put(&mut s, 0, v2(2.5, 0.0));
+        put(&mut s, 7, v2(2.5 + T.touch_range + 0.3, 0.0));
+        let mut go = hold(0, v2(1.0, 0.0));
+        go[0] = go[0].map(|i| Input { burst, touch: false, ..i });
+        s.step(&go);
+        go[0] = go[0].map(|i| Input { touch: true, ..i });
+        has(&run(&mut s, &go, 20), EventKind::Tag)
+    };
+    assert!(lands(true) && !lands(false));
+}
+
+#[test]
+fn awakening_is_earned_burns_breath_twice_as_fast_and_wears_him_out() {
+    let mut s = quiet(Mode::Raid, 1);
+    cross(&mut s);
+    put(&mut s, 7, v2(7.0, -4.0));
+    let mut wake = STILL;
+    wake[0] = Some(Input { awaken: true, ..Input::default() });
+    s.step(&wake);
+    assert!(!s.p.iter().any(|_| s.awake_t > 0.0), "not before it is full");
+    s.step(&STILL);
+    s.w.fire[0] = 1.0;
+    s.step(&wake);
+    assert!(s.awake_t > 0.0 && s.fire[0] == 0.0);
+    let breath = s.breath;
+    run(&mut s, &STILL, 60);
+    assert!((breath - s.breath - T.awake_breath).abs() < 0.1);
+    run(&mut s, &STILL, 250);
+    assert!(s.weary_t > 0.0 && s.p[0].stamina == 0.0);
+    assert!(!has(&run(&mut s, &dash(v2(1.0, 0.0)), 1), EventKind::Burst), "too worn out to dash");
+    run(&mut s, &STILL, 200);
+    assert!(s.awake == NOBODY && s.p[0].stamina > 0.0);
+}
+
+#[test]
+fn a_person_who_pushes_over_a_line_in_defence_is_out() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 7, v2(4.0, 4.6));
+    let push = hold(7, v2(0.0, 1.0));
+    assert!(!has(&run(&mut s, &push, 30), EventKind::Stray));
+    assert!(has(&run(&mut s, &push, 60), EventKind::Stray));
+    assert!(s.p[7].spent && s.stake() == 1);
 }

@@ -80,6 +80,9 @@ impl Sim {
         w.hands = 0;
         w.grip = 0.0;
         w.points = 0;
+        w.awake = NOBODY;
+        w.awake_t = 0.0;
+        w.weary_t = 0.0;
         w.do_or_die = w.empties[side as usize] >= 2;
         let mats = [w.mat(0), w.mat(1)];
         let on = |s: usize, slot: usize| mats[s] >> slot & 1 == 1;
@@ -209,7 +212,8 @@ impl Sim {
         let held = r.act == Act::Struggle;
         let guided = self.guided();
         if !guided || self.lesson == Lesson::Home {
-            self.breath = (self.breath - lead_dt).max(0.0);
+            let burn = if self.awake(self.w.raider as usize) { T.awake_breath } else { 1.0 };
+            self.breath = (self.breath - lead_dt * burn).max(0.0);
         }
         self.deepest = self.deepest.max(r.pos.x);
         if !self.crossed && r.pos.x > 0.15 {
@@ -226,6 +230,7 @@ impl Sim {
         }
         if !self.bonus && self.bonus_t > T.bonus_hold {
             self.bonus = true;
+            self.stoke(r.id as usize, T.fire[4]);
             self.note(EventKind::Bonus);
         }
 
@@ -236,7 +241,9 @@ impl Sim {
                 let dir = p.dir;
                 p.stand_down(dir);
                 if !p.touched {
+                    let e = Event { kind: EventKind::Stray, actor: i as i8, target: NOBODY, pos: p.pos, ..Event::default() };
                     self.strays |= 1 << (i % TEAM);
+                    self.emit(e);
                 }
             }
         }

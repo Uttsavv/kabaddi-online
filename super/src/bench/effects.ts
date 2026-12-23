@@ -73,6 +73,18 @@ export const EFFECTS: readonly Effect[] = [
       .at(0.84, () => { s.flow = 1; });
     return { focus: 0, length: 1.9 };
   }) },
+  { id: 'burst', name: 'Dash', group: 'Touch', note: 'Streaks on the mat behind him and two short afterimages. He is off balance once it is over.', script: make((s, say) => {
+    const r = s.add(2, 0, 0, true);
+    s.add(6, 0.2, Math.PI, false, watch(r));
+    s.at(0.5, () => { s.evade(r, 'dodge', 0, 1); say({ kind: 'burst', actor: 0, x: r.x, z: r.z }); });
+    return { focus: 0, length: 1.6 };
+  }) },
+  { id: 'awaken', name: 'Awaken', group: 'Touch', note: 'Rings and embers from the mat, then light round him for as long as it lasts.', script: make((s, say) => {
+    const r = s.add(2.6, 0, 0, true);
+    s.add(5.6, 0.2, Math.PI, false, watch(r));
+    s.at(0.5, () => { say({ kind: 'awaken', actor: 0, x: r.x, z: r.z }); });
+    return { focus: 0, length: 2 };
+  }) },
   { id: 'grab', name: 'Grab', group: 'Tackle', note: 'A dull spark and dust, and the camera closes in.', script: SCENES.grab_waist },
   { id: 'miss', name: 'Dive that misses', group: 'Tackle', note: 'He skids: a dark scuff and dust.', script: SCENES.miss_ankle },
   { id: 'free', name: 'Breaks free', group: 'Tackle', note: 'Dust as they lose him, and a body hits the mat.', script: SCENES.shake },
@@ -86,5 +98,5 @@ export const EFFECTS: readonly Effect[] = [
 /** Which effect shows each game event, or null for one that only has a sound. A new event does not compile until it is listed. */
 export const SHOWS: Record<Kind, string | null> = {
   feint: null, dodge: 'cut', leapOver: 'hop', dubki: 'dubki', crossedMidline: 'lines', baulk: 'lines', bonus: 'bonus', strike: 'touch', tag: 'touch', perfect: 'clean', telegraph: 'warning', tackleMiss: 'miss',
-  grab: 'grab', breakFree: 'free', land: 'free', play: null, raidEnd: 'home',
+  grab: 'grab', breakFree: 'free', land: 'free', play: null, raidEnd: 'home', burst: 'burst', awaken: 'awaken', stray: null,
 };

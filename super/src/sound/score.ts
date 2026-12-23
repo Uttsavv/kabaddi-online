@@ -125,6 +125,22 @@ export class Score {
       this.m.play(this.one(CLOTH), 'body', 0.55, 1.1);
       this.m.play(this.one(SQUEAK), 'body', 0.45, this.vary(0.1));
     },
+    burst: () => {
+      this.m.play(this.one(SQUEAK), 'body', 0.6, 1.1);
+      this.m.play(this.one(REACH), 'body', 0.9, 0.75);
+      this.m.play(this.one(EFFORT), 'voice', 0.6, 1.05);
+    },
+    awaken: (e, raid) => {
+      this.m.play('sting', 'music', 0.6, 1.15);
+      this.m.play(this.one(STRAIN), 'voice', 0.9, 0.9);
+      this.m.play(this.one(LAND), 'hits', 0.7, 0.7);
+      if (home(raid) === raid.players[e.actor].side) this.cheer(this.one(ROAR), 0.9, 0.5);
+      else this.cheer('gasp', 0.8, 0.3);
+    },
+    stray: (e, raid) => {
+      this.m.play('whistle', 'desk', 0.4, 1.1);
+      this.cheer(home(raid) === raid.players[e.actor].side ? 'aww' : this.one(ROAR), 0.7, 0.2);
+    },
     leapOver: () => {
       this.m.play(this.one(EFFORT), 'voice', 0.5, 1.05);
       this.ohh(0.8);

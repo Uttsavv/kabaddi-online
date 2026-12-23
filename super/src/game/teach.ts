@@ -1,6 +1,7 @@
 import { COURT } from '../contract.ts';
 import type { GameEvent, PlayerView } from '../contract.ts';
 import type { LessonStep, SimView } from '../sim/index.ts';
+import { wobbly } from './hud.ts';
 import { save, settings } from './settings.ts';
 
 type Part = 'walk' | 'cross' | 'baulk' | 'feint' | 'touch' | 'out' | 'dodge' | 'home' | 'done';
@@ -58,6 +59,9 @@ const HINTS = {
   dash: 'He wants to push you over the side line. Come inside.',
   gate: 'They are shutting the way home. Go now, round the end.',
   box: 'Three or fewer left: if they catch you, it is worth 2.',
+  awaken: 'You are on fire. {awaken} for five seconds of speed, but you are worn out after.',
+  burst: 'He is off balance! {burst} in and touch him.',
+  slip: 'A set man meets a dash. {burst} at him, then {dodge} as he comes.',
   doOrDie: 'Do-or-die: two empty raids, so this one must score.',
 } as const;
 type Hint = keyof typeof HINTS;
@@ -76,6 +80,9 @@ export class Coach {
     const deep = me.x * (v.raidingSide ? -1 : 1);
     if (v.doOrDie) this.show('doOrDie');
     if (v.time < 3) this.show('first');
+    if (v.fire >= 1) this.show('awaken');
+    if (v.players.some((p) => wobbly(p) && Math.hypot(p.x - me.x, p.z - me.z) < 4)) this.show('burst');
+    if (settings.hints.burst && v.crossedBaulk && !v.tags && v.time > 5) this.show('slip');
     if (v.play !== 'shape' && deep > 0) this.show(v.play);
     if (v.bonusOn && !v.bonusTaken && !v.tags && deep > COURT.baulk - 1) this.show('bonus');
   }

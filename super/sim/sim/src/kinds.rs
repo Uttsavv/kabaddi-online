@@ -23,6 +23,7 @@ codes! {
         Feint = "feint", Dodge = "dodge", LeapOver = "leapOver", Dubki = "dubki", CrossedMidline = "crossedMidline", Baulk = "baulk", Bonus = "bonus",
         Strike = "strike", Tag = "tag", Perfect = "perfect", Telegraph = "telegraph", TackleMiss = "tackleMiss", Grab = "grab", BreakFree = "breakFree",
         Land = "land", Play = "play", RaidEnd = "raidEnd",
+        Burst = "burst", Awaken = "awaken", Stray = "stray",
     }
 }
 
@@ -48,6 +49,8 @@ pub struct Input {
     pub stick: V2,
     pub touch: bool,
     pub dodge: bool,
+    pub burst: bool,
+    pub awaken: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

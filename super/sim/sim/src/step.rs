@@ -50,6 +50,10 @@ impl Sim {
                 None if self.p[i].side != self.raiding => self.defender_think(i, dt),
                 None => Input::default(),
             };
+            if input.awaken && !self.p[i].was_awaken {
+                self.awaken(i);
+            }
+            self.p[i].was_awaken = input.awaken;
             latch(&mut self.p[i], &input, frozen);
             if self.p[i].raider {
                 self.raider_act(&input, lead_dt);
@@ -59,6 +63,7 @@ impl Sim {
                 self.teammate_act(i, dt);
             }
         }
+        self.awake_step(lead_dt);
         self.pile_step(dt);
         self.bodies();
         self.hold_hands();
@@ -97,7 +102,14 @@ impl Sim {
         }
         w.seen_acc -= 1.0;
         let r = w.r();
-        let g = Glimpse { pos: r.pos, vel: r.vel, yaw: r.yaw, act: r.act, open: r.act == Act::Strike && !r.live && !r.hit && r.act_t > r.act_hit, running: r.running };
+        let g = Glimpse {
+            pos: r.pos,
+            vel: r.vel,
+            yaw: r.yaw,
+            act: r.act,
+            open: r.open_t > 0.0 || r.act == Act::Strike && !r.live && !r.hit && r.act_t > r.act_hit,
+            running: r.running,
+        };
         w.seen_at = (w.seen_at + 1) % MEMORY as u8;
         w.seen[w.seen_at as usize] = g;
     }
@@ -185,9 +197,11 @@ fn latch(p: &mut Player, input: &Input, frozen: bool) {
     let edge = |now: bool, was: bool, buf: u8| if now && !was { T.buffer_ticks } else { buf.saturating_sub(!frozen as u8) };
     p.buf_touch = edge(input.touch, p.was_touch, p.buf_touch);
     p.buf_dodge = edge(input.dodge, p.was_dodge, p.buf_dodge);
+    p.buf_burst = edge(input.burst, p.was_burst, p.buf_burst);
     p.wish = input.stick;
     p.was_touch = input.touch;
     p.was_dodge = input.dodge;
+    p.was_burst = input.burst;
 }
 
 fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32) -> bool {

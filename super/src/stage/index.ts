@@ -344,6 +344,8 @@ export class Stage {
     p.ghosts.update();
     p.floor.update(raid, poses, dt, this.director.staged !== null);
     p.floor.flush();
+    const man = raid.me !== undefined && raid.me >= 0 ? raid.players[raid.me] : raider;
+    p.arena.bound(raid.lobbiesOpen ?? raid.tags > 0, man?.x ?? 0, man?.z ?? 0, raid.phase === 'raid' && !this.director.staged && man?.onMat ? 1 : 0, dt);
     this.sort(raid, poses);
     p.particles.flush();
     this.screen(raid, raider, pose, dt);

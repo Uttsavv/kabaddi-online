@@ -20,7 +20,7 @@ export const RAID_LENSES = [['game', 'Game'], ['top', 'From above'], ['side', 'S
 export type Lens = (typeof LENSES)[number][0] | (typeof RAID_LENSES)[number][0];
 export const EVENT_NAMES: Record<GameEvent['kind'], string> = {
   feint: 'Feint', dodge: 'Dodge', leapOver: 'Hop', dubki: 'Dubki', crossedMidline: 'Midline', baulk: 'Baulk line', bonus: 'Bonus', strike: 'Reach', tag: 'Touch', perfect: 'Clean beat', telegraph: 'Tackle coming',
-  tackleMiss: 'Tackle misses', grab: 'Grabbed', breakFree: 'Breaks free', land: 'Hits the mat', play: 'Play called', raidEnd: 'Raid over',
+  tackleMiss: 'Tackle misses', grab: 'Grabbed', breakFree: 'Breaks free', land: 'Hits the mat', play: 'Play called', raidEnd: 'Raid over', burst: 'Dash', awaken: 'Awakens', stray: 'Steps off',
 };
 export const eventTone = (k: GameEvent['kind']): string => (k === 'tag' || k === 'bonus' || k === 'raidEnd' ? 'point' : k === 'grab' || k === 'telegraph' ? 'out' : k === 'play' ? 'away' : '');
 

@@ -781,7 +781,7 @@ export class Actor {
     this.feet(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
     if (p.raider) this.bonusStep(raid, p, dt);
-    if (holding) { this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
+    if (holding) { this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.gripLeg = -1; this.gripCross = null; this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     if (!lying) { this.nerve.head(b); this.nerve.hands(b, p, this.theta); }
@@ -960,7 +960,7 @@ export class Actor {
       if (i === this.index || !o.onMat || o.act === 'hold' || (thrown ? !o.raider : o.act === 'blown') || len2(o.x - p.x, o.z - p.z) > 1) continue;
       this.flesh.press(others[i].flesh, out2, 0.015);
     }
-    this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.36); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.36);
+    this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.42); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.42);
     const l = len2(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.48;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }
@@ -1129,8 +1129,9 @@ export class Actor {
     this.pushTurn -= dt;
     const o = grabber >= 0 ? others[grabber].body.p : b.p;
     if (this.pushTurn <= 0 && grabber >= 0) {
-      this.pushSide = (o[J.chest * 3] - b.p[J.chest * 3]) * lx + (o[J.chest * 3 + 2] - b.p[J.chest * 3 + 2]) * lz > 0 ? 0 : 1;
-      this.pushTurn = 0.7;
+      const side = (o[J.chest * 3] - b.p[J.chest * 3]) * lx + (o[J.chest * 3 + 2] - b.p[J.chest * 3 + 2]) * lz;
+      if (Math.abs(side) > 0.12) this.pushSide = side > 0 ? 0 : 1;
+      this.pushTurn = 1.1;
     }
     const low = grabber >= 0 && raid.players[grabber].tackle === 'ankle';
     const home = -headingOf(raid), line = smooth(-this.x * home, 1.7, 0.7) * this.wrestleWeight, lead = 1 - this.pushSide;
@@ -1295,6 +1296,8 @@ export class Actor {
       let ax = this.foot[e * 3] - v0[0], ay = this.foot[e * 3 + 1] - v0[1], az = this.foot[e * 3 + 2] - v0[2];
       if (!this.locked[e]) {
         const px = ax - b.p[t * 3], pz = az - b.p[t * 3 + 2], dy = ay - b.p[t * 3 + 1], flat = len2(px, pz), most = Math.sqrt(Math.max(0.01, b.leg * b.leg * 0.98 - dy * dy));
+        // A foot the leg cannot reach any more comes off the mat with it.
+        if (flat > most + 0.004) { const up = Math.min(0.1, 0.016 + (flat - most) * 0.6); this.foot[e * 3 + 1] += up; ay += up; }
         if (flat > most) { this.foot[e * 3] -= px * (1 - most / flat); this.foot[e * 3 + 2] -= pz * (1 - most / flat); ax = b.p[t * 3] + (px * most) / flat; az = b.p[t * 3 + 2] + (pz * most) / flat; }
       }
       const raise = this.nerve.heel[e];
@@ -1405,7 +1408,11 @@ export class Actor {
   /** Where this holder's two hands belong on the raider, and the shift that brings his chest to them. */
   private gripPoints(o: Body) {
     const g = o.p, wx = g[0] - this.x, wz = g[2] - this.z, l = len2(wx, wz) || 1, dx = wx / l, dz = wz / l, sx = dz, sz = -dx;
-    const near = len2(g[J.calfL * 3] - this.x, g[J.calfL * 3 + 2] - this.z) < len2(g[J.calfR * 3] - this.x, g[J.calfR * 3 + 2] - this.z) ? 0 : 4;
+    const nearer = len2(g[J.calfL * 3] - this.x, g[J.calfL * 3 + 2] - this.z) - len2(g[J.calfR * 3] - this.x, g[J.calfR * 3 + 2] - this.z);
+    // The leg he caught is the leg he keeps, unless it is pulled well out of his reach.
+    if (this.gripLeg < 0) this.gripLeg = nearer < 0 ? 0 : 4;
+    else if ((this.gripLeg ? -nearer : nearer) > 0.35) { this.gripLeg = 4 - this.gripLeg; this.regrip(); }
+    const near = this.gripLeg;
     if (this.role === 'ankle') {
       const a = (J.footL + near) * 3, k = (J.calfL + near) * 3;
       put(0, g[a] + sx * 0.055 + dx * 0.02, lerp(g[a + 1], g[k + 1], 0.12) + 0.03, g[a + 2] + sz * 0.055 + dz * 0.02);
@@ -1419,6 +1426,14 @@ export class Actor {
       put(0, g[j] + sx * r * 0.75 + dx * 0.11, g[j + 1] - 0.02, g[j + 2] + sz * r * 0.75 + dz * 0.11);
       put(1, g[j] - sx * r * 0.75 + dx * 0.11, g[j + 1] + 0.05, g[j + 2] - sz * r * 0.75 + dz * 0.11);
     }
+  }
+
+  private gripLeg = -1;
+  private gripCross: boolean | null = null;
+
+  /** His hands let go and travel to the new place instead of being there at once. */
+  private regrip() {
+    if (this.role === 'ankle' || this.role === 'thigh') { this.holdWeight[0] *= 0.25; this.holdWeight[1] *= 0.25; }
   }
 
   private clinch(raid: RaidView, others: readonly Actor[], dt: number) {
@@ -1464,7 +1479,10 @@ export class Actor {
     this.gripPoints(target.body);
     const dx = Math.sin(this.theta), dz = Math.cos(this.theta);
     const lx = dz, lz = -dx;
-    const cross = (grip[0] - grip[3]) * lx + (grip[2] - grip[5]) * lz < 0;
+    const apart = (grip[0] - grip[3]) * lx + (grip[2] - grip[5]) * lz;
+    if (this.gripCross === null) this.gripCross = apart < 0;
+    else if ((this.gripCross ? apart : -apart) > 0.07) { this.gripCross = !this.gripCross; this.holdWeight[0] *= 0.3; this.holdWeight[1] *= 0.3; }
+    const cross = this.gripCross;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = a + 2, i = (cross ? 1 - e : e) * 3, w = this.holdWeight[e], m = e === 0 ? 1 : -1;
       target.flesh.skin(grip, i, 0.022 * b.scale, v0);

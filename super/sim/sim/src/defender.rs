@@ -57,6 +57,8 @@ impl World {
             Act::Strike => 0.4,
             // A fake looks like a reach, and his weight is still under him.
             Act::Feint => 0.3,
+            Act::Move if r.open_t > 0.0 => 0.8,
+            Act::Move if r.burst_t > 0.0 => 0.35,
             _ => 0.0,
         };
         let sees = r.facing().dot((-gap).norm_or(r.facing()));
@@ -80,7 +82,9 @@ impl World {
         let far = lerp(0.25, 1.0, ramp(r.pos.x, 1.6, 3.4));
         // Just in, he is fresh and watching for exactly this.
         let fresh = lerp(T.fresh[0], 1.0, ramp(self.time, T.fresh[1], T.fresh[2]));
-        near * far * fresh * T.odds_top * ramp(1.0 - kept, T.odds_span[self.config.skill as usize][0], T.odds_span[self.config.skill as usize][1])
+        let span = T.odds_span[self.config.skill as usize];
+        let odds = far * fresh * T.odds_top * ramp(1.0 - kept, span[0], span[1]);
+        near * if self.awake(i) { 1.0 - (1.0 - odds) * T.awake_hold } else { odds }
     }
 }
 
@@ -95,32 +99,48 @@ impl Sim {
         let raid = self.phase == Phase::Raid;
         let rpos = self.r().pos;
         let line = self.side_line();
+        let pace = self.pace(i);
+        if self.p[i].human && self.may_burst(i) {
+            self.start_burst(i);
+        }
         let p = &mut self.p[i];
         if p.act == Act::Bench {
             return;
         }
         p.act_t += dt;
+        p.open_t = (p.open_t - dt).max(0.0);
         p.safe_t = (p.safe_t - dt).max(0.0);
         p.stamina = sat(p.stamina + T.stamina_regen * dt);
         match p.act {
             Act::Move => {
-                if raid && p.buf_touch > 0 && p.human {
+                let ready = p.human && p.open_t <= 0.0;
+                if raid && p.buf_touch > 0 && ready {
                     self.go_in(i);
                     return;
                 }
-                if raid && p.buf_dodge > 0 && p.human {
+                if raid && p.buf_dodge > 0 && ready {
                     hop_back(p, rpos);
                     return;
                 }
                 let mut stick = input.stick;
                 if line - p.pos.z.abs() < 0.4 && stick.z * p.pos.z > 0.0 {
+                    // Like the raider, only a long, deliberate push takes a person over a line.
+                    let push = p.human && raid && p.burst_t <= 0.0 && line - p.pos.z.abs() < 0.16 && stick.z.abs() > T.lean_push;
+                    p.lean = if push { p.lean + dt / T.lean_time } else { 0.0 };
                     stick.z *= 0.2;
+                } else {
+                    p.lean = 0.0;
                 }
                 if p.pos.x < 0.5 && stick.x < 0.0 || p.pos.x > T.court.half_length - 0.4 && stick.x > 0.0 {
                     stick.x *= 0.1;
                 }
                 let cap = if p.human { 9.0 } else { p.brain.haste };
-                locomote(p, stick, (rpos - p.pos).yaw(), &T.defend, cap, dt);
+                if p.burst_t > 0.0 {
+                    self.burst_run(i, dt);
+                } else {
+                    locomote(p, stick, (rpos - p.pos).yaw(), &T.defend.times(pace), cap * pace, dt);
+                }
+                let p = &mut self.p[i];
                 p.pos += p.vel * dt;
                 if p.human {
                     p.intent = 0.0;
@@ -186,7 +206,11 @@ impl Sim {
         let p = &mut self.p[i];
         if p.active() && p.act != Act::Hold {
             p.pos.x = p.pos.x.clamp(0.25, T.court.half_length - 0.12);
-            p.pos.z = p.pos.z.clamp(0.12 - line, line - 0.12);
+            if p.lean >= 1.0 {
+                p.pos.z = (line + 0.12) * p.pos.z.signum();
+            }
+            let room = if p.lean >= 1.0 { line + 0.12 } else { line - 0.12 };
+            p.pos.z = p.pos.z.clamp(-room, room);
         }
     }
 
@@ -207,6 +231,7 @@ impl Sim {
         let p = &mut self.p[i];
         p.buf_touch = 0;
         p.buf_dodge = 0;
+        p.burst_t = 0.0;
         p.tackle = kind;
         p.target = raider;
         p.sprawl = false;
@@ -237,7 +262,8 @@ impl Sim {
         let level = T.level(self.config.difficulty);
         let me = self.p[i];
         let hold = T.hold(me.tackle);
-        let g = if me.human { *self.glimpse(0) } else { *self.glimpse(level.reaction_ticks / 3) };
+        // A man who braced has his eyes on nothing else.
+        let g = if me.human || me.act_span <= T.brace_windup[1] { *self.glimpse(0) } else { *self.glimpse(level.reaction_ticks / 3) };
         let to = g.pos - me.pos;
         // Too far gone: he lets him go instead of diving at air.
         if !me.human && to.len() > hold.range + 0.95 {

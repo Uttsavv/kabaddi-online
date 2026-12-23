@@ -91,11 +91,11 @@ impl Sim {
             if press {
                 g.tap_t = mind.beat;
             }
-            return Input { stick: v2(-1.0, 0.0), touch: press && !r.was_touch, dodge: false };
+            return Input { stick: v2(-1.0, 0.0), touch: press && !r.was_touch, ..Input::default() };
         }
         let dodge = self.pilot_dodge(mind, dt);
         if let Some(stick) = dodge {
-            return Input { stick, touch: false, dodge: !r.was_dodge };
+            return Input { stick, dodge: !r.was_dodge, ..Input::default() };
         }
         let patience = lerp(mind.patience[0], mind.patience[1], self.pilot.patience);
         let stake = self.stake();
@@ -109,7 +109,7 @@ impl Sim {
         }
         match self.pilot.stage {
             ENTER if self.config.skill != Skill::Rookie && self.touchable().is_some_and(|t| self.p[t].human && self.opening(t) > 0.85) => {
-                Input { stick: V2::ZERO, touch: !r.was_touch, dodge: false }
+                Input { stick: V2::ZERO, touch: !r.was_touch, ..Input::default() }
             }
             ENTER => {
                 let to = v2(3.9, self.pilot.side * 1.6) - r.pos;
@@ -133,7 +133,7 @@ impl Sim {
         if let Some((dist, i)) = lured {
             self.pilot.stage = TAKE;
             let stick = (self.p[i].pos - r.pos).norm_or(V2::ZERO);
-            return Input { stick, touch: dist < T.touch_range && !r.was_touch, dodge: false };
+            return Input { stick, touch: dist < T.touch_range && !r.was_touch, ..Input::default() };
         }
         self.pilot.stage = PROBE;
         let near = self.defenders().filter(|&i| self.p[i].active()).map(|i| ((self.p[i].pos - r.pos).len(), i)).min_by(|a, b| a.0.total_cmp(&b.0));
@@ -144,12 +144,12 @@ impl Sim {
             let mark = self.touchable();
             if mark.is_some_and(|t| self.opening(t) > 0.85) || mark.is_some() && self.rng.chance(mind.gamble * 0.05) {
                 self.pilot.rest_t = 0.8;
-                return Input { stick: (self.p[i].pos - r.pos).norm_or(V2::ZERO), touch: !r.was_touch, dodge: false };
+                return Input { stick: (self.p[i].pos - r.pos).norm_or(V2::ZERO), touch: !r.was_touch, ..Input::default() };
             }
             if mark.is_none() && dist < 3.0 {
                 self.pilot.rest_t = self.w.rng.range(1.6, 3.2);
                 if self.rng.chance(mind.feints) {
-                    return Input { stick: V2::ZERO, touch: !r.was_touch, dodge: false };
+                    return Input { stick: V2::ZERO, touch: !r.was_touch, ..Input::default() };
                 }
                 if self.rng.chance(0.4) {
                     self.pilot.side = -self.pilot.side;
@@ -178,7 +178,7 @@ impl Sim {
         if self.lesson != Lesson::Open
             && let Some(stick) = self.pilot_dodge(mind, dt)
         {
-            return Input { stick, touch: false, dodge: !r.was_dodge };
+            return Input { stick, dodge: !r.was_dodge, ..Input::default() };
         }
         let at = self.p[h].pos;
         let front = v2(if at.x > 4.9 { -1.0 } else { 1.0 }, 0.0);

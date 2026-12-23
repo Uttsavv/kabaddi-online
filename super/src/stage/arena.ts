@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COURT } from '../contract';
-import { ALPHA, OVERLAY, type Shared, type StageTextures, uniform } from './shared';
+import { ALPHA, OVERLAY, type Shared, type StageTextures, damp, smooth, uniform } from './shared';
 
 const HALL_X = 15.6;
 const HALL_Z = 13.6;
@@ -55,6 +55,9 @@ export class Arena {
   readonly mirror = uniform<THREE.Texture | null>(null);
   readonly mirrorSize = uniform(new THREE.Vector2(1, 1));
   readonly mirrorOn = uniform(0);
+  /** 1 while the lobbies are open, how near he is to stepping out, and how brightly the line shows. */
+  private readonly edge = uniform(new THREE.Vector4());
+  private readonly edgeAt = uniform(new THREE.Vector3());
 
   constructor(data: ArenaData, tex: StageTextures, private readonly shared: Shared, anisotropy: number) {
     for (const t of [tex.mat, tex.noise, tex.signs]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -182,6 +185,7 @@ export class Arena {
       Object.assign(s.uniforms, this.base(), {
         tSigns: uniform(tex.signs), tMat: uniform(tex.mat), tWear: uniform(tex.wear), tNoise: uniform(tex.noise),
         uEnergy: this.shared.energy, uEnergyColor: this.shared.energyColor, uEnergyPoint: this.shared.energyPoint,
+        uEdge: this.edge, uEdgeAt: this.edgeAt,
         tMirror: this.mirror, uMirrorSize: this.mirrorSize, uMirrorOn: this.mirrorOn,
       });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = position;');
@@ -196,7 +200,8 @@ export class Arena {
           float label(vec2 at, vec4 cell) {
             return texture2D(tSigns, cell.xy + clamp(at + 0.5, 0.0, 1.0) * cell.zw).g * step(abs(at.x), 0.5) * step(abs(at.y), 0.5) * step(0.0, (vMat.x - cameraPosition.x) * vMat.x);
           }
-          vec3 gWear; vec3 gTile; float gPaint, inside;`)
+          uniform vec4 uEdge; uniform vec3 uEdgeAt;
+          vec3 gWear; vec3 gTile; float gPaint, inside; vec3 gEdge;`)
         .replace('#include <map_fragment>', /* glsl */ `
           vec2 mp = vMat.xz;
           gTile = texture2D(tMat, mp * 0.5).rgb;
@@ -225,6 +230,17 @@ export class Arena {
           l *= mix(0.75, 1.0, chip);
           gPaint = l;
           c = mix(c, vec3(0.90, 0.89, 0.86), l * 0.96);
+          // The line that puts a man out now burns, wherever it is. The strip beyond a shut one is striped and dark; an open one is lit.
+          float open = uEdge.x, side = mix(I, W, open), ez = am.y - side, ex = am.x - L;
+          float inX2 = smoothstep(L + 0.06, L + 0.04, am.x), inZ2 = smoothstep(side + 0.06, side + 0.04, am.y);
+          float edge = max(band(ez, 0.055) * inX2, band(ex, 0.055) * inZ2);
+          float halo = max(exp(-abs(ez) * 7.0) * inX2, exp(-abs(ex) * 7.0) * inZ2);
+          float stripe = smoothstep(0.42, 0.5, abs(fract((mp.x + mp.y * sign(mp.y)) * 1.15) - 0.5) * 2.0);
+          c = mix(c, c * mix(mix(0.22, 0.60, stripe), 1.35, open), lobby * (1.0 - l));
+          float close = uEdge.y * exp(-pow(length(mp - uEdgeAt.xy) * 0.62, 2.0));
+          vec3 glow = mix(mix(vec3(1.0, 0.62, 0.10), vec3(0.25, 1.0, 0.42), open), vec3(1.0, 0.05, 0.03), clamp(close * 1.3, 0.0, 1.0));
+          gEdge = glow * uEdge.z * (edge * (0.85 + 1.6 * close) + halo * (0.10 + 0.55 * close));
+          c = mix(c, glow * 0.8, edge * uEdge.z * 0.85);
           vec2 hp = vec2(mp.y * sign(mp.x), am.x);
           c = mix(c, vec3(0.30, 0.34, 0.44), 0.30 * chip * label((hp - vec2(0.0, 2.25)) / vec2(8.6, 0.54), vec4(0.0, 0.5, 1.0, 0.0625)));
           c = mix(c, vec3(0.55, 0.56, 0.58), 0.6 * (label((hp - vec2(-3.75, ${(COURT.baulk - 0.24).toFixed(2)})) / vec2(3.0, 0.375), vec4(0.0, 0.5625, 0.5, 0.0625)) + label((hp - vec2(-3.75, ${(COURT.bonus - 0.24).toFixed(2)})) / vec2(3.0, 0.375), vec4(0.5, 0.5625, 0.5, 0.0625))));
@@ -266,7 +282,7 @@ export class Arena {
             refl = refl * (1.0 - body.a);
             totalEmissiveRadiance += body.rgb * (0.34 + fres) * 0.9 * polish;
           }
-          totalEmissiveRadiance += refl * fres * polish;
+          totalEmissiveRadiance += refl * fres * polish + gEdge;
           float ed = length(vMat - vec3(uEnergyPoint.x, 0.0, uEnergyPoint.z));
           totalEmissiveRadiance += uEnergyColor * uEnergy * (0.55 * exp(-ed * ed * 0.9) + 0.10 * exp(-ed * 0.8)) * (0.35 + 0.65 * gTile.b);`)
         .replace('#include <opaque_fragment>', /* glsl */ `outgoingLight *= mix(uHouse, 1.0, inside); gl_FragColor = vec4(outgoingLight, 0.0);`);
@@ -356,6 +372,16 @@ export class Arena {
     m.frustumCulled = false;
     m.renderOrder = 3;
     return m;
+  }
+
+  /** Shows which line puts the man at (x, z) out now. `live` is 0 for shots that are not play. */
+  bound(open: boolean, x: number, z: number, live: number, dt: number): void {
+    const e = this.edge.value, side = open ? COURT.halfWidth : COURT.halfWidth - COURT.lobby;
+    const away = Math.max(0, Math.min(side - Math.abs(z), COURT.halfLength - Math.abs(x)));
+    e.x = damp(e.x, open ? 1 : 0, 7, dt);
+    e.y = damp(e.y, live * smooth(1.3, 0.25, away), 10, dt);
+    e.z = damp(e.z, 0.35 + 0.65 * live, 4, dt);
+    this.edgeAt.value.set(x, z, 0);
   }
 
   update(wash: THREE.Color, house: number): void {

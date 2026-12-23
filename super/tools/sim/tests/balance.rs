@@ -86,3 +86,39 @@ fn brains_beat_thumbs() {
         }
     }
 }
+
+#[test]
+fn a_dash_is_a_dare() {
+    for level in Difficulty::ALL {
+        let [expert, dasher, rusher] =
+            [Style::Expert, Style::Dasher, Style::Rusher].map(|s| record(s, *level));
+        let name = level.name();
+        println!(
+            "{name}: expert {:.0}/{:.0} hands {:.2}, dasher {:.0}/{:.0} hands {:.2}, rusher lost {:.0}",
+            expert.scored,
+            expert.lost,
+            expert.hands,
+            dasher.scored,
+            dasher.lost,
+            dasher.hands,
+            rusher.lost
+        );
+        assert!(
+            rusher.lost > 70.0,
+            "{name}: a dash at whoever is nearest is punished, {}",
+            rusher.lost
+        );
+        assert!(
+            dasher.hands > expert.hands + 0.02,
+            "{name}: a dash well used takes more hands, {} against {}",
+            dasher.hands,
+            expert.hands
+        );
+        assert!(
+            dasher.lost > expert.lost + 4.0,
+            "{name}: and costs more raids, {} against {}",
+            dasher.lost,
+            expert.lost
+        );
+    }
+}

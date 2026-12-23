@@ -90,6 +90,7 @@ const HINTS = {
   owed: 'He has his touch. Get between him and the middle line.',
   held: 'He is held! Run in and press {touch}',
   few: 'Three or fewer of you left: a tackle now is worth 2.',
+  awaken: 'You are on fire. {awaken} and your next tackle is hard to slip.',
   swap: 'He is over there. {swap} takes the nearest man.',
 } as const;
 type Hint = keyof typeof HINTS;
@@ -101,6 +102,7 @@ export class Caller {
   private clock = -GAP - 1;
   private far = 0;
   private man = -1;
+  private off = -1;
   private readonly now = new Set<Hint>();
 
   update(v: SimView, events: readonly GameEvent[], me: SimPlayer, dt: number): void {
@@ -108,9 +110,10 @@ export class Caller {
     if (this.clock < 0) this.say = '';
     if (v.phase !== 'raid') { this.say = ''; return; }
     const r = v.players[v.raider], gap = Math.hypot(me.x - r.x, me.z - r.z);
+    if (events.some((e) => e.kind === 'stray' && e.actor === this.man)) this.off = this.man;
     // He has to know at once which man he is, every time it changes.
     if (this.man >= 0 && this.man !== me.id) {
-      this.say = v.players[this.man].touched ? `${nameOf(this.man)} is out. You are ${nameOf(me.id)} now.` : `You are ${nameOf(me.id)}.`;
+      this.say = this.off === this.man ? `${nameOf(this.man)} stepped off the court and is out. You are ${nameOf(me.id)} now.` : v.players[this.man].touched ? `${nameOf(this.man)} is out. You are ${nameOf(me.id)} now.` : `You are ${nameOf(me.id)}.`;
       this.clock = 1.8;
       this.man = me.id;
       return;
@@ -122,6 +125,7 @@ export class Caller {
     if (this.say === HINTS.fake && events.some((e) => e.kind === 'tag')) this.say = '';
     if (events.some((e) => e.kind === 'feint' && e.actor === v.raider) && gap < 3.5) this.show('fake', true);
     if (v.tags > 0) this.show('owed', true);
+    if (v.fire >= 1) this.show('awaken');
     if (v.superTackleOn) this.show('few');
     if (v.time < 3) this.show('first');
     if (chance(me.hold) === 'open') this.show('ring');
