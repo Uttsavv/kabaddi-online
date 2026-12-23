@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, smooth, uniform } from './shared';
 
-const WIDE = 2048, FACE = '800 100px Sofia', CAP = 0.66, LEAVE = 0.12;
+const WIDE = 2048, FACE = '800 100px Sofia', CAP = 0.66, LEAVE = 0.12, MIDDLE = 0.54;
 
 export interface Word {
   text: string;
@@ -18,7 +18,8 @@ export interface Word {
 /** One huge word at a time, painted into the picture behind the players. */
 export class Banner {
   readonly map = uniform<THREE.Texture | null>(null);
-  readonly pose = uniform(new THREE.Vector2(1, 0));
+  /** Scale, opacity, and the height the word grows from. */
+  readonly pose = uniform(new THREE.Vector3(1, 0, 0.5));
   readonly color = uniform(new THREE.Color(1, 1, 1));
   private readonly canvas = document.createElement('canvas');
   private word: Word | null = null;
@@ -38,6 +39,7 @@ export class Banner {
     }
     this.word = word;
     this.age = 0;
+    this.pose.value.z = 1 - (word.at ?? MIDDLE);
     this.color.value.set(word.color ?? '#ffffff');
     this.paint(word);
   }
@@ -58,7 +60,7 @@ export class Banner {
     canvas.height = high;
     pen.fillStyle = '#fff';
     pen.font = FACE;
-    const { text, tall = 0.6, at = 0.54, gap = 0 } = word;
+    const { text, tall = 0.6, at = MIDDLE, gap = 0 } = word;
     const parts = gap ? text.split(' ') : [text], widths = parts.map((s) => pen.measureText(s).width), natural = widths.reduce((a, b) => a + b, 0);
     const room = WIDE * (0.94 - gap), across = room / natural;
     let down = (tall * high) / (100 * CAP);

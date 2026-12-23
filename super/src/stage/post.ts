@@ -151,7 +151,8 @@ export class Post {
       tWord: banner.map, uWord: banner.pose, uWordColor: banner.color,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise, tWord;
-      uniform vec2 uUv, uTexel, uFocus, uInkCenter, uWord;
+      uniform vec2 uUv, uTexel, uFocus, uInkCenter;
+      uniform vec3 uWord;
       uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
       uniform vec3 uInkColor, uFlashColor, uWordColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
@@ -300,7 +301,7 @@ export class Post {
         float g = texture2D(tNoise, gl_FragCoord.xy / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 9.1)), -4.0).a - 0.5;
         c += g * (0.0025 + 0.07 * c) * (1.0 - lum * 0.6);
         c = max(c, 0.0);
-        if (uWord.y > 0.0) c = mix(c, uWordColor, texture2D(tWord, (vUv - 0.5) / uWord.x + 0.5).r * uWord.y * (1.0 - fig));
+        if (uWord.y > 0.0) c = mix(c, uWordColor, texture2D(tWord, (vUv - vec2(0.5, uWord.z)) / uWord.x + vec2(0.5, uWord.z)).r * uWord.y * (1.0 - fig));
         gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
       }`, { defines: { TAPS: tier.blurTaps, SMOOTH: samples > 0 ? 0 : 1 } });
     const tri = new THREE.BufferGeometry();

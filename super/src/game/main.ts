@@ -179,8 +179,8 @@ class Game {
     for (const e of this.happened) if (e.kind === 'tag' && cue && v.players[e.actor]?.human) { this.touched = e.target; this.hud.pop(); }
     const hit = v.players[this.touched];
     if (hit) {
-      const seen = v.phase === 'raid' && stage.project(hit.x, (poses[hit.id]?.world[JOINT.head + 1] ?? 1.6) + 0.2, hit.z, this.spot);
-      this.hud.popAt(seen ? this.spot : null, this.width, this.height);
+      const seen = v.phase === 'raid' && stage.project(hit.x, (poses[hit.id]?.world[JOINT.head + 1] ?? 1.6) + 0.4, hit.z, this.spot) && stage.project(foe.x, up, foe.z, this.ahead);
+      this.hud.popAt(seen ? this.spot : null, this.spot.x < this.ahead.x ? -1 : 1, this.width, this.height);
     }
     this.guide(cue?.way ?? null);
     this.finish();

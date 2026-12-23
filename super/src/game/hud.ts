@@ -29,7 +29,7 @@ interface Lesson { ask?: Button; hold?: boolean; toward?: readonly [x: number, z
 interface Cue { target: number; way: number | null }
 
 /** Where the +1 may start, as a share of the height: clear of the score and the points under it. */
-const SCORE_ROW = 0.44;
+const SCORE_ROW = 0.35;
 const GRAB = 1.75, BREATH = 12, SQUAD = 7;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
@@ -120,11 +120,11 @@ export class Hud {
     replay(this.popped, 'on');
   }
 
-  /** Never higher than the score row, so the two are not read as one number. */
-  popAt(at: { x: number; y: number } | null, width: number, height: number): void {
+  /** Never higher than the score row, so the two are not read as one number, and off to the `side` away from the hand, so the touch itself is seen. */
+  popAt(at: { x: number; y: number } | null, side: number, width: number, height: number): void {
     const seen = at !== null && at.x > 0 && at.x < 1 && at.y > 0 && at.y < 1;
     this.popped.style.visibility = seen ? 'visible' : 'hidden';
-    if (seen) this.popped.style.translate = `${at.x * width}px ${Math.max(SCORE_ROW, 1 - at.y) * height}px`;
+    if (seen) this.popped.style.translate = `${at.x * width + side * height * 0.05}px ${Math.max(SCORE_ROW, 1 - at.y) * height}px`;
   }
 
   /** Marks the rival raider over everyone's heads. */
@@ -245,7 +245,7 @@ export class Hud {
       case 'dodge': if (e.actor === self.id && !raiding) this.learn('block'); break;
       case 'zone': 
         if (!raiding) break;
-        this.banner.show({ text: 'ZONE', span: ZONE_WORD, at: 0.2, tall: 0.3, color: ICE });
+        this.banner.show({ text: 'ZONE', span: ZONE_WORD, at: 0.31, tall: 0.25, color: ICE });
         this.wordUntil = v.tick + ZONE_WORD * 60;
         break;
       case 'raidEnd': {
