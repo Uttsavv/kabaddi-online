@@ -153,7 +153,7 @@ export class Hud {
     this.relabel(held ? 'held' : !raiding ? 'defend' : self.act === 'feint' ? 'fake' : 'raid');
     this.pads.attack.style.setProperty('--charge', String(self.act === 'feint' || self.act === 'windup' ? self.charge : 0));
     const now = held && v.heave > BEAT;
-    if (held) this.beat.style.scale = String(1 + 0.55 * (1 - v.heave));
+    if (held) this.beat.style.scale = String(1 + 0.4 * (1 - v.heave));
     this.beat.classList.toggle('now', now);
     this.pull.classList.toggle('on', r.act === 'struggle');
     if (r.act === 'struggle') this.pullFill.style.scale = `${raiding ? v.struggle : 1 - v.struggle} 1`;
@@ -302,7 +302,7 @@ export class Hud {
     } else if (!knows('grab')) {
       say = near ? 'Tap Grab when they reach or turn' : !v.tags && Math.abs(r.x) < SHALLOW ? 'Hold back. Let them come in' : 'Move close to the raider';
       if (near && v.open > 0.3) ask = 'attack';
-    } else if (!knows('block')) { say = 'Tap Block to cut off their way home'; if (v.tags) ask = 'evade'; }
+    } else if (v.tags && !knows('block')) { say = 'Tap Block to cut off their way home'; ask = 'evade'; }
     if (!say && raiding && v.phase === 'raid' && v.doOrDie && !v.tags && !v.bonusTaken) say = 'Touch someone or you are out';
     for (const b of ['attack', 'evade'] as const) this.pads[b].classList.toggle('ask', ask === b);
     if (this.callUntil) say = '';

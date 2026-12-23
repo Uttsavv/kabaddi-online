@@ -162,6 +162,26 @@ test('in real raids the raider is always in view, and so are the line and the ch
   assert.ok(tally.chasers / Math.max(1, tally.near) > 0.85, `chasers in view ${tally.chasers / tally.near}`);
 });
 
+test('the man a player defends with stays the same until the next raid', () => {
+  let endings = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: 'normal', humanSide: 1, humanSlot: 3, mode: 'match', defenders: 7 }), v = raid.view;
+    let mine = raid.controlled;
+    for (let i = 0; i < 60 * 60 && v.phase !== 'over'; i++) {
+      const me = v.players[mine]!, foe = v.players[v.raider]!, chase = me.side !== foe.side;
+      const x = foe.x - me.x, z = foe.z - me.z, far = Math.hypot(x, z) || 1;
+      raid.step({ moveX: chase ? x / far : 0, moveZ: chase ? z / far : 0, attack: chase && far < 1.2 && i % 30 < 2, evade: false, awaken: false });
+      if (v.phase === 'result' && v.raidingSide === 0) {
+        assert.equal(raid.controlled, mine, `seed ${seed} tick ${v.tick}`);
+        endings++;
+      }
+      mine = raid.controlled;
+    }
+    raid.dispose();
+  }
+  assert.ok(endings > 1000, `only ${endings} ticks of endings`);
+});
+
 test('the stick frame holds through a run home', () => {
   const s = new kit.Script(), d = new kit.Director(), r = s.raid.players[0]!;
   s.raid.tags = 1;

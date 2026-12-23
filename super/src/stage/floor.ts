@@ -133,13 +133,12 @@ export class Floor {
       if (!live || !w || !p.onMat) continue;
       if (p.touched && p.act !== 'hold') this.mark(KIND.ring, p.x, p.z, 0, 0.55, 0.55, 0.08, 0.85, team.hot, 1.3);
       if (P[follow] && !P[follow]!.raider && i !== follow) continue;
-      const winding = p.act === 'windup', coil = winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
+      const winding = p.act === 'windup', coil = held ? 0 : winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
       if (coil > 0.02) {
         const rate = p.actSpan > 0 && winding ? clamp(p.actTime / p.actSpan, 0, 1) : 0, c = ramp(p.side);
-        const beat = winding ? 0.8 + 0.2 * Math.sin(time * 40) : 1;
         for (let f = 0; f < 2; f++) {
           const j = f ? JOINT.toeR : JOINT.toeL;
-          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.42 + 0.2 * rate, 0.3, rate, coil * beat, winding ? c.hot : c.main, 1.2 + 1.6 * rate);
+          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.42 + 0.2 * rate, 0.3, rate, coil, winding ? c.hot : c.main, 1.1 + 0.9 * rate);
         }
       }
     }
