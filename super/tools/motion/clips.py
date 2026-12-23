@@ -94,7 +94,7 @@ ACTIONS = [
     c('windup', '127_31', 28, 44, 48, loop=True),
     c('windup', '124_11', 176, 188, 192, loop=True),
 
-    c('tackle', '90_16', 99, 108, 122, 'travel', style='ankle'),
+    c('tackle', '90_16', 99, 108, 122, 'reach', style='ankle'),
     c('tackle', '127_23', 9, 19, 24, 'travel', style='ankle'),
     c('tackle', '127_24', 9, 19, 24, 'travel', style='ankle'),
     c('tackle', '127_37', 46, 57, 70, 'travel', style='thigh'),
@@ -109,10 +109,12 @@ ACTIONS = [
     c('tackle', '78_32', 6, 18, 34, 'travel', style='dash'),
     c('tackle', '143_03', 35, 46, 57, 'travel', style='dash'),
     c('tackle', '78_33', 0, 10, 20, 'travel', style='dash'),
+    c('tackle', '90_16', 97, 107, 120, 'reach', style='dash'),
 
     c('whiff', '127_23', 19, 30, 58, 'travel', style='low'),
     c('whiff', '128_10', 21, 34, 72, 'travel', style='low'),
-    c('whiff', '90_16', 107, 114, 120, 'travel', then=('140_01', 60, 128), style='low'),
+    c('whiff', '90_16', 107, 114, 120, 'reach', then=('140_01', 60, 128), style='flat'),
+    c('whiff', '90_16', 105, 114, 119, 'reach', then=('139_16', 44, 107), style='flat'),
     c('whiff', '127_37', 53, 57, 84, 'travel', style='mid'),
     c('whiff', '78_18', 20, 26, 46, 'travel', style='mid'),
     c('whiff', '127_05', 0, 0, 0, 'travel', auto='stop', style='high'),
