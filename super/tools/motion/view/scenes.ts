@@ -42,7 +42,7 @@ export const SCENES: Record<string, () => Scene> = {
   dash() {
     const s = new Stage(), r = s.add(0, 0, 0, true);
     s.add(2.6, 0.3, Math.PI, false, watch(r)); const b = s.add(4.6, 0, Math.PI, false, watch(r));
-    s.at(0.3, () => s.begin(r, 'charge')).at(1.2, () => s.strike(r, b, 'handR', 1));
+    s.at(1.2, () => s.strike(r, b, 'handR', 1));
     return { stage: s, focus: 0, length: 2.4 };
   },
   evade() {
@@ -88,7 +88,7 @@ export const SCENES: Record<string, () => Scene> = {
   },
   moods() {
     const s = new Stage();
-    (['celebrate', 'celebrate', 'dejected', 'ready', 'bench', 'charge', 'windup'] as const).forEach((a, i) => { const m = s.add((i % 2) * 0.6, (i - 3) * 1.2, 0, i === 5); m.act = a; if (a === 'dejected') m.mind = () => { m.stickZ = 0; m.vz = 0; }; });
+    (['celebrate', 'celebrate', 'dejected', 'ready', 'bench', 'feint', 'windup'] as const).forEach((a, i) => { const m = s.add((i % 2) * 0.6, (i - 3) * 1.2, 0, i === 5); m.act = a; if (a === 'dejected') m.mind = () => { m.stickZ = 0; m.vz = 0; }; });
     s.men[5].mind = (m) => { m.stickX = m.stickZ = 0; };
     return { stage: s, focus: 3, length: 3 };
   },
@@ -132,7 +132,7 @@ SCENES.bursts = () => {
 };
 SCENES.coil = () => {
   const s = new Stage(), r = s.add(0, 0, 0, true), f = s.add(2.6, 0.2, Math.PI, false, watch(r)); void f;
-  s.at(0.2, () => { s.begin(r, 'charge'); r.charge = 0; r.stickZ = 0.4; }).at(1.1, () => { r.stickZ = 0; });
+  s.at(0.2, () => { s.begin(r, 'feint'); r.charge = 0; r.stickZ = 0.4; }).at(1.1, () => { r.stickZ = 0; });
   return { stage: s, focus: 0, length: 2 };
 };
 SCENES.reel = () => {

@@ -1,9 +1,9 @@
 import type { Input } from '../contract.ts';
 
-type Button = 'attack' | 'evade' | 'awaken';
-const BUTTONS: readonly Button[] = ['attack', 'evade', 'awaken'];
-const KEYS: Record<string, Button> = { KeyJ: 'attack', KeyK: 'evade', Space: 'evade', KeyL: 'awaken', KeyQ: 'awaken', KeyE: 'awaken' };
-const PAD: readonly (readonly [Button, readonly number[]])[] = [['attack', [2, 7]], ['evade', [0, 1]], ['awaken', [3, 6]]];
+type Button = 'attack' | 'evade';
+const BUTTONS: readonly Button[] = ['attack', 'evade'];
+const KEYS: Record<string, Button> = { KeyJ: 'attack', KeyK: 'evade', Space: 'evade' };
+const PAD: readonly (readonly [Button, readonly number[]])[] = [['attack', [2, 7]], ['evade', [0, 1]]];
 const DEAD = 0.18, REACH = 46;
 
 const el = <T extends HTMLElement>(id: string): T => {
@@ -12,7 +12,7 @@ const el = <T extends HTMLElement>(id: string): T => {
   return found as T;
 };
 
-/** Reads touch, mouse, keys and gamepad into one stick and three buttons, in the layout's own space so a turned layout still steers true. */
+/** Reads touch, mouse, keys and gamepad into one stick and two buttons, in the layout's own space so a turned layout still steers true. */
 export class Controls {
   readonly input: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
   touch = matchMedia('(pointer: coarse)').matches;
@@ -27,7 +27,7 @@ export class Controls {
   private readonly held = new Set<Button>();
   private readonly base = el('stick');
   private readonly knob = el('knob');
-  private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade'), awaken: el('awaken') };
+  private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade') };
 
   constructor(private readonly field: HTMLElement) {
     field.addEventListener('pointerdown', this.down);
@@ -88,7 +88,6 @@ export class Controls {
   private nearest(x: number, y: number): Button {
     let best: Button = 'attack', score = Infinity;
     for (const b of BUTTONS) {
-      if (b === 'awaken' && !this.pads.awaken.classList.contains('ready')) continue;
       const d = this.outside(b, x, y);
       if (d < score) { score = d; best = b; }
     }
@@ -112,7 +111,7 @@ export class Controls {
     this.up = -dy / REACH;
   };
 
-  /** A thumb rolled from one button onto another presses it, so a charge can turn into an evade without lifting. */
+  /** A thumb rolled from one button onto another presses it, so a fake can turn into a dodge without lifting. */
   private roll(e: PointerEvent): void {
     const from = this.fingers.get(e.pointerId);
     if (!from || e.pointerType === 'mouse') return;

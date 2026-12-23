@@ -11,61 +11,16 @@ struct Craft {
     greed: [f32; 2],
     tap_gap: [f32; 2],
     beat: [f32; 2],
-    bursts: bool,
-    charges: f32,
+    feints: f32,
     margin: f32,
     wait: [f32; 2],
 }
 
 const CRAFT: [Craft; 4] = [
-    Craft {
-        reaction: 9.0,
-        respond: 0.0,
-        evade_eta: [0.0, 0.0],
-        greed: [1.0, 1.0],
-        tap_gap: [9.0, 9.0],
-        beat: [9.0, 9.0],
-        bursts: false,
-        charges: 0.0,
-        margin: 0.0,
-        wait: [0.0, 0.0],
-    },
-    Craft {
-        reaction: 0.3,
-        respond: 0.22,
-        evade_eta: [0.0, 0.4],
-        greed: [0.6, 1.9],
-        tap_gap: [0.25, 0.55],
-        beat: [0.1, 0.4],
-        bursts: false,
-        charges: 0.05,
-        margin: 1.5,
-        wait: [3.5, 9.0],
-    },
-    Craft {
-        reaction: 0.23,
-        respond: 0.62,
-        evade_eta: [0.06, 0.32],
-        greed: [0.9, 2.9],
-        tap_gap: [0.2, 0.4],
-        beat: [0.18, 0.42],
-        bursts: true,
-        charges: 0.18,
-        margin: 2.5,
-        wait: [3.5, 9.0],
-    },
-    Craft {
-        reaction: 0.17,
-        respond: 0.86,
-        evade_eta: [0.05, 0.2],
-        greed: [1.2, 4.2],
-        tap_gap: [0.16, 0.26],
-        beat: [0.24, 0.36],
-        bursts: true,
-        charges: 0.3,
-        margin: 3.0,
-        wait: [3.5, 9.0],
-    },
+    Craft { reaction: 9.0, respond: 0.0, evade_eta: [0.0, 0.0], greed: [1.0, 1.0], tap_gap: [9.0, 9.0], beat: [9.0, 9.0], feints: 0.0, margin: 0.0, wait: [0.0, 0.0] },
+    Craft { reaction: 0.3, respond: 0.22, evade_eta: [0.0, 0.4], greed: [0.6, 1.9], tap_gap: [0.25, 0.55], beat: [-0.34, 0.12], feints: 0.1, margin: 1.5, wait: [3.5, 9.0] },
+    Craft { reaction: 0.23, respond: 0.62, evade_eta: [0.06, 0.32], greed: [0.9, 2.9], tap_gap: [0.2, 0.4], beat: [-0.18, 0.12], feints: 0.4, margin: 2.5, wait: [3.5, 9.0] },
+    Craft { reaction: 0.17, respond: 0.86, evade_eta: [0.05, 0.2], greed: [1.2, 4.2], tap_gap: [0.16, 0.26], beat: [-0.09, 0.08], feints: 0.7, margin: 3.0, wait: [3.5, 9.0] },
 ];
 
 const HOME: V2 = v2(-1.0, 0.0);
@@ -101,10 +56,9 @@ impl Sim {
         let mut input = Input::default();
         let trip = r.pos.x.max(0.0) / 5.0 + c.margin;
         let safe = self.active() == 0;
-        let enough = self.tags >= self.pilot.want || self.tags > 3 && steady && self.danger > 0.85 && self.phantom == 0 && r.primed_t == 0.0;
+        let enough = self.tags >= self.pilot.want || self.tags > 3 && steady && self.danger > 0.85 && self.phantom == 0;
         self.pilot.home = self.pilot.home || enough || safe || self.breath < trip;
-        let reopen = expert && r.primed_t > 0.6 && self.tags < 4 && self.breath > trip;
-        let home = self.pilot.home && !reopen;
+        let home = self.pilot.home;
 
         if self.awaken_now(steady) {
             input.awaken = !r.was_awaken;
@@ -132,14 +86,10 @@ impl Sim {
             self.pilot.watch = NOBODY;
         }
 
-        if r.act == Act::Charge || self.pilot.hold_for > 0.0 {
+        if r.act == Act::Feint || self.pilot.hold_for > 0.0 {
             self.pilot.hold_for -= dt;
             input.attack = self.pilot.hold_for > 0.0;
-            let aim = self.pick(if home { HOME } else { r.facing() }, 5.0, 1.2, 0);
-            input.stick = match aim {
-                Some(i) if !home || self.p[i].pos.x < r.pos.x => (self.p[i].pos - r.pos).norm_or(HOME) * 0.6,
-                _ => HOME,
-            };
+            input.stick = if home { HOME } else { v2(-0.2, 0.0) };
             if !input.attack {
                 self.pilot.tap_t = 0.3;
             }
@@ -164,7 +114,7 @@ impl Sim {
             let way = gap.norm_or(HOME);
             input.stick = way;
             let seen = in_sight(r.yaw, gap);
-            let waiting = self.pilot.bait_t > 0.0 && r.primed_t == 0.0 && self.breath > 7.0;
+            let waiting = self.pilot.bait_t > 0.0 && self.breath > 7.0;
             if waiting {
                 // He prowls the middle, swaying across the line of them, a lunge out of reach.
                 let beat = self.pilot.weave;
@@ -175,15 +125,11 @@ impl Sim {
             let reach = T.tap_range - 0.1;
             let ripe = matches!(self.p[i].act, Act::Windup | Act::Whiff | Act::Stagger);
             self.pilot.near_t = if dist < reach + 0.2 && seen { self.pilot.near_t + dt } else { 0.0 };
-            if r.primed_t > 0.0 {
-                if self.pilot.tap_t <= 0.0 && dist < 5.0 {
-                    self.tap(c);
-                }
-            } else if dist < reach && self.pilot.tap_t <= 0.0 && self.pilot.near_t > c.reaction * 0.6 && (!waiting || dist < 1.5 || ripe) {
+            if dist < reach && self.pilot.tap_t <= 0.0 && self.pilot.near_t > c.reaction * 0.6 && (!waiting || dist < 1.5 || ripe) {
                 self.tap(c);
                 self.pilot.bait_t = self.w.rng.range(c.wait[0], c.wait[1]) * 0.8;
-            } else if !waiting && dist > 2.4 && dist < 5.0 && self.danger < 0.45 && self.w.rng.chance(c.charges * dt * 5.0) {
-                self.pilot.hold_for = self.w.rng.range(0.7, 1.05);
+            } else if dist < T.feint_range && self.danger < 0.45 && self.w.rng.chance(c.feints * dt * 2.0) {
+                self.pilot.hold_for = self.w.rng.range(0.32, 0.5);
             }
         } else {
             input.stick = v2(1.0, 0.0);
@@ -214,7 +160,7 @@ impl Sim {
     }
 
     fn awaken_now(&self, steady: bool) -> bool {
-        self.meter[self.raiding as usize] >= 1.0 && (self.danger > 0.35 || !steady || self.breath < 8.0)
+        self.config.powers && self.meter[self.raiding as usize] >= 1.0 && (self.danger > 0.35 || !steady || self.breath < 8.0)
     }
 
     fn prey(&self, expert: bool) -> Option<usize> {
@@ -267,23 +213,13 @@ impl Sim {
     }
 
     fn pilot_wrestle(&mut self, c: &Craft, dt: f32) -> Input {
-        let r = *self.r();
-        let n = self.holders();
         let stick = HOME;
-        let evade = self.awaken_now(false);
-        let near = r.pos.x < 1.7;
-        if c.bursts && !near && r.stamina > T.burst_stamina && (r.charging || self.pilot.hold_for > 0.0 || n >= 2 && self.grip < 0.7) {
-            if self.pilot.hold_for <= 0.0 && !r.charging {
-                self.pilot.hold_for = T.burst_time + 0.1;
-            }
-            self.pilot.hold_for -= dt;
-            return Input { stick, attack: self.pilot.hold_for > 0.0, evade: false, awaken: evade };
-        }
-        self.pilot.hold_for = 0.0;
-        if self.pilot.tap_t <= 0.0 {
+        let awaken = self.awaken_now(false);
+        self.pilot.press_t -= dt;
+        if self.heave_t > 0.1 && self.heave_t >= T.heave_period + self.pilot.tap_t {
             self.pilot.tap_t = self.w.rng.range(c.beat[0], c.beat[1]);
             self.pilot.press_t = 0.05;
         }
-        Input { stick, attack: self.pilot.press_t > 0.0, evade: false, awaken: evade }
+        Input { stick, attack: self.pilot.press_t > 0.0, evade: false, awaken }
     }
 }

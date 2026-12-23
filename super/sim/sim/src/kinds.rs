@@ -3,7 +3,7 @@ use crate::wire::codes;
 
 codes! {
     pub enum Act {
-        Move = "move", Charge = "charge", Strike = "strike", Dodge = "dodge", Leap = "leap", Slide = "slide",
+        Move = "move", Feint = "feint", Strike = "strike", Dodge = "dodge", Leap = "leap", Slide = "slide",
         Struggle = "struggle", Burst = "burst", Windup = "windup", Tackle = "tackle", Whiff = "whiff", Hold = "hold",
         Blown = "blown", Stagger = "stagger", Down = "down", Rise = "rise", Pinned = "pinned", Awaken = "awaken",
         Celebrate = "celebrate", Dejected = "dejected", Ready = "ready", Bench = "bench",
@@ -14,14 +14,14 @@ codes! {
     pub enum Outcome { Escape = "escape", Caught = "caught", Breathless = "breathless", Out = "out", Empty = "empty" }
     pub enum EvadeKind { Step = "step", Spin = "spin", Leap = "leap", Slide = "slide" }
     pub enum Mode { Raid = "raid", Match = "match" }
-    pub enum Difficulty { Easy = "easy", Normal = "normal", Hard = "hard" }
+    pub enum Difficulty { Easy = "easy", Normal = "normal", Hard = "hard", First = "first" }
     pub enum Skill { Idle = "idle", Basher = "basher", Competent = "competent", Expert = "expert" }
     pub enum Temper {
         Ghost = "ghost", Hothead = "hothead", Wall = "wall", Captain = "captain", Patient = "patient", Rookie = "rookie", Hunter = "hunter",
     }
     pub enum Plan { Stalk = "stalk", Close = "close", Feint = "feint", Commit = "commit", Recoil = "recoil" }
     pub enum EventKind {
-        ChargeStart = "chargeStart", ChargeFull = "chargeFull", Awaken = "awaken", Dodge = "dodge", LeapOver = "leapOver",
+        Feint = "feint", Bite = "bite", Awaken = "awaken", Dodge = "dodge", LeapOver = "leapOver",
         CrossedMidline = "crossedMidline", Baulk = "baulk", Bonus = "bonus", Burst = "burst",
         Strike = "strike", Tag = "tag", Phantom = "phantom", Telegraph = "telegraph", TackleMiss = "tackleMiss",
         Grab = "grab", BreakFree = "breakFree", Land = "land", RaidEnd = "raidEnd",

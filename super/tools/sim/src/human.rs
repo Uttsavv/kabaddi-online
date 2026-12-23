@@ -19,7 +19,7 @@ macro_rules! names {
 
 names!(Style {
     First = "first-timer", Casual = "casual", Good = "good",
-    Tapper = "tap spam", Dasher = "dash spam", Dodger = "evade spam", Hugger = "midline", Runner = "straight in", Edger = "sideline", Hoarder = "awaken hoard",
+    Tapper = "tap spam", Faker = "feint spam", Dodger = "evade spam", Hugger = "midline", Runner = "straight in", Edger = "sideline", Hoarder = "awaken hoard",
 });
 
 struct Hands {
@@ -30,7 +30,7 @@ struct Hands {
     misjudge: f32,
     press: [f32; 2],
     gap: [f32; 2],
-    charges: f32,
+    feints: f32,
     greed: [f32; 2],
     mash: [f32; 2],
     skilled: bool,
@@ -46,7 +46,7 @@ const FIRST: Hands = Hands {
     misjudge: 0.28,
     press: [5.0, 17.0],
     gap: [0.3, 0.8],
-    charges: 0.15,
+    feints: 0.15,
     greed: [0.6, 2.2],
     mash: [8.0, 16.0],
     skilled: false,
@@ -60,8 +60,8 @@ const CASUAL: Hands = Hands {
     misjudge: 0.18,
     press: [4.0, 12.0],
     gap: [0.25, 0.5],
-    charges: 0.35,
-    greed: [1.0, 3.4],
+    feints: 0.35,
+    greed: [0.8, 2.8],
     mash: [7.0, 13.0],
     skilled: false,
     lost: 0.08,
@@ -74,8 +74,8 @@ const GOOD: Hands = Hands {
     misjudge: 0.1,
     press: [4.0, 8.0],
     gap: [0.2, 0.35],
-    charges: 0.6,
-    greed: [1.7, 5.2],
+    feints: 0.6,
+    greed: [1.3, 3.2],
     mash: [7.0, 10.0],
     skilled: true,
     lost: 0.02,
@@ -96,6 +96,7 @@ const SEEN: usize = 32;
 const HOME: V2 = v2(-1.0, 0.0);
 
 pub struct Human {
+    late: f32,
     style: Style,
     rng: Rng,
     seen: VecDeque<World>,
@@ -122,6 +123,7 @@ pub struct Human {
 impl Human {
     pub fn new(style: Style, seed: u32) -> Human {
         Human {
+            late: 0.0,
             style,
             rng: Rng::new(seed.wrapping_mul(977) + 5),
             seen: VecDeque::new(),
@@ -310,17 +312,16 @@ impl Human {
             }
         }
         if old.r().act == Act::Struggle && r.act == Act::Struggle {
-            if skilled
-                && s.holders() >= 2
-                && r.stamina > T.burst_stamina
-                && s.grip < 0.65
-                && r.pos.x > 1.7
-            {
-                self.hold(T.burst_time + 0.12);
-            }
-            if self.rest <= 0 && self.attack_for <= 0 {
+            // Only somebody who has read the ring waits for it; a new hand hammers.
+            let due = if self.style == Style::First {
+                self.rest <= 0
+            } else {
+                s.heave_t > 0.1 && s.heave_t >= T.heave_period + self.late
+            };
+            if due && self.attack_for <= 0 {
                 self.attack_for = 4;
                 self.rest = self.pick(h.mash) as i32;
+                self.late = self.normal() * h.timing * TICK * if skilled { 1.0 } else { 1.6 };
             }
             return HOME;
         }
@@ -339,16 +340,15 @@ impl Human {
         let need = r.pos.x / 5.5 + if skilled { 2.5 } else { 1.5 };
         let done = old.tags >= self.want
             || old.breath < need + 1.0
-            || skilled && old.tags >= 1 && old.danger > 0.7 && r.primed_t <= 0.0;
+            || skilled && old.tags >= 1 && old.danger > 0.7;
         if done && self.going_home == 0 {
             self.going_home = 1;
         } else if self.going_home > 0 {
             self.going_home += 1;
         }
-        let homing = self.going_home > if skilled { 1 } else { 14 }
-            && !(skilled && r.primed_t > 0.5 && old.tags < 4);
+        let homing = self.going_home > if skilled { 1 } else { 14 };
         match self.style {
-            Style::Dasher => return self.dash_spam(s, &foes, homing),
+            Style::Faker => return self.fake_spam(s, &foes, homing),
             Style::Tapper => {
                 if self.rest <= 0 {
                     self.attack_for = 4;
@@ -401,21 +401,13 @@ impl Human {
             return v2(1.0, 0.0);
         };
         let way = (p.pos - r.pos).norm_or(v2(1.0, 0.0));
-        if r.primed_t > 0.0 && dist < 5.0 && old.r().primed_t > 0.0 {
-            self.tap();
-            return way;
-        }
-        if dist < T.tap_range - 0.1 {
-            self.tap();
-        } else if dist < 5.2 && r.pos.x > 0.3 && self.rng.chance(h.charges * TICK) {
-            let secs = if skilled {
-                self.rng.range(0.75, 1.05)
-            } else {
-                self.rng.range(0.2, 1.2)
-            };
+        if dist < T.feint_range && self.rng.chance(h.feints * TICK) {
+            let secs = self.rng.range(0.25, 0.6);
             self.hold(secs);
+        } else if dist < T.tap_range - 0.1 {
+            self.tap();
         }
-        if skilled && r.act != Act::Charge {
+        if skilled && r.act != Act::Feint {
             // He dances outside their reach and goes in when one shows him an opening.
             self.wander += TICK * 2.2;
             let ripe = matches!(p.act, Act::Whiff | Act::Stagger | Act::Windup)
@@ -431,11 +423,11 @@ impl Human {
         way
     }
 
-    fn dash_spam(&mut self, s: &Sim, foes: &[(f32, Player)], homing: bool) -> V2 {
+    fn fake_spam(&mut self, s: &Sim, foes: &[(f32, Player)], homing: bool) -> V2 {
         self.evade_in = -1;
         let r = s.r();
         if r.pos.x > 0.4 || !homing {
-            self.hold(1.0);
+            self.hold(0.4);
         }
         if homing {
             return HOME;
@@ -525,7 +517,7 @@ impl Human {
         }
         let open = match r.act {
             Act::Strike => !r.live && r.launched,
-            Act::Charge => true,
+            Act::Feint => true,
             Act::Dodge | Act::Leap | Act::Slide => r.act_t > r.act_span * 0.5,
             _ => false,
         };

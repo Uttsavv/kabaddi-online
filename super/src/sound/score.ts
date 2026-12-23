@@ -21,7 +21,7 @@ export const WORDS = [0, 1, 2, 3].map((level) => (Object.keys(SHOTS) as Shot[]).
 const BEAT = 0.4;
 /** Both halves of the thump on `RaidView`'s heartbeat phase. */
 const DUB = 0.24;
-const RUNNING = new Set(['move', 'charge', 'windup', 'struggle', 'ready']);
+const RUNNING = new Set(['move', 'feint', 'windup', 'struggle', 'ready']);
 
 interface Feet { stride: number; vx: number; vz: number; rest: number }
 
@@ -96,13 +96,10 @@ export class Score {
   }
 
   readonly on: Handlers = {
-    chargeStart: () => {
-      this.m.play('suck', 'body', 0.3, 0.8);
-      this.m.play(this.one(CLOTH), 'body', 0.35);
-    },
-    chargeFull: () => {
-      this.m.play('full', 'hits', 0.7);
-      this.punch(0.35);
+    feint: () => { this.m.play(this.one(CLOTH), 'body', 0.6, 1.2); },
+    bite: () => {
+      this.m.play(this.one(SQUEAK), 'body', 0.6, 0.85);
+      this.ohh(0.7);
     },
     strike: (e) => {
       const big = e.power > 0.8;
@@ -344,7 +341,7 @@ export class Score {
   }
 
   private charge(r: PlayerView, live: boolean, dt: number): void {
-    const c = live && (r.act === 'charge' || r.act === 'struggle') ? clamp(r.charge) : 0;
+    const c = live && r.act === 'struggle' ? clamp(r.charge) : 0;
     this.power = c > 0 ? Math.max(this.power, c) : near(this.power, 0, 14, dt);
     const hum = r.awake && live ? 0.1 : 0;
     this.m.loop('aura', this.power < 0.02 ? hum : 0.12 + 0.42 * this.power, 0.04);

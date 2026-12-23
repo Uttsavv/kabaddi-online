@@ -25,7 +25,7 @@ fn colour(p: &Player) -> &'static str {
         Act::Dodge if !p.raider => "#5bd1a0",
         Act::Blown | Act::Down | Act::Rise | Act::Dejected => "#555",
         Act::Strike if p.live => "#fff",
-        Act::Charge => "#b48bff",
+        Act::Feint => "#b48bff",
         Act::Dodge | Act::Leap | Act::Slide => "#6ff",
         Act::Pinned => "#f0f",
         _ if p.raider => "#4aa8ff",

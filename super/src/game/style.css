@@ -19,26 +19,34 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 #breath.low #breath-fill { color: #ff4a3d; }
 #breath.low { animation: gasp .16s infinite alternate linear; }
 @keyframes gasp { from { transform: translateX(-1.5px); } to { transform: translateX(1.5px); } }
-#tags { position: absolute; left: calc(var(--l) + 8px); top: var(--t); opacity: 0; transition: opacity .15s; }
-#tags b { display: block; font-size: 58px; font-weight: 900; line-height: .9; color: var(--gold); -webkit-text-stroke: 6px var(--dark); paint-order: stroke fill; }
+#breath.theirs #breath-fill { color: var(--volt); }
+#score { position: absolute; left: calc(var(--l) + 8px); top: var(--t); font-size: 13px; font-weight: 700; -webkit-text-stroke: 3px var(--dark); paint-order: stroke fill; }
+#score b { display: block; font-size: 32px; font-weight: 900; margin-bottom: 3px; }
+#score :is(i, s) { font-style: inherit; text-decoration: none; }
+#score i:first-child { color: var(--ember); }
+#score i:last-child { color: var(--volt); }
+#score s { margin: 0 5px; }
+#tags { position: absolute; left: calc(var(--l) + 8px); top: calc(var(--t) + 58px); opacity: 0; transition: opacity .15s; }
+#tags b { display: block; font-size: 44px; font-weight: 900; line-height: .9; color: var(--gold); -webkit-text-stroke: 6px var(--dark); paint-order: stroke fill; }
 #tags span { font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px var(--dark); paint-order: stroke fill; }
 #tags.on { opacity: 1; }
 
 #call { position: absolute; left: 50%; top: 17%; text-align: center; translate: -50% -50%; opacity: 0; white-space: nowrap; }
 #call b { display: block; font-size: clamp(30px, calc(9.5 * var(--h)), 84px); font-weight: 900; font-stretch: 112%; letter-spacing: -.03em; -webkit-text-stroke: .12em var(--dark); paint-order: stroke fill; transform: skewX(-6deg); }
 #call span { display: inline-block; margin-top: 4px; font-size: clamp(14px, calc(4.4 * var(--h)), 28px); -webkit-text-stroke: 4px var(--dark); paint-order: stroke fill; }
-#call[data-tone=hit] b, #call[data-tone=awaken] b { color: var(--gold); }
-#call[data-tone=phantom] b { color: var(--violet); }
+#call[data-tone=hit] b, #call[data-tone=good] b { color: var(--gold); }
+#call[data-tone=read] b { color: var(--violet); }
 #call.on { opacity: 1; animation: slam .22s cubic-bezier(.1, .9, .2, 1); }
 @keyframes slam { from { scale: 2.6; opacity: 0; } 60% { scale: .94; opacity: 1; } }
 
-#hint { position: absolute; left: 50%; bottom: calc(var(--b) + 4px); translate: -50% 0; font-size: 17px; font-weight: 700; opacity: 0; transition: opacity .2s; -webkit-text-stroke: 4px #07080cd0; paint-order: stroke fill; }
-#hint.on { opacity: 1; }
+#hint { position: absolute; left: 50%; top: calc(var(--t) + 34px); translate: -50% 0; font-size: 20px; padding: 7px 18px 7px 16px; background: #07080cc8; transform: skewX(-8deg); white-space: nowrap; opacity: 0; }
+#hint.on { opacity: 1; transition: opacity .2s; }
 #mark { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
 #mark::before { content: ''; position: absolute; width: 74px; height: 74px; margin: -37px; rotate: 45deg; background:
   linear-gradient(var(--gold) 0 0) 0 0 / 20px 4px, linear-gradient(var(--gold) 0 0) 0 0 / 4px 20px,
   linear-gradient(var(--gold) 0 0) 100% 100% / 20px 4px, linear-gradient(var(--gold) 0 0) 100% 100% / 4px 20px;
   background-repeat: no-repeat; filter: drop-shadow(0 0 5px #000); }
+#mark span { position: absolute; left: 0; bottom: 56px; translate: -50% 0; font-size: 15px; white-space: nowrap; color: var(--gold); -webkit-text-stroke: 4px var(--dark); paint-order: stroke fill; }
 #mark.on { opacity: 1; }
 #mark.on::before { animation: lock .14s ease-out; }
 @keyframes lock { from { scale: 1.9; opacity: 0; } }
@@ -46,17 +54,24 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 #pull.on { opacity: 1; }
 #pull-fill { position: absolute; inset: 3px; background: var(--ember); transform-origin: 0 50%; }
 
-.pad { position: absolute; display: grid; place-items: center; border-radius: 50%; background: #07080c50; font-size: 15px; font-weight: 800; text-shadow: 0 1px 4px #000; }
+.pad { position: absolute; display: grid; place-content: center; justify-items: center; gap: 3px; border-radius: 50%; background: #07080c60; text-shadow: 0 1px 4px #000; transition: opacity .15s; }
+.pad b { font-size: 21px; font-weight: 900; }
+.pad span { font-size: 11px; font-weight: 700; }
+.pad span:empty { display: none; }
 .pad.down { scale: .9; }
-#attack { right: calc(var(--r) + 8px); bottom: calc(var(--b) + 6px); width: 112px; height: 112px; font-size: 19px; box-shadow: inset 0 0 0 3px #f7f4ee70; }
+#attack { right: calc(var(--r) + 8px); bottom: calc(var(--b) + 6px); width: 116px; height: 116px; box-shadow: inset 0 0 0 3px #f7f4ee70; }
 #attack.hot { background: #ff7a1ad0; box-shadow: inset 0 0 0 3px var(--gold); }
 #attack::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--charge, 0) * 360deg), transparent 0); mask: radial-gradient(closest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px)); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px)); }
-#evade { right: calc(var(--r) + 134px); bottom: calc(var(--b) + 2px); width: 80px; height: 80px; box-shadow: inset 0 0 0 3px #35c8ff90; }
-#awaken { right: calc(var(--r) + 6px); bottom: calc(var(--b) + 134px); width: 72px; height: 72px; font-size: 13px; opacity: .6; }
-#awaken::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--violet) calc(var(--meter, 0) * 360deg), #f7f4ee30 0); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); }
-#awaken.ready { opacity: 1; background: #6a35e0e0; animation: throb .5s infinite alternate ease-in-out; }
+#evade { right: calc(var(--r) + 138px); bottom: calc(var(--b) + 2px); width: 88px; height: 88px; box-shadow: inset 0 0 0 3px #35c8ff90; }
+#evade b { font-size: 18px; }
+#evade.hot { background: #1286c0d8; box-shadow: inset 0 0 0 3px var(--ink); }
+.pad.ask { animation: ask .5s infinite alternate ease-in-out; }
+@keyframes ask { to { scale: 1.1; } }
+#beat { position: absolute; inset: 0; border-radius: 50%; border: 5px solid var(--ink); opacity: 0; }
+#hud.held #beat { opacity: .9; }
+#beat.now { border-color: var(--gold); }
+#attack.now { background: var(--gold); color: var(--dark); text-shadow: none; }
 #hud.still :is(.pad, #breath, #stick) { opacity: 0; transition: opacity .3s; }
-@keyframes throb { to { scale: 1.1; } }
 #stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
 #stick.on { opacity: 1; }
 #stick::before { content: ''; position: absolute; width: 116px; height: 116px; margin: -58px; border-radius: 50%; background: #07080c50; box-shadow: inset 0 0 0 2px #f7f4ee50; }
@@ -75,10 +90,10 @@ h1 span { display: block; font: 800 .8em/1.15 Mukta, sans-serif; letter-spacing:
 .keys { font-size: 14px; font-weight: 600; line-height: 1.5; max-width: 34ch; }
 @media (pointer: coarse) { .keys { display: none; } }
 #after { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 12px; padding: 0 calc(var(--r) + 14px) calc(var(--b) + 14px); }
-#streak { font-size: 26px; -webkit-text-stroke: 5px var(--dark); paint-order: stroke fill; }
+#streak { font-size: 34px; text-align: right; line-height: 1.15; -webkit-text-stroke: 5px var(--dark); paint-order: stroke fill; }
 #load { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; background: var(--dark); transition: opacity .5s; justify-items: center; }
 #load > div { width: 220px; height: 8px; background: #22252e; transform: skewX(-18deg); }
 #load-fill { display: block; height: 100%; background: var(--ember); transform-origin: 0 50%; scale: 0 1; }
 #load-note { font-size: 14px; font-weight: 600; }
 [data-ready] #load { opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #call.on, #breath.low, #awaken.ready, #mark.on::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #call.on, #breath.low, #mark.on::before { animation: none; } }

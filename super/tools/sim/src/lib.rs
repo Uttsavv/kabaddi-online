@@ -16,6 +16,7 @@ pub fn raid(seed: u32, difficulty: Difficulty, skill: Skill, defenders: u8) -> S
         defenders,
         raider_slot: 1,
         raids: 0,
+        powers: false,
     })
 }
 

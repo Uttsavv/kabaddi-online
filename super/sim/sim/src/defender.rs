@@ -61,7 +61,7 @@ impl Sim {
         let stand = self.fired_up() && self.p[i].active();
         let line = self.side_line();
         let side = self.p[i].side as usize;
-        if raid && self.p[i].buf_awaken > 0 && self.meter[side] >= 1.0 && matches!(self.p[i].act, Act::Move | Act::Windup) && !self.p[i].spent {
+        if raid && self.config.powers && self.p[i].buf_awaken > 0 && self.meter[side] >= 1.0 && matches!(self.p[i].act, Act::Move | Act::Windup) && !self.p[i].spent {
             self.rally(i);
             return;
         }
@@ -115,7 +115,14 @@ impl Sim {
                     self.coil(i, input, dt);
                     return;
                 }
-                let aim = if input.stick.len() > 0.3 { input.stick } else { rpos - p.pos };
+                // A man who took the bait goes for where the hand was.
+                let aim = if p.bit {
+                    p.dir
+                } else if input.stick.len() > 0.3 {
+                    input.stick
+                } else {
+                    rpos - p.pos
+                };
                 locomote(p, aim.norm_or(V2::ZERO) * 0.3, aim.yaw(), &T.defender, 1.0, dt);
                 p.pos += p.vel * dt;
                 if p.act_t >= p.act_span && !p.sham {
@@ -128,7 +135,8 @@ impl Sim {
                 p.pos += p.vel * dt;
                 p.intent = toward(p.intent, 0.0, 3.0 * dt);
                 if p.act_t >= p.act_span {
-                    p.go(Act::Move);
+                    p.bit = false;
+                    p.go(if p.spent { Act::Dejected } else { Act::Move });
                 }
             }
             Act::Dodge => {
@@ -159,15 +167,16 @@ impl Sim {
         }
     }
 
-    fn start_windup(&mut self, i: usize) {
+    pub(crate) fn start_windup(&mut self, i: usize) {
         let kind = self.choose_tackle(i);
-        let level = T.level(self.config.difficulty);
+        let level = T.level(self.difficulty());
         let stand = if self.fired_up() { T.stand_windup } else { 1.0 };
         let r = self.raider as i8;
         let p = &mut self.p[i];
         p.buf_attack = 0;
         p.buf_evade = 0;
         p.charge = 0.0;
+        p.bit = false;
         p.open_coil = p.human && !p.sham;
         p.tackle = kind;
         p.target = r;
@@ -298,7 +307,7 @@ impl Sim {
         if p.act_t >= p.act_span {
             p.live = false;
             p.vel = p.vel * 0.55;
-            p.start(Act::Whiff, hold.whiff, 0.0);
+            p.start(Act::Whiff, hold.whiff * if p.bit { T.bite_whiff } else { 1.0 }, 0.0);
             let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos, ..Event::default() };
             self.emit(e);
         }
@@ -309,6 +318,22 @@ impl Sim {
             let side = self.raiding as usize;
             self.meter[side] = sat(self.meter[side] + T.meter_near);
         }
+    }
+
+    /// A touched man rocks back, knows it, and plays no further part.
+    pub(crate) fn mark_out(&mut self, i: usize, dir: V2) {
+        let ri = self.raider as i8;
+        let p = &mut self.p[i];
+        p.spent = true;
+        p.clasp = 0;
+        p.charge = 0.0;
+        p.live = false;
+        p.bit = false;
+        p.intent = 0.0;
+        p.dir = dir;
+        p.target = ri;
+        p.vel = dir * T.touch_rock;
+        p.start(Act::Stagger, T.stagger_time, 0.0);
     }
 
     pub(crate) fn knock_out(&mut self, i: usize, dir: V2, power: f32) {
@@ -357,7 +382,7 @@ impl Sim {
             }
             _ => {
                 let to = v2(p.pos.x.clamp(1.0, 6.0), (T.court.half_width + 0.9) * p.pos.z.signum()) - p.pos;
-                let stick = if to.len() > 0.15 { to.norm_or(V2::ZERO) * 0.28 } else { V2::ZERO };
+                let stick = if to.len() > 0.15 { to.norm_or(V2::ZERO) * 0.42 } else { V2::ZERO };
                 let face = if stick.len() > 0.0 { to.yaw() } else { p.yaw };
                 locomote(p, stick, face, &T.defender, 1.0, dt);
             }

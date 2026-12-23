@@ -299,6 +299,9 @@ export class Stage {
     };
   }
 
+  /** The player the camera belongs to while his side defends, or -1 to follow the raider. */
+  follow = -1;
+
   update(raid: RaidView, events: readonly GameEvent[], poses: readonly Pose[], realDt: number): void {
     const p = this.parts;
     if (!p) return;
@@ -319,6 +322,7 @@ export class Stage {
       const w = poses[i]?.world;
       this.director.chest[i] = w ? Math.atan2(w[JOINT.upperArmL]! - w[JOINT.upperArmR]!, w[JOINT.upperArmR + 2]! - w[JOINT.upperArmL + 2]!) : NaN;
     }
+    this.director.follow = this.follow;
     this.director.update(raid, events, dt);
     this.frameCamera();
     let raider: PlayerView | undefined, pose: Pose | undefined;
@@ -328,7 +332,7 @@ export class Stage {
     p.ribbons.update(s.worldTime.value);
     p.shades.update(this.camera, dt);
     p.ghosts.update();
-    p.floor.update(raid, events, poses, dt);
+    p.floor.update(raid, events, poses, dt, this.follow);
     p.floor.flush();
     this.sort(raid, poses);
     p.particles.flush();
@@ -385,8 +389,8 @@ export class Stage {
     const tx = Math.round((x + fx * 1.6) / texel) * texel, tz = Math.round((z + fz * 1.6) / texel) * texel;
     this.key.target.position.set(tx, 0, tz);
     this.key.position.copy(s.keyLight.value).multiplyScalar(12).add(this.key.target.position);
-    const ph = s.phantom.value, dim = 1 - 0.28 * smooth(0.2, 1, s.energy.value) * (raider?.act === 'charge' ? 1 : 0);
-    this.key.intensity = 3.1 * dim * (1 - 0.25 * ph);
+    const ph = s.phantom.value;
+    this.key.intensity = 3.1 * (1 - 0.25 * ph);
     this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(fx, 0.55, fz), 1.15);
     this.energy.color.copy(s.energyColor.value).lerp(MIX.setRGB(1, 0.85, 0.7), 0.25);
     this.energy.intensity = s.energy.value * 6;
@@ -417,10 +421,9 @@ export class Stage {
       L.focus.value.set(clamp(q.x, 0.15, 0.85), clamp(q.y, 0.2, 0.8));
     }
     L.speed.value = d.cut ? 0 : 0.4 * e.rip;
-    const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
-    L.lines.value = damp(L.lines.value, d.staged === 'hero' ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.25 : 0), strike * 0.6, s.phantom.value * 0.2), 12, dt);
+    L.lines.value = damp(L.lines.value, d.staged === 'hero' ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.25 : 0), s.phantom.value * 0.2), 12, dt);
     L.dof.value = 0.55 + 0.45 * d.focus;
-    L.heat.value = damp(L.heat.value, r ? Math.max(r.act === 'charge' ? r.charge : 0, r.awake ? 0.7 : 0) : 0, 8, dt);
+    L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
     L.ink.value = e.ink;
     L.inkColor.value.copy(e.inkColor);
     this.project(e.inkAt.x, e.inkAt.y, e.inkAt.z, L.inkCenter.value);

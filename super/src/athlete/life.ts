@@ -4,7 +4,7 @@ import { HEAD, CHEST, HIPS, JOINTS, worldRotations } from './palette.ts';
 
 /** Focus, strain, roar and shock for each act. */
 const FACE: Record<Act, readonly [number, number, number, number]> = {
-  move: [0.28, 0, 0, 0], charge: [0.5, 0.75, 0, 0], strike: [0.35, 0.3, 0.7, 0], dodge: [0.5, 0.35, 0, 0.1], leap: [0.3, 0.6, 0.35, 0],
+  move: [0.28, 0, 0, 0], feint: [0.5, 0.75, 0, 0], strike: [0.35, 0.3, 0.7, 0], dodge: [0.5, 0.35, 0, 0.1], leap: [0.3, 0.6, 0.35, 0],
   slide: [0.4, 0.7, 0, 0], struggle: [0.2, 1, 0.2, 0], burst: [0.2, 0.2, 1, 0], windup: [0.7, 0.25, 0, 0], tackle: [0.3, 0.45, 0.6, 0],
   whiff: [0, 0.2, 0, 0.7], hold: [0.35, 0.95, 0, 0], blown: [0, 0.1, 0.1, 1], stagger: [0, 0.35, 0, 0.8], down: [0, 0.7, 0, 0.1], rise: [0.4, 0.45, 0, 0],
   pinned: [0, 0.9, 0.1, 0], awaken: [0.35, 0.2, 1, 0], celebrate: [0, 0, 1, 0], dejected: [0, 0.3, 0, 0], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0],
@@ -146,8 +146,7 @@ export class Life {
     for (let i = 0; i < 4; i++) {
       let to = f[i];
       if (i === 0) to = Math.max(to, 0.9 * v.intent);
-      if (i === 1) to = Math.min(1, to + (v.act === 'charge' ? 0.25 * v.charge : tired));
-      if (i === 2 && v.act === 'charge') to = Math.max(0, v.charge - 0.6) * 1.6;
+      if (i === 1) to = Math.min(1, to + tired);
       if (i === 2 && v.act === 'struggle') to += 0.35 * Math.max(0, Math.sin(this.clock * 5));
       this.face[i + 1] += (Math.min(1, to) - this.face[i + 1]) * k;
     }

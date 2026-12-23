@@ -5,7 +5,6 @@ import { OVERLAY, clamp, damp, ramp, smooth, type Shared } from './shared';
 
 export const REACH = 2.2;
 const LONG_REACH = 1.3;
-const DASH = [2.6, 6] as const;
 const KIND = { contact: 0, print: 1, reach: 2, lane: 3, line: 4, ring: 5 } as const;
 const STRIDE = 12;
 export const MARKS = 14 * 3 + 40;
@@ -101,7 +100,7 @@ export class Floor {
     this.home = 0;
   }
 
-  update(raid: Bounds, events: readonly GameEvent[], poses: readonly Pose[], dt: number): void {
+  update(raid: Bounds, events: readonly GameEvent[], poses: readonly Pose[], dt: number, follow = -1): void {
     for (const e of events) if (e.kind === 'tag') this.tagged.add(e.target);
     this.count = 0;
     const P = raid.players;
@@ -148,10 +147,8 @@ export class Floor {
     if (pick >= 0) this.mark(KIND.ring, P[pick]!.x, P[pick]!.z, 0, 0.5, 0.5, 0.05, this.near[pick & 15]!, team.hot, 1.1);
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     this.mark(KIND.ring, r.x, r.z, 0, 0.5, 0.5, 0.035, this.ring * 0.4, team.main, 1);
-    if (live && r.act === 'charge') {
-      const l = (DASH[0] + (DASH[1] - DASH[0]) * r.charge) * (r.awake ? LONG_REACH : 1), full = r.charge > 0.97;
-      this.mark(KIND.lane, r.x + (Math.cos(r.yaw) * l) / 2, r.z + (Math.sin(r.yaw) * l) / 2, r.yaw, l / 2, 0.42, 3.4, 0.5 + 0.5 * r.charge, full ? team.hot : team.main, 1.1 + r.charge);
-    }
+    const own = P[follow];
+    if (own && own !== r && own.onMat) this.mark(KIND.ring, own.x, own.z, 0, 0.62, 0.62, 0.07, 0.95, ramp(own.side).hot, 1.5);
     const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
     this.side = raid.lobbiesOpen ? damp(this.side, COURT.halfWidth, 9, dt) : inner;
     if (live) {

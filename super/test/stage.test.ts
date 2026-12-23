@@ -113,7 +113,7 @@ test('camera obeys its rules through random crowded raids', () => {
     let last: Spot | null = null;
     for (let i = 0; i < 400; i++) {
       const dt = i % 50 === 0 ? 0.06 : DT;
-      if (i % 25 === 0) P.forEach((p) => { p.vx = rng() * 14 - 7; p.vz = rng() * 14 - 7; p.act = (['move', 'charge', 'struggle', 'dodge', 'strike'] as const)[Math.floor(rng() * 5)]!; });
+      if (i % 25 === 0) P.forEach((p) => { p.vx = rng() * 14 - 7; p.vz = rng() * 14 - 7; p.act = (['move', 'feint', 'struggle', 'dodge', 'strike'] as const)[Math.floor(rng() * 5)]!; });
       P.forEach((p) => { p.x = Math.max(-6.5, Math.min(6.5, p.x + p.vx * dt)); p.z = Math.max(-5, Math.min(5, p.z + p.vz * dt)); });
       const r = P[0]!, ev: import('../src/contract').GameEvent[] = [];
       if (rng() < 0.02) ev.push({ kind: 'phantom', actor: 0, target: 1, x: r.x, z: r.z });
@@ -240,21 +240,20 @@ test('resolution comes back after a passing load', () => {
   assert.equal(pace.scale, 1);
 });
 
-test('full ink is kept for the great hits', () => {
+test('ink never covers a touch or a hold', () => {
   const shared = kit.makeShared(), tex = fakeTextures();
   const fx = new kit.Effects(new kit.Particles(400, tex, shared), new kit.Ribbons(tex), new kit.Shades(tex, shared), new kit.Ghosts(2, tex, shared), shared), s = new kit.Script();
-  const frames = (power: number): number[] => {
-    const out: number[] = [];
+  const at = { actor: 0, target: 1, x: 1, y: 1, z: 0 };
+  const inked = (e: import('../src/contract').GameEvent): boolean => {
+    let any = false;
     for (let i = 0; i < 6; i++) {
       shared.time.value += DT;
-      fx.update(s.raid, i ? [] : [{ kind: 'tag', actor: 0, target: 1, limb: 'handR', power, combo: 1, x: 1, y: 1, z: 0, dirX: 1, dirZ: 0 }], [], DT);
-      out.push(fx.ink);
+      fx.update(s.raid, i ? [] : [e], [], DT);
+      any ||= fx.ink > 0;
     }
-    return out;
+    return any;
   };
-  assert.deepEqual(frames(0.3), [3, 3, 0, 0, 0, 0]);
-  assert.deepEqual(frames(1), [1, 1, 2, 3, 0, 0]);
-  assert.ok(!frames(1).includes(1), 'a second charged hit straight after stays light');
-  shared.time.value += kit.INK_REST;
-  assert.ok(frames(1).includes(1));
+  assert.ok(!inked({ kind: 'tag', ...at, limb: 'handR', power: 1, combo: 3, dirX: 1, dirZ: 0 }));
+  assert.ok(!inked({ kind: 'grab', ...at, tackle: 'waist', holders: 1 }));
+  assert.ok(inked({ kind: 'raidEnd', result: 'caught', points: 2, side: 1, superRaid: false, superTackle: true }));
 });

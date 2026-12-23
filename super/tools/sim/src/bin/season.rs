@@ -50,6 +50,7 @@ fn main() {
                     defenders: 7,
                     raider_slot: 0,
                     raids,
+                    powers: false,
                 });
                 let mut human = style.map(|k| Human::new(k, seed));
                 let mut t = 0u64;

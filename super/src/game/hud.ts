@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { PerspectiveCamera } from 'three';
+import { COURT } from '../contract.ts';
 import type { GameEvent } from '../contract.ts';
 import type { SimPlayer, SimView } from '../sim/index.ts';
 
@@ -9,46 +10,87 @@ const el = (id: string): HTMLElement => {
   return found;
 };
 
-const TAGS = ['', 'TOUCH', 'DOUBLE', 'TRIPLE', 'QUAD', 'RAMPAGE', 'UNREAL', 'ALL OUT'] as const;
-const END = {
-  escape: ['HOME', 'Home with'], caught: ['CAUGHT', 'They held on'], breathless: ['OUT OF BREATH', 'The chant broke'],
-  out: ['OUT OF BOUNDS', 'One foot over the edge'], empty: ['EMPTY RAID', 'Home with nothing'],
-} as const;
-const TAP_REACH = 2.2;
+type Role = 'raid' | 'fake' | 'defend' | 'held';
+type Button = 'attack' | 'evade';
+const LABELS: Record<Role, Record<Button, readonly [name: string, held: string]>> = {
+  raid: { attack: ['Touch', 'hold to fake'], evade: ['Dodge', ''] },
+  fake: { attack: ['Let go', 'to touch'], evade: ['Dodge', ''] },
+  defend: { attack: ['Grab', 'hold to dive'], evade: ['Block', ''] },
+  held: { attack: ['Twist', ''], evade: ['Twist', ''] },
+};
+const SKILLS = ['touch', 'home', 'fake', 'dodge', 'close', 'grab', 'block'] as const;
+type Skill = (typeof SKILLS)[number];
+const KNOWN = 'super.learned';
+
+type End = Extract<GameEvent, { kind: 'raidEnd' }>;
+type Words = readonly [title: string, sub: string];
+
+const TOUCH = 2.2, GRAB = 1.75;
+/** How close to the end of a pull a twist still works, as a share of it. */
+const BEAT = 0.8;
 const V = new Vector3();
 
-/** Only transforms, opacity and class names change during play. */
+const outAt = (r: SimPlayer): 'side' | 'end' | 'short' => (Math.abs(r.x) >= COURT.halfLength - 0.1 ? 'end' : Math.abs(r.x) > 0.3 ? 'side' : 'short');
+
+function ending(e: End, r: SimPlayer, mine: boolean): Words {
+  const points = `${e.points} point${e.points === 1 ? '' : 's'}`;
+  switch (e.result) {
+    case 'escape': return mine ? ['HOME', `+${points}`] : ['THEY GOT HOME', `${points} to them`];
+    case 'caught': return mine ? ['CAUGHT', 'They held you before you got home'] : ['STOPPED', `+${points}`];
+    case 'breathless': return mine ? ['OUT OF BREATH', 'Get home before the chant runs out'] : ['OUT OF BREATH', `You kept them out. +${points}`];
+    case 'empty': return mine ? ['EMPTY RAID', 'Home safe, but nobody was touched'] : ['EMPTY RAID', 'No touch, no points'];
+    case 'out': {
+      const where = { side: 'over the side line', end: 'over the end line', short: 'home before the first white line' }[outAt(r)];
+      return mine ? ['OUT', `You went ${where}`] : ['RAIDER OUT', `They went ${where}. +${points}`];
+    }
+  }
+}
+
+/** Only transforms, opacity, class names and short words change during play. */
 export class Hud {
   private readonly root = el('hud');
   private readonly breath = el('breath-fill');
   private readonly breathBox = el('breath');
+  private readonly score = el('score');
   private readonly tags = el('tags');
   private readonly call = el('call');
   private readonly hint = el('hint');
   private readonly mark = el('mark');
-  private readonly attack = el('attack');
-  private readonly awaken = el('awaken');
+  private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade') };
+  private readonly beat = el('beat');
   private readonly pull = el('pull');
   private readonly pullFill = el('pull-fill');
   private callUntil = 0;
   private callRank = 0;
   private clock = 0;
   private shownPoints = -1;
+  private shownScore = '';
   private hinted = '';
-  /** What a new player has already done, so each lesson shows once. */
-  readonly learned = new Set<string>();
-  teach = true;
+  private role: Role | null = null;
+  private phase: SimView['phase'] = 'over';
+  /** What the player has already done, so each lesson shows until it is learnt and never again. */
+  private readonly learned = new Set<Skill>(SKILLS.filter((s) => (localStorage.getItem(KNOWN) ?? '').split(' ').includes(s)));
 
   show(on: boolean): void {
     this.root.classList.toggle('on', on);
-    if (on) { this.shownPoints = -1; this.callUntil = 0; this.call.classList.remove('on'); }
+    if (!on) return;
+    this.shownPoints = -1;
+    this.callUntil = 0;
+    this.phase = 'over';
+    this.call.classList.remove('on');
   }
 
-  private shout(text: string, sub: string, tone: string, rank: number, span: number): void {
+  private learn(s: Skill): void {
+    if (this.learned.has(s)) return;
+    this.learned.add(s);
+    localStorage.setItem(KNOWN, [...this.learned].join(' '));
+  }
+
+  private shout(text: string, sub: string, tone: 'hit' | 'read' | 'good' | 'lost' | 'turn', rank: number, span: number): void {
     if (this.clock < this.callUntil && rank < this.callRank) return;
     this.call.dataset.tone = tone;
-    this.call.children[0].textContent = text;
-    this.call.children[1].textContent = sub;
+    this.call.children[0]!.textContent = text;
+    this.call.children[1]!.textContent = sub;
     this.call.classList.remove('on');
     void this.call.offsetWidth;
     this.call.classList.add('on');
@@ -59,76 +101,141 @@ export class Hud {
   update(v: SimView, events: readonly GameEvent[], me: number, camera: PerspectiveCamera, width: number, height: number, dt: number): void {
     this.clock += dt;
     if (this.callUntil && this.clock > this.callUntil) { this.callUntil = 0; this.call.classList.remove('on'); }
-    const r = v.players[v.raider];
-    for (const e of events) this.react(e, v, me);
+    const r = v.players[v.raider]!, self = v.players[me] ?? r, raiding = self.side === v.raidingSide, held = raiding && r.act === 'struggle';
+    if (v.phase === 'intro' && this.phase !== 'intro') this.shout(raiding ? 'YOU RAID' : 'YOU DEFEND', raiding ? 'Touch someone and get back home' : 'Stop the raider getting back home', 'turn', 2, 1.5);
+    this.phase = v.phase;
+    for (const e of events) this.react(e, v, self, raiding);
     this.breath.style.setProperty('--left', v.breath.toFixed(3));
     this.breathBox.classList.toggle('low', v.breath < 0.3 && v.phase === 'raid');
-    this.breathBox.classList.toggle('burn', r.act === 'charge');
+    this.breathBox.classList.toggle('burn', r.act === 'feint');
+    this.breathBox.classList.toggle('theirs', !raiding);
     this.root.classList.toggle('still', v.phase !== 'raid' && v.phase !== 'intro');
+    this.root.classList.toggle('held', held);
+    this.board(v, self.side, raiding);
+    this.relabel(held ? 'held' : !raiding ? 'defend' : self.act === 'feint' ? 'fake' : 'raid');
+    this.pads.attack.style.setProperty('--charge', String(self.act === 'feint' || self.act === 'windup' ? self.charge : 0));
+    const now = held && v.heave > BEAT;
+    if (held) this.beat.style.scale = String(1 + 1.3 * (1 - v.heave));
+    this.beat.classList.toggle('now', now);
+    this.pull.classList.toggle('on', r.act === 'struggle');
+    if (r.act === 'struggle') this.pullFill.style.scale = `${raiding ? v.struggle : 1 - v.struggle} 1`;
+    const live = v.phase === 'raid';
+    const prey = !live || held ? null : raiding ? this.reachable(v, r) : this.grabbable(r, self);
+    const caught = !raiding && live && v.open > 0.3 && prey !== null;
+    this.pads.attack.classList.toggle('hot', prey !== null);
+    this.pads.attack.classList.toggle('now', now || caught || (raiding && prey?.bit === true));
+    const threat = live && raiding && !held && v.players.some((p) => p.side !== r.side && (p.act === 'windup' || p.act === 'tackle') && Math.hypot(p.x - r.x, p.z - r.z) < 2.8);
+    this.pads.evade.classList.toggle('hot', threat);
+    this.point(prey, prey?.bit ? 'Off balance' : caught ? 'Now' : '', camera, width, height);
+    this.lesson(v, r, self, raiding, prey !== null, threat);
+  }
+
+  private board(v: SimView, side: 0 | 1, raiding: boolean): void {
     const points = v.phase === 'raid' ? v.tags + (v.bonusTaken ? 1 : 0) : 0;
     if (points !== this.shownPoints) {
       this.shownPoints = points;
-      if (points) this.tags.children[0].textContent = `+${points}`;
+      if (points) {
+        this.tags.children[0]!.textContent = `+${points}`;
+        this.tags.children[1]!.textContent = raiding ? 'if you get home' : 'if they get home';
+      }
       this.tags.classList.toggle('on', points > 0);
     }
-    this.attack.style.setProperty('--charge', String(r.act === 'charge' ? r.charge : r.primed > 0 ? 1 : 0));
-    this.awaken.style.setProperty('--meter', String(r.awake ? 1 : v.meter));
-    this.awaken.classList.toggle('ready', v.meter >= 1 && !r.awake);
-    const held = r.act === 'struggle';
-    this.pull.classList.toggle('on', held);
-    if (held) this.pullFill.style.scale = `${v.struggle} 1`;
-    this.target(v, r, camera, width, height);
-    this.lesson(v, r);
+    const score = `${v.score[side]} ${v.score[side ? 0 : 1]} ${v.raidNumber}`;
+    if (score === this.shownScore) return;
+    this.shownScore = score;
+    const [line, note] = this.score.children;
+    line!.children[0]!.textContent = String(v.score[side]);
+    line!.children[2]!.textContent = String(v.score[side ? 0 : 1]);
+    note!.textContent = `Raid ${v.raidNumber} of ${v.raids}`;
   }
 
-  private react(e: GameEvent, v: SimView, me: number): void {
+  private relabel(role: Role): void {
+    if (role === this.role) return;
+    this.role = role;
+    for (const b of ['attack', 'evade'] as const) {
+      const [name, held] = LABELS[role][b];
+      this.pads[b].children[0]!.textContent = name;
+      this.pads[b].children[1]!.textContent = held;
+    }
+  }
+
+  private react(e: GameEvent, v: SimView, self: SimPlayer, raiding: boolean): void {
     switch (e.kind) {
-      case 'tag': this.shout(TAGS[Math.min(e.combo, 7)] || 'TOUCH', '', 'hit', 1 + e.combo, 0.75); this.learned.add('attack'); break;
-      case 'phantom': this.shout('PHANTOM', 'strike now', 'phantom', 3, 0.9); this.learned.add('evade'); break;
-      case 'awaken': if (e.actor === me) this.shout('AWAKEN', '', 'awaken', 5, 1); break;
-      case 'bonus': this.shout('BONUS', '+1', 'hit', 1, 0.8); break;
-      case 'breakFree': this.shout('BROKE FREE', '', 'awaken', 4, 0.8); break;
-      case 'chargeFull': this.learned.add('charge'); break;
+      case 'tag':
+        if (raiding) { this.shout(v.tags > 1 ? `${v.tags} TOUCHES` : 'TOUCH', '', 'hit', 3, 0.8); this.learn('touch'); }
+        else this.shout(e.target === self.id ? 'YOU WERE TOUCHED' : 'TOUCHED', 'Stop them getting home', 'lost', 3, 1);
+        break;
+      case 'bite': if (raiding) { this.shout('FELL FOR IT', '', 'read', 2, 0.8); this.learn('fake'); } break;
+      case 'phantom': if (raiding) { this.shout('CLEAN DODGE', '', 'read', 2, 0.8); this.learn('dodge'); } break;
+      case 'tackleMiss':
+        if (e.actor !== self.id) break;
+        this.shout('MISSED', Math.hypot(v.players[v.raider]!.x - self.x, v.players[v.raider]!.z - self.z) > 2 ? 'Too far away' : 'Wait for them to reach or turn', 'lost', 2, 1.1);
+        break;
+      case 'grab':
+        if (raiding) this.shout('HELD', '', 'lost', 3, 0.6);
+        else if (e.actor === self.id) { this.shout('GOT THEM', '', 'good', 3, 0.9); this.learn('grab'); }
+        break;
+      case 'bonus': this.shout('BONUS LINE', raiding ? '+1 if you get home' : '+1 if they get home', 'hit', 1, 0.8); break;
+      case 'breakFree': this.shout('BROKE FREE', '', raiding ? 'good' : 'lost', 4, 0.8); break;
+      case 'dodge': if (e.actor === self.id && !raiding) this.learn('block'); break;
       case 'raidEnd': {
-        const [big, small] = END[e.result];
-        const title = e.superRaid ? 'SUPER RAID' : e.superTackle ? 'SUPER TACKLE' : big;
-        this.shout(title, e.result === 'escape' ? `${small} ${e.points} point${e.points === 1 ? '' : 's'}` : small, e.result === 'escape' ? 'awaken' : 'lost', 9, 2.4);
+        const [title, sub] = ending(e, v.players[v.raider]!, raiding), won = (e.result === 'escape' || e.result === 'empty') === raiding;
+        this.shout(e.superRaid ? 'SUPER RAID' : e.superTackle ? 'SUPER TACKLE' : title, sub, won ? 'good' : 'lost', 9, 2.5);
+        if (raiding && e.result === 'escape') this.learn('home');
         break;
       }
       default:
     }
-    if (v.tags) this.learned.add('attack');
   }
 
-  /** A bracket on whoever a touch would reach right now. */
-  private target(v: SimView, r: SimPlayer, camera: PerspectiveCamera, width: number, height: number): void {
+  /** Whoever a touch would reach right now. */
+  private reachable(v: SimView, r: SimPlayer): SimPlayer | null {
     let best: SimPlayer | null = null, score = Infinity;
-    if (v.phase === 'raid' && r.act !== 'struggle') for (const p of v.players) {
+    for (const p of v.players) {
       if (p.side === r.side || !p.onMat || p.spent || p.touched) continue;
       const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
-      const reach = r.awake ? TAP_REACH * 1.3 : TAP_REACH;
-      if (d > reach) continue;
-      const s = d - 0.6 * ((dx * Math.cos(r.yaw) + dz * Math.sin(r.yaw)) / (d || 1));
+      if (d > TOUCH) continue;
+      const s = d - 0.6 * ((dx * Math.cos(r.yaw) + dz * Math.sin(r.yaw)) / (d || 1)) - (p.bit ? 1 : 0);
       if (s < score) { score = s; best = p; }
     }
-    this.attack.classList.toggle('hot', best !== null);
-    if (!best) { this.mark.classList.remove('on'); return; }
-    V.set(best.x, 1.15 + best.y, best.z).project(camera);
-    const seen = V.z < 1 && Math.abs(V.x) < 1.05 && Math.abs(V.y) < 1.05;
-    this.mark.classList.toggle('on', seen);
-    if (seen) this.mark.style.translate = `${(V.x * 0.5 + 0.5) * width}px ${(0.5 - V.y * 0.5) * height}px`;
+    return best;
   }
 
-  private lesson(v: SimView, r: SimPlayer): void {
-    let say = '';
-    if (this.teach && v.phase === 'raid') {
-      const home = Math.abs(r.x) < 0.6 || r.x * (v.raidingSide ? -1 : 1) < 0;
-      if (r.act === 'struggle') say = 'Push for the line';
-      else if (home && !v.tags) say = 'Cross the line';
-      else if (v.tags) say = 'Get home!';
-      else if (!this.learned.has('attack')) say = 'Get close and touch a defender';
-      else if (!this.learned.has('charge')) say = 'Hold to charge, let go to dash';
-    }
+  private grabbable(r: SimPlayer, self: SimPlayer): SimPlayer | null {
+    return self.act === 'move' && Math.hypot(r.x - self.x, r.z - self.z) < GRAB ? r : null;
+  }
+
+  private point(at: SimPlayer | null, say: string, camera: PerspectiveCamera, width: number, height: number): void {
+    if (at) V.set(at.x, 1.15 + at.y, at.z).project(camera);
+    const seen = at !== null && V.z < 1 && Math.abs(V.x) < 1.05 && Math.abs(V.y) < 1.05;
+    this.mark.classList.toggle('on', seen);
+    if (!seen) return;
+    this.mark.style.translate = `${(V.x * 0.5 + 0.5) * width}px ${(0.5 - V.y * 0.5) * height}px`;
+    if (this.mark.children[0]!.textContent !== say) this.mark.children[0]!.textContent = say;
+  }
+
+  /** One thing to do at a time, and the button that does it. */
+  private lesson(v: SimView, r: SimPlayer, self: SimPlayer, raiding: boolean, near: boolean, threat: boolean): void {
+    let say = '', ask: Button | null = null;
+    const knows = (s: Skill): boolean => this.learned.has(s), home = r.x * (v.raidingSide ? -1 : 1) < 0.3;
+    if (v.phase !== 'raid') say = '';
+    else if (raiding) {
+      if (r.act === 'struggle') { say = 'Pull for home. Tap Twist when the ring closes'; if (v.heave > BEAT) ask = 'attack'; }
+      else if (threat && !knows('dodge')) { say = 'They are coming. Dodge!'; ask = 'evade'; }
+      else if (Math.abs(r.z) > COURT.halfWidth - (v.lobbiesOpen ? 0 : COURT.lobby) - 0.5) say = 'Careful, over the red line is out';
+      else if (v.tags && !knows('home')) say = 'Now run back over the middle line';
+      else if (v.tags) say = '';
+      else if (home && !knows('home')) say = 'Go over the middle line';
+      else if (!knows('touch')) { say = near ? 'Tap Touch' : 'Get close to a defender'; if (near) ask = 'attack'; }
+      else if (knows('home') && !knows('fake')) { say = 'Hold Touch near a defender to fake it'; if (near && r.act !== 'feint') ask = 'attack'; }
+    } else if (r.act === 'struggle') {
+      if (self.act !== 'hold') { say = 'Grab on and help'; if (near) ask = 'attack'; }
+    } else if (!knows('grab')) {
+      say = near ? 'Tap Grab when they reach or turn' : 'Move close to the raider';
+      if (near && v.open > 0.3) ask = 'attack';
+    } else if (!knows('block')) { say = 'Move and tap Block to jump across their way home'; if (v.tags) ask = 'evade'; }
+    for (const b of ['attack', 'evade'] as const) this.pads[b].classList.toggle('ask', ask === b);
+    if (this.callUntil) say = '';
     if (say === this.hinted) return;
     this.hinted = say;
     if (say) this.hint.textContent = say;

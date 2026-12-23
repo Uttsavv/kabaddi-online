@@ -9,7 +9,7 @@ export const COURT = {
 export const TICK = 1 / 60;
 
 export const ACTS = [
-  'move', 'charge', 'strike', 'dodge', 'leap', 'slide', 'struggle', 'burst',
+  'move', 'feint', 'strike', 'dodge', 'leap', 'slide', 'struggle', 'burst',
   'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise',
   'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench',
 ] as const;
@@ -51,6 +51,7 @@ export interface PlayerView {
   target: number;
   limb: Limb;
   tackle: Tackle;
+  /** How far a feint is shown or a defender's dive is coiled, 0 to 1. */
   charge: number;
   aura: number;
   awake: boolean;
@@ -84,10 +85,10 @@ export interface RaidView {
 }
 
 export type GameEvent =
-  | { kind: 'chargeStart' | 'chargeFull' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst'; actor: number; x: number; z: number }
+  | { kind: 'feint' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst'; actor: number; x: number; z: number }
   | { kind: 'strike'; actor: number; target: number; limb: Limb; power: number; x: number; z: number }
   | { kind: 'tag'; actor: number; target: number; limb: Limb; power: number; combo: number; x: number; y: number; z: number; dirX: number; dirZ: number }
-  | { kind: 'phantom'; actor: number; target: number; x: number; z: number }
+  | { kind: 'phantom' | 'bite'; actor: number; target: number; x: number; z: number }
   | { kind: 'telegraph' | 'tackleMiss'; actor: number; target: number; tackle: Tackle; x: number; z: number }
   | { kind: 'grab'; actor: number; target: number; tackle: Tackle; holders: number; x: number; y: number; z: number }
   | { kind: 'breakFree'; actor: number; holders: number; x: number; z: number }

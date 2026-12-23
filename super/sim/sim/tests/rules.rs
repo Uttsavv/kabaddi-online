@@ -9,7 +9,7 @@ const STILL: [Option<Input>; PLAYERS] = [Some(Input { stick: V2::ZERO, attack: f
 const ROBOTS: [Option<Input>; PLAYERS] = [None; PLAYERS];
 
 fn config(seed: u32, mode: Mode, defenders: u8) -> Config {
-    Config { seed, difficulty: Difficulty::Normal, skill: Skill::Expert, mode, defenders, raider_slot: 0, raids: 0 }
+    Config { seed, difficulty: Difficulty::Normal, skill: Skill::Expert, mode, defenders, raider_slot: 0, raids: 0, powers: true }
 }
 
 /// A raid under way where nobody moves unless told to.
@@ -236,17 +236,120 @@ fn a_tap_touches_within_a_fifth_of_a_second() {
 }
 
 #[test]
-fn a_full_charge_goes_through_everyone() {
+fn a_tap_at_nobody_is_a_hand_and_never_a_kick() {
+    for before in [Limb::HandL, Limb::HandR, Limb::FootL, Limb::FootR] {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        s.w.p[0].limb = before;
+        let mut events = run(&mut s, &press(0, true, false), 1);
+        events.extend(run(&mut s, &STILL, 12));
+        let e = events.iter().find(|e| e.kind == EventKind::Strike).expect("a tap reaches out");
+        assert!(e.target == NOBODY && matches!(e.limb, Limb::HandL | Limb::HandR));
+    }
+}
+
+#[test]
+fn a_feint_draws_a_lunge_that_finds_nobody_when_he_steps_off() {
+    let (mut bit, mut lunged, mut missed) = (0, 0, 0);
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Raid, 1));
+        let mut inputs = ROBOTS;
+        inputs[0] = Some(Input::default());
+        while s.phase == Phase::Intro {
+            s.step(&inputs);
+        }
+        put(&mut s, 0, v2(2.6, 0.0));
+        put(&mut s, 10, v2(4.6, 0.0));
+        s.w.p[10].yaw = std::f32::consts::PI;
+        inputs[0] = Some(Input { attack: true, ..Input::default() });
+        let mut events = run(&mut s, &inputs, 20);
+        assert!(has(&events, EventKind::Feint) && !has(&events, EventKind::Strike));
+        inputs[0] = Some(Input { stick: v2(-0.4, 1.0), ..Input::default() });
+        events.extend(run(&mut s, &inputs, 50));
+        bit += has(&events, EventKind::Bite) as u32;
+        let fooled = |who: i8| events.iter().any(|e| e.kind == EventKind::Bite && e.target == who);
+        let lunger = events.iter().find(|e| e.kind == EventKind::Telegraph && fooled(e.actor)).map(|e| e.actor);
+        lunged += lunger.is_some() as u32;
+        missed += events.iter().any(|e| e.kind == EventKind::TackleMiss && Some(e.actor) == lunger) as u32;
+    }
+    assert!(bit >= 15 && lunged >= 8 && missed == lunged, "bit {bit}, lunged {lunged}, missed {missed}");
+}
+
+#[test]
+fn the_same_feint_wears_off() {
+    let bites = |feints: u8| {
+        (0..60)
+            .filter(|&seed| {
+                let mut s = Sim::new(config(seed, Mode::Raid, 1));
+                let mut inputs = ROBOTS;
+                inputs[0] = Some(Input::default());
+                while s.phase == Phase::Intro {
+                    s.step(&inputs);
+                }
+                put(&mut s, 0, v2(2.6, 0.0));
+                put(&mut s, 10, v2(4.6, 0.0));
+                s.w.feints = feints;
+                inputs[0] = Some(Input { attack: true, ..Input::default() });
+                has(&run(&mut s, &inputs, 25), EventKind::Bite)
+            })
+            .count()
+    };
+    let (first, fifth) = (bites(0), bites(4));
+    assert!(first > fifth * 2, "{first} then {fifth}");
+}
+
+#[test]
+fn a_touched_man_stays_on_his_feet_and_walks_off() {
     let mut s = quiet(Mode::Raid, 7);
     cross(&mut s);
-    put(&mut s, 0, v2(0.5, 0.0));
-    let mut events = run(&mut s, &press(0, true, false), 65);
-    assert!(has(&events, EventKind::ChargeFull));
-    for (i, x) in [(8, 2.6), (9, 3.7), (10, 4.8)] {
-        put(&mut s, i, v2(x, 0.2));
-    }
-    events = run(&mut s, &STILL, 60);
-    assert!(events.iter().filter(|e| e.kind == EventKind::Tag).count() >= 3);
+    put(&mut s, 0, v2(3.0, 0.0));
+    put(&mut s, 10, v2(4.5, 0.0));
+    let mut events = run(&mut s, &press(0, true, false), 2);
+    events.extend(run(&mut s, &STILL, 12));
+    assert!(has(&events, EventKind::Tag) && s.p[10].act == Act::Stagger);
+    put(&mut s, 0, v2(1.0, 0.0));
+    events = run(&mut s, &STILL, 200);
+    assert!(!has(&events, EventKind::Land));
+    assert_eq!(s.p[10].act, Act::Dejected);
+    assert!(s.p[10].pos.z.abs() > T.court.half_width - T.court.lobby);
+}
+
+#[test]
+fn a_twist_on_the_beat_frees_him_and_hammering_does_not() {
+    let freed = |tap: &dyn Fn(&Sim, usize) -> bool| {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(4.0, 0.0));
+        wind_up(&mut s, 9, v2(5.2, 0.0));
+        let mut events = vec![];
+        for t in 0..240 {
+            let attack = s.r().act == Act::Struggle && tap(&s, t);
+            events.extend(run(&mut s, &hold(0, v2(-1.0, 0.0), attack), 1));
+        }
+        assert!(has(&events, EventKind::Grab));
+        has(&events, EventKind::BreakFree)
+    };
+    assert!(freed(&|s, _| (s.heave_t - T.heave_period).abs() < 0.03));
+    assert!(!freed(&|_, t| t % 8 < 4));
+}
+
+#[test]
+fn a_grab_on_an_open_man_holds_harder() {
+    let grip = |act: Act| {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(3.0, 0.0));
+        wind_up(&mut s, 9, v2(4.2, 0.0));
+        while s.p[9].clasp != 1 {
+            s.step(&STILL);
+        }
+        if act == Act::Feint {
+            s.w.p[0].go(act);
+        }
+        s.step(&hold(0, V2::ZERO, act == Act::Feint));
+        s.grip
+    };
+    assert!(grip(Act::Feint) > grip(Act::Move) + 0.05);
 }
 
 #[test]
@@ -355,38 +458,23 @@ fn hold(who: usize, stick: V2, attack: bool) -> [Option<Input>; PLAYERS] {
 }
 
 #[test]
-fn no_dash_or_dodge_carries_him_over_a_line() {
+fn no_touch_or_dodge_carries_him_over_a_line() {
     for (from, way) in [(v2(2.0, 2.5), v2(0.3, 1.0)), (v2(2.0, -2.5), v2(0.0, -1.0)), (v2(4.0, 0.0), v2(1.0, 0.0)), (v2(4.5, 2.6), v2(0.7, 0.7))] {
         for evade in [false, true] {
             let mut s = quiet(Mode::Raid, 1);
             cross(&mut s);
             put(&mut s, 0, from);
             put(&mut s, 10, v2(5.0, -3.4 * way.z.signum()));
-            let mut charge = hold(0, way, !evade);
-            run(&mut s, &charge, 40);
             for t in 0..60 {
-                let r = charge[0].as_mut().unwrap();
-                r.attack = false;
-                r.evade = evade && t % 20 < 3;
-                r.stick = if t < 25 { way } else { V2::ZERO };
-                s.step(&charge);
+                let go = Input { stick: if t < 25 { way } else { V2::ZERO }, attack: !evade && t % 20 < 3, evade: evade && t % 20 < 3, awaken: false };
+                let mut inputs = STILL;
+                inputs[0] = Some(go);
+                s.step(&inputs);
                 assert_eq!(s.phase, Phase::Raid, "from {from:?} toward {way:?}, evade {evade}, tick {t}");
                 assert!(s.r().pos.z.abs() <= s.side_line() && s.r().pos.x <= T.court.half_length);
             }
         }
     }
-}
-
-#[test]
-fn a_dash_slides_along_the_sideline() {
-    let mut s = quiet(Mode::Raid, 1);
-    cross(&mut s);
-    put(&mut s, 0, v2(1.0, 2.6));
-    put(&mut s, 10, v2(6.0, -3.4));
-    run(&mut s, &hold(0, V2::ZERO, true), 60);
-    put(&mut s, 0, v2(1.0, 2.6));
-    run(&mut s, &hold(0, v2(0.7, 0.7), false), 25);
-    assert!(s.r().pos.x > 3.2, "only got to {:?}", s.r().pos);
 }
 
 #[test]
@@ -452,8 +540,7 @@ fn a_late_release_is_still_a_touch() {
     put(&mut s, 10, v2(3.6, 0.3));
     let mut events = run(&mut s, &press(0, true, false), 14);
     events.extend(run(&mut s, &STILL, 12));
-    let tag = events.iter().find(|e| e.kind == EventKind::Tag).expect("touches");
-    assert!(tag.power < 0.5, "a slow thumb gets a touch, not a dash");
+    assert!(has(&events, EventKind::Tag));
 }
 
 #[test]
@@ -474,7 +561,7 @@ fn a_press_during_a_hit_stop_is_not_lost() {
 }
 
 #[test]
-fn charging_keeps_him_running() {
+fn a_feint_keeps_him_moving() {
     let mut s = quiet(Mode::Raid, 1);
     cross(&mut s);
     put(&mut s, 0, v2(1.0, 0.0));
@@ -483,7 +570,7 @@ fn charging_keeps_him_running() {
     run(&mut s, &go, 15);
     for _ in 0..25 {
         s.step(&go);
-        assert!(s.r().vel.len() > 3.0, "{:?} at {:?}", s.r().act, s.r().vel);
+        assert!(s.r().vel.len() > 2.0, "{:?} at {:?}", s.r().act, s.r().vel);
     }
 }
 
@@ -499,8 +586,8 @@ fn power_ups_change_the_clock() {
     };
     let (calm, flow, _) = burnt(&|_| (), STILL);
     assert!((calm - 1.0).abs() < 0.05 && flow == 1.0);
-    let (charging, flow, pace) = burnt(&|_| (), press(0, true, false));
-    assert!(charging > calm * 1.6 && flow < 0.85 && pace == 1.0);
+    let (feinting, flow, pace) = burnt(&|_| (), press(0, true, false));
+    assert!(feinting > calm * 1.2 && flow == 1.0 && pace == 1.0);
     let (awake, flow, pace) = burnt(&|s| s.w.p[0].awake_t = 6.0, STILL);
     assert!(awake < calm * 0.6 && flow < 0.9 && pace == 1.0);
     let (rallied, ..) = burnt(&|s| s.w.rally_t = 6.0, STILL);

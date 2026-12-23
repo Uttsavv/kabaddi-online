@@ -11,8 +11,17 @@ pub struct Session {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn create(seed: u32, difficulty: u8, skill: u8, mode: u8, defenders: u8, raider_slot: u8, raids: u8) -> *mut Session {
-    let config = Config { seed, difficulty: Difficulty::from_code(difficulty), skill: Skill::from_code(skill), mode: Mode::from_code(mode), defenders, raider_slot, raids };
+pub extern "C" fn create(seed: u32, difficulty: u8, skill: u8, mode: u8, defenders: u8, raider_slot: u8, raids: u8, powers: u8) -> *mut Session {
+    let config = Config {
+        seed,
+        difficulty: Difficulty::from_code(difficulty),
+        skill: Skill::from_code(skill),
+        mode: Mode::from_code(mode),
+        defenders,
+        raider_slot,
+        raids,
+        powers: powers != 0,
+    };
     let mut s = Box::new(Session { sim: Sim::new(config), inputs: [None; PLAYERS], view: [0.0; VIEW_LEN], bytes: [0; SNAPSHOT_MAX] });
     view::write(&s.sim, &mut s.view);
     Box::into_raw(s)
