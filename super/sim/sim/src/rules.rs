@@ -4,6 +4,7 @@ use crate::tune::T;
 use crate::world::*;
 
 const START: [V2; TEAM] = [v2(3.7, -3.3), v2(4.4, -2.4), v2(4.9, -1.2), v2(5.2, 0.0), v2(4.9, 1.2), v2(4.4, 2.4), v2(3.7, 3.3)];
+const WEDGE: [V2; TEAM] = [v2(1.0, -1.1), v2(0.0, 1.9), v2(-0.9, -0.8), v2(2.0, 0.0), v2(0.9, 1.0), v2(-0.1, -2.0), v2(-1.0, 0.7)];
 const HOME: [V2; TEAM] = [v2(-3.0, -3.0), v2(-3.9, -2.0), v2(-4.6, -1.0), v2(-5.0, 0.0), v2(-4.6, 1.0), v2(-3.9, 2.0), v2(-3.0, 3.0)];
 
 impl World {
@@ -99,6 +100,20 @@ impl Sim {
         self.pilot_reset();
     }
 
+    /// The whole winning team on the mat behind one man, the losers behind them. A drawn match lines up the first side.
+    fn line_up(&mut self, winners: usize) {
+        let level = self.score[0] == self.score[1];
+        for (i, p) in self.p.iter_mut().enumerate() {
+            let (side, slot) = (i / TEAM, i % TEAM);
+            let won = side == winners;
+            let old = *p;
+            *p = Player { id: old.id, side: old.side, slot: old.slot, temper: old.temper, stamina: 1.0, target: NOBODY, on_mat: true, raider: old.raider, ..Player::default() };
+            p.pos = if won { WEDGE[slot] } else { v2(-4.6, slot as f32 * 1.1 - 3.3) };
+            p.yaw = if won { 0.0 } else { PI };
+            p.go(if !won { Act::Dejected } else if level { Act::Ready } else { Act::Celebrate });
+        }
+    }
+
     pub(crate) fn touch(&mut self, i: usize) {
         self.lobbies = true;
         if !self.p[i].touched {
@@ -124,6 +139,9 @@ impl Sim {
             Phase::Result if self.phase_t >= T.result => {
                 if self.config.mode == Mode::Raid || self.raid_no >= self.raids() {
                     self.phase = Phase::Over;
+                    if self.config.mode == Mode::Match {
+                        self.line_up((self.score[1] > self.score[0]) as usize);
+                    }
                 } else {
                     let next = 1 - self.raiding;
                     self.begin_raid(next);

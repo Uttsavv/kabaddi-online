@@ -19,7 +19,7 @@ const GUARD = { back: 4.9, height: 3.7, ahead: 2.4, look: 0.2, lens: 52 } as con
 const SEATS = 16;
 const SWINGS = 13;
 
-export type ShotKind = 'awaken' | 'hero';
+export type ShotKind = 'awaken' | 'hero' | 'finale';
 interface Shot {
   kind: ShotKind;
   t: number;
@@ -36,6 +36,7 @@ interface Shot {
 const SPANS: Record<ShotKind, readonly [span: number, ease: number, leave: number, rank: number]> = {
   awaken: [0.62, 0, 0, 3],
   hero: [1e9, 0, 0, 4],
+  finale: [1e9, 0, 0, 5],
 };
 
 class Spring {
@@ -114,6 +115,7 @@ export class Director {
   private turning = 0;
   private endAt = -1;
   private escaped = false;
+  private finale = false;
 
   get yaw(): number {
     return wrap(this.base + this.swing);
@@ -136,6 +138,7 @@ export class Director {
     this.shot = null;
     this.home = 0;
     this.endAt = -1;
+    this.finale = false;
     this.trauma = 0;
     this.age = 0;
     this.focus = 0;
@@ -150,6 +153,7 @@ export class Director {
     if (this.shot && (this.shot.kind === kind || SPANS[this.shot.kind][3] > rank)) return;
     const side = this.openSide(raid, subject);
     this.shot = { kind, t: 0, span, ease, leave, subject: subject.id, side, yaw: 0, from: { ...this.was } };
+    if (kind === 'finale') this.shot.side = Math.sign(Math.cos(raid.players.find((p) => p.act !== 'dejected')!.yaw));
     if (kind === 'hero') this.shot.yaw = this.stand(raid, subject, 3.7, null);
     if (kind === 'awaken') this.shot.yaw = this.stand(raid, subject, 2.4, null);
     if (ease === 0) this.cut = true;
@@ -261,9 +265,16 @@ export class Director {
     const me = this.guard(raid, r);
     if (me) this.cover(me, r, dt);
     else this.rig(raid, r, dt);
-    if (this.endAt >= 0 && this.age - this.endAt > 0.6 && raid.phase !== 'raid') {
-      let star: PlayerView = r;
-      if (!this.escaped) for (const p of raid.players) if (p.side !== r.side && p.onMat && (p.act === 'hold' || (p.act === 'celebrate' && star.act !== 'hold'))) star = p;
+    if (raid.phase === 'over' && !this.finale) {
+      this.finale = true;
+      if (raid.players.every((p) => p.onMat)) this.play('finale', r, raid);
+    }
+    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > 0.6 && raid.phase !== 'raid') {
+      let star: PlayerView = r, close = Infinity;
+      if (!this.escaped) for (const p of raid.players) {
+        const far = Math.hypot(p.x - r.x, p.z - r.z) + (p.act === 'hold' ? 6 : 0);
+        if (p.side !== r.side && p.onMat && (p.act === 'hold' || p.act === 'celebrate') && far < close) { close = far; star = p; }
+      }
       if (Math.abs(star.x + star.vx * 0.4) > 8) {
         let near = Infinity;
         for (const p of raid.players) {
@@ -433,7 +444,7 @@ export class Director {
 
   private stage(raid: RaidView, r: PlayerView, dt: number): void {
     const s = this.shot;
-    this.focus = damp(this.focus, s?.kind === 'hero' || s?.kind === 'awaken' ? 1 : 0, this.cut ? 1e3 : 6, dt);
+    this.focus = damp(this.focus, s ? 1 : 0, this.cut ? 1e3 : 6, dt);
     if (!s) return;
     s.t += dt;
     if (s.t >= s.span) {
@@ -451,6 +462,13 @@ export class Director {
         p.set(subject.x + Math.cos(a) * d, 0.45 + 0.1 * k, subject.z + Math.sin(a) * d);
         l.set(subject.x, 1.12 + up, subject.z);
         fov = 50 - 4 * k; roll = s.side * (0.09 - 0.04 * k);
+        break;
+      }
+      case 'finale': {
+        const push = 1 - Math.exp(-s.t * 0.35), drift = Math.sin(s.t * 0.22) * 0.9;
+        p.set((7.4 - 1.5 * push) * s.side, 1.0 + 0.15 * push, drift);
+        l.set(0.4 * s.side, 1.25, -1.1 * s.side);
+        fov = 40;
         break;
       }
       case 'hero': {
@@ -477,6 +495,7 @@ export class Director {
 
   /** Works out who stands between the lens and the man it follows, or in the lens itself. */
   private dissolve(raid: RaidView, r: PlayerView, dt: number): void {
+    if (this.shot?.kind === 'finale') { this.veil.fill(0); return; }
     const p = this.position, P = raid.players;
     let s = r;
     if (this.shot) for (const q of P) if (q.id === this.shot.subject) s = q;

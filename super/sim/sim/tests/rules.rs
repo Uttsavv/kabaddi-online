@@ -866,3 +866,20 @@ fn typescript_names_and_offsets_are_current() {
     super_sim::abi::typescript(&mut now).unwrap();
     assert_eq!(now, include_str!("../../../src/sim/abi.ts"), "run super/sim/build.mjs");
 }
+
+#[test]
+fn a_match_ends_with_the_winners_lined_up_and_moving() {
+    let mut s = Sim::new(Config { mode: Mode::Match, ..Config::default() });
+    while s.phase != Phase::Over {
+        s.step(&[None; PLAYERS]);
+    }
+    let won = (s.score[1] > s.score[0]) as u8;
+    let act = if s.score[0] == s.score[1] { Act::Ready } else { Act::Celebrate };
+    let before = s.p[0].act_t;
+    s.step(&[None; PLAYERS]);
+    assert!(s.p[0].act_t > before);
+    for p in &s.p {
+        assert!(p.on_mat);
+        assert_eq!(p.act, if p.side == won { act } else { Act::Dejected });
+    }
+}

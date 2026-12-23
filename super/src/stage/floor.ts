@@ -146,7 +146,7 @@ export class Floor {
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     this.mark(KIND.ring, r.x, r.z, 0, 0.5, 0.5, 0.035, this.ring * 0.4, team.main, 1);
     const own = P[follow];
-    if (own && own !== r && own.onMat) this.mark(KIND.ring, own.x, own.z, 0, 0.62, 0.62, 0.07, 0.95, ramp(own.side).hot, 1.5);
+    if (own && own !== r && own.onMat && raid.phase !== 'over') this.mark(KIND.ring, own.x, own.z, 0, 0.62, 0.62, 0.07, 0.95, ramp(own.side).hot, 1.5);
     const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
     this.side = raid.lobbiesOpen ? damp(this.side, COURT.halfWidth, 9, dt) : inner;
     if (live) {

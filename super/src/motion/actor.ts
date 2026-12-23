@@ -222,7 +222,7 @@ export class Actor {
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
     const rootTheta = this.stance(p, dt);
-    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || (raid.phase === 'intro' && this.phase !== 'intro');
+    const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over') && this.phase !== null && this.phase !== raid.phase);
     this.phase = raid.phase;
     this.rootX = p.x; this.rootZ = p.z;
     if (jumped) this.driftX = this.driftZ = 0;
