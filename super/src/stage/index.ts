@@ -336,7 +336,7 @@ export class Stage {
     p.floor.flush();
     this.sort(raid, poses);
     p.particles.flush();
-    this.screen(raid.zone, raider, pose, dt);
+    this.screen(raid, raider, pose, dt);
   }
 
   /** Bounds and orders the bodies: nearest drawn first, only the nearest few reflected. */
@@ -344,7 +344,7 @@ export class Stage {
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
-      b.lead = q.raider;
+      b.lead = q.raider || q.id === raid.players[this.follow]?.id;
       b.veil.value = this.director.veil[i]!;
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
@@ -416,8 +416,8 @@ export class Stage {
 
   private readonly q = new THREE.Vector2();
 
-  private screen(zone: number, r: PlayerView | undefined, pose: Pose | undefined, dt: number): void {
-    const { effects: e, post } = this.parts!, L = post.look, s = this.shared, d = this.director, q = this.q;
+  private screen(raid: RaidView, r: PlayerView | undefined, pose: Pose | undefined, dt: number): void {
+    const { zone, still } = raid, { effects: e, post } = this.parts!, L = post.look, s = this.shared, d = this.director, q = this.q;
     if (r) {
       const h = pose ? pose.world[JOINT.chest + 1]! : 1.1;
       this.project(r.x, h, r.z, q);
@@ -435,6 +435,7 @@ export class Stage {
     L.flashColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.main : s.hitColor.value);
     L.phantom.value = s.phantom.value;
     L.zone.value = damp(L.zone.value, zone > 0 ? 1 : 0, zone > 0 ? 7 : 5, dt);
+    L.still.value = damp(L.still.value, still && !d.staged ? 1 : 0, still ? 18 : 7, dt);
     if (r && s.phantom.value > 0.01 && pose) {
       MASKED.forEach(([a, b], i) => {
         const w = pose.world, m = L.mask.value[i]!;

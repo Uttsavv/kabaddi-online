@@ -15,7 +15,7 @@ const FLANK = 1.5;
 /** The furthest round to his front, so his head and reaching arms stay clear. */
 const OPEN = 1.85;
 /** The same while he still stands. */
-const ASIDE = 2.3;
+const ASIDE = 1.9;
 /** What is left to hold on a man who is already down, best first. */
 const LEGS: readonly Role[] = ['thigh', 'ankle'];
 

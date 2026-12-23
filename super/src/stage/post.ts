@@ -53,6 +53,8 @@ export class Post {
     inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
     phantom: uniform(0),
     zone: uniform(0),
+    /** Everything but the raider falls into the dark. */
+    still: uniform(0),
     danger: uniform(0),
     beat: uniform(0),
     heat: uniform(0),
@@ -143,12 +145,12 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDanger: L.danger, uBeat: L.beat,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter;
-      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
+      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
       uniform vec3 uInkColor, uFlashColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
@@ -236,6 +238,12 @@ export class Post {
           c = mix(c, cold, uPhantom * (1.0 - keep) * mix(0.93, 1.0, uZone));
           float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
           c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * 0.20;
+        }
+
+        if (uStill > 0.001) {
+          float own = smoothstep(0.74, 0.92, mask), l = dot(c, vec3(0.25, 0.65, 0.10));
+          vec3 dark = mix(vec3(l), c, 0.45) * mix(mix(0.30, 0.05, smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask)), 0.5 + 0.5 * smoothstep(0.35, 1.0, l), fig);
+          c = mix(c, dark, uStill * (1.0 - own) * (1.0 - uPhantom));
         }
 
         vec2 fd = (vUv - uFocus) * asp; float fr = length(fd);

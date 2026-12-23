@@ -27,13 +27,20 @@ impl Sim {
         p.start(Act::Hold, 0.0, 0.0);
         let out = r.pos.z.signum();
         let edge = p.tackle == TackleKind::Block && room < T.trap_room && p.dir.z * out > 0.35;
-        let shove = if edge { v2(p.dir.x * 1.5, out * T.trap_shove) } else { p.dir * (hold.speed * 0.28) };
+        let own = p.human;
+        let shove = if edge {
+            v2(p.dir.x * 1.5, out * T.trap_shove)
+        } else if own && first {
+            v2(T.own_drive, p.dir.z * hold.speed * 0.28)
+        } else {
+            p.dir * (hold.speed * 0.28)
+        };
         let e = Event { kind: EventKind::Grab, actor: i as i8, target: ri as i8, tackle: p.tackle, count: 0, pos: p.pos.lerp(r.pos, 0.6), y: hold.height, ..Event::default() };
         if first {
             self.grip = T.grip_start + firm - if late { 0.1 } else { 0.0 };
             self.held_t = 0.0;
             self.hang();
-            self.fall_at = hold.fall;
+            self.fall_at = hold.fall * if own { T.own_fall } else { 1.0 };
             self.heave_t = T.heave_lead;
             self.p[ri].charge = 0.0;
         } else {

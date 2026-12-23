@@ -84,6 +84,8 @@ export interface RaidView {
   struggle: number;
   /** How much of the Zone is left, 1 as it opens and 0 outside it. */
   zone: number;
+  /** The moment is hanging: a first reach, a first touch or grip, the last metre. */
+  still: boolean;
   /** 0 while a held raider is on his feet, 1 once he is down on the mat. */
   low: number;
   score: readonly [number, number];
