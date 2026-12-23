@@ -174,10 +174,9 @@ export class Effects {
         break;
       case 'tag': {
         const k = 0.45 + 0.55 * e.power, { x, y, z, dirX: dx, dirZ: dz } = e;
-        p.emit(K.ringUp, c.main, x, y, z, 0.16, 0.24, 0, 0, 0, this.r(0, 6), 1.3);
-        p.emit(K.spark, WHITE, x, y, z, 0.13 + 0.09 * k, 0.12, 0, 0, 0, this.r(0, 6));
+        p.emit(K.spark, WHITE, x, y, z, 0.07 + 0.05 * k, 0.12, 0, 0, 0, this.r(0, 6));
         this.ring(x, z, c.main, 0.4, 3.2 * k, 0.45, 0.7);
-        this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(4 + 5 * e.power), 3.5 + 2 * e.power, 0.035, 0.35);
+        this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(2 + 3 * e.power), 3.5 + 2 * e.power, 0.035, 0.35);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.11, 0.65);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.light(c.hot, 0.5 * k, x, y, z);
@@ -319,10 +318,6 @@ export class Effects {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       this.strikeTrail(p, 'footL', w, k, 0.03, now, 0.3, 1.1, 0.16);
       this.strikeTrail(p, 'footR', w, k, 0.03, now, 0.3, 1.1, 0.16);
-      if (k === PHANTOM && now > t.ghostAt) {
-        t.ghostAt = now + 0.08;
-        this.ghosts.spawn(i, k, 0.3, 0.65);
-      }
     } else if (p.act === 'tackle') {
       this.strikeTrail(p, 'handL', w, c, 0.03, now, 0.3, 1.1, 0.12);
       this.strikeTrail(p, 'handR', w, c, 0.03, now, 0.3, 1.1, 0.12);

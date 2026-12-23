@@ -110,7 +110,6 @@ pub struct Tune {
     pub tap_recover_miss: f32,
     pub hand_reach: f32,
     pub foot_reach: f32,
-    pub kick_from: f32,
     pub tap_power: f32,
     pub tap_stamina: f32,
     pub tap_tired: f32,
@@ -128,8 +127,6 @@ pub struct Tune {
     pub bite_windup: f32,
     pub bite_whiff: f32,
     pub shrug: f32,
-    pub knock: [f32; 2],
-    pub knock_up: [f32; 2],
     pub combo_window: f32,
 
     pub step: Evade,
@@ -309,7 +306,6 @@ pub const GAME: Tune = Tune {
     tap_recover_miss: 0.4,
     hand_reach: 0.98,
     foot_reach: 1.18,
-    kick_from: 2.0,
     tap_power: 0.3,
     tap_stamina: 0.17,
     tap_tired: 0.6,
@@ -324,8 +320,6 @@ pub const GAME: Tune = Tune {
     bite_windup: 0.34,
     bite_whiff: 1.5,
     shrug: 2.6,
-    knock: [4.5, 12.5],
-    knock_up: [1.9, 5.2],
     combo_window: 1.7,
 
     step: Evade { span: 0.32, distance: 1.9, safe: 0.2, height: 0.0 },

@@ -153,7 +153,7 @@ class Game {
     stage.follow = raid.controlled;
     const real = ticks * TICK, poses = this.troupe.update(v, dilated);
     stage.update(v, this.happened, poses, real);
-    for (const e of this.happened) if (e.kind === 'tag') this.flash[e.target] = 1;
+    for (const e of this.happened) if (e.kind === 'tag') this.flash[e.target] = 0.35;
     this.athletes.forEach((a, i) => {
       const p = v.players[i];
       const { gaze, gazing } = this.troupe.actors[i];
