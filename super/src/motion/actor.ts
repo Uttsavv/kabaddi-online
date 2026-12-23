@@ -423,10 +423,8 @@ export class Actor {
     this.strikeSide = p.limb.endsWith('L') ? 0 : 1;
     this.strikeFoot = p.limb.startsWith('foot');
     const t = target >= 0 ? raid.players[target] : undefined;
-    const gap = t ? Math.hypot(t.x - p.x, t.z - p.z) : 1.6;
     const bearing = t ? Math.atan2(t.x - p.x, t.z - p.z) : Math.hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : this.theta;
     const behind = Math.abs(wrap(bearing - this.theta)) > 1.4;
-    const low = t !== undefined && (t.act === 'whiff' || t.act === 'down' || t.act === 'rise');
     const dash = p.actHit < 0.02;
     const want = p.limb;
     const c = this.pick('strike', (k, m) => {
@@ -436,9 +434,9 @@ export class Actor {
       if (this.strikeFoot) return s + (st === 'low' ? 0 : 20);
       if (dash) s += st === 'lunge low' || st === 'flying' || st === 'whirl' ? 0 : st === 'lunge' || st === 'low lunge' ? 0.4 : 0.9;
       else if (st === 'flying' || st === 'whirl') s += 8;
-      if (low !== st.startsWith('low') && !dash) s += low ? 1.2 : 0.4;
+      if (!st.includes('low') && !dash) s += 1.4;
       if (behind !== (st === 'turn')) s += behind ? 0.8 : 1.2;
-      if (gap > 1.5 && !st.startsWith('lunge')) s += this.strikeFoot ? 0 : 0.7;
+      if (!st.includes('lunge')) s += 0.7;
       return s;
     });
     this.facingFree = 1;
@@ -731,6 +729,11 @@ export class Actor {
     const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.12 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
 
+    const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
+    const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
+    this.stretch += (out - this.stretch) * damp(0.025, dt);
+    if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
+
     const lk = damp(0.05, dt), free = grounded && !holding && act !== 'struggle' ? 1 : 0;
     const run = speed / 7;
     let gx = clamp(this.ax * 0.011, -0.3, 0.3) * free, gz = clamp(this.az * 0.011, -0.3, 0.3) * free;
@@ -742,7 +745,7 @@ export class Actor {
     b.fk(this.now, hx, hy, hz);
     this.lean(p, dt, jumped);
 
-    const drop = (this.coil * 0.11 * (this.clip.act === 'loco' || act === 'burst' ? 1 : 0.9) + (act === 'strike' && !this.strikeFoot ? 0.1 * this.strikeWeight : 0)) * b.scale;
+    const drop = (this.coil * 0.11 * (this.clip.act === 'loco' || act === 'burst' ? 1 : 0.9) + 0.16 * this.stretch) * b.scale;
     if (lean > 1e-4 || drop > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -758,6 +761,10 @@ export class Actor {
       }
     }
 
+    if (this.stretch > 0.02) {
+      qaxis(q0, 0, Math.cos(this.reachYaw), 0, -Math.sin(this.reachYaw), 0.72 * this.stretch);
+      b.swing(J.spine1, J.thighL, q0);
+    }
     if (this.coil > 0.02) {
       qrot(v0, 0, b.g, 0, 1, 0, 0);
       const f = Math.hypot(v0[0], v0[2]) || 1;
@@ -972,6 +979,9 @@ export class Actor {
   /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
   private squaring = 0;
   private crouch = 0;
+  /** How far he is laid out behind a reaching hand, and which way. */
+  private stretch = 0;
+  private reachYaw = 0;
   private dodged = false;
   private sit = 0;
   private sway = 0;
@@ -1266,7 +1276,7 @@ export class Actor {
         let best = Infinity, pick = settled ? this.strikeJoint : 0;
         for (let i = 0; i < list.length && !settled; i++) {
           const j = list[i][0] * 3;
-          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - this.clip.reach[1]) * 0.6 + (list[i][0] === J.head ? 0.3 : 0) - (i === this.strikeJoint ? 0.45 : 0);
+          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - (this.strikeFoot ? this.clip.reach[1] : 0.8)) * 0.6 - (i === this.strikeJoint ? 0.45 : 0);
           if (s < best) { best = s; pick = i; }
         }
         const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1), k = this.strikeWeight < 0.05 ? 1 : damp(0.005, real);
@@ -1310,8 +1320,13 @@ export class Actor {
   private readonly wereTouched = new Set<number>();
 
   private strikeArm() {
-    if (this.strikeFoot || this.strikeWeight < 0.01) return;
-    const b = this.body, w = this.strikeWeight, a = J.upperArmL + this.strikeSide * 4, h = a + 2;
+    if (this.strikeFoot) return;
+    const b = this.body, w = this.strikeWeight, a = J.upperArmL + this.strikeSide * 4, h = a + 2, air = this.stretch * (1 - w);
+    if (air > 0.02) {
+      const far = b.arm * 0.93;
+      b.limb(a, lerp(b.p[h * 3], b.p[a * 3] + Math.sin(this.reachYaw) * far, air), lerp(b.p[h * 3 + 1], b.p[a * 3 + 1] - 0.3 * far, air), lerp(b.p[h * 3 + 2], b.p[a * 3 + 2] + Math.cos(this.reachYaw) * far, air), 0, -1, 0, 0.15 * air, 0.99);
+    }
+    if (w < 0.01) return;
     const x = lerp(b.p[h * 3], this.strikePoint[0], w), y = lerp(b.p[h * 3 + 1], this.strikePoint[1], w), z = lerp(b.p[h * 3 + 2], this.strikePoint[2], w);
     b.limb(a, x, y, z, 0, -1, 0, 0.15 * w, 0.995);
     const m = this.strikeSide === 0 ? 1 : -1;
@@ -1513,7 +1528,7 @@ export class Actor {
 /** What a body on the mat can rest its weight on, best first by height. */
 const PROPS: readonly (readonly [number, number])[] = [[J.toeL, 0.025], [J.toeR, 0.025], [J.calfL, 0.055], [J.calfR, 0.055], [J.hips, 0.13], [J.chest, 0.13], [J.handL, 0.035], [J.handR, 0.035]];
 const ECHO: readonly number[] = [J.neck, J.head, J.upperArmL, J.foreArmL, J.handL, J.upperArmR, J.foreArmR, J.handR];
-const TOUCHED: readonly (readonly [number, number])[] = [[J.handL, 0.03], [J.handR, 0.03], [J.chest, 0.13], [J.spine2, 0.12], [J.upperArmL, 0.07], [J.upperArmR, 0.07], [J.foreArmL, 0.05], [J.foreArmR, 0.05], [J.hips, 0.13], [J.head, 0.12]];
+const TOUCHED: readonly (readonly [number, number])[] = [[J.handL, 0.03], [J.handR, 0.03], [J.chest, 0.13], [J.spine2, 0.12], [J.upperArmL, 0.07], [J.upperArmR, 0.07], [J.foreArmL, 0.05], [J.foreArmR, 0.05], [J.hips, 0.13]];
 const KICKED: readonly (readonly [number, number])[] = [[J.calfL, 0.07], [J.calfR, 0.07]];
 const SETTLED: readonly (readonly [number, number])[] = [[J.foreArmL, 0.02], [J.foreArmR, 0.02]];
 const SOLID: readonly (readonly [number, number])[] = [[J.hips, 0.115], [J.spine2, 0.105], [J.chest, 0.115], [J.head, 0.1], [J.upperArmL, 0.06], [J.upperArmR, 0.06], [J.calfL, 0.055], [J.calfR, 0.055]];
