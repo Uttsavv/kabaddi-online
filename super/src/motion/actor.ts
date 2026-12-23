@@ -602,7 +602,7 @@ export class Actor {
         const v = speed;
         this.facing = this.theta;
         if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall' || c.act === 'grapple' && c.style !== GRAPPLE[this.role ?? 'waist'])) { this.sink(p.act === 'hold', dt); return; }
-        if (p.act === 'struggle' && this.low >= 1 && this.pinners > 1 && c.style !== 'flat') this.play(this.pick('crawl', (k) => (k.style === 'flat' ? 0 : 50)), 0, 0.12);
+        if (p.act === 'struggle' && this.low >= 1 && this.pinners > 1 && c.style !== 'flat') this.play(this.pick('crawl', (k) => (k.style === 'flat' ? 0 : 50)), 0, 0.06);
         if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
         const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
         this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
@@ -627,7 +627,8 @@ export class Actor {
     }
     if (this.clip.act !== 'fall') this.play(this.pick('fall', () => 0), 14, 0.09);
     this.time = Math.max(this.time, lerp(14, this.clip.hit, this.low));
-    if (this.low >= 1) { const c = this.pick('crawl', (k) => (k.style === (this.pinners > 1 ? 'flat' : 'knees') ? 0 : 50)); this.play(c, c.hit, 0.14); }
+    const piled = this.pinners > 1;
+    if (this.low >= (piled ? 0.6 : 1)) { const c = this.pick('crawl', (k) => (k.style === (piled ? 'flat' : 'knees') ? 0 : 50)); this.play(c, c.hit, piled ? 0.06 : 0.14); }
   }
 
   private settle(dt: number) {

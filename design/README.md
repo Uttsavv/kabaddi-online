@@ -40,9 +40,9 @@ Two themes: **Dark** (the default, used by the game and Studio) and **Light** (f
 
 **Court.** `court-mat` (#2440B4) is the pro mat blue with `court-lobby` strips and `court-line` white markings. `court-mitti` (#A8683F) is the traditional clay court for village arenas. Court colours do not change with the theme.
 
-**HUD.** HUD plates use `hud-plate` (#0B0D11) with `shadow-hud` in both themes, because they sit over a bright 3D scene, not over the UI.
+**Super Raid HUD.** No plates. Score, breath and icons sit straight on the picture in **Sofia Sans Extra Condensed 800**, upright. While a raid is live there are no words, only icons, numbers, colour and motion. Words appear between raids and as the Zone opens, one at a time, painted behind the players (`super/src/stage/banner.ts`). Other tools keep `hud-plate` (#0B0D11) with `shadow-hud`.
 
-**Never:** violet or lavender anywhere, blue-to-purple gradients, neon glows, or a second accent colour invented for one screen.
+**Never:** violet or lavender outside a clean dodge and the Zone, blue-to-purple gradients, neon glows, or a second accent colour invented for one screen.
 
 ## Type
 

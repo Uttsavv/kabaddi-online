@@ -34,6 +34,10 @@ export function parseArena(buffer: ArrayBuffer): ArenaData {
 const SIGNS = /* glsl */ `
 uniform sampler2D tSigns;
 uniform float uTime, uExcite;
+/** The three slashes off a sign, with no words: hot off the first, cold off the last. */
+vec2 slashes(float x, float y, float cold) {
+  return vec2(mix(0.012, 0.176, cold) + fract(x) * 0.054, 1.0 - (cold * 7.0 + clamp(1.0 - y, 0.03, 0.97)) / 16.0);
+}
 vec3 boardAd(float s, float h, float side, float lod) {
   float slot = floor(uTime / 7.0 + side * 1.7);
   float wipe = smoothstep(0.0, 0.09, fract(uTime / 7.0 + side * 1.7) - fract(s * 0.03) * 0.05);
@@ -42,6 +46,7 @@ vec3 boardAd(float s, float h, float side, float lod) {
   row = mix(row, 6.0 + mod(side, 2.0), step(0.72, uExcite));
   float speed = mix(0.35, 3.5, step(0.72, uExcite));
   vec2 uv = vec2(fract((s + uTime * speed) / 13.6), 1.0 - (row + clamp(1.0 - h, 0.03, 0.97)) / 16.0);
+  if (row > 5.5) uv = slashes((s + uTime * speed) / 0.734, h, row - 6.0);
   vec2 g = vec2(1.0 / 13.6, 1.0 / 16.0);
   vec3 c = textureGrad(tSigns, uv, vec2(dFdx(s), dFdx(h)) * g * lod, vec2(dFdy(s), dFdy(h)) * g * lod).rgb;
   return c * c * 1.1 + c * 0.25;
@@ -153,13 +158,10 @@ export class Arena {
             c = boardAd(vUv.x, vUv.y, vKind.y, 1.0);
             dots = vec2(vUv.x * 80.0, vUv.y * 66.0);
           } else {
-            float beat = floor(uTime / 2.6);
-            float pick = mod(beat + (vKind.y > 0.0 ? 0.0 : 1.0), 4.0);
+            float beat = floor(uTime / 2.6), cold = mod(beat + step(0.0, vKind.y), 2.0);
             float punch = exp(-fract(uTime / 2.6) * 9.0);
             vec2 q = (vUv - 0.5) * (1.0 - 0.14 * punch) + 0.5;
-            vec2 base = vec2(mod(pick, 2.0), 1.0 - floor(pick / 2.0));
-            vec2 g = vec2(0.5, 0.25);
-            c = textureGrad(tSigns, (base + clamp(q, 0.005, 0.995)) * g, dFdx(vUv) * g, dFdy(vUv) * g).rgb;
+            c = textureGrad(tSigns, slashes(q.x * 3.0 - uTime * 0.4, q.y, cold), dFdx(vUv) * vec2(0.16, 0.0625), dFdy(vUv) * vec2(0.16, 0.0625)).rgb;
             c = c * c * 1.5 + c * 0.2 + c * punch * 0.7;
             dots = vUv * vec2(520.0, 196.0);
           }

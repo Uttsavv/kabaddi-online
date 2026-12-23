@@ -11,7 +11,8 @@ export const RULES = {
 } as const;
 
 /** Where the lens hangs behind the raider: high enough to read the mat between the men, far enough to hold both side lines near him. */
-const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.95, shoulder: 0.5 } as const;
+/** `look` and `clear` aim low and to the right, so the play sits above and left of the thumb buttons. */
+const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.58, shoulder: 0.5, clear: 0.32 } as const;
 
 /** Once he is held the lens drops to the height of the fight and comes in. */
 const CLINCH = { height: 1.8, look: 0.45 } as const;
@@ -20,7 +21,7 @@ const CLINCH = { height: 1.8, look: 0.45 } as const;
 const STILL = { drop: 0.75, near: 0.5, lift: 0.35 } as const;
 
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
-const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.8, lens: 52 } as const;
+const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.5, lens: 52 } as const;
 
 const SEATS = 16;
 const SWINGS = 13;
@@ -426,7 +427,7 @@ export class Director {
     if (slack > 0.9) { this.fx.x = r.x + (gx * 0.9) / slack; this.fz.x = r.z + (gz * 0.9) / slack; }
 
     const brink = home * smooth(1.5, 0.3, depth) * (held ? 0.4 : 1);
-    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.3, 5.1, 6.7) * (raid.zone > 0 ? 0.75 : 1) - 0.1 * brink;
+    const away = held ? clamp(depth + 1.2, 2.8, 3.3) : clamp(depth + 3.1, 4.9, 5.8) * (raid.zone > 0 ? 0.75 : 1) - 0.1 * brink;
     const pack = PLAY.back + this.rush * 0.2 + 0.6 * behind + (r.awake ? 0.2 : 0);
     const sink = this.sink.to(raid.phase !== 'raid' || held ? 0 : raid.still ? 1 : raid.zone > 0 ? 0.8 : 0, raid.still ? 9 : 4, dt);
     this.dist.to(pack + (away - pack) * home, 4.5 + 3 * home, dt);
@@ -434,7 +435,7 @@ export class Director {
     this.lens.to(50 + this.rush * 5 + home * (held ? -3 : 4) + (r.awake ? 3 : 0), 6, dt);
     this.shoulder.to(this.clear(raid, r, held ? ROUND : SIDESTEP, (1 - home) * (PLAY.shoulder * (1 - edge) + inward * -0.6 * edge), fwX, fwZ), 3.2, dt);
     this.ahead.to((1 - home) * (PLAY.ahead - behind) - (held ? 0 : 0.9 * home), 5 + 3 * home, dt);
-    this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -0.4), 5, dt);
+    this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -0.3), 5, dt);
     const lateral = r.vx * rtX + r.vz * rtZ;
     this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025), 4, dt);
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
@@ -445,7 +446,8 @@ export class Director {
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
     const a = this.ahead.x;
-    this.look.set(this.fx.x + fwX * a + rtX * off * SLIDE + kx, this.lookY.x + y + STILL.lift * sink, this.fz.x + fwZ * a + rtZ * off * SLIDE + kz);
+    const slide = off * SLIDE + PLAY.clear;
+    this.look.set(this.fx.x + fwX * a + rtX * slide + kx, this.lookY.x + y + STILL.lift * sink, this.fz.x + fwZ * a + rtZ * slide + kz);
     this.fov = this.lens.x + kl;
     this.roll = this.tilt.x + kr;
     this.hold(r);
@@ -544,8 +546,8 @@ export class Director {
       }
       case 'finale': {
         const push = 1 - Math.exp(-s.t * 0.35), drift = Math.sin(s.t * 0.22) * 0.9;
-        p.set((7.4 - 1.5 * push) * s.side, 1.0 + 0.15 * push, drift);
-        l.set(0.4 * s.side, 1.25, (this.menuLeft ? 1.5 : -1.1) * s.side);
+        p.set(((this.menuLeft ? 5.6 : 7.4) - 1.5 * push) * s.side, (this.menuLeft ? 0.75 : 1.0) + 0.15 * push, drift);
+        l.set(0.4 * s.side, this.menuLeft ? 1.6 : 1.25, (this.menuLeft ? 0.35 : -1.1) * s.side);
         fov = 40;
         break;
       }
