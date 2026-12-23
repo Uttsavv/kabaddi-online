@@ -187,7 +187,7 @@ export class Effects {
         this.phantomOn = true;
         this.phantomFor = 0;
         this.ghosts.spawn(at, PHANTOM, 0.6, 0.7, true);
-        this.ring(e.x, e.z, PHANTOM.main, 0.35, 4, 0.7, 0.7);
+        this.ring(e.x, e.z, PHANTOM.main, 0.35, 1.8, 0.5, 0.5);
         for (let i = 0; i < 14; i++) p.emit(K.mote, PHANTOM.hot, e.x + this.r(-0.8, 0.8), this.r(0.2, 1.8), e.z + this.r(-0.8, 0.8), this.r(0.015, 0.04), 1.3, this.r(-0.3, 0.3), this.r(0.1, 0.5), this.r(-0.3, 0.3), 0, this.r(-2, 2));
         this.excite = Math.min(1.1, this.excite + 0.3);
         break;
@@ -314,10 +314,6 @@ export class Effects {
         t.ghostAt = now + 0.05;
         this.ghosts.spawn(i, c, 0.28, 0.85);
       }
-    } else if (p.act === 'dodge' || p.act === 'leap') {
-      const k = this.phantomOn && p.raider ? PHANTOM : c;
-      this.strikeTrail(p, 'footL', w, k, 0.03, now, 0.3, 1.1, 0.16);
-      this.strikeTrail(p, 'footR', w, k, 0.03, now, 0.3, 1.1, 0.16);
     } else if (p.act === 'tackle') {
       this.strikeTrail(p, 'handL', w, c, 0.03, now, 0.3, 1.1, 0.12);
       this.strikeTrail(p, 'handR', w, c, 0.03, now, 0.3, 1.1, 0.12);
