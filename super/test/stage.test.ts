@@ -197,6 +197,23 @@ test('the stick frame holds through a run home', () => {
   assert.ok(d.homeward > 0.9);
 });
 
+test('the struggle is seen from the side the tackler has his face on', () => {
+  for (const face of [1, -1]) {
+    const s = new kit.Script(), d = new kit.Director(), P = s.raid.players, r = P[0]!, q = P.find((p) => p.side !== r.side)!;
+    for (const p of P) if (p !== r && p !== q) p.onMat = false;
+    Object.assign(r, { x: 3, z: 0, act: 'struggle' });
+    Object.assign(q, { x: 3.5, z: 0, act: 'hold' });
+    d.heads.set([3, 0]);
+    d.heads.set([3.05, 0.3 * face], P.indexOf(q) * 2);
+    for (let i = 0; i < 40; i++) d.update(s.raid, [], DT);
+    assert.equal(d.staged, 'clinch');
+    assert.equal(Math.sign(d.position.z), face);
+    d.heads[P.indexOf(q) * 2 + 1] = -0.3 * face;
+    for (let i = 0; i < 120; i++) d.update(s.raid, [], DT);
+    assert.equal(Math.sign(d.position.z), face, 'crossed to the other side in the middle of a hold');
+  }
+});
+
 test('a raid opens in the play view and stays there', () => {
   const s = new kit.Script(), d = new kit.Director();
   s.raid.phase = 'intro';

@@ -1095,3 +1095,27 @@ fn nobody_celebrates_in_the_legs_of_a_man_on_the_mat() {
     }
     assert!(seen > 50 && inside * 50 < seen, "{inside} of {seen}");
 }
+
+#[test]
+fn defenders_keep_out_of_each_others_way() {
+    let mut pairs = [0u32; 3];
+    let mut close = [0u32; 3];
+    for seed in 0..30 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid {
+                continue;
+            }
+            let k = if s.r().act == Act::Struggle { 2 } else { (s.r().vel.x < -2.2) as usize };
+            let free = |i: usize| s.p[i].active() && s.p[i].act == Act::Move;
+            for i in s.defenders().filter(|&i| free(i)) {
+                let near = s.defenders().filter(|&j| j != i && free(j)).map(|j| (s.p[i].pos - s.p[j].pos).len()).fold(9.0, f32::min);
+                pairs[k] += 1;
+                close[k] += (near < 0.8) as u32;
+            }
+        }
+    }
+    let share = [0, 1, 2].map(|k| close[k] as f32 / pairs[k] as f32);
+    assert!(share.iter().all(|&x| x < 0.072), "{share:?} of {pairs:?}");
+}
