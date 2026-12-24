@@ -26,6 +26,9 @@ const STILL = { drop: 0.75, near: 0.5, lift: 0.35 } as const;
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
 const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.5, lens: 52 } as const;
 
+/** The lens slides over to hold the raider and the man in his reach together, clear of the thumbs. */
+const PAIR = { share: 0.55, most: 1.1, back: 0.3, pace: 3.5 } as const;
+
 const SEATS = 16;
 const SWINGS = 13;
 const SIDESTEP = 1.3, SIDESTEPS = 6;
@@ -103,6 +106,9 @@ export class Director {
   /** The defender the camera stands behind, or -1 to stay with the raider. */
   follow = -1;
 
+  /** The man a touch would land on now, or -1. */
+  target = -1;
+
   private base = 0;
   private swing = 0;
   private swingRate = 0;
@@ -120,6 +126,7 @@ export class Director {
   private readonly tilt = new Spring(0);
   private readonly shoulder = new Spring(0);
   private readonly ahead = new Spring(PLAY.ahead);
+  private readonly pair = new Spring(0);
   private readonly lookY = new Spring(1);
   private readonly sink = new Spring(0);
   private readonly kickDist = new Spring(0);
@@ -391,7 +398,7 @@ export class Director {
     this.base = this.controlYaw = this.heading = this.attack > 0 ? 0 : Math.PI;
     this.swing = this.swingRate = this.aim_ = 0;
     const set = (s: Spring, x: number) => { s.x = x; s.v = 0; };
-    set(this.fx, r.x); set(this.fz, r.z); set(this.dist, PLAY.back); set(this.height, PLAY.height); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, PLAY.shoulder); set(this.ahead, PLAY.ahead); set(this.lookY, PLAY.look);
+    set(this.fx, r.x); set(this.fz, r.z); set(this.dist, PLAY.back); set(this.height, PLAY.height); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, PLAY.shoulder); set(this.pair, 0); set(this.ahead, PLAY.ahead); set(this.lookY, PLAY.look);
     this.started = true;
     this.cut = true;
     const me = this.guard(raid, r);
@@ -449,15 +456,17 @@ export class Director {
     this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -mix(FIGHT.drop, 0.3)), 5, dt);
     const lateral = r.vx * rtX + r.vz * rtZ;
     this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025), 4, dt);
+    const prey = held || run > 0.5 ? undefined : raid.players[this.target];
+    const slid = this.pair.to(prey ? clamp(((prey.x - r.x) * rtX + (prey.z - r.z) * rtZ) * PAIR.share, -PAIR.most, PAIR.most) : 0, PAIR.pace, dt);
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
     const kx = this.kickX.to(0, 12, dt), kz = this.kickZ.to(0, 12, dt);
 
-    const d = Math.max(1.9, this.dist.x + kd - STILL.near * sink), off = this.shoulder.x, y = Math.max(0, r.y) * 0.5;
+    const d = Math.max(1.9, this.dist.x + kd - STILL.near * sink + PAIR.back * Math.abs(slid)), off = this.shoulder.x + slid, y = Math.max(0, r.y) * 0.5;
     this.position.set(this.fx.x - fwX * d + rtX * off, this.height.x + y - STILL.drop * sink, this.fz.x - fwZ * d + rtZ * off);
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
     const a = this.ahead.x;
-    const slide = off * SLIDE + PLAY.clear;
+    const slide = (off - slid) * SLIDE + slid + PLAY.clear;
     this.look.set(this.fx.x + fwX * a + rtX * slide + kx, this.lookY.x + y + STILL.lift * sink, this.fz.x + fwZ * a + rtZ * slide + kz);
     this.fov = this.lens.x + kl;
     this.roll = this.tilt.x + kr;

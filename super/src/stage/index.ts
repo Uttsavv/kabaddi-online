@@ -336,6 +336,7 @@ export class Stage {
       this.director.chest[i] = w ? Math.atan2(w[JOINT.upperArmL]! - w[JOINT.upperArmR]!, w[JOINT.upperArmR + 2]! - w[JOINT.upperArmL + 2]!) : NaN;
     }
     this.director.follow = this.follow;
+    this.director.target = this.target;
     this.director.update(raid, events, dt);
     this.frameCamera();
     let raider: PlayerView | undefined, pose: Pose | undefined;
