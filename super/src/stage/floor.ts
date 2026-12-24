@@ -135,7 +135,6 @@ export class Floor {
         this.mark(KIND.reach, r.x + (dx / d) * reach, r.z + (dz / d) * reach, Math.atan2(dz, dx), 0.62, reach * 0.5, reach, n * 0.6, team.hot, 0.8);
       }
       if (!live || !w || !p.onMat) continue;
-      if (p.touched && !held) this.mark(KIND.ring, p.x, p.z, 0, 0.34, 0.34, 0.05, 0.4, team.hot, 1);
       if (P[follow] && !P[follow]!.raider && i !== follow) continue;
       const winding = p.act === 'windup', coil = held ? 0 : winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
       if (coil > 0.02) {

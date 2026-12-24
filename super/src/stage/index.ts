@@ -26,6 +26,8 @@ interface Body {
   meshes: THREE.Mesh[];
   sphere: THREE.Sphere;
   veil: THREE.IUniform<number>;
+  /** Gold on his outline once he is touched, the flash of the touch itself, and how far he steps back out of the light. */
+  tell: THREE.IUniform<THREE.Vector3>;
   lead: boolean;
 }
 
@@ -251,7 +253,7 @@ export class Stage {
 
   /** Athletes go in the same order as `raid.players`. */
   addAthlete(object: THREE.Object3D, team: Side): void {
-    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), lead: false };
+    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector3()), lead: false };
     object.userData.team = team;
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -279,17 +281,26 @@ export class Stage {
       m.blendSrcAlpha = THREE.ConstantAlphaFactor;
       m.blendDstAlpha = THREE.ZeroFactor;
       const build = m.onBeforeCompile, key = m.customProgramCacheKey();
-      m.customProgramCacheKey = () => `${key}|veil`;
+      m.customProgramCacheKey = () => `${key}|veil|tell`;
       m.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) => {
         build.call(m, s, r);
         s.uniforms.uVeil = body.veil;
-        const rim = s.fragmentShader.includes('#include <normal_pars_fragment>') ? '0.30 * smoothstep(0.55, 0.95, 1.0 - abs(normalize(vNormal).z)) * step(uVeil, 0.97)' : '0.0';
+        s.uniforms.uTell = body.tell;
+        const shaped = s.fragmentShader.includes('#include <normal_pars_fragment>');
+        const rim = shaped ? '0.30 * smoothstep(0.55, 0.95, 1.0 - abs(normalize(vNormal).z)) * step(uVeil, 0.97)' : '0.0';
         s.fragmentShader = s.fragmentShader.replace('void main() {', () => `uniform float uVeil;
+          uniform vec3 uTell;
           void main() {
             if (uVeil > 0.004) {
               float dots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
               if (dots >= 1.0 - uVeil + ${rim}) discard;
             }`);
+        const edge = shaped ? 'pow(1.0 - clamp(abs(normalize(vNormal).z), 0.0, 1.0), 2.5)' : '0.25';
+        s.fragmentShader = s.fragmentShader.replace(/}\s*$/, () => `
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.25, 0.65, 0.10))) * 0.35, uTell.z);
+            float tell = ${edge};
+            gl_FragColor.rgb += vec3(1.0, 0.62, 0.05) * (tell * (1.5 * uTell.x + 2.0 * uTell.y) + 0.06 * uTell.y);
+          }`);
       };
     }
     const before = mesh.onBeforeRender;
@@ -336,9 +347,26 @@ export class Stage {
     p.ghosts.update();
     p.floor.update(raid, poses, dt, this.follow, this.target);
     p.floor.flush();
+    this.tell(raid, events, dt);
     this.sort(raid, poses);
     p.particles.flush();
     this.screen(raid, raider, pose, dt);
+  }
+
+  /** Whose moment it is: the man just touched, or the men in the grip. */
+  private hit = -1;
+
+  private tell(raid: RaidView, events: readonly GameEvent[], dt: number): void {
+    const live = raid.phase === 'raid', caught = raid.players.some((q) => q.raider && q.act === 'struggle');
+    for (const e of events) if (e.kind === 'tag') { this.hit = e.target; const b = this.athletes[e.target]; if (b) b.tell.value.y = 1; }
+    if (!raid.still || caught) this.hit = -1;
+    for (let i = 0; i < this.athletes.length && i < raid.players.length; i++) {
+      const q = raid.players[i]!, t = this.athletes[i]!.tell.value;
+      const apart = raid.still && this.hit >= 0 && !q.raider && i !== this.hit ? 0.75 : 0;
+      t.x = damp(t.x, live && q.touched ? (caught ? 0.2 : 0.5) : 0, live ? 8 : 4, dt);
+      t.y = damp(t.y, 0, 5, dt);
+      t.z = damp(t.z, apart, apart > t.z ? 22 : 4, dt);
+    }
   }
 
   /** Bounds and orders the bodies: nearest drawn first, only the nearest few reflected. */

@@ -117,6 +117,17 @@ test('a strike is never the same twice in a row', () => {
   }
 });
 
+test('a touch is felt by the man it lands on', () => {
+  const head = (touched: boolean) => {
+    const s = new Stage(), f = (s.add(0, 0, Math.PI / 2, true), s.add(1.1, 0, -Math.PI / 2)), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];
+    f.mind = null;
+    for (let i = 0; i < 60; i++) { if (i === 30) f.touched = touched; s.step(1 / 60); const w = c.update(s.view, 1 / 60)[1].world; if (i > 30) path.push(w[at.head * 3], w[at.head * 3 + 2]); }
+    return path;
+  };
+  const calm = head(false), most = Math.max(...head(true).map((x, i) => Math.abs(x - calm[i])));
+  assert.ok(most > 0.06 && most < 0.4, `his head moved ${most.toFixed(3)} m`);
+});
+
 test('fourteen athletes cost little', () => {
   const s = new Stage();
   for (let i = 0; i < 14; i++) { const m = s.add((i % 7) - 3, i < 7 ? -2 : 2, i, i === 0); m.face = null; m.mind = (o, st) => { o.stickX = Math.cos(st.view.time * 1.7 + i); o.stickZ = Math.sin(st.view.time * 2.3 + i * 2); }; }

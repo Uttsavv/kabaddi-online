@@ -573,7 +573,15 @@ impl Sim {
             p.brain.plan_t = 0.0;
             return Input::default();
         }
-        Input { stick: gap.norm_or(V2::ZERO), attack: ready && !me.was_attack, ..Input::default() }
+        let straight = gap.norm_or(V2::ZERO);
+        // A man on the mat is taken by the legs, so whoever stands at his head runs round him first.
+        let ahead = self.r().facing();
+        if self.low > 0.5 && dist < T.round && straight.dot(ahead) < -T.round_from {
+            let across = v2(-straight.z, straight.x);
+            let way = if across.dot(ahead) > 0.0 { -across } else { across };
+            return Input { stick: (way + straight * (dist - T.round * 0.75)).norm_or(way), ..Input::default() };
+        }
+        Input { stick: straight, attack: ready && !me.was_attack, ..Input::default() }
     }
 
     fn see_it_through(&mut self, i: usize, g: &Glimpse, level: &Level) -> Input {
