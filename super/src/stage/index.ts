@@ -334,6 +334,8 @@ export class Stage {
     for (let i = 0; i < raid.players.length && i < MAX_ATHLETES; i++) {
       const w = poses[i]?.world;
       this.director.chest[i] = w ? Math.atan2(w[JOINT.upperArmL]! - w[JOINT.upperArmR]!, w[JOINT.upperArmR + 2]! - w[JOINT.upperArmL + 2]!) : NaN;
+      this.director.heads[i * 2] = w?.[JOINT.head] ?? NaN;
+      this.director.heads[i * 2 + 1] = w?.[JOINT.head + 2] ?? NaN;
     }
     this.director.follow = this.follow;
     this.director.target = this.target;
