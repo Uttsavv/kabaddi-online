@@ -1018,3 +1018,20 @@ fn a_touch_goes_to_the_marked_man_and_the_mark_does_not_flit() {
     events.extend(run(&mut s, &STILL, 12));
     assert_eq!(events.iter().find(|e| e.kind == EventKind::Tag).unwrap().target, man);
 }
+
+#[test]
+fn he_gets_up_off_the_mat_before_he_runs() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(4.0, 0.0));
+    wind_up(&mut s, 9, v2(5.2, 0.0));
+    assert!(has(&run(&mut s, &STILL, 40), EventKind::Grab));
+    s.w.low = 1.0;
+    s.w.grip = 0.01;
+    s.w.heave_t = T.heave_period - TICK;
+    let freed = run(&mut s, &press(0, true, false), 1);
+    assert!(has(&freed, EventKind::BreakFree));
+    assert_eq!(s.p[0].act, Act::Burst);
+    run(&mut s, &STILL, 60);
+    assert_eq!(s.p[0].act, Act::Move);
+}

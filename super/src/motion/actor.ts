@@ -14,6 +14,9 @@ const FPS = 30;
 const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['low', 'flat'], thigh: ['low', 'flat'], waist: ['mid'], block: ['high'], dash: ['flat'] };
 /** The take in which both feet leave the mat. */
 const FLAT_DIVE = '90_16';
+/** Hips of a man lying on his front. */
+const LAID = 0.13;
+const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
 const SPRAWL: ReadonlySet<string> = new Set(['low', 'flat']);
 /** From the wrist to the line. */
 const SHORT = 0.27;
@@ -804,7 +807,7 @@ export class Actor {
 
     this.feet(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
-    if (holding) { this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
+    if (holding) { this.clinch(raid, others, dt); this.crowd(raid, others); this.slump(dt); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
@@ -818,6 +821,7 @@ export class Actor {
     this.accents(p, dt);
     this.echo(dt, jumped);
     b.human(J.clavL, J.thighL);
+    if (this.slumped > 0.005) this.legsLie();
     if (!grounded || lying || act === 'hold') this.floor();
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped);
@@ -984,6 +988,7 @@ export class Actor {
   /** How many men have hold of him. */
   private pinners = 0;
   private drape = 0;
+  private slumped = 0;
   private dipped = 0;
 
   /** A dive goes in at the waist: the captured leap flies at the height of a man's neck. */
@@ -1418,7 +1423,30 @@ export class Actor {
     }
   }
 
+  /** Once they are down his hips and legs lie on the mat, whatever height his arms hold on at. */
+  private slump(dt: number) {
+    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * smooth(this.low, 0.5, 1);
+    this.slumped += (over - this.slumped) * damp(0.05, dt);
+    if (this.slumped < 0.005) return;
+    const fx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2 - b.p[0], fy = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2 - b.p[1], fz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2 - b.p[2];
+    b.shift(0, JOINTS, 0, -this.slumped, 0);
+    qbetween(q0, 0, fx, fy, fz, fx, fy + this.slumped, fz);
+    b.swing(J.spine1, J.thighL, q0);
+  }
+
+  private legsLie() {
+    const b = this.body, w = smooth(this.low, 0.5, 1);
+    for (const [t, end] of LEGS) {
+      const h = t * 3, f = (t + 2) * 3, drop = Math.max(0, b.p[f + 1] - 0.09 * b.scale) * w;
+      if (drop < 0.005) continue;
+      const x = b.p[f] - b.p[h], y = b.p[f + 1] - b.p[h + 1], z = b.p[f + 2] - b.p[h + 2];
+      qbetween(q0, 0, x, y, z, x, y - drop, z);
+      b.swing(t, end, q0);
+    }
+  }
+
   private letGo(dt: number) {
+    this.slumped = 0;
     const f = 1 - damp(0.05, dt), x = this.closing[0] + this.shove[0], z = this.closing[1] + this.shove[1];
     this.stoop *= f; this.closing[0] *= f; this.closing[1] *= f; this.shove[0] *= f; this.shove[1] *= f;
     if (Math.hypot(x, z) > 1e-3) this.body.shift(0, JOINTS, x * f, 0, z * f);

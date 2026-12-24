@@ -5,8 +5,6 @@ const BUTTONS: readonly Button[] = ['attack', 'evade'];
 const KEYS: Record<string, Button> = { KeyJ: 'attack', KeyK: 'evade', Space: 'evade' };
 const PAD: readonly (readonly [Button, readonly number[]])[] = [['attack', [2, 7]], ['evade', [0, 1]]];
 const DEAD = 0.18, REACH = 46;
-/** The evade band: its inner rim as a share of the outer, and how far up from the bottom edge it runs. */
-const BAND = { inner: 0.6875, sweep: 0.86 };
 
 const el = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id);
@@ -128,14 +126,10 @@ export class Controls {
     this.tapped.add(to);
   }
 
-  /** Distance from a button's edge, negative inside it. Attack fills the corner and evade is a band around it. */
+  /** Distance from a button's rim, negative inside it. */
   private outside(b: Button, x: number, y: number): number {
-    const dx = (this.turned ? innerHeight : innerWidth) - x, dy = (this.turned ? innerWidth : innerHeight) - y;
-    const d = Math.hypot(dx, dy), r = this.pads[b].offsetWidth;
-    if (b === 'attack') return d - r;
-    const inner = r * BAND.inner, over = Math.atan2(dy, dx) - BAND.sweep;
-    const across = Math.max(inner - d, d - r);
-    return over <= 0 ? across : Math.hypot(Math.max(0, across), d * Math.sin(Math.min(over, Math.PI / 2)));
+    const p = this.pads[b], r = p.offsetWidth / 2;
+    return Math.hypot(x - p.offsetLeft - r, y - p.offsetTop - r) - r;
   }
 
   private readonly release = (e: PointerEvent): void => {

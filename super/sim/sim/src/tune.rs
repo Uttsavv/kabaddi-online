@@ -280,6 +280,8 @@ pub struct Tune {
 
     pub down_time: f32,
     pub rise_time: f32,
+    /// Up off the mat once he is loose.
+    pub break_time: f32,
     pub stagger_time: f32,
     pub intro: f32,
     pub result: f32,
@@ -522,6 +524,7 @@ pub const GAME: Tune = Tune {
 
     down_time: 0.75,
     rise_time: 0.7,
+    break_time: 0.3,
     stagger_time: 0.5,
     intro: 1.0,
     result: 2.6,

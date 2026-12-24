@@ -15,7 +15,7 @@ export const RULES = {
 const PLAY = { back: 3.1, height: 1.85, ahead: 2.3, look: 0.58, shoulder: 0.5, clear: 0.32 } as const;
 
 /** Facing home but still in the fight, the lens keeps close; it stands off to show the line once he runs. */
-const FIGHT = { back: 3.9, rise: 0.25, over: 0.5, drop: -0.2, lag: 0 } as const;
+const FIGHT = { back: 3.5, rise: 0.15, over: 0.45, drop: -0.2, lag: 0, lens: -2 } as const;
 
 /** Once he is held the lens drops to the height of the fight and comes in. */
 const CLINCH = { height: 1.8, look: 0.45 } as const;
@@ -35,7 +35,7 @@ const ROUND = 2.1;
 const SLIDE = 0.85;
 
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
-const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 2, back: 4, behind: 6, first: 0.75, step: 0.17, orbit: 0.6, lead: 0.4, loose: 0.2 } as const;
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, stay: 0.7, gain: 2, back: 4, behind: 6, first: 0.75, step: 0.17, orbit: 0.6, lead: 0.4, loose: 0.08 } as const;
 
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
@@ -286,7 +286,7 @@ export class Director {
     this.low = raid.low;
     const held = r.act === 'struggle' && raid.phase === 'raid' && (!me || me.act === 'hold');
     this.heldFor = held ? this.heldFor + dt : 0;
-    this.looseFor = held ? 0 : this.looseFor + dt;
+    this.looseFor = held || r.act === 'burst' ? 0 : this.looseFor + dt;
     if (this.heldFor > SIDE.after) this.play('clinch', r, raid);
     else if (this.shot?.kind === 'clinch' && this.looseFor > SIDE.loose && raid.phase === 'raid') { this.shot = null; this.cut = true; }
   }
@@ -410,9 +410,7 @@ export class Director {
     else if (vHome > 1.6 && depth > 0.2) this.home = Math.min(1, this.home + dt * (earned ? 3 : 1.5) * clamp(vHome / 4, 0.4, 1.2));
     else if (vHome < -1.2) this.home = Math.max(0, this.home - dt * 2);
     else if (depth < -0.5 && raid.phase === 'raid') this.home = Math.max(0, this.home - dt * 1.2);
-    const home = smooth(0.15, 0.95, this.home), fleeing = smooth(0.6, 2.4, vHome);
-    this.flight = damp(this.flight, fleeing, fleeing > this.flight ? 8 : 1.6, dt);
-    const run = this.flight, mix = (near: number, far: number): number => near + (far - near) * run;
+    const home = smooth(0.15, 0.95, this.home);
 
     let pull = 0, sum = 0.6, close = 0, behind = 0;
     for (const p of raid.players) {
@@ -423,6 +421,10 @@ export class Director {
       close = Math.max(close, 1 - d / 3);
       if (stature(p) > 1) behind = Math.max(behind, clamp(1.3 - d / 3.2, 0, 1) * smooth(0.8, -0.4, front));
     }
+
+    const fleeing = smooth(0.6, 2.4, vHome) * (1 - 0.85 * behind * smooth(3.6, 4.6, depth));
+    this.flight = damp(this.flight, fleeing, fleeing > this.flight ? 14 : 1.6, dt);
+    const run = this.flight, mix = (near: number, far: number): number => near + (far - near) * run;
 
     const edge = smooth(1.6, 4.4, Math.abs(r.z)), inward = -attack * Math.sign(r.z);
     const want = clamp((1 - home) * (1 - 0.6 * edge) * 0.45 * (pull / sum) + inward * edge * 0.3, -RULES.maxSwing, RULES.maxSwing);
@@ -441,7 +443,7 @@ export class Director {
     const sink = this.sink.to(raid.phase !== 'raid' || held ? 0 : raid.still ? 1 : raid.zone > 0 ? 0.8 : 0, raid.still ? 9 : 4, dt);
     this.dist.to(pack + (away - pack) * home, 4.5 + 3 * home, dt);
     this.height.to(PLAY.height + (held ? CLINCH.height - PLAY.height : mix(FIGHT.rise, 0.7)) * home + (held ? 0.35 : home > 0.5 ? mix(FIGHT.over, 0.95) : 0.95) * Math.min(1, behind), 4.5 + 2.5 * home, dt);
-    this.lens.to(50 + this.rush * 5 + home * (held ? -3 : 4) + (r.awake ? 3 : 0), 6, dt);
+    this.lens.to(50 + this.rush * 5 + home * (held ? -3 : mix(FIGHT.lens, 4)) + (r.awake ? 3 : 0), 6, dt);
     this.shoulder.to(this.clear(raid, r, held ? ROUND : SIDESTEP, (1 - home) * (PLAY.shoulder * (1 - edge) + inward * -0.6 * edge), fwX, fwZ), 3.2, dt);
     this.ahead.to((1 - home) * (PLAY.ahead - behind) - (held ? 0 : mix(FIGHT.lag, 0.9) * home), 5 + 3 * home, dt);
     this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -mix(FIGHT.drop, 0.3)), 5, dt);
@@ -558,7 +560,7 @@ export class Director {
       case 'finale': {
         const push = 1 - Math.exp(-s.t * 0.35), drift = Math.sin(s.t * 0.22) * 0.9;
         p.set(((this.menuLeft ? 5.6 : 7.4) - 1.5 * push) * s.side, (this.menuLeft ? 0.75 : 1.0) + 0.15 * push, drift);
-        l.set(0.4 * s.side, this.menuLeft ? 1.6 : 1.25, (this.menuLeft ? 0.35 : -1.1) * s.side);
+        l.set(0.4 * s.side, this.menuLeft ? 1.4 : 1.25, (this.menuLeft ? 0.35 : -1.1) * s.side);
         fov = 40;
         break;
       }
