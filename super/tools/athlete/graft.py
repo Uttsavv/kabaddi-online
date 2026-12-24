@@ -104,6 +104,22 @@ class Body:
         s.band = (k == 2) & (top > bod['builds'][i]['rest'][BONE['head'] * 3 + 1])
         s.rest = ~s.head & (((k == 0) & (page == 1)) | (k == 1) | (k == 2))
         s.key = key
+        s.tuck()
+
+    def tuck(s, gap=.009):
+        """keeps skin a little way under the cloth that covers it"""
+        cloth = s.faces[(s.kind[s.faces, 0] == 1).all(1)]
+        tri = s.p[cloth]
+        share = np.array([[a, b, 6 - a - b] for a in range(7) for b in range(7 - a)]) / 6
+        at = np.einsum('kj,fjd->fkd', share, tri).reshape(-1, 3)
+        out = np.repeat(unit(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])), len(share), 0)
+        skin = np.nonzero(s.kind[:, 0] == 0)[0]
+        near = cKDTree(at).query(s.p[skin])[1]
+        d = s.p[skin] - at[near]
+        out = out[near] * np.sign((out[near] * s.n[skin]).sum(1, keepdims=True))
+        high = (d * out).sum(1)
+        beside = np.linalg.norm(d - out * high[:, None], axis=1)
+        s.p[skin] -= out * (np.clip(high + gap, 0, .02) * (beside < .006) * (high < .015))[:, None]
 
 
 def locate(uv, faces, at):
