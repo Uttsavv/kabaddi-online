@@ -24,7 +24,7 @@ const SHOTS = {
   dive: one(3, 1, 'dive', 'tackle', { yaw: 1.2, lift: 0.35 }),
   overhead: one(4, 0, 'overhead', 'celebrate'),
   run: one(1, 0, 'run', 'move', { yaw: 0.9, view: { raider: true } }),
-  charge: one(0, 0, 'guard', 'charge', { view: { raider: true, charge: 1, aura: 0.7 } }),
+  charge: one(0, 0, 'guard', 'move', { view: { raider: true, charge: 1, aura: 0.7 } }),
   awake: one(0, 0, 'hero', 'awaken', { view: { raider: true, awake: true, aura: 1 } }),
   turn0: one(0, 0, 'hero', 'ready', { yaw: 0 }, { at: [0, 0.92, 0] }),
   turn1: one(0, 0, 'hero', 'ready', { yaw: 1.57 }, { at: [0, 0.92, 0] }),

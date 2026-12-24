@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerView, Pose, Side, Skeleton } from '../contract.ts';
 import { Life } from './life.ts';
-import type { AthleteKit, Man } from './kit.ts';
+import type { AthleteKit, Build } from './kit.ts';
 import { solvePalette, HEAD } from './palette.ts';
 import { athleteDepthMaterial, athleteMaterial, athleteUniforms } from './shader.ts';
 import type { AthleteUniforms } from './shader.ts';
@@ -23,16 +23,16 @@ export interface AthleteSpec {
   mood?: Mood;
 }
 
-const LABEL = { width: 448, height: 300 };
+const LABEL = { width: 576, height: 384 };
 
-/** Name over number for the back on the left two thirds, chest number on the right: red is the print, green its outline and stitching. */
+/** Name over number for the back on the left two thirds, chest number on the right: red is the print, green its outline. */
 function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
   const { width, height } = LABEL, canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
   const { chars, advance, columns, cell: [cw, ch] } = kit.manifest.glyphs;
-  const sheets = [0, 1, 2].map(() => {
+  const sheets = [0, 1].map(() => {
     const c = document.createElement('canvas');
     c.width = kit.glyphs.width;
     c.height = kit.glyphs.height;
@@ -41,12 +41,12 @@ function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
   const first = sheets[0].getContext('2d', { willReadFrequently: true })!;
   first.drawImage(kit.glyphs, 0, 0);
   const px = first.getImageData(0, 0, kit.glyphs.width, kit.glyphs.height).data;
-  const [print, outline, stitch] = sheets.map((c, k) => {
+  const [print, outline] = sheets.map((c, k) => {
     const out = new ImageData(c.width, c.height);
     for (let i = 0; i < px.length; i += 4) {
-      out.data[i] = k === 1 ? 0 : k === 0 ? 255 : 90;
-      out.data[i + 1] = k === 0 ? 0 : k === 1 ? 255 : 120;
-      out.data[i + 3] = px[i + (k === 2 ? 1 : 0)];
+      out.data[i] = k ? 0 : 255;
+      out.data[i + 1] = k ? 255 : 0;
+      out.data[i + 3] = px[i];
     }
     c.getContext('2d')!.putImageData(out, 0, 0);
     return c;
@@ -55,11 +55,11 @@ function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
     const list = [...text.toUpperCase()].map((c) => Math.max(0, chars.indexOf(c)));
     const space = 0.04, total = list.reduce((s, i) => s + advance[i] + space, -space);
     const h = size, w = Math.min((size * cw) / ch, most / total);
-    for (const pass of stroke > 0 ? [0, 1, 2] : [1]) {
+    for (const pass of stroke > 0 ? [0, 1] : [1]) {
       let x = cx - (total * w) / 2;
       for (const i of list) {
         const sx = (i % columns) * cw, sy = Math.floor(i / columns) * ch, dx = x + (advance[i] * w) / 2 - w / 2, dy = base - h * 0.88;
-        if (pass) g.drawImage(pass === 1 ? print : stitch, sx, sy, cw, ch, dx, dy, w, h);
+        if (pass) g.drawImage(print, sx, sy, cw, ch, dx, dy, w, h);
         else for (let a = 0; a < 16; a++) g.drawImage(outline, sx, sy, cw, ch, dx + Math.cos(a * 0.3927) * stroke, dy + Math.sin(a * 0.3927) * stroke, w, h);
         x += (advance[i] + space) * w;
       }
@@ -67,9 +67,9 @@ function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
   };
   g.fillStyle = '#000';
   g.fillRect(0, 0, width, height);
-  line(spec.name, 150, 66, 56, 222, 0);
-  line(String(spec.number), 150, 258, 234, 234, 7.5);
-  line(String(spec.number), 374, 234, 222, 118, 7.5);
+  line(spec.name, 192, 64, 58, 250, 0);
+  line(String(spec.number), 192, 352, 330, 330, 9);
+  line(String(spec.number), 480, 330, 300, 184, 0);
   const from = g.getImageData(0, 0, width, height).data, data = new Uint8Array(width * height * 2);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = (y * width + x) * 4, o = ((height - 1 - y) * width + x) * 2;
@@ -93,7 +93,7 @@ export class Athlete {
   readonly skeleton: Skeleton;
   readonly uniforms: AthleteUniforms;
   readonly life: Life;
-  private readonly man: Man;
+  private readonly build: Build;
   private readonly label: THREE.DataTexture;
   private readonly steam: Steam;
   private readonly material: THREE.MeshStandardMaterial;
@@ -102,13 +102,13 @@ export class Athlete {
   private level = -1;
 
   constructor(kit: AthleteKit, spec: AthleteSpec) {
-    this.man = kit.men[spec.man];
-    const { info, body } = this.man;
-    this.skeleton = { rest: this.man.rest, height: body.height };
+    this.build = kit.builds[spec.man];
+    const { info } = this.build;
+    this.skeleton = { rest: this.build.rest, height: info.height };
     this.label = drawLabel(kit, spec);
-    this.uniforms = athleteUniforms(kit.maps, this.label, spec.man, spec.team, info, body.label);
+    this.uniforms = athleteUniforms(kit.maps, this.label, spec.man, spec.team, info);
     this.material = athleteMaterial(this.uniforms, true, kit.quality === 'low');
-    this.object = new THREE.Mesh(this.man.lods[1].geometry, this.material);
+    this.object = new THREE.Mesh(this.build.lods[1].geometry, this.material);
     this.steam = new Steam(this.uniforms);
     this.object.add(this.steam.object);
     this.object.customDepthMaterial = athleteDepthMaterial(this.uniforms);
@@ -116,13 +116,12 @@ export class Athlete {
     this.object.castShadow = this.object.receiveShadow = true;
     this.object.frustumCulled = false;
     this.object.matrixAutoUpdate = false;
-    this.life = new Life(spec.number * 131 + info.body * 17 + spec.team * 7 + 1, info.lids, spec.mood);
+    this.life = new Life(spec.number * 131 + spec.man * 17 + spec.team * 7 + 1, info.lids, spec.mood);
     this.uniforms.uLife.value.w = spec.number * 0.37;
     this.uniforms.uFace.value = this.life.face;
     this.uniforms.uGaze.value = this.life.gaze;
     this.uniforms.uHairSway.value = this.life.hair.at;
     this.uniforms.uHemSway.value = this.life.hem.at;
-    this.uniforms.uTailSway.value = this.life.tail;
     this.uniforms.uFolds.value = this.life.folds;
     this.reach = RANGE[kit.quality];
     this.shape(1);
@@ -137,11 +136,12 @@ export class Athlete {
   /** `dt` is the time that passed for this athlete, so slow motion slows cloth and blinking too. */
   apply(pose: Pose, view: PlayerView, dt: number, camera: THREE.Camera): void {
     const u = this.uniforms, l = this.life;
-    solvePalette(pose, this.man.rest, u.uBones.value);
+    solvePalette(pose, this.build.rest, u.uBones.value);
     l.step(pose, view, dt);
     u.uLife.value.x = l.speed;
     u.uLife.value.y = l.clock;
     u.uLife.value.z = l.sweat;
+    u.uFlush.value = l.flush;
     const lead = view.raider ? view.act === 'struggle' ? 1 : 0.5 : 0;
     u.uLead.value += (lead - u.uLead.value) * (1 - Math.exp(-8 * dt));
     const pulse = 0.5 + 0.5 * Math.sin(l.clock * 12);
@@ -169,7 +169,7 @@ export class Athlete {
   }
 
   private shape(level: 0 | 1): void {
-    const lod = this.man.lods[level];
+    const lod = this.build.lods[level];
     this.object.geometry = lod.geometry;
     this.uniforms.uMorphs.value = lod.morphs;
     this.uniforms.uMorphCount.value = lod.morphCount;

@@ -26,9 +26,3 @@ def holes(L):
             loop.append(q)
         assert len(loop)==len(bd); out[n]=(sorted(S),np.array(loop))
     return out
-if __name__=='__main__':
-    L=lod(1); 
-    for b in('raider','raider2','corner','cover','tall'):
-        z=np.load(f'out/b_{b}.npz'); X=z['x']; J=z['J']
-        for n,(S,lp) in holes(L).items():
-            P=X[lp]; print(b,n,len(S),len(lp),'size mm',(np.ptp(P,0)*1000).round(1), 'dist eye', (np.linalg.norm(P-J[JI['l_eye' if n=='eyeL' else 'r_eye']],axis=1)*1000)[[0,len(lp)//3,len(lp)//2]].round(1), 'range',(np.linalg.norm(P-J[JI['l_eye' if n=='eyeL' else 'r_eye']],axis=1)*1000).min().round(1),(np.linalg.norm(P-J[JI['l_eye' if n=='eyeL' else 'r_eye']],axis=1)*1000).max().round(1))
