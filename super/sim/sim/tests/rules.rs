@@ -1072,3 +1072,26 @@ fn nobody_climbs_over_the_head_of_a_floored_man() {
     }
     assert!(late > 20 && over * 10 < late, "{over} of {late}");
 }
+
+#[test]
+fn nobody_celebrates_in_the_legs_of_a_man_on_the_mat() {
+    let mut seen = 0;
+    let mut inside = 0;
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Result || s.low < 0.5 || (s.phase_t - 1.2).abs() > TICK {
+                continue;
+            }
+            for i in s.defenders().filter(|&i| s.p[i].act == Act::Celebrate && s.p[i].on_mat) {
+                for j in s.defenders().filter(|&j| s.p[j].act == Act::Hold) {
+                    let feet = s.p[j].pos + (s.p[j].pos - s.r().pos).norm_or(V2::ZERO) * 0.8;
+                    seen += 1;
+                    inside += ((s.p[i].pos - feet).len() < 0.45) as u32;
+                }
+            }
+        }
+    }
+    assert!(seen > 50 && inside * 50 < seen, "{inside} of {seen}");
+}

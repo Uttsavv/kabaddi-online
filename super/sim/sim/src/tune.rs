@@ -228,6 +228,9 @@ pub struct Tune {
     pub pile_reach: f32,
     pub pile_ring: f32,
     pub pile_back: f32,
+    /// How far a lying man reaches past his hips to head and feet, and how close to him anyone may stand.
+    pub lying: [f32; 2],
+    pub beside: f32,
     pub pile_lane: f32,
     pub pile_windup: f32,
     /// How wide a helper runs round a floored man, and how far towards his head counts as in front.
@@ -483,6 +486,8 @@ pub const GAME: Tune = Tune {
     pile_reach: 0.95,
     pile_ring: 2.3,
     pile_back: 3.0,
+    lying: [0.8, 1.0],
+    beside: 0.6,
     pile_lane: 1.5,
     pile_windup: 0.4,
     round: 2.4,

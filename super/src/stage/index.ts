@@ -299,7 +299,7 @@ export class Stage {
         s.fragmentShader = s.fragmentShader.replace(/}\s*$/, () => `
             gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.25, 0.65, 0.10))) * 0.35, uTell.z);
             float tell = ${edge};
-            gl_FragColor.rgb += vec3(1.0, 0.62, 0.05) * (tell * (1.5 * uTell.x + 2.0 * uTell.y) + 0.06 * uTell.y);
+            gl_FragColor.rgb += vec3(1.0, 0.62, 0.05) * (tell * (1.5 * uTell.x + 1.6 * uTell.y) + 0.03 * uTell.y);
           }`);
       };
     }
@@ -336,6 +336,7 @@ export class Stage {
       this.director.chest[i] = w ? Math.atan2(w[JOINT.upperArmL]! - w[JOINT.upperArmR]!, w[JOINT.upperArmR + 2]! - w[JOINT.upperArmL + 2]!) : NaN;
     }
     this.director.follow = this.follow;
+    this.director.target = this.target;
     this.director.update(raid, events, dt);
     this.frameCamera();
     let raider: PlayerView | undefined, pose: Pose | undefined;
