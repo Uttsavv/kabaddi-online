@@ -214,6 +214,19 @@ test('the struggle is seen from the side the tackler has his face on', () => {
   }
 });
 
+test('the lens looks over a back that covers the held man', () => {
+  const s = new kit.Script(), d = new kit.Director(), P = s.raid.players, r = P[0]!, q = P.find((p) => p.side !== r.side)!;
+  for (const p of P) if (p !== r && p !== q) p.onMat = false;
+  Object.assign(r, { x: 3, z: 0, act: 'struggle' });
+  Object.assign(q, { x: 3.5, z: 0, act: 'hold' });
+  for (let i = 0; i < 60; i++) d.update(s.raid, [], DT);
+  const open = d.position.y;
+  s.raid.low = 1;
+  Object.assign(q, { x: 3, z: 0.5 * Math.sign(d.position.z) });
+  for (let i = 0; i < 90; i++) d.update(s.raid, [], DT);
+  assert.ok(d.position.y > open + 0.5, `${open} to ${d.position.y}`);
+});
+
 test('a raid opens in the play view and stays there', () => {
   const s = new kit.Script(), d = new kit.Director();
   s.raid.phase = 'intro';
