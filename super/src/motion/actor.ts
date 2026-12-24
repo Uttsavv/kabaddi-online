@@ -80,6 +80,10 @@ export const budget = { searches: 0 };
 
 /** A hand holds on no further back than this share of an arm in front of the chest. */
 const FRONT = 0.22;
+/** Height of a knee that a man kneels on. */
+const KNEE = 0.07;
+/** A sliding foot is kept this far off the mat. */
+const CLEAR = 0.04;
 
 export class Actor {
   readonly body: Body;
@@ -750,10 +754,21 @@ export class Actor {
   private weigh(speed: number, dt: number, jumped: boolean, grounded: boolean) {
     const b = this.body;
     let low = Infinity;
-    for (const t of [J.thighL, J.thighR]) low = Math.min(low, b.p[(t + 3) * 3 + 1] - b.toe, b.p[(t + 2) * 3 + 1] - b.ankle);
-    const goal = grounded && this.act !== 'hold' && this.act !== 'struggle' ? Math.max(0, low - 0.006 * speed) : 0;
+    for (const t of [J.thighL, J.thighR]) low = Math.min(low, b.p[(t + 3) * 3 + 1] - b.toe, b.p[(t + 2) * 3 + 1] - b.ankle, b.p[(t + 1) * 3 + 1] - KNEE * b.scale);
+    const goal = grounded && this.act !== 'struggle' ? Math.max(0, low - (this.act === 'hold' ? 0.02 : 0.006 * speed)) : 0;
     this.weight += (goal - this.weight) * (jumped ? 1 : damp(0.022, dt));
     if (this.weight > 1e-4) b.shift(0, JOINTS, 0, -this.weight, 0);
+  }
+
+  private hover = 0;
+
+  /** The solve of a tackle can leave the tackler hanging off the man he holds, so he drops until a knee or foot is all but on the mat. */
+  private alight(holding: boolean, dt: number, jumped: boolean) {
+    const b = this.body;
+    let low = holding ? Infinity : CLEAR;
+    if (holding) for (let j = 0; j < JOINTS; j++) low = Math.min(low, b.p[j * 3 + 1] - (j === J.toeL || j === J.toeR ? b.toe : j === J.footL || j === J.footR ? b.ankle : j < J.clavL ? 0.14 * b.scale : KNEE * b.scale));
+    this.hover += (Math.max(0, low - CLEAR) - this.hover) * (jumped ? 1 : damp(0.03, dt));
+    if (this.hover > 1e-4) b.shift(0, JOINTS, 0, -this.hover, 0);
   }
 
   private planted(side: number) {
@@ -853,6 +868,7 @@ export class Actor {
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped);
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
+    this.alight(holding, dt, jumped);
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);

@@ -289,7 +289,9 @@ def napeless(uv):
 def tone(tint):
     """spreads the men a little further apart, from wheat to deep brown"""
     middle = np.mean([b['tint'] for b in man['builds']], 0)
-    return np.round(np.maximum(middle * (np.array(tint) / middle) ** 1.3 / 1.1, .84), 4).tolist()
+    out = np.maximum(middle * (np.array(tint) / middle) ** 1.3 / 1.1, .84)
+    # under the winners' light the fairest men went pale
+    return np.round(out * min(1, 1.3 / (out @ (.3, .55, .15))) ** .6, 4).tolist()
 
 
 bods, men = [], []

@@ -323,7 +323,7 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
     float s1 = pow(max(0.0, 1.0 - th * th), 70.0), s2 = pow(max(0.0, 1.0 - th2 * th2), 14.0);
     float back = pow(saturate(dot(-V, L)), 3.0);
     o.directDiffuse += light.color * wrap * BRDF_Lambert(material.diffuseContribution);
-    o.directSpecular += light.color * wrap * wrap * athleteAo * (vSt.x > 0.75 ? 0.4 : 1.0) * smoothstep(0.08, 0.42, vSt.y) * (0.35 + strandShade) * (vec3(0.03) * s1 + (vec3(0.010, 0.009, 0.011) + material.diffuseContribution * 0.8) * s2 + material.diffuseContribution * 0.8 * back);
+    o.directSpecular += light.color * wrap * wrap * athleteAo * (vSt.x > 0.75 ? 0.4 : 1.0) * smoothstep(0.08, 0.42, vSt.y) * (0.35 + strandShade) * (vec3(0.016) * s1 + (vec3(0.010, 0.009, 0.011) + material.diffuseContribution * 0.8) * s2 + material.diffuseContribution * 0.8 * back);
     return;
   }
   float nl = dot(N, L);
@@ -369,7 +369,7 @@ outgoingLight += rim * (isSkin ? mix(vec3(1.0), vec3(1.15, 0.92, 0.8), 0.6) : ve
 if (isEye) {
   vec2 turned = sin(uGaze) * 0.35;
   float glint = min(1.0, 0.15 + 5.0 * dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.333)));
-  outgoingLight += glint * (vec3(1.7, 1.65, 1.6) * smoothstep(0.10, 0.06, length((eyeAt - turned - vec2(-0.17, 0.17)) * vec2(1.0, 0.8))) + vec3(0.22, 0.24, 0.28) * smoothstep(0.10, 0.04, length(eyeAt - turned - vec2(0.2, -0.2))));
+  outgoingLight += glint * (vec3(0.95, 0.92, 0.9) * smoothstep(0.10, 0.06, length((eyeAt - turned - vec2(-0.17, 0.17)) * vec2(1.0, 0.8))) + vec3(0.12, 0.13, 0.15) * smoothstep(0.10, 0.04, length(eyeAt - turned - vec2(0.2, -0.2))));
 }
 float inner = max(uEnergy.y, uEnergy.z), power = max(uEnergy.x * 0.5, max(uEnergy.y, uEnergy.z * 0.85));
 if (power > 0.003) {

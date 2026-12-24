@@ -4,7 +4,7 @@ import { J, JOINTS, overRoll, PARENT } from './db.ts';
 import type { MotionDb } from './db.ts';
 import { rangeOf } from './range.ts';
 import type { Range } from './range.ts';
-import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, wrap } from './math.ts';
+import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
 
 const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const CAPTURED: readonly number[] = (Object.keys(J) as (keyof typeof J)[]).map((n) => BONE[n]);
@@ -250,7 +250,8 @@ export class Body {
       if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
       qcopy(before4, o, g, o);
       if (a >= 0 && j < J.thighL && this.range.hold(j, local, 0, SLACK)) moved = true;
-      if ((j === J.upperArmL || j === J.upperArmR) && unroll(local, j === J.upperArmR)) moved = true;
+      if ((j === J.upperArmL || j === J.upperArmR) && shoulder(local, j === J.upperArmR)) moved = true;
+      if ((j === J.thighL || j === J.thighR) && forward(local, 0, -1, -0.5)) moved = true;
       if ((j === J.foreArmL || j === J.foreArmR) && hinge(local, j === J.foreArmL ? 1 : -1)) moved = true;
       let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
       const past = local[3] * shown[o + 3] < 0 ? -1 : 1, flip = j === J.handL || j === J.handR ? past : d < 0 ? -1 : 1;
@@ -260,8 +261,9 @@ export class Body {
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
         for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;
         qnorm(local, 0);
-        if (j === J.upperArmL || j === J.upperArmR) unroll(local, j === J.upperArmR);
+        if (j === J.upperArmL || j === J.upperArmR) shoulder(local, j === J.upperArmR);
         if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
+        if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
         moved = true;
       }
       qcopy(shown, o, local, 0);
@@ -353,6 +355,24 @@ function unroll(q: Float64Array, right: boolean): boolean {
   qaxis(q0, 0, 1, 0, 0, -past);
   qmul(q, 0, q, 0, q0, 0);
   return true;
+}
+
+/** Swings a limb at q, which lies along (x, y, 0) at rest, forward until it points no further back than `least`. */
+function forward(q: Float64Array, x: number, y: number, least: number): boolean {
+  qrot(v0, 0, q, 0, x, y, 0);
+  if (v0[2] >= least) return false;
+  const flat = Math.hypot(v0[0], v0[1]) || 1e-6, k = Math.sqrt(1 - least * least) / flat;
+  qbetween(q0, 0, v0[0], v0[1], v0[2], v0[0] * k, v0[1] * k, least);
+  qmul(q, 0, q0, 0, q, 0);
+  return true;
+}
+
+/** An arm by the side goes further back than a raised one. */
+function shoulder(q: Float64Array, right: boolean): boolean {
+  const m = right ? -1 : 1;
+  qrot(v0, 0, q, 0, m, 0, 0);
+  const back = forward(q, m, 0, -0.72 + 0.27 * smooth(v0[1], -0.6, -0.1));
+  return unroll(q, right) || back;
 }
 
 /** Leaves an elbow at q its bend and the turn of the forearm about its own length, and nothing sideways. */
