@@ -82,6 +82,8 @@ export const budget = { searches: 0 };
 const FRONT = 0.22;
 /** Height of a knee that a man kneels on. */
 const KNEE = 0.07;
+/** How far out a lowered arm hangs so that it lies on the ribs instead of in them. */
+const RIBS = 0.16;
 /** A sliding foot is kept this far off the mat. */
 const CLEAR = 0.04;
 
@@ -866,7 +868,7 @@ export class Actor {
     if (this.slumped > 0.005) this.legsLie();
     if (!grounded || lying || act === 'hold') this.floor();
     this.clear(act);
-    b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped);
+    b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
     this.alight(holding, dt, jumped);
     this.flesh.wrap(b);

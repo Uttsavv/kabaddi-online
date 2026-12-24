@@ -237,7 +237,7 @@ export class Body {
   private started = false;
 
   /** Holds every joint to the turn a body can make in one frame, so the fastest moves pass through poses the eye can catch. */
-  temper(share: number, limbs: number, fresh: boolean) {
+  temper(share: number, limbs: number, fresh: boolean, ribs: number) {
     const { g, p, shown } = this;
     if (fresh || !this.started) {
       this.started = true;
@@ -250,7 +250,7 @@ export class Body {
       if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
       qcopy(before4, o, g, o);
       if (a >= 0 && j < J.thighL && this.range.hold(j, local, 0, SLACK)) moved = true;
-      if ((j === J.upperArmL || j === J.upperArmR) && shoulder(local, j === J.upperArmR)) moved = true;
+      if ((j === J.upperArmL || j === J.upperArmR) && shoulder(local, j === J.upperArmR, ribs)) moved = true;
       if ((j === J.thighL || j === J.thighR) && forward(local, 0, -1, -0.5)) moved = true;
       if ((j === J.foreArmL || j === J.foreArmR) && hinge(local, j === J.foreArmL ? 1 : -1)) moved = true;
       let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
@@ -261,7 +261,7 @@ export class Body {
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
         for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;
         qnorm(local, 0);
-        if (j === J.upperArmL || j === J.upperArmR) shoulder(local, j === J.upperArmR);
+        if (j === J.upperArmL || j === J.upperArmR) shoulder(local, j === J.upperArmR, ribs);
         if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
         if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
         moved = true;
@@ -368,11 +368,19 @@ function forward(q: Float64Array, x: number, y: number, least: number): boolean 
 }
 
 /** An arm by the side goes further back than a raised one. */
-function shoulder(q: Float64Array, right: boolean): boolean {
+function shoulder(q: Float64Array, right: boolean, ribs: number): boolean {
   const m = right ? -1 : 1;
   qrot(v0, 0, q, 0, m, 0, 0);
+  const out = v0[0] * m, least = ribs < 0 ? ribs : ribs * (1 - smooth(v0[2], 0.25, 0.65)) * (1 - smooth(v0[1], -0.6, 0));
+  const inside = out < least;
+  if (inside) {
+    const k = Math.sqrt(1 - least * least) / (Math.hypot(v0[1], v0[2]) || 1e-6);
+    qbetween(q0, 0, v0[0], v0[1], v0[2], least * m, v0[1] * k, v0[2] * k);
+    qmul(q, 0, q0, 0, q, 0);
+  }
+  qrot(v0, 0, q, 0, m, 0, 0);
   const back = forward(q, m, 0, -0.72 + 0.27 * smooth(v0[1], -0.6, -0.1));
-  return unroll(q, right) || back;
+  return unroll(q, right) || back || inside;
 }
 
 /** Leaves an elbow at q its bend and the turn of the forearm about its own length, and nothing sideways. */

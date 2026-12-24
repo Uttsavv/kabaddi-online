@@ -125,6 +125,14 @@ class Body:
         p[trunk, 0] *= (1 - waist)[trunk]
         seat = .16 * ease(.2, .06, p[:, 1] - hip) * ease(-.3, -.1, p[:, 1] - hip) * (p[:, 2] < 0)
         p[trunk, 2] *= (1 - seat)[trunk]
+        calf, foot = rest[BONE['calfL']], rest[BONE['footL']]
+        down = (calf[1] - p[:, 1]) / (calf[1] - foot[1])
+        shin = trunk & (down > 0) & (down < 1)
+        bone = calf + (foot - calf) * np.clip(down, 0, 1)[:, None]
+        thin = .1 * ease(.35, .75, down) * ease(1., .92, down)
+        for k in (0, 2):
+            axis = bone[:, k] * (np.sign(p[:, 0]) if k == 0 else 1)
+            p[shin, k] = (axis + (p[:, k] - axis) * (1 - thin))[shin]
         cloth = s.kind[:, 0] == 1
         weave, foot = s.faces[cloth[s.faces].all(1)], np.full(s.key.max() + 1, 9.)
         np.minimum.at(foot, s.key, p[:, 1])
@@ -136,9 +144,21 @@ class Body:
             foot = low
         shorts = cloth & (foot[s.key] < hip - .12)
         shirt = cloth & ~shorts
+        flare = .1 * ease(hip + .16, hip - .02, p[:, 1])
+        p[shirt, 0] *= (1 - flare)[shirt]
+        p[shirt, 2] = (p[:, 2] * (1 - flare))[shirt]
         p[shirt, 1] += (.04 * ease(hip + .14, hip - .06, p[:, 1]))[shirt]
         drop = np.maximum(hip - .13 - p[:, 1], 0)
         p[shorts, 1] += (.05 * ease(hip - .07, hip - .02, p[:, 1]) - drop * .28)[shorts]
+        # bent legs bulge more than cloth does, so the thigh is thinner where no one sees it
+        hem = p[shorts, 1].min()
+        thigh = rest[BONE['thighL']]
+        t = np.clip((thigh[1] - p[:, 1]) / (thigh[1] - calf[1]), 0, 1)[:, None]
+        bone = (thigh + (calf - thigh) * t) * np.stack([np.sign(p[:, 0]), np.ones(len(p)), np.ones(len(p))], 1)
+        hidden = trunk & (s.kind[:, 0] == 0) & (p[:, 1] < hip)
+        slack = .22 * ease(hem + .015, hem + .06, p[:, 1]) * ease(hip, hip - .06, p[:, 1])
+        for k in (0, 2):
+            p[hidden, k] = (bone[:, k] + (p[:, k] - bone[:, k]) * (1 - slack))[hidden]
 
     def tuck(s, gap=.009):
         """keeps skin a little way under the cloth that covers it"""
