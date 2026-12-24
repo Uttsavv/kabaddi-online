@@ -318,8 +318,8 @@ export class Actor {
       this.theta = Math.atan2(r.x - p.x - this.driftX, r.z - p.z - this.driftZ);
     } else {
       const w = this.nerve.weight, side = this.nerve.aside * w, on = this.nerve.ahead * w, s = Math.sin(this.theta), c = Math.cos(this.theta);
-      const dx = this.press[0] + c * side + s * on - this.driftX, dz = this.press[1] - s * side + c * on - this.driftZ, l = Math.hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
-      if (l > 1e-6 && !(LYING.has(p.act) && this.prop >= 0)) {
+      const stay = p.act === 'rise' ? 1 : 0, dx = this.press[0] + c * side + s * on - this.driftX * (1 - stay), dz = this.press[1] - s * side + c * on - this.driftZ * (1 - stay), l = Math.hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
+      if (l > 1e-6 && (p.act === 'rise' || !(LYING.has(p.act) && this.prop >= 0))) {
         const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * Math.hypot(p.vx, p.vz) + l + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
         this.driftX += dx * k; this.driftZ += dz * k;
       }
@@ -996,7 +996,7 @@ export class Actor {
     const thrown = p.act === 'blown' && p.actTime > 0.05;
     if (p.onMat && (thrown || YIELDING.has(p.act))) for (let i = 0; i < raid.players.length && i < others.length; i++) {
       const o = raid.players[i];
-      if (i === this.index || !o.onMat || (thrown ? !o.raider : o.act === 'blown') || Math.hypot(o.x - p.x, o.z - p.z) > 1.4) continue;
+      if (i === this.index || !o.onMat || (thrown ? !o.raider : o.act === 'blown') || Math.hypot(others[i].x - this.x, others[i].z - this.z) > (LYING.has(o.act) || o.act === 'hold' ? 2 : 1.4)) continue;
       this.flesh.press(others[i].flesh, out2, 0.03);
     }
     this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.35); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.35);
@@ -1273,7 +1273,7 @@ export class Actor {
       if (locked[e]) {
         const dx = lock[e * 2] - x, dz = lock[e * 2 + 1] - z, far = Math.hypot(dx - carry[0], dz - carry[1]);
         const hipFar = Math.hypot(lock[e * 2] - carry[0] - b.p[(t - 3) * 3], lock[e * 2 + 1] - carry[1] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle);
-        const limit = this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? 0.34 : 0.17 + speed * 0.02;
+        const limit = this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? 0.34 : this.squeeze > 0.02 && (p.act === 'celebrate' || p.act === 'dejected') ? 0.05 : 0.17 + speed * 0.02;
         if (!down || far > limit || hipFar > b.leg * 1.06 || this.strained[e]) {
           locked[e] = 0;
           if (this.strained[e]) this.tired[e] = 0.3;
@@ -1572,7 +1572,7 @@ export class Actor {
     const reach = b.arm * (prone ? 0.78 : 0.46);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.5 : 0.18;
+    const lim = prone ? 0.3 : 0.18;
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
