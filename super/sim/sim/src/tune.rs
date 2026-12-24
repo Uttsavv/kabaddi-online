@@ -504,7 +504,7 @@ pub const GAME: Tune = Tune {
     pile_reach: 0.95,
     pile_ring: 2.3,
     pile_back: 3.0,
-    lying: [0.8, 1.0],
+    lying: [0.8, 1.5],
     beside: 0.6,
     pile_lane: 1.5,
     pile_windup: 0.4,
