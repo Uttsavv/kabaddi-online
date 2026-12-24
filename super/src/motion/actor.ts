@@ -27,6 +27,8 @@ const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrat
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
 /** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
 const FELT = 0.06;
+/** Reaches for the line in a second while he is held down. */
+const CLAW = 1.45;
 const STANDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready']);
 
 const q0 = new Float64Array(4);
@@ -999,6 +1001,15 @@ export class Actor {
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), 0.16 * roll * w);
     b.swing(J.spine2, J.thighL, q0);
+    if (!p.raider) return;
+    const t = this.clock * CLAW, side = Math.floor(t) % 2 === 0 ? 1 : -1, haul = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking, sx = Math.cos(this.theta), sz = -Math.sin(this.theta);
+    qaxis(q0, 0, sx, 0, sz, -0.3 * haul);
+    b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, 0, 1, 0, -side * 0.34 * haul);
+    b.swing(J.spine2, J.thighL, q0);
+    if (this.pinners > 1) return;
+    const e = side > 0 ? 1 : 0, l = J.thighL + e * 4, h = (l + 2) * 3, out = e === 0 ? 1 : -1, r = b.leg * 0.62;
+    b.limb(l, lerp(b.p[h], b.p[l * 3] + (sx * out * 0.75 + sz * -0.2) * r, haul), lerp(b.p[h + 1], 0.1 * b.scale, haul), lerp(b.p[h + 2], b.p[l * 3 + 2] + (sz * out * 0.75 + sx * -0.2) * r, haul), sx * out - sz, 0.2, sz * out + sx, 0.6 * haul, 0.985);
   }
   private bucking = 0;
   /** How many men have hold of him. */
@@ -1027,7 +1038,7 @@ export class Actor {
   /** One arm after the other stretches along the mat for the line. */
   private claw() {
     if (this.act !== 'struggle' || this.bucking < 0.02) return;
-    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), t = this.clock * 0.85, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking;
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), t = this.clock * CLAW, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking;
     const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, out = b.arm * 0.93;
     const y = 0.05 * b.scale + 0.16 * (1 - w), flat = Math.sqrt(Math.max(0.01, out * out - (b.p[a * 3 + 1] - y) ** 2));
     const x = b.p[a * 3] + fx * flat + fz * m * 0.06, z = b.p[a * 3 + 2] + fz * flat - fx * m * 0.06;
