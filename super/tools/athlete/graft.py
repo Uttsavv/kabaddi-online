@@ -18,6 +18,9 @@ SPAN, MORPH = 2.2, 0.12
 MEN = dict(arjun=0, kiran=1, dev=2, manoj=3, rohit=4, vivek=1, sanjay=3, imran=2, yash=1, omkar=3, lakshay=4, tej=3, harsh=1, aman=2)
 GROW = 1.05  # heads a little larger than life read better from the raid camera
 THIN = .005
+LOCKS = dict(rohit=1.35, omkar=1.4, kiran=1.2, tej=1.3, aman=1.15, manoj=1.15, yash=.7, harsh=.75, vivek=.7)  # length of the hair against the portrait's
+IRIS = dict(arjun=(.17, .075, .026), kiran=(.15, .066, .026), rohit=(.13, .06, .026), imran=(.19, .095, .034), tej=(.16, .085, .036), omkar=(.12, .054, .024))
+LIT = 1.25  # the portraits were painted darker than the arms
 FACE_PARTS = ('lidL', 'lashL', 'lidR', 'lashR', 'mouth', 'teeth')
 EYE_PARTS = ('eyeL', 'eyeR')
 
@@ -245,6 +248,19 @@ def blend(p, neck):
 for level in (0, 1):
     rewrap(0, level, 'arjun')
 
+
+def napeless(uv):
+    """1 below the hairline at the back of the head"""
+    side = np.minimum(uv[..., 0], 1 - uv[..., 0])
+    return ease(.33, .42, uv[..., 1] + .6 * side) * ease(.52, .49, uv[..., 1]) * (side < .13)
+
+
+def tone(tint):
+    """spreads the men a little further apart, from wheat to deep brown"""
+    middle = np.mean([b['tint'] for b in man['builds']], 0)
+    return np.round(np.maximum(middle * (np.array(tint) / middle) ** 1.3 / 1.1, .84), 4).tolist()
+
+
 bods, men = [], []
 for i, pair in enumerate(bodies):
     lods = []
@@ -295,13 +311,18 @@ for who, body in MEN.items():
         at, nn, tt = np.concatenate([p[piece['skin']], grow(own['p'][q])]), np.concatenate([n, turn(own['n'][q])]), np.concatenate([t, turn(own['t'][q])])
         # locks take most of their light from the shape of the skull, or every tip glints on its own
         out = grow(hair['p']) - (neck * [1, 0, 1] + [0, grow(own['p'][q])[:, 1].mean(), 0])
+        # the hair at the back ends in a soft line, not in a point
+        low = napeless(P.uv[hair['source']] / 65535)[hair['faces']].max(1) > .5
+        hair['faces'] = hair['faces'][~low]
         hair['n'] = unit(turn(hair['n']) * .15 + unit(out))
         moving = len(piece['skin']) + len(piece['loose'][0])
         root = cKDTree(at[:moving]).query(grow(own['p'][hair['source']]))[1]
+        crown = ease(0, .03, locks[:, 1] - eyes[:, 1].mean() - .03)[:, None]
+        locks = locks + (locks - at[root]) * (LOCKS.get(who, 1) - 1) * crown
         lods.append(dict(position=put(near(at), '<i2'), frame=put(np.concatenate([fold(nn), fold(tt)], 1), 'i1'), hair=dict(
-            vertices=len(hair['p']), triangles=len(hair['faces']), position=put(near(grow(hair['p'])), '<i2'), frame=put(np.concatenate([fold(hair['n']), fold(turn(hair['t']))], 1), 'i1'),
+            vertices=len(hair['p']), triangles=len(hair['faces']), position=put(near(locks), '<i2'), frame=put(np.concatenate([fold(hair['n']), fold(turn(hair['t']))], 1), 'i1'),
             uv=put(hair['uv'], '<u2'), source=put(root, '<u2'), flex=put(hair['flex'], 'u1'), index=put(hair['faces'], '<u2'))))
-    men.append(dict(name=who, body=body, scale=round(scale, 5), blink=info['blink'], tint=info['tint'], hair=[.0100, .0080, .0070], iris=info['iris'], lids=info['lids'], lods=lods))
+    men.append(dict(name=who, body=body, scale=round(scale, 5), blink=info['blink'], tint=tone(info['tint']), hair=[.0115, .0085, .0070], iris=list(IRIS.get(who, (.10, .046, .022))), lids=info['lids'], lods=lods))
     print(who, bods[body]['name'], 'scale', round(scale, 3))
 
 # ---------------------------------------------------------------- pictures
@@ -348,10 +369,20 @@ for i, pair in enumerate(bodies):
     name = bod['builds'][i]['name']
     half = lambda a: a.reshape(S // 2, 2, S // 2, 2, -1).mean((1, 3))
     write(f'head_{name}_m', half(read(BODIES, f'head_{name}_m') * (1 - w) + read(FACES, 'head_m') * w), 80)
+u, v = np.meshgrid((np.arange(S) + .5) / S, (np.arange(S) + .5) / S)
+grain = np.random.default_rng(4).random((S, S))
+grain = gaussian_filter(grain, (2.2, .8), mode='wrap')
+grain = (grain - grain.mean()) / grain.std()
+bare = napeless(np.stack([u, v], -1))
+bare = gaussian_filter(ease(.25, .75, bare + .16 * grain * (bare > 0) * (bare < 1)), .6)[..., None]
+# the bald man lends the skin under the hair taken off the nape, and the clean-shaven one the skin by the ears
+ear = ease(.04, .06, np.minimum(u, 1 - u))[..., None]
+nape = {q: read(FACES, f'head_imran_{q}') * (1 - ear) + read(FACES, f'head_kiran_{q}') * ear for q in 'cn'}
 for who, body in MEN.items():
     w, name = masks[body], bod['builds'][body]['name']
-    write(f'head_{who}_c', read(BODIES, f'head_{name}_c') * (1 - w) + read(FACES, f'head_{who}_c') * w, 84)
-    write(f'head_{who}_n', half(read(BODIES, f'head_{name}_n') * (1 - w) + read(FACES, f'head_{who}_n') * w), 80)
+    face, slope = (read(FACES, f'head_{who}_{q}') * (1 - bare) + nape[q] * bare for q in 'cn')
+    write(f'head_{who}_c', read(BODIES, f'head_{name}_c') * (1 - w) + face * LIT ** (1 / 2.2) * w, 84)
+    write(f'head_{who}_n', half(read(BODIES, f'head_{name}_n') * (1 - w) + slope * w), 80)
 shutil.copy(FACES + 'hair.webp', OUT + 'hair.webp')
 json.dump(dict(version=2, bones=bod['bones'], expressions=bod['expressions'], glyphs=bod['glyphs'], bodies=bods, men=men), open(OUT + 'athletes.json', 'w'), separators=(',', ':'))
 open(OUT + 'athletes.bin', 'wb').write(blob)

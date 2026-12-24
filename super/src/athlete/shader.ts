@@ -198,7 +198,7 @@ if (isHair) {
   bool lash = vSt.y < 0.064;
   strandShade = h.r;
   float root = smoothstep(0.05, 0.5, vSt.y);
-  tex = vec4(lash ? vec3(0.006) : uHairColor * (0.35 + 1.45 * h.r) * mix(0.5, 1.25, root), 0.30 + 0.70 * root);
+  tex = vec4(lash ? vec3(0.006) : uHairColor * (0.45 + 1.1 * h.r) * mix(0.7, 1.15, root), 0.30 + 0.70 * root);
   surf.b = 0.5;
 } else if (isEye) {
   eyeAt = (vSt - vec2(0.1, 0.9)) / 0.092;
@@ -259,6 +259,7 @@ if (!isHair && !isEye) {
       float k = page == 0 ? 7.0 : 16.0;
       vec4 pore = textureGrad(uSurfaceMap, vec3(st * k, ${SURFACE.detail}.0), stx * k, sty * k);
       n += (pore.rg * 2.0 - 1.0) * 0.3 * distanceFade * (1.0 - furry);
+      if (furry > 0.0) n += (vec2(noise31(vRest * vec3(520.0, 150.0, 520.0)), noise31(vRest * vec3(480.0, 130.0, 480.0) + 7.0)) - 0.5) * 1.3 * distanceFade * furry;
     } else if (isCloth) {
       vec4 weave = textureGrad(uSurfaceMap, vec3(st * 34.0, ${SURFACE.detail}.0), stx * 34.0, sty * 34.0);
       n += (vec2(weave.b, weave.a) * 2.0 - 1.0) * 0.45 * distanceFade;
@@ -319,7 +320,7 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
     float s1 = pow(max(0.0, 1.0 - th * th), 70.0), s2 = pow(max(0.0, 1.0 - th2 * th2), 14.0);
     float back = pow(saturate(dot(-V, L)), 3.0);
     o.directDiffuse += light.color * wrap * BRDF_Lambert(material.diffuseContribution);
-    o.directSpecular += light.color * wrap * wrap * athleteAo * (vSt.x > 0.75 ? 0.4 : 1.0) * smoothstep(0.08, 0.42, vSt.y) * (0.35 + strandShade) * (vec3(0.03) * s1 + material.diffuseContribution * (0.8 * s2 + 0.8 * back));
+    o.directSpecular += light.color * wrap * wrap * athleteAo * (vSt.x > 0.75 ? 0.4 : 1.0) * smoothstep(0.08, 0.42, vSt.y) * (0.35 + strandShade) * (vec3(0.03) * s1 + (vec3(0.010, 0.009, 0.011) + material.diffuseContribution * 0.8) * s2 + material.diffuseContribution * 0.8 * back);
     return;
   }
   float nl = dot(N, L);
