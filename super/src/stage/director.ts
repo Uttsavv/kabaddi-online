@@ -223,7 +223,8 @@ export class Director {
         this.jolt(0.35);
         break;
       case 'grab':
-        this.jolt(0.45);
+        this.jolt(0.6);
+        this.kickLens.v -= 130;
         this.kickRoll.v += 0.8;
         break;
       case 'burst':

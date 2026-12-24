@@ -235,6 +235,7 @@ export class Effects {
         this.spray(K.sweat, SWEAT, x, y, z, ax, az, 6, 3.5, 0.1, 0.5);
         this.dust(x, z, 12, 2.6, 0.36);
         this.shock(x, y, z, 0.3, 0.4, 0.4);
+        p.emit(K.star, WHITE, x, y, z, 0.4, 0.14, 0, 0, 0, this.r(0, 6), 0, 2);
         this.excite = Math.min(1.1, this.excite + 0.25);
         break;
       }
