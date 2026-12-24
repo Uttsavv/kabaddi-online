@@ -808,7 +808,7 @@ export class Actor {
     this.breathe(p, dt);
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 - this.low : 0) - this.wrestleWeight) * damp(0.06, dt);
-    if (this.wrestleWeight > 0.02) this.strain(dt);
+    if (this.wrestleWeight > 0.02) this.strain(raid, p, dt);
     this.buck(raid, p, dt);
     this.flyLow(dt);
     this.smother(dt);
@@ -970,9 +970,16 @@ export class Actor {
     b.swing(J.spine2, J.thighL, q0);
   }
 
-  /** Turns the trunk toward the way out and heaves. */
-  private strain(dt: number) {
-    const b = this.body, w = this.wrestleWeight;
+  /** Turns the trunk toward the way out and heaves, bent over and pulled down by whoever hangs on him. */
+  private strain(raid: RaidView, p: PlayerView, dt: number) {
+    const b = this.body, w = this.wrestleWeight, hung = this.hung, k = damp(0.11, dt);
+    let hx = 0, hz = 0;
+    for (const o of raid.players) if (o.act === 'hold') { const l = Math.hypot(o.x - p.x, o.z - p.z) || 1; hx += (o.x - p.x) / l; hz += (o.z - p.z) / l; }
+    const l = Math.max(1, Math.hypot(hx, hz));
+    hung[0] += (hx / l - hung[0]) * k; hung[1] += (hz / l - hung[1]) * k;
+    const load = Math.hypot(hung[0], hung[1]);
+    b.shift(0, JOINTS, 0, -0.1 * load * w * b.scale, 0);
+    if (load > 0.01) { qaxis(q0, 0, hung[1] / load, 0, -hung[0] / load, 0.34 * load * w); b.swing(J.spine1, J.thighL, q0); }
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
     const heave = Math.sin(this.clock * 5.1 + this.seed * 6), upright = smooth(Math.hypot(v0[0], v0[2]), 0.25, 0.7), off = clamp(wrap(this.theta - Math.atan2(v0[0], v0[2])), -1.2, 1.2) * upright;
     this.squaring = w < 0.1 ? off : this.squaring + (off - this.squaring) * damp(0.06, dt);
@@ -1041,6 +1048,8 @@ export class Actor {
   }
 
   private wrestleWeight = 0;
+  /** Where the weight on him hangs, seen from above. */
+  private readonly hung = new Float64Array(2);
   /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
   private squaring = 0;
   private crouch = 0;
@@ -1075,7 +1084,7 @@ export class Actor {
     const low = grabber >= 0 && raid.players[grabber].tackle === 'ankle';
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, push = this.pushWeight;
-      push[e] += ((e === this.pushSide && grabber >= 0 && !low ? 1 : 0) - push[e]) * damp(0.09, dt);
+      push[e] += ((grabber < 0 || low ? 0 : e === this.pushSide ? 1 : 0.6) - push[e]) * damp(0.09, dt);
       const beat = Math.sin(this.clock * 7.3 + e * 2.4 + this.seed * 5), out = b.arm * (0.72 + 0.2 * beat);
       const cx = b.p[a * 3] + fx * out + lx * m * 0.08, cy = b.p[a * 3 + 1] + b.arm * (0.02 - 0.2 * beat), cz = b.p[a * 3 + 2] + fz * out + lz * m * 0.08;
       const s = J.neck * 3, gx = b.p[0] - o[s], gz = b.p[2] - o[s + 2], gl = Math.hypot(gx, gz) || 1;
