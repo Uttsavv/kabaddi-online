@@ -6,6 +6,8 @@ import { OVERLAY, clamp, damp, ramp, smooth, type Shared } from './shared';
 export const REACH = 2.2;
 const LONG_REACH = 1.3;
 const KIND = { contact: 0, print: 1, reach: 2, lane: 3, line: 4, ring: 5, target: 6 } as const;
+/** How far inside a line, in metres, the raider is when it starts to warn him and when it is at its brightest. */
+const WARN = [0.8, 0.15] as const;
 const STRIDE = 12;
 export const MARKS = 14 * 3 + 40;
 /** What the simulation adds to the shared view. Absent in scripted scenes. */
@@ -162,13 +164,13 @@ export class Floor {
     if (live) {
       const pulse = 0.75 + 0.25 * Math.sin(time * 16);
       for (let e = -1; e < 2; e += 2) {
-        const near = held ? 0 : smooth(1.3, 0.25, this.side - r.z * e);
+        const near = held ? 0 : smooth(...WARN, this.side - r.z * e);
         LINE.copy(EDGE).lerp(OUT, near);
-        this.mark(KIND.line, (attack * far) / 2, this.side * e, Math.PI / 2, 0.16 + 0.12 * near, far / 2, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + 1.6 * near);
+        this.mark(KIND.line, (attack * far) / 2, this.side * e, Math.PI / 2, 0.16 + 0.12 * near, far / 2, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + near);
       }
-      const near = held ? 0 : smooth(1.3, 0.25, far - depth);
+      const near = held ? 0 : smooth(...WARN, far - depth);
       LINE.copy(EDGE).lerp(OUT, near);
-      this.mark(KIND.line, attack * far, 0, 0, 0.16 + 0.12 * near, this.side, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + 1.6 * near);
+      this.mark(KIND.line, attack * far, 0, 0, 0.16 + 0.12 * near, this.side, 0, 0.55 + 0.45 * near * pulse, LINE, 1 + near);
     }
     const earned = raid.tags > 0 || raid.bonusTaken || held;
     this.home = damp(this.home, live && earned ? 1 : 0, 5, dt);
