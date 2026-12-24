@@ -18,6 +18,9 @@ impl World {
         if dist > 2.05 * self.stand_range() {
             return TackleKind::Dash;
         }
+        if self.low > 0.5 {
+            return TackleKind::Ankle;
+        }
         // Between him and the middle of the mat near a line, the shove is worth more than the grip.
         let out = r.pos.z.signum();
         if self.room() < T.trap_room - 0.2 && gap.z * out > 0.3 && dist < 1.7 && r.act != Act::Struggle {

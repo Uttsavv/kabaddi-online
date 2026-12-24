@@ -25,6 +25,8 @@ const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected']);
 /** Acts whose arms may whip. */
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
+/** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
+const FELT = 0.06;
 const STANDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready']);
 
 const q0 = new Float64Array(4);
@@ -311,12 +313,19 @@ export class Actor {
   }
 
   /** Blows, bumps and near misses that reach this body in this frame. */
+  /** Seconds since the raider's hand landed on him. */
+  private felt = 0;
+
   private frights(raid: RaidView, p: PlayerView, dt: number) {
+    const was = this.felt;
+    this.felt = p.touched ? was + dt : 0;
+    const struck = was < FELT && this.felt >= FELT;
     if (dt <= 0 || !p.onMat || raid.phase !== 'raid') return;
     for (const o of raid.players) {
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
       if (d > 2.4) continue;
+      if (struck && o.raider) this.nerve.hit(dx / d, dz / d, 2.6, false);
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (1.5 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') this.nerve.hit(dx / d, dz / d, 1.6 * smooth(d, 2.2, 0.7), true);

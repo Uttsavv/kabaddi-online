@@ -1053,3 +1053,22 @@ fn help_comes_quicker_than_the_first_tackle() {
     let free = T.level(s.w.config.difficulty).windup * T.hold(s.p[helper].tackle).windup;
     assert!(s.p[helper].act_span < free * 0.6, "{} against {free}", s.p[helper].act_span);
 }
+
+#[test]
+fn nobody_climbs_over_the_head_of_a_floored_man() {
+    let mut late = 0;
+    let mut over = 0;
+    for seed in 0..60 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            let down = s.low > 0.5;
+            s.step(&ROBOTS);
+            for e in s.events[..s.event_count].iter().filter(|e| down && e.kind == EventKind::Telegraph) {
+                let from = (s.p[e.actor as usize].pos - s.r().pos).norm_or(V2::ZERO);
+                late += 1;
+                over += (from.dot(s.r().facing()) > 0.5) as u32;
+            }
+        }
+    }
+    assert!(late > 20 && over * 10 < late, "{over} of {late}");
+}
