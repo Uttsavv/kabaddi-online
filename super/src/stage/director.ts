@@ -359,11 +359,11 @@ export class Director {
       this.finale = true;
       if (raid.players.every((p) => p.onMat)) this.play('finale', r, raid);
     }
-    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > (this.escaped ? 0.22 : 0.95) && raid.phase !== 'raid') {
+    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > (this.escaped ? 0.22 : raid.players.some((p) => p.act === 'rise' && p.side !== r.side) ? 0.8 : 1.7) && raid.phase !== 'raid') {
       let star: PlayerView = r, close = Infinity;
       if (!this.escaped) for (const p of raid.players) {
-        const far = Math.hypot(p.x - r.x, p.z - r.z) + (p.act === 'hold' ? 6 : 0);
-        if (p.side !== r.side && p.onMat && (p.act === 'hold' || p.act === 'celebrate') && far < close) { close = far; star = p; }
+        const far = Math.hypot(p.x - r.x, p.z - r.z) + (p.act === 'hold' ? 6 : p.act === 'rise' ? -20 : 0);
+        if (p.side !== r.side && p.onMat && (p.act === 'hold' || p.act === 'celebrate' || p.act === 'rise') && far < close) { close = far; star = p; }
       }
       if (Math.abs(star.x + star.vx * 0.4) > 8) {
         let near = Infinity;

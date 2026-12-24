@@ -295,6 +295,12 @@ pub struct Tune {
     pub stagger_time: f32,
     pub intro: f32,
     pub result: f32,
+    /// Seconds after a catch at which the man who made it lets go and gets up.
+    pub tackler_up: f32,
+    /// How fast a defender dragged over the midline returns to his half, in m/s.
+    pub back_over: f32,
+    /// Metres over the midline beyond which he counts as dragged there and not jostled.
+    pub stray: f32,
     /// How far into his own half a raider who got home runs before he celebrates, and the longest he takes over it.
     pub run_on: f32,
     pub run_on_time: f32,
@@ -547,7 +553,10 @@ pub const GAME: Tune = Tune {
     break_time: 0.3,
     stagger_time: 0.5,
     intro: 1.0,
-    result: 2.0,
+    result: 2.2,
+    tackler_up: 0.3,
+    back_over: 4.0,
+    stray: 0.1,
     run_on: 1.6,
     run_on_time: 1.1,
     raids: 30,

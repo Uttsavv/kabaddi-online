@@ -176,9 +176,11 @@ impl Sim {
             }
             _ => {}
         }
+        let playing = self.phase != Phase::Result;
         let p = &mut self.p[i];
-        if p.active() && p.act != Act::Hold {
-            p.keep_in(v2(0.22, 0.1 - line), v2(T.court.half_length - 0.05, line - 0.1));
+        if playing && p.active() && p.act != Act::Hold {
+            // A holder dragged over the midline walks back; he is not snapped home.
+            p.keep_in(v2((p.pos.x + T.back_over * dt).min(0.22), 0.1 - line), v2(T.court.half_length - 0.05, line - 0.1));
         }
     }
 
@@ -340,6 +342,7 @@ impl Sim {
 
     fn fallen(&mut self, i: usize, dt: f32) {
         let mut landed = None;
+        let proud = self.phase == Phase::Result && self.outcome == Outcome::Caught;
         let p = &mut self.p[i];
         match p.act {
             Act::Blown => {
@@ -362,7 +365,7 @@ impl Sim {
             Act::Rise => {
                 slide_to_rest(p, 12.0, dt);
                 if p.act_t >= p.act_span {
-                    p.go(Act::Move);
+                    p.go(if proud { Act::Celebrate } else { Act::Move });
                 }
             }
             _ => {}
