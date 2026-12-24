@@ -38,7 +38,7 @@ const ROUND = 2.1;
 const SLIDE = 0.85;
 
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
-const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, back: 4, behind: 6, face: 2.5, trunk: 0.36, first: 0.75, step: 0.17, orbit: 0.6, lead: 0.4, loose: 0.08 } as const;
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, back: 7, behind: 6, face: 2.5, trunk: 0.36, first: 0.75, step: 0.17, orbit: 0.6, lead: 0.4, loose: 0.08 } as const;
 
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
@@ -613,9 +613,10 @@ export class Director {
       const ray = p.y + (chest - p.y) * (along / run);
       const inWay = along > 0.1 && along < run - 0.3 && !helping && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
-      const front = !play && along < run - 1.1 ? (this.shot?.kind === 'clinch' && !helping ? smooth(2.3, 1.9, across) : smooth(1.0, 0.7, across)) : 0;
-      const veil = Math.max(front, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play && !(caught && s === r) ? 0 : this.blocked[i]!);
-      if (play && q.side !== s.side) { this.veil[i] = veil; continue; }
+      const front = !play && along < run - 1.1 ? (this.shot?.kind === 'clinch' && !helping ? Math.max(smooth(2.3, 1.9, across), smooth(0.62, 0.55, along / run)) : smooth(1.0, 0.7, across)) : 0;
+      const waiting = play && !q.onMat ? smooth(6.4, 5.6, away) : 0;
+      const veil = Math.max(front, waiting, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play && !(caught && s === r) ? 0 : this.blocked[i]!);
+      if (play && q.side !== s.side && q.onMat) { this.veil[i] = veil; continue; }
       // A man in a portrait, or beside the one we follow, is shown whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
       const was = this.veil[i]!, goal = veil > (was > 0.5 ? 0.2 : 0.45) ? 1.02 : 0;
       this.veil[i] = this.cut ? Math.min(1, goal) : clamp(damp(was, goal, this.shot?.kind === 'clinch' ? 45 : 16, dt), 0, 1);
