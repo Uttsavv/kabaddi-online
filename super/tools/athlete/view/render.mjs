@@ -51,6 +51,9 @@ const SHOTS = {
   },
 };
 
+for (const f of want.filter((n) => n.endsWith('.json'))) Object.assign(SHOTS, JSON.parse(await readFile(f, 'utf8')));
+const names = want.length ? want.flatMap((n) => (n.endsWith('.json') ? Object.keys(SHOTS).filter((k) => k.startsWith('raid-')) : n)) : Object.keys(SHOTS);
+
 const page = '<!doctype html><title>athletes</title><body><script type="module" src="/main.js"></script>';
 const bundle = await build({ entryPoints: [join(import.meta.dirname, 'main.ts')], bundle: true, write: false, format: 'esm', target: 'es2022' });
 const TYPES = { '.webp': 'image/webp', '.json': 'application/json', '.bin': 'application/octet-stream' };
@@ -72,7 +75,7 @@ try {
   await tab.goto(`http://127.0.0.1:${server.address().port}/`);
   await tab.waitForFunction(() => document.title === 'ready');
   await mkdir(out, { recursive: true });
-  for (const name of want.length ? want : Object.keys(SHOTS)) {
+  for (const name of names) {
     if (name.startsWith('match')) {
       const [, quality = 'high', seed = '5', ...marks] = name.split(':');
       await tab.evaluate(async ([q, s]) => { window.live = await window.startMatch(q, s, 844, 390, 1.5); }, [quality, Number(seed)]);
