@@ -16,7 +16,8 @@ FACES, BODIES = (f'{LAB}/{r}/super/assets/athletes/' for r in ('cc10f4e', '06662
 SPAN, MORPH = 2.2, 0.12
 # in the order of the roster, with the body each man has there
 MEN = dict(arjun=0, kiran=1, dev=2, manoj=3, rohit=4, vivek=1, sanjay=3, imran=2, yash=1, omkar=3, lakshay=4, tej=3, harsh=1, aman=2)
-GROW = 1.05  # heads a little larger than life read better from the raid camera
+GROW = .93  # a head is a little over a seventh of a man
+ARMS = (.84, .84, .82, .77, .86)  # girth of each body's arms against the sculpt
 THIN = .005
 LOCKS = dict(rohit=1.2, omkar=1.25, kiran=1.2, tej=1.3, aman=1.15, manoj=1.15, yash=.7, harsh=.75, vivek=.7)  # length of the hair against the portrait's
 IRIS = dict(arjun=(.17, .075, .026), kiran=(.15, .066, .026), rohit=(.13, .06, .026), imran=(.19, .095, .034), tej=(.16, .085, .036), omkar=(.12, .054, .024))
@@ -107,7 +108,37 @@ class Body:
         s.band = (k == 2) & (top > bod['builds'][i]['rest'][BONE['head'] * 3 + 1])
         s.rest = ~s.head & (((k == 0) & (page == 1)) | (k == 1) | (k == 2))
         s.key = key
+        s.slim(np.array(bod['builds'][i]['rest']).reshape(-1, 3), ARMS[i])
         s.tuck()
+
+    def slim(s, rest, arms):
+        """brings the sculpt to the build of a kabaddi player: leaner arms and waist, a shirt that ends at the hip and shorts that reach mid-thigh"""
+        p, hip = s.p, rest[BONE['thighL']][1]
+        far = abs(p[:, 0])
+        up, low, hand = (rest[BONE[b]] for b in ('upperArmL', 'foreArmL', 'handL'))
+        arm = (far > up[0]) & (p[:, 1] > up[1] - .2)
+        axis = np.stack([np.interp(far, [up[0], low[0], hand[0]], [q[k] for q in (up, low, hand)]) for k in (1, 2)], 1)
+        girth = 1 - (1 - arms) * ease(up[0] + .02, up[0] + .1, far) * ease(hand[0] + .01, hand[0] - .09, far)
+        p[arm, 1:] = (axis + (p[:, 1:] - axis) * girth[:, None])[arm]
+        trunk = ~arm & ~s.head
+        waist = .06 * ease(.02, .14, p[:, 1] - hip) * ease(.36, .2, p[:, 1] - hip)
+        p[trunk, 0] *= (1 - waist)[trunk]
+        seat = .16 * ease(.2, .06, p[:, 1] - hip) * ease(-.3, -.1, p[:, 1] - hip) * (p[:, 2] < 0)
+        p[trunk, 2] *= (1 - seat)[trunk]
+        cloth = s.kind[:, 0] == 1
+        weave, foot = s.faces[cloth[s.faces].all(1)], np.full(s.key.max() + 1, 9.)
+        np.minimum.at(foot, s.key, p[:, 1])
+        while True:
+            low = foot.copy()
+            np.minimum.at(low, s.key[weave].ravel(), np.repeat(foot[s.key[weave]].min(1), 3))
+            if (low == foot).all():
+                break
+            foot = low
+        shorts = cloth & (foot[s.key] < hip - .12)
+        shirt = cloth & ~shorts
+        p[shirt, 1] += (.04 * ease(hip + .14, hip - .06, p[:, 1]))[shirt]
+        drop = np.maximum(hip - .13 - p[:, 1], 0)
+        p[shorts, 1] += (.05 * ease(hip - .07, hip - .02, p[:, 1]) - drop * .28)[shorts]
 
     def tuck(s, gap=.009):
         """keeps skin a little way under the cloth that covers it"""
@@ -283,7 +314,7 @@ for i, pair in enumerate(bodies):
         lods.append(dict(vertices=off[2] + len(cloth), own=off[2], moving=off[1], triangles=len(faces), uv=put(pick('uv'), '<u2'), joint=put(pick('joint'), 'u1'), weight=put(pick('weight'), 'u1'), kind=put(pick('kind'), 'u1'),
                          sign=put(pick('sign'), 'i1'), index=put(faces, '<u2'), morph=put(np.round(morph / MORPH * 32767), '<i2'), position=put(near(b.p[cloth]), '<i2'), frame=put(np.concatenate([fold(b.n[cloth]), fold(b.t[cloth])], 1), 'i1')))
     base = bod['builds'][i]
-    bods.append(dict(name=base['name'], height=base['height'], rest=base['rest'], label=base['label'], lods=lods))
+    bods.append(dict(name=base['name'], height=base['height'], rest=base['rest'], label=[*base['label'][:2], round(base['label'][2] + .01, 4), round(base['label'][3] * 1.2, 4)], lods=lods))
 
 for who, body in MEN.items():
     i, info, neck, scale, r, grow = face_of(who, body)
