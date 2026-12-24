@@ -17,8 +17,8 @@ const REACHES: readonly Bone[] = ['handL', 'handR', 'index2L', 'index2R', 'finge
 const BUILDS = [0, 1, 2, 3, 4, 1, 3, 2, 1, 3, 4, 3, 1, 2];
 
 export function realSkeletons(): Skeleton[] {
-  const m = JSON.parse(readFileSync(new URL('../../../assets/athletes/athletes.json', import.meta.url), 'utf8')) as { builds: { height: number; rest: number[] }[] };
-  return BUILDS.map((b) => ({ rest: Float32Array.from(m.builds[b].rest), height: m.builds[b].height }));
+  const m = JSON.parse(readFileSync(new URL('../../../assets/athletes/athletes.json', import.meta.url), 'utf8')) as { bodies: { height: number; rest: number[] }[] };
+  return BUILDS.map((b) => ({ rest: Float32Array.from(m.bodies[b].rest), height: m.bodies[b].height }));
 }
 
 const BENDS: readonly (readonly [string, number])[] = [['spine', J.spine1], ['spine', J.chest], ['neck', J.neck], ['neck', J.head], ['shoulder', J.upperArmL], ['shoulder', J.upperArmR], ['wrist', J.handL], ['wrist', J.handR], ['hip', J.thighL], ['hip', J.thighR], ['ankle', J.footL], ['ankle', J.footR]];
