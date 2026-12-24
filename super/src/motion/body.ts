@@ -1,6 +1,6 @@
 import { BONES, BONE_COUNT } from '../contract.ts';
 import type { Bone, Pose, Skeleton } from '../contract.ts';
-import { J, JOINTS, PARENT } from './db.ts';
+import { J, JOINTS, overRoll, PARENT } from './db.ts';
 import type { MotionDb } from './db.ts';
 import { rangeOf } from './range.ts';
 import type { Range } from './range.ts';
@@ -250,6 +250,8 @@ export class Body {
       if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
       qcopy(before4, o, g, o);
       if (a >= 0 && j < J.thighL && this.range.hold(j, local, 0, SLACK)) moved = true;
+      if ((j === J.upperArmL || j === J.upperArmR) && unroll(local, j === J.upperArmR)) moved = true;
+      if ((j === J.foreArmL || j === J.foreArmR) && hinge(local, j === J.foreArmL ? 1 : -1)) moved = true;
       let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
       const past = local[3] * shown[o + 3] < 0 ? -1 : 1, flip = j === J.handL || j === J.handR ? past : d < 0 ? -1 : 1;
       d = clamp(d * flip, -0.9999, 1);
@@ -258,6 +260,8 @@ export class Body {
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
         for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;
         qnorm(local, 0);
+        if (j === J.upperArmL || j === J.upperArmR) unroll(local, j === J.upperArmR);
+        if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
         moved = true;
       }
       qcopy(shown, o, local, 0);
@@ -342,9 +346,31 @@ export class Body {
   }
 }
 
+/** Takes out of an upper arm at q any roll past what a shoulder allows. */
+function unroll(q: Float64Array, right: boolean): boolean {
+  const over = overRoll(q, 0, right), past = over - clamp(over, -GIVE, GIVE);
+  if (past === 0) return false;
+  qaxis(q0, 0, 1, 0, 0, -past);
+  qmul(q, 0, q, 0, q0, 0);
+  return true;
+}
+
+/** Leaves an elbow at q its bend and the turn of the forearm about its own length, and nothing sideways. */
+function hinge(q: Float64Array, m: number): boolean {
+  qrot(v0, 0, q, 0, m, 0, 0);
+  if (Math.abs(v0[1]) < 0.02 && v0[2] > -0.02) return false;
+  qaxis(q0, 0, 0, 1, 0, -Math.atan2(v0[0] * m > 0 ? Math.max(0, v0[2]) : v0[2], v0[0] * m) * m);
+  qdiv(q1, 0, q0, 0, q, 0);
+  const l = Math.hypot(q1[0], q1[3]) || 1;
+  qset(q1, 0, q1[0] / l, 0, 0, q1[3] / l);
+  qmul(q, 0, q0, 0, q1, 0);
+  return true;
+}
+
 const DEG = Math.PI / 180;
 /** How far past the capture a joint may turn. */
 const SLACK = 9 * DEG;
+const GIVE = 4 * DEG;
 const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
 const kept = new Float64Array(8);
 const held = new Float64Array(4);

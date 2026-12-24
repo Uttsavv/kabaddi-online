@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { BONES } from '../../../src/contract.ts';
 import type { Bone, Input, RaidView, Skeleton } from '../../../src/contract.ts';
-import { J, PARENT } from '../../../src/motion/db.ts';
+import { J, overRoll, PARENT } from '../../../src/motion/db.ts';
 import { Choreographer, loadMotion } from '../../../src/motion/index.ts';
-import { qdiv } from '../../../src/motion/math.ts';
+import { qdiv, qrot } from '../../../src/motion/math.ts';
 import type { Range } from '../../../src/motion/range.ts';
 import { rangeOf } from '../../../src/motion/range.ts';
 import { flesh, overlap, selfOverlap } from './flesh.ts';
@@ -23,6 +23,8 @@ export function realSkeletons(): Skeleton[] {
 
 const BENDS: readonly (readonly [string, number])[] = [['spine', J.spine1], ['spine', J.chest], ['neck', J.neck], ['neck', J.head], ['shoulder', J.upperArmL], ['shoulder', J.upperArmR], ['wrist', J.handL], ['wrist', J.handR], ['hip', J.thighL], ['hip', J.thighR], ['ankle', J.footL], ['ankle', J.footR]];
 const turned = new Float64Array(4);
+const way = new Float64Array(3);
+const DEGREES = 180 / Math.PI;
 
 /** Acts in which a foot may slide. */
 const GLIDING: ReadonlySet<string> = new Set(['down', 'blown', 'leap']);
@@ -40,6 +42,10 @@ export class Audit {
   readonly self: Table = {};
   /** Degrees from a joint to the nearest way the capture ever turned it. */
   readonly bent: Table = {};
+  /** Degrees a joint is turned in a way no body allows: a shoulder rolled too far, an elbow or knee bent sideways or backwards. */
+  readonly broken: Table = {};
+  /** Metres by which a man holding another reaches behind his own shoulder. */
+  readonly behind: Table = {};
   /** Head height over standing height, and hand speed, of men who are near the enemy and nearly still. */
   readonly tall: Table = {};
   readonly life: Table = {};
@@ -73,6 +79,21 @@ export class Audit {
           const far = (range.distance(j, turned, 0) * 180) / Math.PI;
           add(this.bent, name, far);
           this.note(`bent ${name}`, far, where);
+        }
+        if (p.onMat && tick % 3 === 0) for (const e of [0, 1]) {
+          const { g, p: at3 } = a.body, arm = J.upperArmL + e * 4, leg = J.thighL + e * 4, m = e ? -1 : 1;
+          const fault = (name: string, v: number) => { add(this.broken, name, v); this.note(`broken ${name}`, v, where); };
+          qdiv(turned, 0, g, PARENT[arm] * 4, g, arm * 4);
+          fault('shoulder', Math.abs(overRoll(turned, 0, e === 1)) * DEGREES);
+          qdiv(turned, 0, g, arm * 4, g, (arm + 1) * 4); qrot(way, 0, turned, 0, m, 0, 0);
+          fault('elbow', Math.max(Math.abs(Math.asin(way[1])), way[0] * m > 0 ? -way[2] : 0) * DEGREES);
+          qdiv(turned, 0, g, leg * 4, g, (leg + 1) * 4); qrot(way, 0, turned, 0, 0, -1, 0);
+          fault('knee', Math.max(Math.abs(Math.asin(way[0])), way[1] < 0 ? way[2] : 0) * DEGREES);
+          if (p.act === 'hold' && p.actTime > 0.2) {
+            qrot(way, 0, g, J.chest * 4, 0, 0, 1);
+            const h = (arm + 2) * 3, s = arm * 3;
+            add(this.behind, p.act, (at3[s] - at3[h]) * way[0] + (at3[s + 1] - at3[h + 1]) * way[1] + (at3[s + 2] - at3[h + 2]) * way[2]);
+          }
         }
         if (p.onMat && Math.hypot(p.x - w0.x, p.z - w0.z) < 0.6) {
           let most = 0, which = '';

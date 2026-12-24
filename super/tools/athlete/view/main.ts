@@ -15,6 +15,8 @@ interface Figure {
   lift?: number;
   act?: Act;
   view?: Partial<PlayerView>;
+  /** A pose taken from a raid, in place of a stance. */
+  pose?: { rot: number[]; world: number[]; hips: number[] };
 }
 interface Shot {
   figures: Figure[];
@@ -100,7 +102,8 @@ async function shoot(shot: Shot): Promise<unknown> {
   shown = shot.figures.map((f, i) => {
     const team = f.team ?? ROSTER[f.man].team, a = new Athlete(kit, { ...ROSTER[f.man], team });
     const pose = emptyPose();
-    setPose(pose, a.skeleton, STANCES[f.stance], f.x ?? 0, f.z ?? 0, f.yaw ?? 0, f.lift ?? 0);
+    if (f.pose) { pose.rot.set(f.pose.rot); pose.world.set(f.pose.world); f.pose.hips.forEach((v, k) => { pose.hips[k] = v; }); }
+    else setPose(pose, a.skeleton, STANCES[f.stance], f.x ?? 0, f.z ?? 0, f.yaw ?? 0, f.lift ?? 0);
     const view = player(i, team, f.act ?? 'ready', f.view);
     const n = Math.round((shot.settle ?? 0.6) * 30);
     for (let k = 0; k < n; k++) a.apply(pose, view, 1 / 30, camera);

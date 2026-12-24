@@ -78,6 +78,9 @@ const landing = (span: number) => (span > 0.62 ? 0.58 : 1);
 /** Pose searches left in this frame; the rest wait their turn. */
 export const budget = { searches: 0 };
 
+/** A hand holds on no further back than this share of an arm in front of the chest. */
+const FRONT = 0.22;
+
 export class Actor {
   readonly body: Body;
   readonly index: number;
@@ -1532,6 +1535,9 @@ export class Actor {
       let x = grip[i], y = grip[i + 1], z = grip[i + 2];
       const back = 0.07 * b.scale;
       x -= dx * back; z -= dz * back;
+      qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
+      const s = a * 3, behind = Math.max(0, FRONT * b.arm - (x - b.p[s]) * v0[0] - (y - b.p[s + 1]) * v0[1] - (z - b.p[s + 2]) * v0[2]);
+      x += v0[0] * behind; y += v0[1] * behind; z += v0[2] * behind;
       b.limb(a, lerp(b.p[h * 3], x, w), lerp(b.p[h * 3 + 1], y, w), lerp(b.p[h * 3 + 2], z, w), lx * m, -0.5, lz * m, 0.45, 0.99);
       qrot(v0, 0, b.g, h * 4, m, 0, 0);
       qbetween(q0, 0, v0[0], v0[1], v0[2], dx - lx * m * 0.7, this.role === 'ankle' ? -0.1 : 0, dz - lz * m * 0.7);

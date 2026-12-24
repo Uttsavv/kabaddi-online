@@ -159,6 +159,11 @@ test('real raids: every joint bends the way it did in the capture', () => {
   for (const joint of ['spine', 'neck', 'shoulder', 'wrist', 'hip', 'ankle']) under(`${joint} degrees`, real.bent[joint], joint === 'hip' ? 0.995 : 0.999, 25);
 });
 
+test('real raids: no arm or leg ever bends the wrong way', () => {
+  for (const joint of ['shoulder', 'elbow', 'knee']) under(`${joint} degrees past what a body allows`, real.broken[joint], 1, 5);
+  under('metres a holder reaches behind his shoulder', real.behind.hold, 0.99, 0.05);
+});
+
 test('real raids: a pile is bodies round a body', () => {
   for (const [who, list] of Object.entries(real.pile)) if (list.length > 200) under(who, list, 0.95, 0.19);
 });

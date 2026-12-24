@@ -1,5 +1,6 @@
 import type { Act } from '../contract.ts';
-import { qmul, qrot, TAU } from './math.ts';
+import { qaxis, qmul, qrot, TAU, wrap } from './math.ts';
+import type { Nums } from './math.ts';
 
 /** The captured joints, parents first. The contract's twist, jaw and finger bones are solved at runtime. */
 export const J = {
@@ -34,6 +35,19 @@ const BLOCK = 16;
 export const GROUPS = ['run', 'court', 'guard', 'stance', 'PendulumHands', 'OnToesCrouched', 'sad', 'prowl', 'spar'] as const;
 
 export interface Match { frame: number; mirror: number; cost: number }
+
+const DEG = Math.PI / 180;
+/** How far a shoulder rolls the arm inward, and outward with the arm level; one hanging straight down rolls outward less by LOWERED. */
+const INWARD = 82 * DEG, OUTWARD = 78 * DEG, LOWERED = 18 * DEG;
+
+/** Radians an upper arm is rolled about its length, 0 being the shortest swing from the T pose. */
+export const rollOf = (q: Nums, i: number) => wrap(2 * Math.atan2(q[i], q[i + 3]));
+
+/** Radians by which an upper arm rolled by `roll` is past what a shoulder allows: above 0 is inward, below 0 outward. */
+export function overRoll(q: Nums, i: number, right: boolean, roll = rollOf(q, i)): number {
+  const up = 2 * (q[i] * q[i + 1] + q[i + 2] * q[i + 3]) * (right ? -1 : 1);
+  return Math.max(0, roll - INWARD) + Math.min(0, roll + OUTWARD + LOWERED * Math.min(0, up));
+}
 
 export class MotionDb {
   readonly rest: Float32Array;
@@ -115,6 +129,7 @@ export class MotionDb {
       this.vel[f * 3 + 2] = turn / dt;
     }
 
+    this.seatShoulders();
     const toes = this.plantFeet();
     const loco = byAct.get('loco') ?? [];
     const kept = loco.map((c) => Math.max(0, c.n - 9));
@@ -255,6 +270,24 @@ export class MotionDb {
     let s = bias[this.rowGroup[r]];
     for (let d = 0; d < DIMS; d++) { const e = this.features[r * DIMS + d] - query[d]; s += e * e; }
     return s;
+  }
+
+  /** The markers of an almost straight arm can read as an elbow bent the wrong way, with the shoulder rolled right round to suit. Rolls it back, and keeps only the bend a real elbow has. */
+  private seatShoulders() {
+    const R = this.rot, q = new Float64Array(4), t = new Float64Array(4);
+    for (const c of this.clips) for (const a of [J.upperArmL, J.upperArmR]) {
+      const right = a === J.upperArmR;
+      let roll = 0;
+      for (let i = 0; i < c.n; i++) {
+        const u = ((c.at + i) * JOINTS + a) * 4, f = u + 4, h = u + 8;
+        roll += wrap(rollOf(R, u) - roll);
+        const over = overRoll(R, u, right, roll);
+        if (over === 0) continue;
+        qaxis(t, 0, 1, 0, 0, -over); qmul(q, 0, R, u, t, 0); R.set(q, u);
+        qaxis(q, 0, 0, 1, 0, wrap(2 * Math.atan2(R[f + 1], R[f + 3])) * Math.max(0.1, Math.cos(over))); R.set(q, f);
+        qaxis(t, 0, 1, 0, 0, over); qmul(q, 0, t, 0, R, h); R.set(q, h);
+      }
+    }
   }
 
   /** Writes a pose in the root frame between two captured frames. */
