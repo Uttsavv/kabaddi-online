@@ -29,7 +29,10 @@ const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', '
 const FELT = 0.06;
 /** Reaches for the line in a second while he is held down. */
 const CLAW = 1.45;
-const STANDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready']);
+/** Acts in which a man gives way to a body he runs into. */
+const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
+/** Metres a second he gives for each metre of overlap. */
+const GIVE = 14;
 
 const q0 = new Float64Array(4);
 const q1 = new Float64Array(4);
@@ -165,6 +168,8 @@ export class Actor {
   /** How far down on the mat the hold has taken him: 0 on his feet, 1 on hands and knees. */
   private low = 0;
   private readonly press = new Float64Array(2);
+  /** How deep he stood in others last frame. */
+  private squeeze = 0;
   /** How far the body stands from where the simulation has it: a planted hand or foot, or a place in the pile, outranks the root. */
   private driftX = 0;
   private driftZ = 0;
@@ -315,7 +320,7 @@ export class Actor {
       const w = this.nerve.weight, side = this.nerve.aside * w, on = this.nerve.ahead * w, s = Math.sin(this.theta), c = Math.cos(this.theta);
       const dx = this.press[0] + c * side + s * on - this.driftX, dz = this.press[1] - s * side + c * on - this.driftZ, l = Math.hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
       if (l > 1e-6 && !(LYING.has(p.act) && this.prop >= 0)) {
-        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * Math.hypot(p.vx, p.vz) + l + w * Math.min(1, l * 9)) * dt) / l);
+        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * Math.hypot(p.vx, p.vz) + l + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
         this.driftX += dx * k; this.driftZ += dz * k;
       }
       if (dt > 1e-4) { const f = damp(0.03, dt); this.strayX += ((this.driftX - fromX) / dt - this.strayX) * f; this.strayZ += ((this.driftZ - fromZ) / dt - this.strayZ) * f; }
@@ -987,13 +992,14 @@ export class Actor {
   private jostle(raid: RaidView, p: PlayerView, others: readonly Actor[]) {
     out2.fill(0);
     const thrown = p.act === 'blown' && p.actTime > 0.05;
-    if (p.onMat && (thrown || STANDING.has(p.act))) for (let i = 0; i < raid.players.length && i < others.length; i++) {
+    if (p.onMat && (thrown || YIELDING.has(p.act))) for (let i = 0; i < raid.players.length && i < others.length; i++) {
       const o = raid.players[i];
-      if (i === this.index || !o.onMat || o.act === 'hold' || (thrown ? !o.raider : o.act === 'blown') || Math.hypot(o.x - p.x, o.z - p.z) > 1) continue;
+      if (i === this.index || !o.onMat || (thrown ? !o.raider : o.act === 'blown') || Math.hypot(o.x - p.x, o.z - p.z) > 1.4) continue;
       this.flesh.press(others[i].flesh, out2, 0.03);
     }
-    this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.2); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.2);
-    const l = Math.hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.2;
+    this.press[0] = this.press[0] * 0.96 + out2[0] * (thrown ? 0.5 : 0.35); this.press[1] = this.press[1] * 0.96 + out2[1] * (thrown ? 0.5 : 0.35);
+    this.squeeze = Math.hypot(out2[0], out2[1]);
+    const l = Math.hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.32;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }
 
@@ -1414,7 +1420,7 @@ export class Actor {
       goal *= front;
     }
     this.strikeWeight += (goal - this.strikeWeight) * (goal > this.strikeWeight ? damp(quick || 0.004, quick ? dt : real) : damp(0.07, dt));
-    if (this.strikeWeight < 0.01) { this.lunge(b, 0, 0, real); return; }
+    if (this.strikeWeight < 0.01) { this.lunge(b, 0, 0, real, others[at]); return; }
     const w = this.strikeWeight, a = this.strikeFoot ? J.thighL + this.strikeSide * 4 : J.upperArmL + this.strikeSide * 4, len = (this.strikeFoot ? b.leg : b.arm) * 0.985;
     const px = this.strikePoint[0], py = this.strikePoint[1], pz = this.strikePoint[2];
     let dx = px - b.p[a * 3], dy = py - b.p[a * 3 + 1], dz = pz - b.p[a * 3 + 2], d = Math.hypot(dx, dy, dz), gap = d - len;
@@ -1426,15 +1432,24 @@ export class Actor {
     }
     const flat = Math.hypot(dx, dz) || 1, near = Math.sqrt(Math.max(0.05, len * len - dy * dy));
     const f = (clamp(flat - near, -0.42, 0.4) / flat) * w;
-    this.lunge(b, dx * f, dz * f, real);
+    this.lunge(b, dx * f, dz * f, real, others[at]);
   }
 
-  /** Moves the whole body so that the hand or foot meets the man it is meant for. */
-  private lunge(b: Body, x: number, z: number, real: number) {
+  /** Moves the whole body so that the hand or foot meets the man it is meant for and the rest stays out of him. */
+  private lunge(b: Body, x: number, z: number, real: number, mark: Actor | undefined) {
     const k = damp(0.03, real);
     this.lunged[0] += (x - this.lunged[0]) * k; this.lunged[1] += (z - this.lunged[1]) * k;
-    if (Math.hypot(this.lunged[0], this.lunged[1]) > 1e-4) b.shift(0, JOINTS, this.lunged[0], 0, this.lunged[1]);
+    const { arrear } = this, x0 = this.lunged[0] + arrear[0], z0 = this.lunged[1] + arrear[1];
+    if (Math.hypot(x0, z0) > 1e-4) b.shift(0, JOINTS, x0, 0, z0);
+    out2.fill(0);
+    if (mark && this.act === 'strike') { this.flesh.wrap(b); this.flesh.press(mark.flesh, out2, 0.03); b.shift(0, JOINTS, out2[0], 0, out2[1]); }
+    const keep = 1 - damp(0.08, real);
+    arrear[0] = (arrear[0] + out2[0]) * keep; arrear[1] = (arrear[1] + out2[1]) * keep;
+    const l = Math.hypot(arrear[0], arrear[1]);
+    if (l > 0.35) { arrear[0] *= 0.35 / l; arrear[1] *= 0.35 / l; }
   }
+  /** How far a touch has had to hold his body back from the man he touches. */
+  private readonly arrear: [number, number] = [0, 0];
   private strikeJoint = -1;
   private strikeOn = -1;
   private readonly wereTouched = new Set<number>();
@@ -1543,7 +1558,7 @@ export class Actor {
     const reach = b.arm * (prone ? 0.78 : 0.46);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.5 : 0.3;
+    const lim = prone ? 0.5 : 0.18;
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }

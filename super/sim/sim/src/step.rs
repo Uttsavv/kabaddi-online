@@ -236,7 +236,8 @@ impl Sim {
         let ri = self.raider as usize;
         let r = self.p[ri];
         for i in 0..PLAYERS {
-            if !self.p[i].solid() || matches!(self.p[i].act, Act::Pinned | Act::Struggle) {
+            let rising = self.p[i].act == Act::Rise;
+            if !(self.p[i].solid() || rising) || matches!(self.p[i].act, Act::Pinned | Act::Struggle) {
                 continue;
             }
             for j in self.defenders().chain([ri]).filter(|&j| j != i) {
