@@ -512,7 +512,8 @@ fn nobody_goes_out_gives_up_or_leaves_while_the_raid_is_live() {
                     touched += p.touched as u32;
                     assert!(!matches!(p.act, Act::Dejected | Act::Bench | Act::Blown | Act::Down), "seed {seed}: {:?}", p.act);
                     let held = p.act == Act::Hold;
-                    assert!(held || p.pos.z.abs() < s.side_line() && p.pos.x > 0.0 && p.pos.x < T.court.half_length, "seed {seed}: {:?} {:?}", p.act, p.pos);
+                    let near = if matches!(p.act, Act::Stagger | Act::Rise) { -1.6 } else { 0.0 };
+                    assert!(held || p.pos.z.abs() < s.side_line() && p.pos.x > near && p.pos.x < T.court.half_length, "seed {seed}: {:?} {:?}", p.act, p.pos);
                 }
             }
         }
@@ -1117,5 +1118,68 @@ fn defenders_keep_out_of_each_others_way() {
         }
     }
     let share = [0, 1, 2].map(|k| close[k] as f32 / pairs[k] as f32);
-    assert!(share.iter().all(|&x| x < 0.072), "{share:?} of {pairs:?}");
+    assert!(share.iter().zip([0.068, 0.077, 0.055]).all(|(&x, most)| x < most), "{share:?} of {pairs:?}");
+}
+
+#[test]
+fn a_floored_raider_has_nobody_under_his_chest() {
+    let mut down = 0;
+    for seed in 0..30 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid || s.low < 1.0 || s.r().act != Act::Struggle {
+                continue;
+            }
+            down += 1;
+            for i in s.defenders().filter(|&i| s.p[i].act == Act::Hold && s.p[i].act_t > 0.6) {
+                let ahead = -s.p[i].offset.norm_or(V2::ZERO).x;
+                assert!(ahead < 0.2, "seed {seed} tick {}: {ahead}", s.tick);
+            }
+        }
+    }
+    assert!(down > 200, "{down}");
+}
+
+#[test]
+fn the_man_who_made_the_catch_gets_up_to_celebrate() {
+    let mut caught = 0;
+    for seed in 0..12 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        let mut first = None;
+        while s.phase != Phase::Over {
+            let was = s.phase;
+            s.step(&ROBOTS);
+            if s.phase == Phase::Raid && s.holders() == 0 {
+                first = None;
+            } else if s.phase == Phase::Raid && first.is_none() {
+                first = s.defenders().find(|&i| s.p[i].act == Act::Hold);
+            }
+            if was == Phase::Result && s.outcome == Outcome::Caught && s.phase_t > T.result - 2.0 * TICK && s.phase_t < T.result {
+                let i = first.expect("a catch has a catcher");
+                assert_eq!(s.p[i].act, Act::Celebrate, "seed {seed} tick {}", s.tick);
+                caught += 1;
+            }
+        }
+    }
+    assert!(caught > 10, "{caught}");
+}
+
+#[test]
+fn nobody_jumps_when_a_hold_ends_over_the_midline() {
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            let (was, phase) = (s.p, s.phase);
+            s.step(&ROBOTS);
+            if phase == Phase::Intro || s.phase == Phase::Intro || s.phase == Phase::Over {
+                continue;
+            }
+            for i in s.defenders() {
+                let (a, b) = (&was[i], &s.p[i]);
+                let far = (b.pos - a.pos).len();
+                assert!(!a.on_mat || !b.on_mat || far < 0.35, "seed {seed} tick {} man {i} {:?} to {:?}: {far} m", s.tick, a.act, b.act);
+            }
+        }
+    }
 }

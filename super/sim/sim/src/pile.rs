@@ -1,6 +1,6 @@
 use crate::kinds::*;
 use crate::math::*;
-use crate::tune::T;
+use crate::tune::{T, TICK};
 use crate::world::*;
 
 impl Sim {
@@ -187,6 +187,12 @@ impl Sim {
         for i in foes.clone() {
             if w.p[i].act != Act::Hold {
                 continue;
+            }
+            // He goes down beside the raider or behind him, never under his chest.
+            let held = w.p[i].offset.norm_or(v2(1.0, 0.0));
+            if w.low > 0.0 && held.x < T.fall_clear {
+                let side = v2(0.0, if held.z < 0.0 { -1.0 } else { 1.0 });
+                w.p[i].offset += (v2(1.0, 0.0) - held * held.x).norm_or(side) * (T.fall_round * TICK);
             }
             for j in i + 1..foes.end {
                 if w.p[j].act != Act::Hold {

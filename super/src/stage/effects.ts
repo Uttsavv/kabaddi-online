@@ -24,8 +24,8 @@ const FRAME = 1 / 60;
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, heat: 0.4, real: 1 }),
   ringUp: look({ cell: CELL.ring, bright: 1.5, grow: 3.8, real: 1, behind: 0.8 }),
-  dustA: look({ cell: CELL.dustA, drag: 3.6, grow: 2.4, add: 0 }),
-  dustB: look({ cell: CELL.dustB, drag: 3.6, grow: 2.4, add: 0 }),
+  dustA: look({ cell: CELL.dustA, drag: 3.6, grow: 2.4, add: 0, behind: 0.6 }),
+  dustB: look({ cell: CELL.dustB, drag: 3.6, grow: 2.4, add: 0, behind: 0.6 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 2.6, gravity: 7, stretch: 3.4, bright: 5, heat: 0.7 }),
   sweat: look({ cell: CELL.drops, face: FACE.velocity, drag: 1.4, gravity: 9, stretch: 0.6, bright: 0.85, add: 0.55, heat: 0.8 }),
   brush: look({ cell: CELL.brush, face: FACE.velocity, drag: 7, grow: 1.35, stretch: 3, bright: 2.2, heat: 0.45, real: 1 }),
@@ -235,6 +235,7 @@ export class Effects {
         this.spray(K.sweat, SWEAT, x, y, z, ax, az, 6, 3.5, 0.1, 0.5);
         this.dust(x, z, 12, 2.6, 0.36);
         this.shock(x, y, z, 0.3, 0.4, 0.4);
+        p.emit(K.star, WHITE, x, y, z, 0.4, 0.14, 0, 0, 0, this.r(0, 6), 0, 2);
         this.excite = Math.min(1.1, this.excite + 0.25);
         break;
       }

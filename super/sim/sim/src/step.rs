@@ -186,7 +186,8 @@ impl Sim {
         for i in self.defenders() {
             let p = &mut self.p[i];
             if p.active() && p.act != Act::Hold {
-                p.pos.x = p.pos.x.clamp(0.1, T.court.half_length - 0.02);
+                let near = if p.pos.x < -T.stray { p.pos.x } else { 0.1 };
+                p.pos.x = p.pos.x.clamp(near, T.court.half_length - 0.02);
                 p.pos.z = p.pos.z.clamp(-line, line);
             }
         }

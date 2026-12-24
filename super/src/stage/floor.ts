@@ -107,14 +107,14 @@ export class Floor {
     this.home = 0;
   }
 
-  update(raid: Bounds, poses: readonly Pose[], dt: number, follow = -1, target = -1): void {
+  update(raid: Bounds, poses: readonly Pose[], dt: number, follow = -1, target = -1, veil?: Readonly<Float32Array>): void {
     this.count = 0;
     const P = raid.players;
     let r: PlayerView | null = null;
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, w = poses[i]?.world;
       if (p.raider) r = p;
-      if (!w) continue;
+      if (!w || (veil?.[i] ?? 0) > 0.5) continue;
       for (let f = 0; f < 2; f++) {
         const j = f ? JOINT.footR : JOINT.footL, t = f ? JOINT.toeR : JOINT.toeL;
         const x = (w[j]! + w[t]!) / 2, z = (w[j + 2]! + w[t + 2]!) / 2, h = Math.max(0, w[j + 1]! - 0.08);

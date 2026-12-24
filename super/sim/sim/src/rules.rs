@@ -154,7 +154,16 @@ impl Sim {
                     self.begin_raid(next);
                 }
             }
+            Phase::Result if self.outcome == Outcome::Caught && self.phase_t >= T.tackler_up && self.phase_t - dt < T.tackler_up => self.tackler_up(),
             _ => {}
+        }
+    }
+
+    /// The man who made the catch gets up to enjoy it; those who joined him stay on the raider.
+    fn tackler_up(&mut self) {
+        let on = self.defenders().filter(|&i| self.p[i].act == Act::Hold);
+        if let Some(i) = on.max_by(|&a, &b| self.p[a].act_t.total_cmp(&self.p[b].act_t)) {
+            self.p[i].start(Act::Rise, T.rise_time, 0.0);
         }
     }
 
