@@ -774,7 +774,8 @@ export class Actor {
     const b = this.body;
     let low = holding ? Infinity : CLEAR;
     if (holding) for (let j = 0; j < JOINTS; j++) low = Math.min(low, b.p[j * 3 + 1] - (j === J.toeL || j === J.toeR ? b.toe : j === J.footL || j === J.footR ? b.ankle : j < J.clavL ? 0.14 * b.scale : KNEE * b.scale));
-    this.hover += (Math.max(0, low - CLEAR) - this.hover) * (jumped ? 1 : damp(0.03, dt));
+    const spare = Math.max(0, low - CLEAR);
+    this.hover += (spare - this.hover) * (jumped || spare < this.hover ? 1 : damp(0.03, dt));
     if (this.hover > 1e-4) b.shift(0, JOINTS, 0, -this.hover, 0);
   }
 
@@ -876,6 +877,7 @@ export class Actor {
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
     this.alight(holding, dt, jumped);
+    if (holding) this.dig(smooth(p.actTime, 0, 0.1));
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);
@@ -1292,7 +1294,7 @@ export class Actor {
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? Math.hypot(vx, vz) / dt : 0;
       const bears = p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
       const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, bears ? 0.02 : clamp(pace * 0.02, 0.045, 0.1)) : 0;
-      this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? 0.012 : 0.03, dt);
+      this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? (p.act === 'move' || p.act === 'tackle' || p.act === 'windup' ? 0.005 : 0.012) : 0.03, dt);
       const wanted = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) - y;
       this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);
       foot[o] = x + slip[o]; foot[o + 1] = Math.max(b.toe, y + this.raise[e]) + this.lift * (p.act === 'leap' ? 1.32 : 1); foot[o + 2] = z + slip[o + 2];
@@ -1312,6 +1314,18 @@ export class Actor {
   private readonly raise = new Float64Array(2);
   private reseat = false;
   private readonly skim = new Float64Array(2);
+
+  /** Puts a planted foot back on its spot after the catch has moved the body. */
+  private dig(w: number) {
+    const b = this.body;
+    for (let e = 0; e < 2; e++) {
+      const t = J.thighL + e * 4, k = J.toeL + e * 4, f = J.footL + e * 4, dx = (this.foot[e * 3] - b.p[k * 3]) * w, dz = (this.foot[e * 3 + 2] - b.p[k * 3 + 2]) * w;
+      if (!this.locked[e] || this.strained[e] || Math.hypot(dx, dz) > 0.04) continue;
+      const x = b.p[k * 3] - b.p[f * 3], y = b.p[k * 3 + 1] - b.p[f * 3 + 1], z = b.p[k * 3 + 2] - b.p[f * 3 + 2];
+      b.limb(t, b.p[f * 3] + dx, b.p[f * 3 + 1], b.p[f * 3 + 2] + dz, Math.sin(this.facing), 0.15, Math.cos(this.facing), 0);
+      b.p[k * 3] = b.p[f * 3] + x; b.p[k * 3 + 1] = b.p[f * 3 + 1] + y; b.p[k * 3 + 2] = b.p[f * 3 + 2] + z;
+    }
+  }
 
   private legs(grounded: boolean, dt: number) {
     const b = this.body, fx = Math.sin(this.facing), fz = Math.cos(this.facing);

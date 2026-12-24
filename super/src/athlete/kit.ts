@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import type { Quality } from '../contract.ts';
 import { ROSTER } from './roster.ts';
 
-/** Byte offsets of one level of detail of a body, shared by the men who have it. */
-export interface BodyLod {
+/** Byte offsets of one level of detail that every player shares: layout, skinning, faces and expressions. */
+export interface SharedLod {
   vertices: number;
-  /** The first vertices belong to the head, whose place each man keeps for himself. */
-  own: number;
-  /** The first of those are the ones expressions move. */
-  moving: number;
   triangles: number;
+  /** The first vertices are the ones expressions move. */
+  morphVertices: number;
+  /** Runs of triangles; `wear` lists the builds that have the piece, everybody when absent. */
+  parts: { name: string; first: number; count: number; wear?: number[] }[];
   uv: number;
   joint: number;
   weight: number;
@@ -17,45 +17,45 @@ export interface BodyLod {
   sign: number;
   index: number;
   morph: number;
+}
+/** What belongs to one player: where the shared vertices sit on him, and his own hair. */
+export interface OwnLod {
   position: number;
   /** Octahedral normal and tangent. */
   frame: number;
+  hair: { vertices: number; triangles: number; position: number; frame: number; uv: number; source: number; flex: number; cut: number; index: number };
 }
-/** One man's head and hair. */
-export interface HeadLod {
-  position: number;
-  frame: number;
-  hair: { vertices: number; triangles: number; position: number; frame: number; uv: number; source: number; flex: number; index: number };
-}
-export interface BodyInfo {
+export interface BuildInfo {
   name: string;
   height: number;
-  rest: number[];
-  /** Back centre and size, then chest centre and size, metres in rest space. */
-  label: [number, number, number, number];
-  lods: [BodyLod, BodyLod];
-}
-export interface ManInfo {
-  name: string;
-  body: number;
   /** Size of the shared expressions on this head, and how far the lids travel to close. */
   scale: number;
   blink: number;
+  rest: number[];
+  /** Back centre and size, then chest centre and size, metres in rest space. */
+  label: [number, number, number, number];
+  /** Centre and size of the number on the right leg of the shorts. */
+  shorts: [number, number, number];
+  eyes: [number[], number[]];
   tint: [number, number, number];
   hair: [number, number, number];
   iris: [number, number, number];
+  shoe: [number, number, number];
+  /** 1 for curls and waves, 0 for straight hair. */
+  curl: number;
+  /** Height of the hairline on the back of the neck, 0 for a shaved head. */
+  nape: number;
   /** Resting eyelids, negative is wider open. */
   lids: number;
-  lods: [HeadLod, HeadLod];
+  lods: [OwnLod, OwnLod];
 }
 export interface Manifest {
   version: number;
   bones: string[];
   expressions: string[];
   glyphs: { chars: string; advance: number[]; columns: number; cell: [number, number] };
-  bodies: BodyInfo[];
-  /** In the order of the roster. */
-  men: ManInfo[];
+  lods: [SharedLod, SharedLod];
+  builds: BuildInfo[];
 }
 
 export interface Lod {
@@ -64,9 +64,8 @@ export interface Lod {
   morphCount: number;
   triangles: number;
 }
-export interface Man {
-  info: ManInfo;
-  body: BodyInfo;
+export interface Build {
+  info: BuildInfo;
   rest: Float32Array;
   lods: readonly [Lod, Lod];
 }
@@ -83,7 +82,7 @@ export interface AthleteMaps {
 }
 export interface AthleteKit {
   readonly quality: Quality;
-  readonly men: readonly Man[];
+  readonly builds: readonly Build[];
   readonly maps: AthleteMaps;
   readonly glyphs: ImageBitmap;
   readonly manifest: Manifest;
@@ -93,20 +92,18 @@ export interface AthleteKit {
 export const POSITION_RANGE = 2.2;
 export const MORPH_RANGE = 0.12;
 export const MORPH_WIDTH = 256;
-export const SURFACE = { body: 0, kit: 5, gear: 6, detail: 7, folds: 8 } as const;
+export const SURFACE = { body: 0, kit: 1, gear: 2, detail: 3, folds: 4 } as const;
 
-const BODIES = ['raider', 'raider2', 'corner', 'cover', 'tall'];
-const HEAD_LAYERS = ROSTER.map((r) => [`head_${r.id}_c`, `head_${BODIES[r.build]}_m`]), HEAD_SURFACE_LAYERS = ROSTER.map((r) => [`head_${r.id}_n`, `head_${BODIES[r.build]}_m`]);
+const HEADS = ROSTER.map((r) => r.id);
+const HEAD_LAYERS = HEADS.map((b) => [`head_${b}_c`, 'head_m']), HEAD_SURFACE_LAYERS = HEADS.map((b) => [`head_${b}_n`, 'head_m']);
 const COLOR_LAYERS = [['kit_ember_c', 'kit_m'], ['kit_volt_c', 'kit_m']];
-const SMALL_LAYERS = [['body_c', 'body_raider_m'], ['gear_c', 'gear_m']];
-const SURFACE_LAYERS = [
-  ...BODIES.map((b) => [`body_${b}_n`, `body_${b}_m`]), ['kit_n', 'kit_m'], ['gear_n', 'gear_m'], ['detail_n', 'detail_m'], ['folds_a', 'folds_am'], ['folds_b', 'folds_bm'],
-];
-/** Edge length of each stack. Phones run the middle tier, where these come to about 58 MB with mipmaps. */
+const SMALL_LAYERS = [['body_c', 'body_m'], ['gear_c', 'gear_m']];
+const SURFACE_LAYERS = [['body_n', 'body_m'], ['kit_n', 'kit_m'], ['gear_n', 'gear_m'], ['detail_n', 'detail_m'], ['folds_a', 'folds_am'], ['folds_b', 'folds_bm']];
+/** Edge length of each stack. Phones run the middle tier, where these and the name labels come to about 67 MB with mipmaps. */
 export const SIZES: Record<Quality, { head: number; headSurface: number; color: number; small: number; surface: number; hair: number }> = {
-  low: { head: 384, headSurface: 192, color: 512, small: 256, surface: 256, hair: 512 },
-  medium: { head: 640, headSurface: 320, color: 768, small: 512, surface: 448, hair: 1024 },
-  high: { head: 1024, headSurface: 512, color: 1024, small: 1024, surface: 1024, hair: 1024 },
+  low: { head: 384, headSurface: 192, color: 512, small: 256, surface: 256, hair: 256 },
+  medium: { head: 640, headSurface: 320, color: 1024, small: 512, surface: 512, hair: 512 },
+  high: { head: 1024, headSurface: 512, color: 1024, small: 1024, surface: 1024, hair: 512 },
 };
 
 /** Stacks pictures into one array texture: rgb from the first of each pair, alpha from one channel of the second. */
@@ -138,34 +135,18 @@ function stack(size: number, layers: readonly string[][], images: ReadonlyMap<st
   return t;
 }
 
-/** Brightness on the left of the picture, coverage on the right. Coverage is topped up down the mip chain so far hair stays as full as near hair. */
+/** Four grey quarters into the channels: shade and height of straight hair, then of curls. */
 function strands(size: number, image: ImageBitmap): THREE.DataTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = size * 2;
-  canvas.height = size;
+  canvas.width = canvas.height = size * 2;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
-  g.setTransform(1, 0, 0, -1, 0, size);
-  g.drawImage(image, 0, 0, size * 2, size);
-  const px = g.getImageData(0, 0, size * 2, size).data;
-  let level = new Uint8Array(size * size * 2);
-  for (let y = 0, o = 0; y < size; y++) for (let x = 0; x < size; x++, o += 2) {
-    level[o] = px[(y * size * 2 + x) * 4];
-    level[o + 1] = px[(y * size * 2 + x + size) * 4];
-  }
-  const mipmaps = [{ data: level, width: size, height: size }];
-  for (let n = size >> 1; n >= 1; n >>= 1) {
-    const next = new Uint8Array(n * n * 2), m = n * 2;
-    for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o += 2) {
-      const i = (y * 2 * m + x * 2) * 2, j = i + m * 2;
-      const a = level[i + 1], b = level[i + 3], c = level[j + 1], d = level[j + 3], w = a + b + c + d;
-      next[o] = w ? (level[i] * a + level[i + 2] * b + level[j] * c + level[j + 2] * d) / w : (level[i] + level[i + 2] + level[j] + level[j + 2]) / 4;
-      next[o + 1] = Math.min(255, w * 0.25 * (n > 32 ? 1.16 : 1));
-    }
-    mipmaps.push({ data: next, width: n, height: n });
-    level = next;
-  }
-  const t = new THREE.DataTexture(mipmaps[0].data, size, size, THREE.RGFormat, THREE.UnsignedByteType);
-  t.mipmaps = mipmaps;
+  g.setTransform(1, 0, 0, -1, 0, size * 2);
+  g.drawImage(image, 0, 0, size * 2, size * 2);
+  const px = g.getImageData(0, 0, size * 2, size * 2).data, data = new Uint8Array(size * size * 4), corner = [size, size + 1, 0, 1].map((c) => (c >= size ? size * size * 2 + (c - size) * size : c * size));
+  for (let y = 0, o = 0; y < size; y++) for (let x = 0; x < size; x++) for (const c of corner) data[o++] = px[(y * size * 2 + x + c) * 4];
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.anisotropy = 4;
@@ -173,10 +154,10 @@ function strands(size: number, image: ImageBitmap): THREE.DataTexture {
   return t;
 }
 
-/** Lays one man out in full: his own head on the body he shares, with his hair between the parts that expressions move and the rest. */
-export function readLod(bin: ArrayBuffer, manifest: Manifest, who: number, level: 0 | 1): Lod {
-  const man = manifest.men[who], l = manifest.bodies[man.body].lods[level], own = man.lods[level], { hair } = own;
-  const n = l.vertices, split = l.moving, nh = hair.vertices, total = n + nh, g = new THREE.BufferGeometry();
+/** Lays one player out in full: the shared body in his shape, then only the pieces he wears, with his hair between the parts that expressions move and the rest. */
+export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, level: 0 | 1): Lod {
+  const l = manifest.lods[level], info = manifest.builds[build], own = info.lods[level], { hair } = own;
+  const n = l.vertices, split = l.morphVertices, nh = hair.vertices, total = n + nh, g = new THREE.BufferGeometry();
   const spot = (i: number): number => (i < split ? i : i + nh);
   const add = <T extends THREE.TypedArray>(name: string, a: T, size: number, normalized: boolean): T => {
     g.setAttribute(name, new THREE.BufferAttribute(a, size, normalized));
@@ -193,8 +174,7 @@ export function readLod(bin: ArrayBuffer, manifest: Manifest, who: number, level
   weave(weight, new Uint8Array(bin, l.weight, n * 4), 4);
   weave(kind, new Uint8Array(bin, l.kind, n * 4), 4);
   uv.set(new Uint16Array(bin, hair.uv, nh * 2), split * 2);
-  const place = (from: { position: number; frame: number }, count: number, to: (i: number) => number): void => {
-    const at = new Int16Array(bin, from.position, count * 3), frame = new Int8Array(bin, from.frame, count * 4);
+  const place = (at: Int16Array, frame: Int8Array, count: number, to: (i: number) => number): void => {
     for (let i = 0; i < count; i++) {
       const o = to(i) * 4;
       for (let k = 0; k < 3; k++) position[o + k] = at[i * 3 + k];
@@ -210,27 +190,28 @@ export function readLod(bin: ArrayBuffer, manifest: Manifest, who: number, level
       }
     }
   };
-  place(own, l.own, spot);
-  place(l, n - l.own, (i) => spot(l.own + i));
-  place(hair, nh, (i) => split + i);
+  place(new Int16Array(bin, own.position, n * 3), new Int8Array(bin, own.frame, n * 4), n, spot);
+  place(new Int16Array(bin, hair.position, nh * 3), new Int8Array(bin, hair.frame, nh * 4), nh, (i) => split + i);
   const sign = new Int8Array(bin, l.sign, n);
   for (let i = 0; i < n; i++) tangent[spot(i) * 4 + 3] = sign[i] * 127;
-  const root = new Uint16Array(bin, hair.source, nh), flex = new Uint8Array(bin, hair.flex, nh);
+  const root = new Uint16Array(bin, hair.source, nh), flex = new Uint8Array(bin, hair.flex, nh), cut = new Uint8Array(bin, hair.cut, nh);
   for (let i = 0; i < nh; i++) {
     const o = (split + i) * 4;
     joint.copyWithin(o, root[i] * 4, root[i] * 4 + 4);
     weight.copyWithin(o, root[i] * 4, root[i] * 4 + 4);
     tangent[o + 3] = 127;
-    kind.set([4, 4, flex[i], 0], o);
+    kind.set([4, 4, flex[i], cut[i]], o);
   }
-  const triangles = l.triangles + hair.triangles, index = new Uint16Array(triangles * 3);
-  new Uint16Array(bin, l.index, l.triangles * 3).forEach((v, i) => { index[i] = spot(v); });
-  new Uint16Array(bin, hair.index, hair.triangles * 3).forEach((v, i) => { index[l.triangles * 3 + i] = split + v; });
+  const worn = l.parts.filter((p) => !p.wear || p.wear.includes(build)), triangles = worn.reduce((s, p) => s + p.count, hair.triangles);
+  const faces = new Uint16Array(bin, l.index, l.triangles * 3), index = new Uint16Array(triangles * 3);
+  let at = 0;
+  for (const p of worn) for (let i = p.first * 3; i < (p.first + p.count) * 3; i++) index[at++] = spot(faces[i]);
+  for (const i of new Uint16Array(bin, hair.index, hair.triangles * 3)) index[at++] = split + i;
   g.setIndex(new THREE.BufferAttribute(index, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
   const moving = split + nh, count = manifest.expressions.length, from = new Int16Array(bin, l.morph, count * split * 3), to = new Int16Array(MORPH_WIDTH * Math.ceil((moving * count) / MORPH_WIDTH) * 4);
   for (let e = 0; e < count; e++) {
-    const gain = man.scale * (manifest.expressions[e] === 'blink' ? man.blink : 1);
+    const gain = info.scale * (manifest.expressions[e] === 'blink' ? info.blink : 1);
     for (let i = 0; i < moving; i++) for (let k = 0; k < 3; k++) to[(e * moving + i) * 4 + k] = Math.round(from[(e * split + (i < split ? i : root[i - split])) * 3 + k] * gain);
   }
   const morphs = new THREE.DataTexture(to, MORPH_WIDTH, to.length / 4 / MORPH_WIDTH, THREE.RGBAIntegerFormat, THREE.ShortType);
@@ -267,16 +248,13 @@ export async function loadAthletes(baseUrl: string, quality: Quality): Promise<A
   };
   const glyphs = images.get('glyphs')!;
   for (const [n, i] of images) if (n !== 'glyphs' && n !== 'eye') i.close();
-  const men = manifest.men.map((info, i): Man => {
-    const body = manifest.bodies[info.body];
-    return { info, body, rest: new Float32Array(body.rest), lods: [readLod(bin, manifest, i, 0), readLod(bin, manifest, i, 1)] };
-  });
+  const builds = manifest.builds.map((info, i): Build => ({ info, rest: new Float32Array(info.rest), lods: [readLod(bin, manifest, i, 0), readLod(bin, manifest, i, 1)] }));
   return {
-    quality, manifest, men, maps, glyphs,
+    quality, manifest, builds, maps, glyphs,
     dispose() {
       for (const t of Object.values(maps) as THREE.Texture[]) t.dispose();
       glyphs.close();
-      for (const b of men) for (const l of b.lods) { l.geometry.dispose(); l.morphs.dispose(); }
+      for (const b of builds) for (const l of b.lods) { l.geometry.dispose(); l.morphs.dispose(); }
     },
   };
 }

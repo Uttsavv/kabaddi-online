@@ -31,6 +31,8 @@ export class Body {
   readonly arm: number;
   readonly scale: number;
   readonly ankle: number;
+  /** How much further below the hips the legs hang than on the captured man. */
+  private readonly drop: number;
   readonly toe: number;
   readonly ankleRef: number;
   readonly headRest: number;
@@ -67,11 +69,12 @@ export class Body {
     this.toe = r[BONE.toeL * 3 + 1];
     this.headRest = r[BONE.head * 3 + 1];
     this.ankleRef = db.rest[J.footL * 3 + 1];
+    this.drop = ref(J.thighL, 1) * this.legScale - this.off[J.thighL * 3 + 1];
   }
 
   /** Hips height for a captured hips height, keeping the soles where they were. */
   hipHeight(y: number) {
-    return y * this.legScale + (this.ankle - this.ankleRef * this.legScale) * clamp(y * 1.6 - 0.3, 0, 1);
+    return y * this.legScale + (this.ankle - this.ankleRef * this.legScale + this.drop) * clamp(y * 1.6 - 0.3, 0, 1);
   }
 
   fk(rot: Float64Array, hx: number, hy: number, hz: number) {
