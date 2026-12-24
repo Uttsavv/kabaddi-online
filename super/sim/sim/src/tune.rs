@@ -237,6 +237,9 @@ pub struct Tune {
     pub round: f32,
     pub round_from: f32,
     pub rally: f32,
+    /// How much closer, in metres, the others stand while a person is up against the raider, and over which distances that sets in.
+    pub net: f32,
+    pub net_from: [f32; 2],
     /// How a person's own tackle carries the raider away from the midline, and how much sooner it puts him down.
     pub own_drive: f32,
     pub own_fall: f32,
@@ -507,7 +510,9 @@ pub const GAME: Tune = Tune {
     pile_windup: 0.4,
     round: 2.4,
     round_from: 0.2,
-    rally: 0.35,
+    rally: 0.1,
+    net: 0.9,
+    net_from: [3.4, 2.2],
     own_drive: 1.8,
     own_fall: 0.55,
     grip_rate: 0.31,

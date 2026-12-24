@@ -1204,3 +1204,30 @@ fn a_raider_who_got_home_has_room_to_celebrate() {
     }
     assert!(home > 500, "{home}");
 }
+
+#[test]
+fn a_person_who_holds_the_raider_gets_help() {
+    let (mut holds, mut alone) = (0, 0);
+    for seed in 0..30 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::Easy, ..config(seed, Mode::Match, 7) });
+        let mut helped = None;
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            // The nearest man stands in for a person until somebody has hold.
+            let at = s.r().pos;
+            let far = |i: usize| (s.p[i].pos - at).len();
+            let near = s.defenders().filter(|&i| s.p[i].active()).min_by(|&a, &b| far(a).total_cmp(&far(b)));
+            let held = s.holders();
+            for i in s.defenders() {
+                s.p[i].human = if held > 0 { s.p[i].act == Act::Hold } else { near == Some(i) };
+            }
+            if s.phase == Phase::Raid && held > 0 {
+                helped = Some(helped.unwrap_or(false) || held > 1);
+            } else if let Some(h) = helped.take() {
+                holds += 1;
+                alone += !h as u32;
+            }
+        }
+    }
+    assert!(holds > 200 && alone * 100 < holds * 28, "{alone} of {holds}");
+}

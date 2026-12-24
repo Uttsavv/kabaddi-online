@@ -244,7 +244,7 @@ impl Sim {
             return;
         }
         let going = self.defenders().filter(|&i| i != lead && BUSY.contains(&self.p[i].brain.plan)).count();
-        let join = if matches!(self.difficulty(), Difficulty::First | Difficulty::Easy) { 1 } else { 2 };
+        let join = if self.difficulty() == Difficulty::First { 1 } else { 2 };
         for k in going..join {
             let next = self.defenders().filter(|&i| self.robots_ready(i)).max_by(|&a, &b| self.chance_for(a, g).total_cmp(&self.chance_for(b, g)));
             if let Some(i) = next {
@@ -480,6 +480,9 @@ impl Sim {
             radius += if self.stood { 0.3 } else { 1.0 };
         }
         radius -= 0.5 * self.trapped(g);
+        // They close the net round the man they play for as he goes in.
+        let front_man = self.defenders().filter(|&j| j != i && self.p[j].human).map(|j| (self.p[j].pos - g.pos).len()).fold(f32::MAX, f32::min);
+        radius -= T.net * ramp(front_man, T.net_from[0], T.net_from[1]);
         radius -= 0.5 * (1.0 - ramp(self.breath, 2.0, 8.0));
         let mut angle = b.angle;
         if g.act == Act::Feint && !hidden {
