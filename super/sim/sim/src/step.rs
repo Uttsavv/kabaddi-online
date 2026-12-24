@@ -181,6 +181,7 @@ impl Sim {
     fn bodies(&mut self) {
         self.shove_apart();
         self.stand_clear();
+        self.stand_beside();
         let line = self.side_line() - 0.05;
         for i in self.defenders() {
             let p = &mut self.p[i];
@@ -221,6 +222,34 @@ impl Sim {
                 let out = gap.norm_or(v2(1.0, 0.0));
                 p.pos += out * short.min(T.pile_back * TICK);
                 p.vel += out * (-p.vel.dot(out)).max(0.0);
+            }
+        }
+    }
+
+    /// Those who get up to celebrate do it beside the men still lying there, not in their legs.
+    fn stand_beside(&mut self) {
+        if self.phase != Phase::Result || self.low < 0.5 {
+            return;
+        }
+        let ri = self.raider as usize;
+        let r = self.p[ri];
+        for i in 0..PLAYERS {
+            if !self.p[i].solid() || matches!(self.p[i].act, Act::Pinned | Act::Struggle) {
+                continue;
+            }
+            for j in self.defenders().chain([ri]).filter(|&j| j != i) {
+                let lying = self.p[j];
+                let legs = match lying.act {
+                    Act::Hold => (lying.pos - r.pos).norm_or(-lying.facing()),
+                    Act::Pinned => -lying.facing(),
+                    _ => continue,
+                };
+                let gap = self.p[i].pos - lying.pos;
+                let gap = gap - legs * gap.dot(legs).clamp(-T.lying[0], T.lying[1]);
+                let short = T.beside - gap.len();
+                if short > 0.0 {
+                    self.w.p[i].pos += gap.norm_or(legs.right()) * short.min(T.pile_back * TICK);
+                }
             }
         }
     }
