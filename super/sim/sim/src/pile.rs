@@ -243,6 +243,9 @@ impl Sim {
             r.stamina = (r.stamina - T.burst_stamina).max(0.0);
             r.start(Act::Burst, 0.24, 0.0);
             self.note(EventKind::Burst);
+        } else if floored {
+            r.safe_t = T.break_time + 0.1;
+            r.start(Act::Burst, T.break_time, 0.0);
         } else {
             r.go(Act::Move);
         }
