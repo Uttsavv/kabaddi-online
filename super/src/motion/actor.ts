@@ -80,6 +80,12 @@ export const budget = { searches: 0 };
 
 /** A hand holds on no further back than this share of an arm in front of the chest. */
 const FRONT = 0.22;
+/** Height of a knee that a man kneels on. */
+const KNEE = 0.07;
+/** How far out a lowered arm hangs so that it lies on the ribs instead of in them. */
+const RIBS = 0.16;
+/** A sliding foot is kept this far off the mat. */
+const CLEAR = 0.04;
 
 export class Actor {
   readonly body: Body;
@@ -744,6 +750,29 @@ export class Actor {
     for (let k = 0; k < 3; k++) { spring(offHips, offHipsVel, k, this.halflife * 1.2, dt); nowHips[k] = wantHips[k] + offHips[k]; }
   }
 
+  private weight = 0;
+
+  /** Brings a man down until a foot can bear him, but for the short flight between running steps. */
+  private weigh(speed: number, dt: number, jumped: boolean, grounded: boolean) {
+    const b = this.body;
+    let low = Infinity;
+    for (const t of [J.thighL, J.thighR]) low = Math.min(low, b.p[(t + 3) * 3 + 1] - b.toe, b.p[(t + 2) * 3 + 1] - b.ankle, b.p[(t + 1) * 3 + 1] - KNEE * b.scale);
+    const goal = grounded && this.act !== 'struggle' ? Math.max(0, low - (this.act === 'hold' ? 0.02 : 0.006 * speed)) : 0;
+    this.weight += (goal - this.weight) * (jumped ? 1 : damp(0.022, dt));
+    if (this.weight > 1e-4) b.shift(0, JOINTS, 0, -this.weight, 0);
+  }
+
+  private hover = 0;
+
+  /** The solve of a tackle can leave the tackler hanging off the man he holds, so he drops until a knee or foot is all but on the mat. */
+  private alight(holding: boolean, dt: number, jumped: boolean) {
+    const b = this.body;
+    let low = holding ? Infinity : CLEAR;
+    if (holding) for (let j = 0; j < JOINTS; j++) low = Math.min(low, b.p[j * 3 + 1] - (j === J.toeL || j === J.toeR ? b.toe : j === J.footL || j === J.footR ? b.ankle : j < J.clavL ? 0.14 * b.scale : KNEE * b.scale));
+    this.hover += (Math.max(0, low - CLEAR) - this.hover) * (jumped ? 1 : damp(0.03, dt));
+    if (this.hover > 1e-4) b.shift(0, JOINTS, 0, -this.hover, 0);
+  }
+
   private planted(side: number) {
     const f = this.db.contact[this.clip.at + Math.min(this.clip.n - 1, Math.round(this.time))];
     return (f >> (this.mirror ? 1 - side : side)) & 1;
@@ -819,6 +848,7 @@ export class Actor {
     this.smother(dt);
     b.human(J.spine1, J.clavL);
 
+    this.weigh(speed, dt, jumped, grounded);
     this.feet(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
     if (holding) { this.clinch(raid, others, dt); this.crowd(raid, others); this.slump(dt); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
@@ -838,8 +868,9 @@ export class Actor {
     if (this.slumped > 0.005) this.legsLie();
     if (!grounded || lying || act === 'hold') this.floor();
     this.clear(act);
-    b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped);
+    b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
+    this.alight(holding, dt, jumped);
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);
@@ -1253,7 +1284,8 @@ export class Actor {
       this.bare[e * 2] = x; this.bare[e * 2 + 1] = z;
       const hop = barred[e] ? Math.min(0.07, Math.hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? Math.hypot(vx, vz) / dt : 0;
-      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, clamp(pace * 0.02, 0.045, 0.1)) : 0;
+      const bears = p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
+      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, bears ? 0.02 : clamp(pace * 0.02, 0.045, 0.1)) : 0;
       this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? 0.012 : 0.03, dt);
       const wanted = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) - y;
       this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);
@@ -1638,7 +1670,7 @@ export class Actor {
     for (let e = 0; e < 2; e++) {
       const h = this.hands[e];
       let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.35, thumb = 0.2;
-      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { curl = lerp(p.raider ? 0.3 : 0.22, 0.75, run); spread = lerp(0.85, 0.2, run); }
+      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.2, 0.5, ease), 0.75, run); spread = lerp(lerp(0.7, 0.25, ease), 0.2, run); }
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }

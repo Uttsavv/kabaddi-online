@@ -215,7 +215,10 @@ if (isHair) {
 diffuseColor.rgb = tex.rgb;
 athleteAo = tex.a * (1.0 - 0.75 * vInner); athleteMask = surf.a; athleteRough = surf.b;
 furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4, 0.2))) : 0.0;
-if (isSkin) diffuseColor.rgb *= mix(uSkinTint, vec3(1.0), furry);
+if (isSkin) {
+  diffuseColor.rgb *= mix(uSkinTint, vec3(1.0), furry);
+  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, 0.86) * mix(0.8, 1.0, furry);
+}
 if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, uAccent * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);
 if (page == 2) {
   bool back = vRest.z < -0.015;
@@ -247,7 +250,7 @@ vec3 Bt = cross(softNormal, T) * vTan.w * facing;
 strand = normalize(vTan.xyz);
 float wet = 0.0;
 if (!isHair && !isEye) {
-  vec2 n = (surf.rg * 2.0 - 1.0) * (isSkin ? (page == 0 ? 1.15 : 1.35) : 1.0);
+  vec2 n = (surf.rg * 2.0 - 1.0) * (isSkin ? (page == 0 ? 1.15 : 0.8) : page == 2 ? 0.5 : 1.0);
   if (page == 2) {
     vec4 fa = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds}.0), stx, sty) * 2.0 - 1.0, fb = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds + 1}.0), stx, sty) * 2.0 - 1.0;
     n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 1.5;
@@ -320,7 +323,7 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
     float s1 = pow(max(0.0, 1.0 - th * th), 70.0), s2 = pow(max(0.0, 1.0 - th2 * th2), 14.0);
     float back = pow(saturate(dot(-V, L)), 3.0);
     o.directDiffuse += light.color * wrap * BRDF_Lambert(material.diffuseContribution);
-    o.directSpecular += light.color * wrap * wrap * athleteAo * (vSt.x > 0.75 ? 0.4 : 1.0) * smoothstep(0.08, 0.42, vSt.y) * (0.35 + strandShade) * (vec3(0.03) * s1 + (vec3(0.010, 0.009, 0.011) + material.diffuseContribution * 0.8) * s2 + material.diffuseContribution * 0.8 * back);
+    o.directSpecular += light.color * wrap * wrap * athleteAo * (vSt.x > 0.75 ? 0.4 : 1.0) * smoothstep(0.08, 0.42, vSt.y) * (0.35 + strandShade) * (vec3(0.016) * s1 + (vec3(0.010, 0.009, 0.011) + material.diffuseContribution * 0.8) * s2 + material.diffuseContribution * 0.8 * back);
     return;
   }
   float nl = dot(N, L);
@@ -359,14 +362,14 @@ float nvSoft = saturate(dot(normalize(mix(softNormal, normal, 0.45)), geometryVi
 float edge = 1.0 - nvSoft;
 vec3 rimN = normalize(mix(softNormal, normal, 0.6));
 float rimShape = (1.0 - vInner) * smoothstep(0.42, 0.95, edge) * mix(0.35, 1.0, athleteAo);
-float gloss = isSkin ? 0.56 - 0.48 * furry : isCloth ? 0.24 : isHair ? 0.10 * strandShade : isEye || kind == 5 ? 0.0 : 0.5;
+float gloss = isSkin ? 0.24 - 0.16 * furry : isCloth ? 0.24 : isHair ? 0.10 * strandShade : isEye || kind == 5 ? 0.0 : 0.5;
 outgoingLight *= 1.0 + 0.22 * uLead;
 vec3 rim = rimShape * gloss * uRimStrength * (1.0 + 1.5 * uLead) * (uRimA * smoothstep(0.05, 0.75, dot(rimN, uRimDirA)) + uRimB * smoothstep(0.05, 0.75, dot(rimN, uRimDirB)));
 outgoingLight += rim * (isSkin ? mix(vec3(1.0), vec3(1.15, 0.92, 0.8), 0.6) : vec3(1.0));
 if (isEye) {
   vec2 turned = sin(uGaze) * 0.35;
   float glint = min(1.0, 0.15 + 5.0 * dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.333)));
-  outgoingLight += glint * (vec3(1.7, 1.65, 1.6) * smoothstep(0.10, 0.06, length((eyeAt - turned - vec2(-0.17, 0.17)) * vec2(1.0, 0.8))) + vec3(0.22, 0.24, 0.28) * smoothstep(0.10, 0.04, length(eyeAt - turned - vec2(0.2, -0.2))));
+  outgoingLight += glint * (vec3(0.95, 0.92, 0.9) * smoothstep(0.10, 0.06, length((eyeAt - turned - vec2(-0.17, 0.17)) * vec2(1.0, 0.8))) + vec3(0.12, 0.13, 0.15) * smoothstep(0.10, 0.04, length(eyeAt - turned - vec2(0.2, -0.2))));
 }
 float inner = max(uEnergy.y, uEnergy.z), power = max(uEnergy.x * 0.5, max(uEnergy.y, uEnergy.z * 0.85));
 if (power > 0.003) {

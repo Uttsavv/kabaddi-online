@@ -84,7 +84,10 @@ export class Audit {
           const { g, p: at3 } = a.body, arm = J.upperArmL + e * 4, leg = J.thighL + e * 4, m = e ? -1 : 1;
           const fault = (name: string, v: number) => { add(this.broken, name, v); this.note(`broken ${name}`, v, where); };
           qdiv(turned, 0, g, PARENT[arm] * 4, g, arm * 4);
-          fault('shoulder', Math.abs(overRoll(turned, 0, e === 1)) * DEGREES);
+          qrot(way, 0, turned, 0, m, 0, 0);
+          fault('shoulder', Math.max(Math.abs(overRoll(turned, 0, e === 1)), Math.asin(-0.72) - Math.asin(way[2])) * DEGREES);
+          qdiv(turned, 0, g, 0, g, leg * 4); qrot(way, 0, turned, 0, 0, -1, 0);
+          fault('hip', Math.max(0, Math.asin(-0.5) - Math.asin(way[2])) * DEGREES);
           qdiv(turned, 0, g, arm * 4, g, (arm + 1) * 4); qrot(way, 0, turned, 0, m, 0, 0);
           fault('elbow', Math.max(Math.abs(Math.asin(way[1])), way[0] * m > 0 ? -way[2] : 0) * DEGREES);
           qdiv(turned, 0, g, leg * 4, g, (leg + 1) * 4); qrot(way, 0, turned, 0, 0, -1, 0);

@@ -160,7 +160,7 @@ test('real raids: every joint bends the way it did in the capture', () => {
 });
 
 test('real raids: no arm or leg ever bends the wrong way', () => {
-  for (const joint of ['shoulder', 'elbow', 'knee']) under(`${joint} degrees past what a body allows`, real.broken[joint], 1, 5);
+  for (const joint of ['shoulder', 'elbow', 'hip', 'knee']) under(`${joint} degrees past what a body allows`, real.broken[joint], 1, 5);
   under('metres a holder reaches behind his shoulder', real.behind.hold, 0.99, 0.05);
 });
 
