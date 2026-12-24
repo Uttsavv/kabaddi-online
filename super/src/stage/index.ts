@@ -348,7 +348,7 @@ export class Stage {
     p.ribbons.update(s.worldTime.value);
     p.shades.update(this.camera, dt);
     p.ghosts.update();
-    p.floor.update(raid, poses, dt, this.follow, this.target);
+    p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
     p.floor.flush();
     this.tell(raid, events, dt);
     this.sort(raid, poses);
@@ -390,6 +390,7 @@ export class Stage {
       const b = athletes[i]!, shown = nearer < this.tier.reflected && b.veil.value < 0.5;
       for (const m of b.meshes) {
         m.renderOrder = nearer - 60;
+        m.castShadow = b.veil.value < 0.5;
         if (shown) m.layers.enable(1);
         else m.layers.disable(1);
       }

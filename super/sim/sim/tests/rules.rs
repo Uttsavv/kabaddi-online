@@ -1119,3 +1119,23 @@ fn defenders_keep_out_of_each_others_way() {
     let share = [0, 1, 2].map(|k| close[k] as f32 / pairs[k] as f32);
     assert!(share.iter().all(|&x| x < 0.072), "{share:?} of {pairs:?}");
 }
+
+#[test]
+fn a_floored_raider_has_nobody_under_his_chest() {
+    let mut down = 0;
+    for seed in 0..30 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid || s.low < 1.0 || s.r().act != Act::Struggle {
+                continue;
+            }
+            down += 1;
+            for i in s.defenders().filter(|&i| s.p[i].act == Act::Hold && s.p[i].act_t > 0.6) {
+                let ahead = -s.p[i].offset.norm_or(V2::ZERO).x;
+                assert!(ahead < 0.2, "seed {seed} tick {}: {ahead}", s.tick);
+            }
+        }
+    }
+    assert!(down > 200, "{down}");
+}

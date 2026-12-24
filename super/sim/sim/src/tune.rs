@@ -266,6 +266,9 @@ pub struct Tune {
     pub pin_clear: f32,
     pub pin_haul: f32,
     pub fall_time: f32,
+    /// How far to the far side of the raider a falling holder ends up, as a cosine, and how fast he goes round, in m/s.
+    pub fall_clear: f32,
+    pub fall_round: f32,
     pub fall_join: f32,
     /// How far down he is when his hands and knees meet the mat.
     pub fall_lands: f32,
@@ -519,6 +522,8 @@ pub const GAME: Tune = Tune {
     pin_clear: 1.3,
     pin_haul: 1.6,
     fall_time: 0.36,
+    fall_clear: 0.2,
+    fall_round: 2.6,
     fall_join: 0.02,
     fall_lands: 0.75,
     dive_lands: 0.24,
