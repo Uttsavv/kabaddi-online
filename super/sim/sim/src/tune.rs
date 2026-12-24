@@ -229,6 +229,7 @@ pub struct Tune {
     pub pile_ring: f32,
     pub pile_back: f32,
     pub pile_lane: f32,
+    pub pile_windup: f32,
     pub rally: f32,
     /// How a person's own tackle carries the raider away from the midline, and how much sooner it puts him down.
     pub own_drive: f32,
@@ -480,6 +481,7 @@ pub const GAME: Tune = Tune {
     pile_ring: 2.3,
     pile_back: 3.0,
     pile_lane: 1.5,
+    pile_windup: 0.4,
     rally: 0.35,
     own_drive: 1.8,
     own_fall: 0.55,

@@ -1035,3 +1035,21 @@ fn he_gets_up_off_the_mat_before_he_runs() {
     run(&mut s, &STILL, 60);
     assert_eq!(s.p[0].act, Act::Move);
 }
+
+#[test]
+fn help_comes_quicker_than_the_first_tackle() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(4.0, 0.0));
+    wind_up(&mut s, 9, v2(5.2, 0.0));
+    assert!(has(&run(&mut s, &STILL, 40), EventKind::Grab));
+    let mut others = ROBOTS;
+    others[0] = STILL[0];
+    let helper = (0..240).find_map(|_| {
+        run(&mut s, &others, 1);
+        (7..14).find(|&i| s.p[i].act == Act::Windup)
+    });
+    let helper = helper.expect("nobody came to help");
+    let free = T.level(s.w.config.difficulty).windup * T.hold(s.p[helper].tackle).windup;
+    assert!(s.p[helper].act_span < free * 0.6, "{} against {free}", s.p[helper].act_span);
+}
