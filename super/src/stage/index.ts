@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { GameEvent, PlayerView, Pose, Quality, RaidView, Side } from '../contract';
 import { Arena, parseArena } from './arena';
-import { Banner } from './banner';
 import { Crowd } from './crowd';
 import { Director } from './director';
 import { Effects } from './effects';
@@ -164,7 +163,7 @@ export class Stage {
     const floor = new Floor(this.shared);
     const ghosts = new Ghosts(this.tier.ghosts, tex, this.shared);
     const effects = new Effects(particles, ribbons, shades, ghosts, this.shared);
-    const post = new Post(this.renderer, tex, this.tier, this.shared.time, this.banner);
+    const post = new Post(this.renderer, tex, this.tier, this.shared.time);
     crowd.mesh.renderOrder = -2;
     this.scene.add(arena.group, crowd.mesh);
     this.light();
@@ -304,7 +303,6 @@ export class Stage {
   follow = -1;
   /** The player a touch or grab would land on now, or -1. */
   target = -1;
-  readonly banner = new Banner();
 
   update(raid: RaidView, events: readonly GameEvent[], poses: readonly Pose[], realDt: number): void {
     const p = this.parts;
@@ -337,7 +335,6 @@ export class Stage {
     p.shades.update(this.camera, dt);
     p.ghosts.update();
     p.floor.update(raid, poses, dt, this.follow, this.target);
-    this.banner.update(dt);
     p.floor.flush();
     this.sort(raid, poses);
     p.particles.flush();
@@ -489,7 +486,6 @@ export class Stage {
     const ratio = Math.min(dpr, this.tier.dpr);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.width, this.height, false);
-    this.banner.resize(this.width / this.height);
     this.parts?.post.resize(Math.round(this.width * ratio), Math.round(this.height * ratio));
   }
 }

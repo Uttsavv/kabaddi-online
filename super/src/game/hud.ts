@@ -1,7 +1,6 @@
 import { COURT } from '../contract.ts';
 import type { GameEvent } from '../contract.ts';
 import type { SimPlayer, SimView } from '../sim/index.ts';
-import type { Banner } from '../stage/banner.ts';
 
 const el = (id: string): HTMLElement => {
   const found = document.getElementById(id);
@@ -29,13 +28,12 @@ interface Lesson { ask?: Button; hold?: boolean; toward?: readonly [x: number, z
 interface Cue { target: number; way: number | null }
 
 /** Where the +1 may start, as a share of the height: clear of the score and the points under it. */
-const SCORE_ROW = 0.44;
+const SCORE_ROW = 0.35;
 const GRAB = 1.75, BREATH = 12, SQUAD = 7;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
 /** A raider this near the middle line can step home before anyone gets a grip. */
 const SHALLOW = 1.4;
-const ICE = '#dffaff', ZONE_WORD = 0.32, RIVAL = '#4fd8ea';
 
 const toggle = (node: Element, name: string, on: boolean): void => { node.classList.toggle(name, on); };
 const replay = (node: HTMLElement, name: string): void => {
@@ -44,25 +42,7 @@ const replay = (node: HTMLElement, name: string): void => {
   node.classList.add(name);
 };
 
-function opening(v: SimView, raiding: boolean): string {
-  if (v.doOrDie) return 'DO OR DIE';
-  if (v.raidNumber === v.raids) return 'LAST RAID';
-  return raiding ? 'RAID' : 'DEFEND';
-}
-
-function ending(e: End, mine: boolean): string {
-  if (e.superRaid) return 'SUPER RAID';
-  if (e.superTackle) return 'SUPER TACKLE';
-  switch (e.result) {
-    case 'escape': return mine ? 'HOME' : 'THEY SCORE';
-    case 'caught': return mine ? 'CAUGHT' : 'STOPPED';
-    case 'breathless': return 'NO BREATH';
-    case 'empty': return 'EMPTY RAID';
-    case 'out': return 'OUT';
-  }
-}
-
-/** Icons, colour and motion while a raid is live. Words only between raids and as the Zone opens, and those are painted behind the players. */
+/** Icons, numbers, colour and motion. No words from the first raid to the last. */
 export class Hud {
   private readonly root = el('hud');
   private readonly alarm = el('alarm');
@@ -77,7 +57,6 @@ export class Hud {
   private readonly promised = el('promised');
   private readonly raids = el('raids');
   private readonly points = el('points');
-  private readonly said = el('said');
   private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade') };
   private readonly reads = [...document.querySelectorAll('.read')];
   private readonly beat = el('beat');
@@ -88,25 +67,19 @@ export class Hud {
   private readonly foe = el('foe');
   private readonly popped = el('pop');
   private seconds = -1;
-  private wordUntil = 0;
   private pending = -1;
   private shown = '';
   private role: Role | null = null;
-  private phase: SimView['phase'] = 'over';
   private result: End['result'] = 'empty';
   /** What the player has already done, so each lesson shows until it is learnt and never again. */
   private readonly learned = new Set<Skill>(SKILLS.filter((s) => (localStorage.getItem(KNOWN) ?? '').split(' ').includes(s)));
-
-  constructor(private readonly banner: Banner) {}
 
   show(on: boolean): void {
     toggle(this.root, 'on', on);
     this.alarm.className = '';
     this.points.classList.remove('on');
     this.shown = '';
-    this.wordUntil = 0;
     this.pending = this.seconds = -1;
-    this.phase = 'over';
   }
 
   private learn(s: Skill): void {
@@ -120,11 +93,11 @@ export class Hud {
     replay(this.popped, 'on');
   }
 
-  /** Never higher than the score row, so the two are not read as one number. */
-  popAt(at: { x: number; y: number } | null, width: number, height: number): void {
+  /** Never higher than the score row, so the two are not read as one number, and off to the `side` away from the hand, so the touch itself is seen. */
+  popAt(at: { x: number; y: number } | null, side: number, width: number, height: number): void {
     const seen = at !== null && at.x > 0 && at.x < 1 && at.y > 0 && at.y < 1;
     this.popped.style.visibility = seen ? 'visible' : 'hidden';
-    if (seen) this.popped.style.translate = `${at.x * width}px ${Math.max(SCORE_ROW, 1 - at.y) * height}px`;
+    if (seen) this.popped.style.translate = `${at.x * width + side * height * 0.05}px ${Math.max(SCORE_ROW, 1 - at.y) * height}px`;
   }
 
   /** Marks the rival raider over everyone's heads. */
@@ -144,18 +117,11 @@ export class Hud {
   /** `yaw` is the heading the stick is read against. */
   update(v: SimView, events: readonly GameEvent[], me: number, yaw: number): Cue {
     const r = v.players[v.raider]!, self = v.players[me] ?? r, raiding = self.side === v.raidingSide, held = raiding && r.act === 'struggle', live = v.phase === 'raid';
-    if (v.phase === 'intro' && this.phase !== 'intro') {
-      const text = opening(v, raiding);
-      this.banner.show({ text, span: 0.8 });
-      this.said.textContent = raiding ? `${text}. You raid` : `${text}. You defend`;
-      this.points.classList.remove('on');
-    }
-    this.phase = v.phase;
-    for (const e of events) this.react(e, v, self, raiding);
+    if (v.phase === 'intro') this.points.classList.remove('on');
+    for (const e of events) this.react(e, self, raiding);
     this.air(v.breath, live, raiding);
     toggle(this.root, 'idle', !live);
     toggle(this.root, 'hush', live && v.still);
-    toggle(this.root, 'word', v.tick < this.wordUntil);
     toggle(this.root, 'held', held);
     toggle(this.root, 'guard', !raiding);
     toggle(this.root, 'zone', live && raiding && v.zone > 0);
@@ -209,7 +175,7 @@ export class Hud {
       node.classList.remove('on');
       if (pending) { node.textContent = `+${pending}`; replay(node, 'on'); }
     }
-    const score = `${v.score[side]} ${v.score[side ? 0 : 1]} ${v.raidNumber}`;
+    const score = `${v.score[side]} ${v.score[side ? 0 : 1]} ${v.raidNumber} ${v.doOrDie}`;
     if (score === this.shown) return;
     const fresh = this.shown === '';
     this.shown = score;
@@ -221,7 +187,7 @@ export class Hud {
     });
     this.raids.replaceChildren(...Array.from({ length: v.raids }, (_, i) => {
       const dot = document.createElement('i'), at = i + 1 - v.raidNumber;
-      dot.className = at < 0 ? 'done' : at > 0 ? '' : v.raidingSide === side ? 'live' : 'live them';
+      dot.className = at < 0 ? 'done' : at > 0 ? '' : `live${v.raidingSide === side ? '' : ' them'}${v.doOrDie ? ' dire' : ''}`;
       return dot;
     }));
   }
@@ -236,26 +202,19 @@ export class Hud {
     for (const b of BUTTONS) this.pads[b].querySelector('use')!.setAttribute('href', `#icon-${ICONS[role][b]}`);
   }
 
-  private react(e: GameEvent, v: SimView, self: SimPlayer, raiding: boolean): void {
+  private react(e: GameEvent, self: SimPlayer, raiding: boolean): void {
     switch (e.kind) {
       case 'tag': if (raiding) this.learn('touch'); break;
       case 'bite': if (raiding) this.learn('fake'); break;
       case 'phantom': if (raiding) this.learn('dodge'); break;
       case 'grab': if (e.actor === self.id) this.learn('grab'); break;
       case 'dodge': if (e.actor === self.id && !raiding) this.learn('block'); break;
-      case 'zone': 
-        if (!raiding) break;
-        this.banner.show({ text: 'ZONE', span: ZONE_WORD, at: 0.2, tall: 0.3, color: ICE });
-        this.wordUntil = v.tick + ZONE_WORD * 60;
-        break;
       case 'raidEnd': {
-        const text = ending(e, raiding), scorer = e.result === 'escape' ? v.raidingSide : v.raidingSide ? 0 : 1;
-        this.banner.show({ text, span: 2.4, color: e.points && scorer !== self.side ? RIVAL : '#ffffff', ...(e.superRaid || e.superTackle ? { at: 0.46, gap: 0.05, tall: 0.58 } : { at: 0.46, tall: 0.52 }) });
-        this.said.textContent = `${text}, ${e.points}`;
         this.result = e.result;
         if (e.points) {
+          const ours = (e.result === 'escape') === raiding;
           this.points.textContent = `+${e.points}`;
-          toggle(this.points, 'them', scorer !== self.side);
+          this.teams[ours ? 0 : 1]!.points.after(this.points);
           replay(this.points, 'on');
         }
         if (raiding && e.result === 'escape') this.learn('home');
