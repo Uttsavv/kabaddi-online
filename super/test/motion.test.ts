@@ -165,7 +165,13 @@ test('real raids: no arm or leg ever bends the wrong way', () => {
 });
 
 test('real raids: a pile is bodies round a body', () => {
-  for (const [who, list] of Object.entries(real.pile)) if (list.length > 200) under(who, list, 0.95, 0.19);
+  for (const [who, list] of Object.entries(real.pile)) if (list.length > 200) under(who, list, 0.95, 0.155);
+});
+
+test('real raids: men who run into each other stay out of each other', () => {
+  under('foes', real.bump.foes, 0.95, 0.17);
+  under('mates', real.bump.mates, 0.95, 0.135);
+  under('mates after the raid', real.after.mates, 0.95, 0.14);
 });
 
 test('real raids: limbs stay out of their own body', () => {

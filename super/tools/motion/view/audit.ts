@@ -51,6 +51,8 @@ export class Audit {
   readonly life: Table = {};
   readonly fly: Table = {};
   readonly bump: Table = {};
+  /** The same once the raid is over. */
+  readonly after: Table = {};
   /** How far past the line the fingers of a man who is still held go. */
   readonly past: Table = {};
   /** Hips of a man with two or more on him, once he is down. */
@@ -145,11 +147,11 @@ export class Audit {
         add(this.pile, `raider, ${name}`, d); this.note('pile', d, `${label}@${tick} ${h.id}>${held[0].id} ${h.tackle} of ${holders.length}`);
         for (const g of holders.slice(k + 1)) { const e = overlap(meat[h.id], meat[g.id]); add(this.pile, `holders, ${name}`, e); this.note('between', e, `${label}@${tick} ${h.id}:${h.tackle} ${g.id}:${g.tackle} of ${holders.length}`); }
       }
-      if (raid.phase === 'raid') for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
         const p = raid.players[i], q = raid.players[j];
         if (!p.onMat || !q.onMat || p.act === 'hold' || q.act === 'hold' || p.act === 'blown' || q.act === 'blown' || Math.hypot(p.x - q.x, p.z - q.z) > 1.3) continue;
         const d = overlap(meat[i], meat[j]);
-        if (d > 0) { add(this.bump, p.side === q.side ? 'mates' : 'foes', d); this.note('bump', d, `${label}@${tick} ${i}:${p.act} ${j}:${q.act}`); }
+        if (d > 0) { const when = raid.phase === 'raid' ? 'bump' : 'after'; add(this[when], p.side === q.side ? 'mates' : 'foes', d); this.note(when, d, `${label}@${tick} ${i}:${p.act} ${j}:${q.act}`); }
       }
     };
   }
@@ -177,6 +179,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'tall', 'life', 'fly', 'past', 'piled', 'hung'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }

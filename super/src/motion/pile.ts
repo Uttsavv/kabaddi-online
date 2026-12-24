@@ -7,7 +7,7 @@ const CHOICE: Record<Tackle, readonly Role[]> = {
   ankle: ['ankle', 'thigh', 'waist', 'high'], thigh: ['thigh', 'ankle', 'waist', 'high'], waist: ['waist', 'high', 'thigh', 'ankle'], block: ['high', 'waist', 'thigh', 'ankle'], dash: ['waist', 'high', 'thigh', 'ankle'],
 };
 /** Metres from the raider's hips to a holder's, for a body of 1.8 m. */
-export const STAND: Record<Role, number> = { ankle: 0.96, thigh: 0.66, waist: 0.59, high: 0.56 };
+export const STAND: Record<Role, number> = { ankle: 0.98, thigh: 0.72, waist: 0.66, high: 0.63 };
 /** The same once he is down. */
 export const MAT: Record<Role, number> = { ankle: 1.22, thigh: 1.0, waist: 0.66, high: 0.8 };
 /** The nearest to dead behind him that a man on his back may lie, as an angle: the legs are taken. */
