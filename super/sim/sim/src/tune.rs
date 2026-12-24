@@ -301,6 +301,9 @@ pub struct Tune {
     pub back_over: f32,
     /// Metres over the midline beyond which he counts as dragged there and not jostled.
     pub stray: f32,
+    /// The room, in metres, a raider who got home is given by his own men, and how far ahead of him they see it coming, in seconds.
+    pub welcome: f32,
+    pub welcome_lead: f32,
     /// How far into his own half a raider who got home runs before he celebrates, and the longest he takes over it.
     pub run_on: f32,
     pub run_on_time: f32,
@@ -557,6 +560,8 @@ pub const GAME: Tune = Tune {
     tackler_up: 0.3,
     back_over: 4.0,
     stray: 0.1,
+    welcome: 1.1,
+    welcome_lead: 0.35,
     run_on: 1.6,
     run_on_time: 1.1,
     raids: 30,

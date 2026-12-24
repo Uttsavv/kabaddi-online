@@ -200,7 +200,7 @@ export class Effects {
         this.phantomFor = 0;
         this.ghosts.spawn(at, PHANTOM, 1.0, 1, true);
         this.ring(e.x, e.z, PHANTOM.main, 0.35, 7, 0.9, 0.7);
-        p.emit(K.arcUp, PHANTOM.main, e.x, 1.0, e.z, 0.8, 0.42, 0, 0, 0, this.r(0, 6), 4);
+        p.emit(K.arcUp, PHANTOM.main, e.x, 1.4, e.z, 0.5, 0.42, 0, 0, 0, this.r(0, 6), 4);
         this.shock(e.x, 1, e.z, 0.7, 1.1, 1.1);
         this.flash = Math.max(this.flash, 0.25);
         for (let i = 0; i < 14; i++) p.emit(K.mote, PHANTOM.hot, e.x + this.r(-0.8, 0.8), this.r(0.2, 1.8), e.z + this.r(-0.8, 0.8), this.r(0.015, 0.04), 1.3, this.r(-0.3, 0.3), this.r(0.1, 0.5), this.r(-0.3, 0.3), 0, this.r(-2, 2));
