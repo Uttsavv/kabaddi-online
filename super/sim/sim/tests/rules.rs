@@ -1183,3 +1183,24 @@ fn nobody_jumps_when_a_hold_ends_over_the_midline() {
         }
     }
 }
+
+#[test]
+fn a_raider_who_got_home_has_room_to_celebrate() {
+    let mut home = 0;
+    for seed in 0..20 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Result || s.outcome != Outcome::Escape || s.r().act != Act::Celebrate || s.r().act_t < 0.3 {
+                continue;
+            }
+            home += 1;
+            let mates = s.raiding as usize * TEAM;
+            for i in (mates..mates + TEAM).filter(|&i| i != s.raider as usize && s.p[i].on_mat) {
+                let gap = (s.p[i].pos - s.r().pos).len();
+                assert!(gap > 0.8, "seed {seed} tick {}: man {i} at {gap} m", s.tick);
+            }
+        }
+    }
+    assert!(home > 500, "{home}");
+}

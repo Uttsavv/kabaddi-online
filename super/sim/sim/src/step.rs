@@ -182,6 +182,7 @@ impl Sim {
         self.shove_apart();
         self.stand_clear();
         self.stand_beside();
+        self.make_room();
         let line = self.side_line() - 0.05;
         for i in self.defenders() {
             let p = &mut self.p[i];
@@ -250,6 +251,29 @@ impl Sim {
                 let short = T.beside - gap.len();
                 if short > 0.0 {
                     self.w.p[i].pos += gap.norm_or(legs.right()) * short.min(T.pile_back * TICK);
+                }
+            }
+        }
+    }
+
+    /// The raider's own men step aside for him as he runs in among them.
+    fn make_room(&mut self) {
+        if self.phase != Phase::Result || self.outcome != Outcome::Escape {
+            return;
+        }
+        let ri = self.raider as usize;
+        let (at, ahead) = (self.r().pos, self.r().vel * T.welcome_lead);
+        let mates = self.raiding as usize * TEAM;
+        for i in (mates..mates + TEAM).filter(|&i| i != ri) {
+            let p = &mut self.w.p[i];
+            if !p.on_mat {
+                continue;
+            }
+            for spot in [at, at + ahead] {
+                let gap = p.pos - spot;
+                let short = T.welcome - gap.len();
+                if short > 0.0 {
+                    p.pos += gap.norm_or(v2(0.0, 1.0)) * short.min(T.pile_back * TICK);
                 }
             }
         }
