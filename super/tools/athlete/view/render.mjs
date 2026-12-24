@@ -3,6 +3,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { extname, join, resolve } from 'node:path';
 import { build } from 'esbuild';
+import { ROSTER } from '../../../src/athlete/roster.ts';
 
 const root = resolve(import.meta.dirname, '../../..');
 const out = resolve(process.argv[2] ?? 'renders');
@@ -10,18 +11,14 @@ const want = process.argv.slice(3);
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require('playwright'); } catch { return createRequire(join(process.env.NODE_PATH ?? '/usr/lib/node_modules', 'x.js'))('playwright'); } })();
 
-const face = (b, over = {}) => ({ figures: [{ build: b, team: b % 2, stance: 'stand', act: 'move', yaw: 0.32, ...over }], eye: [0, 1.66, 1.35], at: [0, 1.6, 0], fov: 17, width: 620, height: 760, head: true });
-const HEIGHT = [1.79, 1.79, 1.92, 1.72, 1.94];
-const five = (stance, yaw) => [0, 1, 2, 3, 4].map((b) => ({ build: b, team: b % 2, stance, x: (b - 2) * 0.98, yaw, act: 'ready' }));
-const one = (b, team, stance, act, over = {}, cam = {}) => ({ figures: [{ build: b, team, stance, act, yaw: 0.5, ...over }], eye: [0, 1.15, 4.6], at: [0, 0.85, 0], fov: 27, width: 640, height: 700, ...cam });
+const HEIGHT = ROSTER.map((p) => p.height), ALL = ROSTER.map((_, i) => i);
+const face = (b, over = {}) => ({ figures: [{ man: b, stance: 'stand', act: 'move', yaw: 0.32, ...over }], eye: [0, HEIGHT[b] - 0.1, 1.35], at: [0, HEIGHT[b] - 0.13, 0], fov: 17, width: 620, height: 760, head: true });
+const seven = (stance, yaw, side = 0) => ALL.slice(side * 7, side * 7 + 7).map((b, i) => ({ man: b, stance, x: (i - 3) * 0.98, yaw, act: 'ready' }));
+const one = (b, team, stance, act, over = {}, cam = {}) => ({ figures: [{ man: b, team, stance, act, yaw: 0.5, ...over }], eye: [0, 1.15, 4.6], at: [0, 0.85, 0], fov: 27, width: 640, height: 700, ...cam });
 const SHOTS = {
-  ...Object.fromEntries([0, 1, 2, 3, 4].map((b) => {
-    const s = face(b), y = HEIGHT[b] - 0.12;
-    return [`face${b}`, { ...s, eye: [0, y + 0.02, 1.35], at: [0, y - 0.03, 0] }];
-  })),
-  lineup: { figures: five('hero', 0.15), eye: [0, 1.35, 7.2], at: [0, 0.95, 0], fov: 21, width: 1600, height: 760 },
-  backs: { figures: five('back', Math.PI - 0.2), eye: [0, 1.35, 7.2], at: [0, 0.95, 0], fov: 21, width: 1600, height: 760 },
-  ...Object.fromEntries(['hero', 'back'].map((k) => [`far-${k}`, { figures: five(k, k === 'back' ? Math.PI - 0.2 : 0.15), eye: [0, 1.35, 7.2], at: [0, 0.95, 0], fov: 22.5, width: 1600, height: 760, quality: 'low' }])),
+  ...Object.fromEntries(ALL.flatMap((b) => [[`face${b}`, face(b)], [`front${b}`, face(b, { yaw: 0 })], [`side${b}`, face(b, { yaw: 1.4 })]])),
+  ...Object.fromEntries([0, 1].flatMap((side) => [['lineup', 'hero', 0.15, 'high'], ['backs', 'back', Math.PI - 0.2, 'high'], ['far-lineup', 'hero', 0.15, 'low'], ['far-backs', 'back', Math.PI - 0.2, 'low']]
+    .map(([name, stance, yaw, quality]) => [`${name}${side}`, { figures: seven(stance, yaw, side), eye: [0, 1.35, 9], at: [0, 0.95, 0], fov: 14, width: 2000, height: 700, quality }]))),
   guard: one(2, 1, 'guard', 'windup', { view: { intent: 0.8 } }),
   lunge: one(0, 0, 'lunge', 'strike', { yaw: 1.0, view: { raider: true } }),
   dive: one(3, 1, 'dive', 'tackle', { yaw: 1.2, lift: 0.35 }),
@@ -33,9 +30,9 @@ const SHOTS = {
   turn1: one(0, 0, 'hero', 'ready', { yaw: 1.57 }, { at: [0, 0.92, 0] }),
   turn2: one(0, 0, 'hero', 'ready', { yaw: 3.14 }, { at: [0, 0.92, 0] }),
   turn3: one(0, 0, 'hero', 'ready', { yaw: -1.2 }, { at: [0, 0.92, 0] }),
-  roar: { ...face(0, { act: 'awaken', yaw: 0.45 }), eye: [0, 1.69, 1.35], at: [0, 1.64, 0] },
-  shock: { ...face(4, { act: 'blown', yaw: -0.4 }), eye: [0, 1.84, 1.35], at: [0, 1.79, 0] },
-  strain: { ...face(2, { act: 'hold', yaw: -0.4 }), eye: [0, 1.82, 1.35], at: [0, 1.77, 0] },
+  roar: face(0, { act: 'awaken', yaw: 0.45 }),
+  shock: face(4, { act: 'blown', yaw: -0.4 }),
+  strain: face(2, { act: 'hold', yaw: -0.4 }),
   pit: one(4, 0, 'overhead', 'celebrate', {}, { eye: [0, 1.4, 2.2], at: [0, 1.5, 0], fov: 24 }),
   chase: one(0, 0, 'guard', 'ready', { yaw: 3.0 }, { eye: [0.3, 1.9, 2.4], at: [0, 1.35, 0], fov: 32 }),
   rear: one(0, 0, 'hero', 'ready', { yaw: 3.0 }, { eye: [0.3, 1.7, 2.4], at: [0, 1.4, 0], fov: 22 }),
@@ -45,10 +42,10 @@ const SHOTS = {
   ink: { ...one(0, 0, 'lunge', 'strike', { yaw: 1.0, view: { raider: true } }), ink: 1 },
   game: {
     figures: [
-      { build: 0, team: 0, stance: 'guard', x: -0.4, z: 1.6, yaw: Math.PI, act: 'move', view: { raider: true, aura: 0.4 } },
-      { build: 2, team: 1, stance: 'guard', x: -3.2, z: -2.2, yaw: 0.6, act: 'move' }, { build: 1, team: 1, stance: 'guard', x: -1.7, z: -3.0, yaw: 0.3, act: 'windup' },
-      { build: 4, team: 1, stance: 'hero', x: -0.4, z: -3.5, yaw: 0, act: 'move' }, { build: 3, team: 1, stance: 'guard', x: 0.9, z: -3.3, yaw: -0.1, act: 'move' },
-      { build: 2, team: 1, stance: 'lunge', x: 2.2, z: -2.6, yaw: -0.6, act: 'move' }, { build: 1, team: 1, stance: 'guard', x: 3.3, z: -1.7, yaw: -0.8, act: 'move' }, { build: 3, team: 1, stance: 'hero', x: 4.0, z: -0.4, yaw: -1.2, act: 'move' },
+      { man: 0, stance: 'guard', x: -0.4, z: 1.6, yaw: Math.PI, act: 'move', view: { raider: true, aura: 0.4 } },
+      { man: 7, stance: 'guard', x: -3.2, z: -2.2, yaw: 0.6, act: 'move' }, { man: 8, stance: 'guard', x: -1.7, z: -3.0, yaw: 0.3, act: 'windup' },
+      { man: 10, stance: 'hero', x: -0.4, z: -3.5, yaw: 0, act: 'move' }, { man: 9, stance: 'guard', x: 0.9, z: -3.3, yaw: -0.1, act: 'move' },
+      { man: 13, stance: 'lunge', x: 2.2, z: -2.6, yaw: -0.6, act: 'move' }, { man: 12, stance: 'guard', x: 3.3, z: -1.7, yaw: -0.8, act: 'move' }, { man: 11, stance: 'hero', x: 4.0, z: -0.4, yaw: -1.2, act: 'move' },
     ],
     eye: [0.5, 2.2, 5.3], at: [0, 0.75, -1.5], fov: 48, width: 844, height: 390,
   },

@@ -7,7 +7,7 @@ const FACE: Record<Act, readonly [number, number, number, number]> = {
   move: [0.28, 0, 0, 0], feint: [0.5, 0.75, 0, 0], strike: [0.35, 0.3, 0.7, 0], dodge: [0.5, 0.35, 0, 0.1], leap: [0.3, 0.6, 0.35, 0],
   struggle: [0.2, 1, 0.2, 0], burst: [0.2, 0.2, 1, 0], windup: [0.7, 0.25, 0, 0], tackle: [0.3, 0.45, 0.6, 0],
   whiff: [0, 0.2, 0, 0.7], hold: [0.35, 0.95, 0, 0], blown: [0, 0.1, 0.1, 1], stagger: [0, 0.35, 0, 0.8], down: [0, 0.7, 0, 0.1], rise: [0.4, 0.45, 0, 0],
-  pinned: [0, 0.9, 0.1, 0], awaken: [0.35, 0.2, 1, 0], celebrate: [0, 0, 1, 0], dejected: [0, 0.3, 0, 0], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0],
+  pinned: [0, 0.9, 0.1, 0], awaken: [0.35, 0.2, 1, 0], celebrate: [0.25, 0.3, 0.88, 0], dejected: [0, 0.3, 0, 0], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0],
 };
 const UP = new THREE.Vector3(0, 1, 0);
 const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion();
@@ -87,7 +87,10 @@ export class Life {
   private seed: number;
   private readonly lids: number;
 
-  constructor(seed: number, lids = 0) {
+  private readonly mood: readonly number[];
+
+  constructor(seed: number, lids = 0, mood: readonly number[] = [0, 0, 0, 0]) {
+    this.mood = mood;
     this.seed = seed;
     this.lids = lids;
     this.clock = (seed * 7) % 50;
@@ -142,13 +145,14 @@ export class Life {
 
   private expression(v: PlayerView, dt: number): void {
     const f = FACE[v.act], k = ease(v.act === 'move' || v.act === 'ready' ? 5 : 14, dt);
+    const calm = 1 - Math.max(f[1], f[2], f[3], v.intent);
     const tired = 0.35 * (1 - v.stamina);
     for (let i = 0; i < 4; i++) {
       let to = f[i];
       if (i === 0) to = Math.max(to, 0.9 * v.intent);
       if (i === 1) to = Math.min(1, to + tired);
       if (i === 2 && v.act === 'struggle') to += 0.35 * Math.max(0, Math.sin(this.clock * 5));
-      this.face[i + 1] += (Math.min(1, to) - this.face[i + 1]) * k;
+      this.face[i + 1] += (Math.min(1, to + this.mood[i] * calm) - this.face[i + 1]) * k;
     }
     const since = this.clock - this.blinkAt;
     if (since > 0.24) this.blinkAt = this.clock + (this.random() < 0.15 ? 0.05 : 1.2 + 3.6 * this.random());

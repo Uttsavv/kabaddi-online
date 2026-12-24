@@ -10,6 +10,7 @@ registerHooks({
 });
 const { solvePalette, PALETTE } = await import('../src/athlete/palette.ts');
 const { readLod } = await import('../src/athlete/kit.ts');
+const { ROSTER } = await import('../src/athlete/roster.ts');
 const { Life } = await import('../src/athlete/life.ts');
 type Manifest = import('../src/athlete/kit.ts').Manifest;
 
@@ -28,17 +29,25 @@ test('bones follow the contract, then the helpers the palette solves', () => {
   assert.deepEqual(manifest.bones.slice(0, BONE_COUNT), BONES.map(([n]) => n));
   assert.deepEqual(manifest.bones.slice(BONE_COUNT), ['shoulderHL', 'elbowHL', 'hipHL', 'kneeHL', 'shoulderHR', 'elbowHR', 'hipHR', 'kneeHR']);
   assert.equal(manifest.bones.length, PALETTE);
-  assert.ok(manifest.builds.length >= 5);
-  for (const b of manifest.builds) assert.equal(b.rest.length, BONE_COUNT * 3);
+  for (const b of manifest.bodies) assert.equal(b.rest.length, BONE_COUNT * 3);
+});
+
+test('every man of the roster has his own face on the body of his role', () => {
+  assert.deepEqual(manifest.men.map((m) => m.name), ROSTER.map((p) => p.id));
+  assert.deepEqual(manifest.men.map((m) => m.body), ROSTER.map((p) => p.build));
+  assert.deepEqual(ROSTER.map((p) => p.man), ROSTER.map((_, i) => i));
+  const faces = ROSTER.map((p) => readFileSync(new URL(`head_${p.id}_c.webp`, dir)).toString('base64'));
+  assert.equal(new Set(faces).size, ROSTER.length);
 });
 
 test('meshes keep to their budgets with normalised weights and usable frames', () => {
-  for (const b of manifest.builds) b.lods.forEach((info, level) => {
-    assert.ok(info.triangles <= [22000, 6400][level], `${b.name} ${level}: ${info.triangles}`);
-    const { geometry: g } = readLod(bin, info, manifest.expressions.length);
+  manifest.men.forEach((b, who) => ([0, 1] as const).forEach((level) => {
+    const { geometry: g, triangles, morphCount } = readLod(bin, manifest, who, level), vertices = g.getAttribute('position').count;
+    assert.ok(triangles <= [22000, 6400][level], `${b.name} ${level}: ${triangles}`);
+    assert.ok(morphCount < vertices);
     const joints = g.getAttribute('aJoint').array, weights = g.getAttribute('aWeight').array, index = g.index!.array;
     const normal = g.getAttribute('normal').array, tangent = g.getAttribute('aTangent').array;
-    for (let v = 0; v < info.vertices; v++) {
+    for (let v = 0; v < vertices; v++) {
       let sum = 0;
       for (let k = 0; k < 4; k++) {
         sum += weights[v * 4 + k];
@@ -48,8 +57,8 @@ test('meshes keep to their budgets with normalised weights and usable frames', (
       assert.ok(Math.hypot(normal[v * 4], normal[v * 4 + 1], normal[v * 4 + 2]) > 100, `${b.name} ${level} normal ${v}`);
       assert.ok(Math.hypot(tangent[v * 4], tangent[v * 4 + 1], tangent[v * 4 + 2]) > 60, `${b.name} ${level} tangent ${v}`);
     }
-    for (const i of index) assert.ok(i < info.vertices);
-  });
+    for (const i of index) assert.ok(i < vertices);
+  }));
 });
 
 test('everything fits in nine megabytes', () => {
@@ -58,13 +67,13 @@ test('everything fits in nine megabytes', () => {
 });
 
 test('the bind pose leaves every vertex where it is', () => {
-  const out = new Float32Array(PALETTE * 12), { rest } = manifest.builds[0];
+  const out = new Float32Array(PALETTE * 12), { rest } = manifest.bodies[0];
   solvePalette(bind(rest), new Float32Array(rest), out);
   for (let i = 0; i < out.length; i++) assert.ok(Math.abs(out[i] - (i % 12 % 5 === 0 ? 1 : 0)) < 1e-5, `${i}: ${out[i]}`);
 });
 
 test('rolling the hand turns the forearm twist bone and leaves the elbow alone', () => {
-  const { rest } = manifest.builds[0], pose = bind(rest), out = new Float32Array(PALETTE * 12), at = (n: string): number => manifest.bones.indexOf(n);
+  const { rest } = manifest.bodies[0], pose = bind(rest), out = new Float32Array(PALETTE * 12), at = (n: string): number => manifest.bones.indexOf(n);
   pose.rot.set([Math.SQRT1_2, 0, 0, Math.SQRT1_2], at('handL') * 4);
   solvePalette(pose, new Float32Array(rest), out);
   assert.ok(Math.abs(out[at('foreTwistL') * 12 + 5]) < 1e-5);
@@ -72,7 +81,7 @@ test('rolling the hand turns the forearm twist bone and leaves the elbow alone',
 });
 
 test('secondary motion stays finite and bounded through teleports and stopped time', () => {
-  const { rest } = manifest.builds[0], pose = bind(rest), life = new Life(3);
+  const { rest } = manifest.bodies[0], pose = bind(rest), life = new Life(3);
   const view = { act: 'move', raider: true, stamina: 0.2, intent: 0, charge: 0, dirX: 0, dirZ: 0 } as PlayerView;
   for (let i = 0; i < 400; i++) {
     const jump = i % 90 === 0 ? 8 : 0.09;
