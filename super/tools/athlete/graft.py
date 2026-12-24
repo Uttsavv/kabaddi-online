@@ -18,7 +18,7 @@ SPAN, MORPH = 2.2, 0.12
 MEN = dict(arjun=0, kiran=1, dev=2, manoj=3, rohit=4, vivek=1, sanjay=3, imran=2, yash=1, omkar=3, lakshay=4, tej=3, harsh=1, aman=2)
 GROW = 1.05  # heads a little larger than life read better from the raid camera
 THIN = .005
-LOCKS = dict(rohit=1.35, omkar=1.4, kiran=1.2, tej=1.3, aman=1.15, manoj=1.15, yash=.7, harsh=.75, vivek=.7)  # length of the hair against the portrait's
+LOCKS = dict(rohit=1.2, omkar=1.25, kiran=1.2, tej=1.3, aman=1.15, manoj=1.15, yash=.7, harsh=.75, vivek=.7)  # length of the hair against the portrait's
 IRIS = dict(arjun=(.17, .075, .026), kiran=(.15, .066, .026), rohit=(.13, .06, .026), imran=(.19, .095, .034), tej=(.16, .085, .036), omkar=(.12, .054, .024))
 LIT = 1.25  # the portraits were painted darker than the arms
 FACE_PARTS = ('lidL', 'lashL', 'lidR', 'lashR', 'mouth', 'teeth')
@@ -378,9 +378,16 @@ bare = gaussian_filter(ease(.25, .75, bare + .16 * grain * (bare > 0) * (bare < 
 # the bald man lends the skin under the hair taken off the nape, and the clean-shaven one the skin by the ears
 ear = ease(.04, .06, np.minimum(u, 1 - u))[..., None]
 nape = {q: read(FACES, f'head_imran_{q}') * (1 - ear) + read(FACES, f'head_kiran_{q}') * ear for q in 'cn'}
+# a few centimetres of stubble under the hairline
+side = np.minimum(u, 1 - u)
+rank = grain.ravel().argsort().argsort().reshape(S, S) / S ** 2
+stubble = ease(-.12, .12, ease(.50, .32, v + .25 * side) * ease(.115, .06, side) - .13 - .8 * rank)
+stubble = gaussian_filter(stubble, .7)[..., None]
 for who, body in MEN.items():
     w, name = masks[body], bod['builds'][body]['name']
     face, slope = (read(FACES, f'head_{who}_{q}') * (1 - bare) + nape[q] * bare for q in 'cn')
+    if who != 'imran':
+        face = face * (1 - stubble) + np.array([.10, .085, .08]) * stubble
     write(f'head_{who}_c', read(BODIES, f'head_{name}_c') * (1 - w) + face * LIT ** (1 / 2.2) * w, 84)
     write(f'head_{who}_n', half(read(BODIES, f'head_{name}_n') * (1 - w) + slope * w), 80)
 shutil.copy(FACES + 'hair.webp', OUT + 'hair.webp')

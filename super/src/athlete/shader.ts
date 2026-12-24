@@ -365,7 +365,8 @@ vec3 rim = rimShape * gloss * uRimStrength * (1.0 + 1.5 * uLead) * (uRimA * smoo
 outgoingLight += rim * (isSkin ? mix(vec3(1.0), vec3(1.15, 0.92, 0.8), 0.6) : vec3(1.0));
 if (isEye) {
   vec2 turned = sin(uGaze) * 0.35;
-  outgoingLight += vec3(1.7, 1.65, 1.6) * smoothstep(0.10, 0.06, length((eyeAt - turned - vec2(-0.17, 0.17)) * vec2(1.0, 0.8))) + vec3(0.22, 0.24, 0.28) * smoothstep(0.10, 0.04, length(eyeAt - turned - vec2(0.2, -0.2)));
+  float glint = min(1.0, 0.15 + 5.0 * dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.333)));
+  outgoingLight += glint * (vec3(1.7, 1.65, 1.6) * smoothstep(0.10, 0.06, length((eyeAt - turned - vec2(-0.17, 0.17)) * vec2(1.0, 0.8))) + vec3(0.22, 0.24, 0.28) * smoothstep(0.10, 0.04, length(eyeAt - turned - vec2(0.2, -0.2))));
 }
 float inner = max(uEnergy.y, uEnergy.z), power = max(uEnergy.x * 0.5, max(uEnergy.y, uEnergy.z * 0.85));
 if (power > 0.003) {
