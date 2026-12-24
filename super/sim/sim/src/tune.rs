@@ -314,6 +314,9 @@ pub struct Tune {
     pub stalk_shift: f32,
     pub chase_shift: f32,
     pub spacing: f32,
+    pub spacing_push: f32,
+    /// How far to either side of a fleeing raider the men behind him may run.
+    pub chase_width: f32,
     pub feint_fear: f32,
     /// How much each dash they have seen teaches them to step out of the next.
     pub sight: f32,
@@ -558,6 +561,8 @@ pub const GAME: Tune = Tune {
     stalk_shift: 3.5,
     chase_shift: 5.0,
     spacing: 1.6,
+    spacing_push: 2.2,
+    chase_width: 1.8,
     feint_fear: 0.5,
     sight: 1.12,
     close_time: 1.25,

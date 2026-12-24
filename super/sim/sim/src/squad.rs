@@ -492,7 +492,7 @@ impl Sim {
             to = if me.pos.x < g.pos.x - 0.4 {
                 v2((g.pos.x - 1.7).max(0.7), lerp(me.pos.z, g.pos.z + g.vel.z * 0.3, level.cutoff))
             } else {
-                g.pos + g.vel * 0.35 + v2(0.7, (me.pos.z - g.pos.z).clamp(-0.8, 0.8))
+                g.pos + g.vel * 0.35 + v2(0.7, (me.pos.z - g.pos.z).clamp(-T.chase_width, T.chase_width))
             };
         }
         if !fleeing && let Some(lane) = self.guard_lane(i, g, level) {
@@ -515,7 +515,7 @@ impl Sim {
         for j in self.defenders() {
             let apart = me.pos - self.p[j].pos;
             if j != i && self.p[j].active() && apart.len() < spacing {
-                to += apart.norm_or(v2(0.0, if i < j { -1.0 } else { 1.0 })) * ((spacing - apart.len()) * 0.9);
+                to += apart.norm_or(v2(0.0, if i < j { -1.0 } else { 1.0 })) * ((spacing - apart.len()) * T.spacing_push);
             }
         }
         let line = self.side_line() - 0.45;
