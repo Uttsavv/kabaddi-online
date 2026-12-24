@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { Act, PlayerView, Quality, Side } from '../../../src/contract.ts';
 import { Athlete, athleteGlobals, loadAthletes } from '../../../src/athlete/index.ts';
+import { ROSTER } from '../../../src/athlete/roster.ts';
 import { startMatch } from './match.ts';
 import { emptyPose, player, setPose, STANCES } from './poses.ts';
 
 interface Figure {
-  build: number;
-  team: Side;
+  man: number;
+  team?: Side;
   stance: string;
   x?: number;
   z?: number;
@@ -30,7 +31,6 @@ interface Shot {
   dim?: number;
 }
 
-const NAMES = ['VIKRAM', 'ARJUN', 'BHEEMA', 'JAGGA', 'DEVRAJ', 'KARNA', 'SAMAR'], NUMBERS = [7, 11, 45, 3, 88, 21, 10];
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', /* glsl */`
 vec3 CustomToneMapping(vec3 x) {
   x *= 0.82;
@@ -98,10 +98,10 @@ async function shoot(shot: Shot): Promise<unknown> {
   athleteGlobals.uFlashAll.value.w = shot.flash ?? 0;
   athleteGlobals.uInk.value = shot.ink ?? 0;
   shown = shot.figures.map((f, i) => {
-    const a = new Athlete(kit, { build: f.build, team: f.team, number: NUMBERS[(f.build + i * 0) % 7], name: NAMES[f.build % 7] });
+    const team = f.team ?? ROSTER[f.man].team, a = new Athlete(kit, { ...ROSTER[f.man], team });
     const pose = emptyPose();
     setPose(pose, a.skeleton, STANCES[f.stance], f.x ?? 0, f.z ?? 0, f.yaw ?? 0, f.lift ?? 0);
-    const view = player(i, f.team, f.act ?? 'ready', f.view);
+    const view = player(i, team, f.act ?? 'ready', f.view);
     const n = Math.round((shot.settle ?? 0.6) * 30);
     for (let k = 0; k < n; k++) a.apply(pose, view, 1 / 30, camera);
     scene.add(a.object);

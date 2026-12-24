@@ -4,6 +4,8 @@ export interface Player extends AthleteSpec {
   id: string;
   full: string;
   role: 'Raider' | 'Corner' | 'Cover' | 'All-rounder';
+  /** Body, in the order of `HEIGHTS`. */
+  build: number;
   /** Metres. */
   height: number;
 }
@@ -12,9 +14,9 @@ export interface Player extends AthleteSpec {
 const HEIGHTS = [1.79, 1.79, 1.92, 1.72, 1.94] as const;
 
 const team = (side: 0 | 1, men: readonly (readonly [full: string, number: number, role: Player['role'], build: number])[]): Player[] =>
-  men.map(([full, number, role, build]) => {
+  men.map(([full, number, role, build], i) => {
     const [first, last] = full.split(' ');
-    return { id: first.toLowerCase(), full, number, build, role, height: HEIGHTS[build], team: side, name: last.toUpperCase() };
+    return { id: first.toLowerCase(), full, number, man: side * 7 + i, build, role, height: HEIGHTS[build], team: side, name: last.toUpperCase() };
   });
 
 /** Both sides in the order of `raid.players`. */

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerView, Pose, Side, Skeleton } from '../contract.ts';
 import { Life } from './life.ts';
-import type { AthleteKit, Build } from './kit.ts';
+import type { AthleteKit, Man } from './kit.ts';
 import { solvePalette, HEAD } from './palette.ts';
 import { athleteDepthMaterial, athleteMaterial, athleteUniforms } from './shader.ts';
 import type { AthleteUniforms } from './shader.ts';
@@ -12,7 +12,8 @@ export type { AthleteKit } from './kit.ts';
 export { athleteGlobals, athleteMaterial } from './shader.ts';
 
 export interface AthleteSpec {
-  build: number;
+  /** Whose face and body, by place in the roster. */
+  man: number;
   team: Side;
   number: number;
   name: string;
@@ -88,7 +89,7 @@ export class Athlete {
   readonly skeleton: Skeleton;
   readonly uniforms: AthleteUniforms;
   readonly life: Life;
-  private readonly build: Build;
+  private readonly man: Man;
   private readonly label: THREE.DataTexture;
   private readonly steam: Steam;
   private readonly material: THREE.MeshStandardMaterial;
@@ -97,13 +98,13 @@ export class Athlete {
   private level = -1;
 
   constructor(kit: AthleteKit, spec: AthleteSpec) {
-    this.build = kit.builds[spec.build % kit.builds.length];
-    const { info } = this.build;
-    this.skeleton = { rest: this.build.rest, height: info.height };
+    this.man = kit.men[spec.man];
+    const { info, body } = this.man;
+    this.skeleton = { rest: this.man.rest, height: body.height };
     this.label = drawLabel(kit, spec);
-    this.uniforms = athleteUniforms(kit.maps, this.label, spec.build % kit.builds.length, spec.team, info);
+    this.uniforms = athleteUniforms(kit.maps, this.label, spec.man, spec.team, info, body.label);
     this.material = athleteMaterial(this.uniforms, true, kit.quality === 'low');
-    this.object = new THREE.Mesh(this.build.lods[1].geometry, this.material);
+    this.object = new THREE.Mesh(this.man.lods[1].geometry, this.material);
     this.steam = new Steam(this.uniforms);
     this.object.add(this.steam.object);
     this.object.customDepthMaterial = athleteDepthMaterial(this.uniforms);
@@ -111,7 +112,7 @@ export class Athlete {
     this.object.castShadow = this.object.receiveShadow = true;
     this.object.frustumCulled = false;
     this.object.matrixAutoUpdate = false;
-    this.life = new Life(spec.number * 131 + spec.build * 17 + spec.team * 7 + 1, info.lids);
+    this.life = new Life(spec.number * 131 + info.body * 17 + spec.team * 7 + 1, info.lids);
     this.uniforms.uLife.value.w = spec.number * 0.37;
     this.uniforms.uFace.value = this.life.face;
     this.uniforms.uGaze.value = this.life.gaze;
@@ -132,7 +133,7 @@ export class Athlete {
   /** `dt` is the time that passed for this athlete, so slow motion slows cloth and blinking too. */
   apply(pose: Pose, view: PlayerView, dt: number, camera: THREE.Camera): void {
     const u = this.uniforms, l = this.life;
-    solvePalette(pose, this.build.rest, u.uBones.value);
+    solvePalette(pose, this.man.rest, u.uBones.value);
     l.step(pose, view, dt);
     u.uLife.value.x = l.speed;
     u.uLife.value.y = l.clock;
@@ -164,7 +165,7 @@ export class Athlete {
   }
 
   private shape(level: 0 | 1): void {
-    const lod = this.build.lods[level];
+    const lod = this.man.lods[level];
     this.object.geometry = lod.geometry;
     this.uniforms.uMorphs.value = lod.morphs;
     this.uniforms.uMorphCount.value = lod.morphCount;
@@ -173,6 +174,8 @@ export class Athlete {
   /** Points at freshly loaded pictures after the graphics context was lost. */
   restore({ maps }: AthleteKit): void {
     const u = this.uniforms;
+    u.uHeadMap.value = maps.head;
+    u.uHeadSurfaceMap.value = maps.headSurface;
     u.uColorMap.value = maps.color;
     u.uSmallMap.value = maps.small;
     u.uSurfaceMap.value = maps.surface;
