@@ -78,6 +78,14 @@ def shaped(level, p, rest, by):
     return out, moved
 
 
+def hung(level, p, rest):
+    """the shirt let out below the ribs, to hang over the waistband"""
+    size, out, v = rest[BONE['upperArmL'] * 3 + 1] / 1.474, p.copy(), np.unique(level.part['jersey'])
+    q, way = p[v], p[v][:, [0, 2]] - [0, .02 * size]
+    out[v[:, None], [0, 2]] += .019 * size * (ease((1.29 * size - q[:, 1]) / (.17 * size)) / np.linalg.norm(way, axis=1))[:, None] * way
+    return out
+
+
 def loop(p, faces, axis, at, keep=lambda q: q[:, 0] < 9):
     t = p[faces]
     d, cut = t[..., axis] - at, []
@@ -114,6 +122,7 @@ for name, (height, *want) in MEN.items():
     man.update(height=height / 100, scale=round(man['scale'] * k, 5), rest=[round(v, 5) + 0. for v in bones.ravel()], label=[round(v * k, 4) for v in man['label']], shorts=[round(v * k, 4) for v in man['shorts']], eyes=[[round(v * k, 5) for v in e] for e in man['eyes']])
     for level, own, p in zip(levels, man['lods'], spots):
         body, _ = shaped(level, p, rest, by)
+        body = hung(level, body, rest)
         hair = own['hair']
         root, locks = view(hair['source'], '<u2', hair['vertices'], 1)[:, 0], view(hair['position'], '<i2', hair['vertices'], 3) / 32767 * SPAN * k
         if level is levels[0]:

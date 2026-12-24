@@ -49,8 +49,8 @@ function tape(points: Spot[]): number {
   return round.reduce((s, q, i) => s + Math.hypot(q[0] - round[(i + 1) % round.length][0], q[1] - round[(i + 1) % round.length][1]), 0) * 100;
 }
 
-/** Shares of a man's height. Arm, waist, seat and calf sit round the kabaddi players measured in https://intjmorphol.com/wp-content/uploads/2025/11/Art_40_435_2025.pdf, with room for a light raider and a heavy corner. */
-const LIFE = { arm: [0.170, 0.225], forearm: [0.145, 0.180], wrist: [0.085, 0.105], waist: [0.40, 0.53], seat: [0.50, 0.60], thigh: [0.29, 0.37], calf: [0.20, 0.24], ankle: [0.115, 0.140], head: [0.115, 0.140] } as const;
+/** Shares of a man's height. Arm, waist, seat and calf sit round the kabaddi players measured in https://intjmorphol.com/wp-content/uploads/2025/11/Art_40_435_2025.pdf, with room for a light raider and a heavy corner; the waist is over a hanging shirt. */
+const LIFE = { arm: [0.170, 0.225], forearm: [0.145, 0.180], wrist: [0.085, 0.105], waist: [0.42, 0.59], seat: [0.50, 0.60], thigh: [0.29, 0.37], calf: [0.20, 0.24], ankle: [0.115, 0.140], head: [0.115, 0.140] } as const;
 
 test('every man measures like a man, part by part', () => {
   const l = manifest.lods[0], faces = new Uint16Array(bin, l.index, l.triangles * 3), bone = (n: string) => manifest.bones.indexOf(n) * 3;
