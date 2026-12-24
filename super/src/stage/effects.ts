@@ -207,7 +207,7 @@ export class Effects {
         this.excite = Math.min(1.1, this.excite + 0.3);
         break;
       case 'dodge':
-        this.ghosts.spawn(at, c, 0.32, actor?.raider ? 0.8 : 0.4);
+        if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.32, actor.raider ? 0.8 : 0.4);
         if (actor?.raider) this.streak(K.streak, e.x, e.z, ax, az, 2.4, 0.26, c.main, 0.45, 1);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         break;
@@ -333,7 +333,7 @@ export class Effects {
         t.ghostAt = now + 0.05;
         this.ghosts.spawn(i, c, 0.28, 0.85);
       }
-    } else if (p.act === 'dodge' || p.act === 'leap') {
+    } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       for (const l of FEET) this.strikeTrail(p, l, w, k, 0.05, now, 0.7, 1.6, 0.22);
       if (now > t.ghostAt) {
