@@ -26,6 +26,8 @@ const turned = new Float64Array(4);
 const way = new Float64Array(3);
 const DEGREES = 180 / Math.PI;
 
+/** Acts of a man on his own two feet. */
+const AFOOT: ReadonlySet<string> = new Set(['move', 'ready', 'watch', 'windup', 'feint', 'dejected']);
 /** Acts in which a foot may slide. */
 const GLIDING: ReadonlySet<string> = new Set(['down', 'blown', 'leap']);
 
@@ -68,6 +70,10 @@ export class Audit {
   readonly hands: Table = {};
   /** The raider's team mates: head height over standing height, degrees the face is off him, and the largest share of those standing in one clip. */
   readonly wait: Table = {};
+  /** Degrees the chest is bent forward over the hips of a man on his feet. */
+  readonly round: Table = {};
+  /** For each man and pace: seconds, clips begun, steps begun, and seconds with both feet clear of the mat. */
+  readonly gait: Record<string, { time: number; clips: number; steps: number; air: number }> = {};
   readonly worst: Record<string, Worst[]> = {};
   ticks = 0;
 
@@ -77,7 +83,7 @@ export class Audit {
   }
 
   watch(raid: RaidView, troupe: Choreographer, skels: readonly Skeleton[], label: string, range: Range) {
-    const n = skels.length, rot = skels.map(() => new Float32Array(BONES.length * 4)), world = skels.map(() => new Float32Array(BONES.length * 3)), was = skels.map(() => ({ x: 1e9, z: 0, act: '' })), joined = new Map<number, number>();
+    const n = skels.length, rot = skels.map(() => new Float32Array(BONES.length * 4)), world = skels.map(() => new Float32Array(BONES.length * 3)), was = skels.map(() => ({ x: 1e9, z: 0, act: '' })), joined = new Map<number, number>(), clip = skels.map(() => -1);
     const meat = skels.map((s, i) => flesh(troupe.actors[i].body.pose, s.height / 1.8));
     return (tick: number) => {
       this.ticks++;
@@ -108,6 +114,20 @@ export class Audit {
             const h = (arm + 2) * 3, s = arm * 3;
             add(this.behind, p.act, (at3[s] - at3[h]) * way[0] + (at3[s + 1] - at3[h + 1]) * way[1] + (at3[s + 2] - at3[h + 2]) * way[2]);
           }
+        }
+        if (p.onMat && AFOOT.has(p.act)) {
+          const bent = a.body.bow() * DEGREES;
+          add(this.round, p.act, bent);
+          this.note('round', bent, where);
+          if (p.act === 'move' && was[i].act === 'move' && dt > 0.004) {
+            const speed = Math.hypot(p.vx, p.vz), g = (this.gait[speed > 3 ? 'run' : speed > 0.3 ? 'walk' : 'stand'] ??= { time: 0, clips: 0, steps: 0, air: 0 });
+            const up = (['toeL', 'toeR'] as const).map((b) => { const k = at[b] * 3 + 1, floor = skels[i].rest[k] + 0.012; return [w[k] >= floor, o[k] >= floor]; });
+            g.time += dt;
+            if (a.clip.id !== clip[i]) g.clips++;
+            for (const [now, before] of up) if (now && !before) g.steps++;
+            if (up[0][0] && up[1][0]) g.air += dt;
+          }
+          clip[i] = a.clip.id;
         }
         if (p.onMat && Math.hypot(p.x - w0.x, p.z - w0.z) < 0.6) {
           let most = 0, which = '';

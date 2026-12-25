@@ -19,7 +19,7 @@ export interface Stance {
 
 /** How each kind of man waits, his own way and not a neighbour's. */
 export const STANCES: readonly Stance[] = [
-  { temper: 'locked', turns: { hips: [15, 0, 0], spine1: [5, 0, 0], neck: [-6, 0, 0], thighL: [-36, 10, 9], calfL: [30, 0, 0], thighR: [-32, -10, -9], calfR: [26, 0, 0] }, out: [14, 14], hands: ['hang', 'hang'], fist: 0.8 },
+  { temper: 'locked', turns: { hips: [3, 0, 0], spine1: [-2, 0, 0], thighL: [-13, 7, 9], calfL: [16, 0, 0], thighR: [-10, -7, -9], calfR: [13, 0, 0] }, out: [14, 14], hands: ['hang', 'hang'], fist: 0.8 },
   { temper: 'locked', turns: { hips: [34, 0, 0], spine1: [2, 0, 0], chest: [-6, 0, 0], neck: [-16, 0, 0], thighL: [-70, 14, 12], calfL: [56, 0, 0], thighR: [-66, -14, -12], calfR: [52, 0, 0] }, out: [16, 16], hands: ['thigh', 'thigh'], fist: 0.25 },
   { temper: 'serious', turns: { hips: [0, 4, 0], thighL: [-3, 4, 6], calfL: [5, 0, 0], thighR: [-4, -4, -6], calfR: [6, 0, 0] }, out: [12, 12], hands: ['under', 'fold'], fist: 0.3 },
   { temper: 'serious', turns: { hips: [2, -8, 0], chest: [0, 6, 0], thighL: [-12, 6, 7], calfL: [12, 0, 0], thighR: [4, -8, -6], calfR: [4, 0, 0] }, out: [10, 20], hands: ['hip', 'hip'], fist: 0.45 },

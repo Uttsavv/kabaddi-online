@@ -136,6 +136,19 @@ test('real raids: feet on the mat stay put in every act', () => {
   for (const [act, v] of Object.entries(most)) { const brief = act === 'tackle' || act === 'strike' || act === 'run' || act === 'entry'; under(`skate ${act}`, real.skate[act], brief ? 0.9 : 0.95, v, brief ? 10 : 30); }
 });
 
+test('real raids: nobody on his feet has a hunched back', () => {
+  for (const [act, list] of Object.entries(real.round)) under(`degrees the back is rounded in ${act}`, list, 0.99, 18);
+});
+
+test('real raids: men take whole steps and finish their moves', () => {
+  const most = { stand: { clips: 1.2, steps: 3.5, air: 0.2 }, walk: { clips: 2.6, steps: 4.8, air: 0.28 }, run: { clips: 4, steps: 6.8, air: 0.62 } };
+  for (const [pace, limit] of Object.entries(most)) {
+    const g = real.gait[pace];
+    assert.ok(g.time > 60, `${pace}: ${g.time} s`);
+    for (const k of ['clips', 'steps', 'air'] as const) assert.ok(g[k] / g.time < limit[k], `${pace}: ${k} ${(g[k] / g.time).toFixed(2)} a second, at most ${limit[k]}`);
+  }
+});
+
 test('real raids: no joint turns faster than a smear frame can carry', () => {
   for (const [act, list] of Object.entries(real.spin)) if (list.length > 300) under(`spin ${act}`, list, 0.995, 85);
 });

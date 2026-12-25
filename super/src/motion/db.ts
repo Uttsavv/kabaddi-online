@@ -64,6 +64,8 @@ export class MotionDb {
   /** Root velocity in the root frame, metres a second, and turn rate. */
   readonly vel: Float32Array;
   readonly contact: Uint8Array;
+  /** Where each foot is in the root frame, left then right. */
+  readonly toes: Float32Array;
   readonly clipOf: Uint16Array;
   readonly frames: number;
   readonly features: Float32Array;
@@ -140,7 +142,7 @@ export class MotionDb {
     }
 
     this.seatShoulders();
-    const toes = this.plantFeet();
+    const toes = this.toes = this.plantFeet();
     const loco = byAct.get('loco') ?? [];
     const kept = loco.map((c) => Math.max(0, c.n - 9));
     const half = kept.reduce((a, b) => a + b, 0);
