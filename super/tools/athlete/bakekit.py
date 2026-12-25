@@ -24,13 +24,12 @@ if __name__=='__main__':
     # -------------------------------------------------- kit
     o=comp(['jersey','shorts']); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; jer=idd==0; fr=N[...,2]>0; ax=np.abs(x); aa=lambda d,w=.0009:np.clip(.5+d/(2*w),0,1); mix=lambda c,k,q:c*(1-k[...,None])+np.asarray(q)*k[...,None]
     crease_=np.clip((~jer)*ss(.060,.030,ax)*ss(thigh[1]+.02,thigh[1]-.02,y)+jer*ss(.07,.03,np.linalg.norm(np.stack([ax-.185,(y-arm[1]+.075),z*.5],2),axis=2)),0,1); o['ao']=np.maximum(o['ao'],.45*crease_+.55*jer+.86*(~jer)); o['ts']*=(1-.8*crease_)[...,None]; o['cv']*=(1-crease_)*np.where(jer,1,.4)
-    fold=np.exp(np.clip(o['cv']/2.5e-4,-1.5,1.5)*.08)*(.70+.30*o['ao']); bias=fbm(P,9,3,3); seam=np.where(jer,np.abs(z-.03)+(ax<.1)*9,np.abs(z+.012)+(ax<.05)*9)
+    fold=np.exp(np.clip(o['cv']/2.5e-4,-1.5,1.5)*.16)*(.70+.30*o['ao']); bias=fbm(P,9,3,3); seam=np.where(jer,np.abs(z-.03)+(ax<.1)*9,np.abs(z+.012)+(ax<.05)*9)
     def shield(cx,cy,h):
         """crest: a shield with a pale rim and two chevrons"""
         u,v=(x-cx)/h,(y-cy)/h; w=.40*np.clip(1-np.clip(-v-.12,0,1)**1.5*3.2,0,1); d=np.minimum(w-np.abs(u),np.minimum(.5-v+.10*np.abs(u),v+.52))*h; k=(z>0); ch=np.zeros_like(x)
         for q in(.10,-.14): ch=np.maximum(ch,aa((.055-np.abs(v-q-.28*np.abs(u)+.03))*h)*aa((.27-np.abs(u))*h))
         return aa(d)*k,aa(d-.0032)*k,ch*k
-    def slashes(cx,cy,h,sg=1): u,v=(x-cx)*sg,(y-cy); return np.maximum(*[aa(.0021-np.abs(u-q-.35*v))*aa(h/2-np.abs(v)) for q in(-.0042,.0042)])
     yt,yb=neck[1]+.004,arm[1]-.085; t=np.clip((yt-y)/(yt-yb),0,1); rag=aa(.0015-np.abs(ax-(.072+.086*t**.75))*.85)*(y>yb)*(y<yt-.004)*jer
     INK=np.array([.016,.018,.026]); PALE=np.array([.76,.75,.72])
     SPONSOR=dict(ember='VAYUKA',volt='DHRUVA'); SLEEVE=dict(ember=np.array([.020,.019,.024]),volt=np.array([.012,.030,.115]))
@@ -54,7 +53,7 @@ if __name__=='__main__':
         for q,w_ in((.088,.0045),(.100,.0020)): col=mix(col,aa(w_-np.abs(ax-arm[0]-q))*jer,np.array([.95,.40,.04]) if ember else PALE)
         col=mix(col,words(SPONSOR[team],0,arm[1]-.232,.032)*jer*fr,PALE); col=mix(col,words(SPONSOR[team],arm[0]+.055,0,.011,sleeve_=True)*jer,PALE)
         cuff=(ax>arm[0]+.05)*jer; col=mix(col,cuff*aa(.0125-hd),trim); col=mix(col,cuff*aa(.0016-np.abs(hd-.0090)),PALE if ember else main); col=mix(col,(ax<arm[0]+.02)*(y<hem+.08)*jer*aa(.0012-np.abs(hd-.016)),main*.55); collar=(ax<.12)*(y>arm[1]-.07)*jer; col=mix(col,collar*aa(.0130-hd),trim); col=mix(col,collar*aa(.0016-np.abs(hd-.0095)),PALE if ember else main)
-        cy=arm[1]-.032; r_,i_,c_=shield(.078,cy,.052); col=mix(col,r_*jer,PALE); col=mix(col,i_*jer,INK); col=mix(col,i_*c_*jer,ac*1.05); col=mix(col,slashes(-.078,cy,.022)*jer*fr,INK if ember else PALE)
+        cy=arm[1]-.032; r_,i_,c_=shield(.078,cy,.052); col=mix(col,r_*jer,PALE); col=mix(col,i_*jer,INK); col=mix(col,i_*c_*jer,ac*1.05)
         # shorts
         cs=np.asarray(sh)*np.ones((S,S,1)); zz=z+.012
         for q in(-.0085,.0085): cs=mix(cs,aa(.0040-np.abs(zz-q))*(ax>.10),ac)

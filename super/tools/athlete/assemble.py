@@ -9,7 +9,7 @@ KIND=dict(skin=0,cloth=1,gear=2,eye=3,hair=4,mouth=5); PAGE=dict(head=0,body=1,k
 EXPR=dict(blink={'eyesClosed':1},
  focus={'browLowerer':.8,'lidTightener':.45,'cheekRaiser':.25,'noseWrinkler':.15,'lipPressor':.4},
  strain={'browLowerer':.7,'upperLidRaiser':.45,'lidTightener':.3,'cheekRaiser':.3,'upperLipRaiser':.75,'lipStretcher':.8,'lowerLipDepressor':1.,'noseWrinkler':.45,'nasolabialFurrow':.7,'jawDrop':.13},
- roar={'browLowerer':.75,'upperLidRaiser':.8,'noseWrinkler':.55,'upperLipRaiser':.8,'lipStretcher':.5,'nasolabialFurrow':1.,'lowerLipDepressor':.6,'cheekRaiser':.2,'jawDrop':1.15,'nostrilDilator':.8},
+ roar={'browLowerer':.75,'lidTightener':.5,'noseWrinkler':.55,'upperLipRaiser':.8,'lipStretcher':.5,'nasolabialFurrow':1.,'lowerLipDepressor':.6,'cheekRaiser':.9,'jawDrop':1.0,'nostrilDilator':.8},
  shock={'upperLidRaiser':1.,'innerBrowRaiser':1.,'outerBrowRaiser':.9,'jawDrop':.38,'lipStretcher':.2},
  smirk={'lipCornerPuller_L':1.,'dimpler_L':.7,'cheekRaiser_L':.4,'lidTightener':.35,'outerBrowRaiser_R':.7,'browLowerer_L':.4},
  grin={'lipCornerPuller':1.05,'cheekRaiser':.65,'upperLipRaiser':.35,'lowerLipDepressor':.35,'dimpler':.3,'jawDrop':.10,'nasolabialFurrow':.4})
@@ -125,7 +125,7 @@ part('teeth','mouth','gear',np.concatenate([q(0),q(30)]),tuv,tp,np.concatenate([
 leg=lambda q:WS[:,[BI[n+q] for n in('thigh','calf','foot')]].sum(1)
 own=np.where(leg('L')+leg('R')>.02,leg('L')-leg('R'),XR[:,0]) # touching thighs overlap at the middle, so a side is told by the bones
 src=[]
-LONG,SLIM,INNER,FOLDS,LOOSE,NIP,WAIST=.022,.10,.12,.45,.003,.07,j('thighL')[1]+.135 # how much longer the legs of the shorts are than they fell, how much closer, and closer still where the thighs meet, and how far and where the shirt is taken in
+LONG,SLIM,INNER,FOLDS,LOOSE,NIP,WAIST=.022,.10,.12,.80,.0030,.11,j('thighL')[1]+.135 # how much longer the legs of the shorts are than they fell, how much closer, and closer still where the thighs meet, and how far and where the shirt is taken in
 def under(Q,ok,body=None):
     """weights of the body right under each point, since smoothing a rim slides it along the limb"""
     from scipy.spatial import cKDTree
@@ -170,7 +170,7 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
         ge[b]=smooth_rim(pushout(ge[b],m.F,stand(B[b]['X'],WS,b),F0,.0085 if nme=='shorts' else .003,sm=1),m.F,25,2)
         if nme=='jersey': low=ss(TOP+.04,TOP,y)[:,None]; ge[b]=ge[b]+(pushout(ge[b],m.F,*worn[b],.006,sm=1)-ge[b])*low
     if nme=='shorts': worn={b:(ge[b],m.F) for b in BUILDN}
-    if nme=='shorts': tuck=ss(HEM+.012,HEM+.045,y); ge={b:q-vnorm(q,m.F)*(.014*tuck)[:,None] for b,q in ge.items()}; shapes=shapes*(1-tuck)[None,:,None] # what the shirt hides stays clear of it
+    if nme=='shorts': tuck=ss(HEM+.012,HEM+.045,y); ge={b:q-vnorm(q,m.F)*(.022*tuck)[:,None] for b,q in ge.items()}; shapes=shapes*(1-tuck)[None,:,None] # what the shirt hides stays clear of it
     ge={b:stand(ge[b],Wg,b,True) for b in BUILDN}
     if nme=='jersey': near=ss(.13,.17,np.abs(x))[:,None]; ge={b:q+(iron(q,m.F)-q)*near for b,q in ge.items()}
     ge={b:smooth_rim(q,m.F,12,1) for b,q in ge.items()}
@@ -198,12 +198,12 @@ def foff(name,X,N):
     if name=='elbowpad': f=ss(-.1,-.75,N[:,2]); q=np.abs(X[:,0]-el[0])/.068; return .0034+.0045*f*ss(1.0,.5,q)
     if name=='wrist': return .0035+0*X[:,0]
     if name=='sock': return .0028+0*X[:,0]
-    if name=='tights': return .0010+.0036*ss(hipY-.155,hipY-.182,X[:,1])
+    if name=='tights': return .0010+.0036*ss(LEG-LONG-.012,LEG-LONG-.045,X[:,1])
 hipY=j('thighL')[1]
 # name, field, smoothing, subdivision, seam, wearers on the left and on the right
 GEAR=[('kneepad',lambda X:np.minimum(.125-np.abs(X[:,1]-kn[1]+.012),lim(X)+.02),12,1,seam2(0,kn[2]-.005),*PADS['kneepad']),
  ('elbowpad',lambda X:.088-np.abs(X[:,0]-el[0]),10,1,seam2(0,el[2]),*PADS['elbowpad']),
- ('wrist',lambda X:.034-np.abs(X[:,0]-(wr[0]-.052)),8,1,seam2(0,wr[2]),ALL,ALL),
+ ('wrist',lambda X:.034-np.abs(X[:,0]-(wr[0]-.052)),8,1,seam2(0,wr[2]),pick('arjun kiran sanjay rohit vivek aman imran lakshay'),pick('arjun manoj rohit yash tej aman omkar')),
  ('sock',lambda X:np.minimum(np.minimum(sockY-X[:,1],X[:,1]-(an_[1]-.024)),lim(X)+.02),10,1,seam2(0,an_[2]-.01),ALL,ALL),
  ('tights',lambda X:np.minimum(np.minimum(X[:,1]-(hipY-.300),hipY-.150-X[:,1]),lim(X)+.02),10,1,seam2(0,kn[2]-.01),ALL,ALL)]
 glist=[]
