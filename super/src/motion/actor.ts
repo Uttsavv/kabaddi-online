@@ -1518,8 +1518,8 @@ export class Actor {
         if (near < least && dy < 0) ay = b.p[t * 3 + 1] - Math.sqrt(Math.max(dy * dy, least * least - flat * flat));
         if (flat > most) { this.foot[e * 3] -= px * (1 - most / flat); this.foot[e * 3 + 2] -= pz * (1 - most / flat); ax = b.p[t * 3] + (px * most) / flat; az = b.p[t * 3 + 2] + (pz * most) / flat; }
       }
-      const raise = Math.max(this.nerve.heel[e], this.push[e]);
-      if (raise > 0.01 && this.foot[e * 3 + 1] < b.toe + 0.02) {
+      const raise = this.foot[e * 3 + 1] < b.toe + 0.02 ? Math.max(this.nerve.heel[e], this.push[e]) : 0;
+      if (raise > 0.01) {
         const l = Math.hypot(v0[0], v0[2]) || 1;
         qaxis(q0, 0, v0[2] / l, 0, -v0[0] / l, raise);
         qmul(b.g, a * 4, q0, 0, b.g, a * 4);
