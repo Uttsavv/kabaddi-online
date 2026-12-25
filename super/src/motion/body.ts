@@ -115,6 +115,32 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
     }
   }
 
+  /** Radians the chest is bent forward over the hips. */
+  bow(): number {
+    qdiv(q1, 0, this.g, 0, this.g, J.chest * 4);
+    qrot(v0, 0, q1, 0, 0, 1, 0);
+    return Math.atan2(v0[2], v0[1]);
+  }
+
+  /** A man on his feet hinges at the hips and holds his back flat: most of what would round his spine tips the pelvis instead. */
+  hinge(share: number) {
+    const { g, p } = this;
+    const over = (this.bow() - FLAT) * (1 - ROUNDS) * share * smooth(1 - 2 * (g[0] * g[0] + g[2] * g[2]), 0.3, 0.7);
+    if (over < 1e-3) return;
+    qrot(v0, 0, g, 0, 1, 0, 0);
+    const x = v0[0], y = v0[1], z = v0[2], a = J.thighL * 3, b = J.thighR * 3, m = [0, 1, 2].map((k) => (p[a + k] + p[b + k]) / 2);
+    qaxis(q0, 0, x, y, z, -over);
+    this.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, x, y, z, over * TIPS);
+    for (let i = 0; i < J.thighL; i++) {
+      qmul(g, i * 4, q0, 0, g, i * 4);
+      qrot(v0, 0, q0, 0, p[i * 3] - m[0], p[i * 3 + 1] - m[1], p[i * 3 + 2] - m[2]);
+      for (let k = 0; k < 3; k++) p[i * 3 + k] = m[k] + v0[k];
+    }
+    qaxis(q0, 0, x, y, z, over * (1 - TIPS));
+    this.swing(J.head, J.clavL, q0);
+  }
+
   shift(from: number, end: number, x: number, y: number, z: number) {
     for (let i = from; i < end; i++) { this.p[i * 3] += x; this.p[i * 3 + 1] += y; this.p[i * 3 + 2] += z; }
   }
@@ -133,7 +159,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
       const k = raw / (Math.hypot(dx, dy, dz) || 1e-6);
       dx *= k; dy *= k; dz *= k;
     }
-    let d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.24, (l1 + l2) * reach);
+    let d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.27, (l1 + l2) * reach);
     if (a >= J.thighL) { const L = (l1 + l2) * reach, s = L * 0.03; if (raw > L - s) d = L - s * Math.exp(-(raw - (L - s)) / s); }
     dx /= raw; dy /= raw; dz /= raw;
     let bx = p[b * 3] - ax, by = p[b * 3 + 1] - ay, bz = p[b * 3 + 2] - az;
@@ -560,6 +586,8 @@ const DEG = Math.PI / 180;
 /** How far past the capture a joint may turn. */
 const SLACK = 9 * DEG;
 const GIVE = 4 * DEG;
+/** How far a back bends before the hips take over, the share of any more it still rounds by, and the share the pelvis tips by. */
+const FLAT = 1 * DEG, ROUNDS = 0.15, TIPS = 0.7;
 const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
 /** The limbs before the collar bones moved and they were put clear of one another, which is what the next frame goes on from. */
 const bareG = new Float64Array(JOINTS * 4), bareP = new Float64Array(JOINTS * 3);
