@@ -29,7 +29,7 @@ try {
       let frames = 0;
       const known = new Set(stage.renderer.info.programs.map((p) => p.cacheKey));
       for (let raid = 0; raid < 4; raid++) {
-        g.start('play');
+        g.start();
         for (let t = 0; t < 900 && g.raid.view.phase !== 'over'; t++) {
           g.advance(1, false);
           for (const e of g.raid.events) seen.add(e.kind);
