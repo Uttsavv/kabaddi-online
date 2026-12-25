@@ -168,18 +168,9 @@ impl Sim {
         w.seen[w.seen_at as usize] = g;
     }
 
-    fn teammate_act(&mut self, i: usize, dt: f32) {
-        let p = &mut self.p[i];
-        if p.act == Act::Bench {
-            return;
-        }
-        p.act_t += dt;
-        slide_to_rest(p, 20.0, dt);
-        p.pos += p.vel * dt;
-    }
-
     fn bodies(&mut self) {
         self.shove_apart();
+        self.chain_catch();
         self.stand_clear();
         self.stand_beside();
         self.make_room();
@@ -321,27 +312,32 @@ impl Sim {
         if let Some(i) = caught
             && self.phase == Phase::Raid
         {
-            let kind = self.choose_tackle(i);
-            let p = &mut self.p[i];
-            let waiting = p.act == Act::Move;
-            if waiting {
-                p.tackle = kind;
-            }
-            p.dir = p.facing();
-            p.vel = V2::ZERO;
-            p.live = true;
-            p.sham = false;
-            p.start(Act::Tackle, T.hold(kind).active, 0.0);
-            p.clasp = if waiting { T.walk_in_ticks } else { T.clasp_ticks };
-            if waiting {
-                let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: self.raider as i8, tackle: kind, pos: self.p[i].pos, ..Event::default() };
-                self.emit(e);
-            }
+            self.walk_into(i);
         } else if let Some(i) = brushed
             && self.phase == Phase::Raid
         {
             let limb = self.limb_for(i);
             self.tag(i, 0.15, limb);
+        }
+    }
+
+    /// The raider runs into defender `i`, who closes his arms on him.
+    pub(crate) fn walk_into(&mut self, i: usize) {
+        let kind = self.choose_tackle(i);
+        let p = &mut self.p[i];
+        let waiting = p.act == Act::Move;
+        if waiting {
+            p.tackle = kind;
+        }
+        p.dir = p.facing();
+        p.vel = V2::ZERO;
+        p.live = true;
+        p.sham = false;
+        p.start(Act::Tackle, T.hold(kind).active, 0.0);
+        p.clasp = if waiting { T.walk_in_ticks } else { T.clasp_ticks };
+        if waiting {
+            let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: self.raider as i8, tackle: kind, pos: self.p[i].pos, ..Event::default() };
+            self.emit(e);
         }
     }
 

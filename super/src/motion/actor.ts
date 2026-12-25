@@ -10,6 +10,11 @@ import type { Role } from './pile.ts';
 import { clamp, damp, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
 
 const FPS = 30;
+/** Metres a second below which a waiting man is standing. */
+const STROLL = 0.35;
+/** How often a man on his toes claps his team mate on. */
+const CLAPS = 0.4;
+const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
 const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['low', 'flat'], thigh: ['low', 'flat'], waist: ['mid'], block: ['high'], dash: ['flat'] };
 /** The take in which both feet leave the mat. */
@@ -22,7 +27,7 @@ const SPRAWL: ReadonlySet<string> = new Set(['low', 'flat']);
 const SHORT = 0.27;
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts in which a foot is only planted once it has slowed down. */
-const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected']);
+const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'watch']);
 /** Acts whose arms may whip. */
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
 /** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
@@ -30,7 +35,7 @@ const FELT = 0.06;
 /** Reaches for the line in a second while he is held down. */
 const CLAW = 1.45;
 /** Acts in which a man gives way to a body he runs into. */
-const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
+const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'watch', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
 /** Metres a second he gives for each metre of overlap. */
 const GIVE = 14;
 
@@ -289,7 +294,7 @@ export class Actor {
     const watched = p.raider ? undefined : others.find((o) => raid.players[o.index]?.raider)?.nerve;
     this.nerve.update(raid, p, watched, dt, Math.hypot(p.vx, p.vz));
     this.frights(raid, p, dt);
-    this.advance(raid, p, dt);
+    this.advance(raid, p, others, dt);
 
     this.db.sample(this.clip, this.time, this.mirror, this.want, this.wantHips);
     this.blendOverlay(dt);
@@ -450,6 +455,9 @@ export class Actor {
         break;
       case 'rise': this.lie('rise', this.supine()); break;
       case 'pinned': this.lie('pinned', false); break;
+      case 'watch':
+        if (speed > STROLL) this.searchIn = 0; else this.standEasy(p.intent, others);
+        break;
       default: {
         if (p.act === 'dejected' && speed > 0.3) { this.searchIn = 0; break; }
         const c = this.pick(p.act, () => 0);
@@ -508,7 +516,20 @@ export class Actor {
     this.play(c, 0, act === 'rise' ? 0.1 : 0.14);
   }
 
-  private locomotion(p: PlayerView, dt: number, sad: boolean) {
+  /** Which way he waits: at his ease while nothing happens, on his toes or clapping when it does, and not like the man beside him. */
+  private standEasy(keen: number, others: readonly Actor[]) {
+    this.tense = keen > (this.tense ? 0.35 : 0.55);
+    const same = (k: Clip) => others.reduce((n, o) => n + (o !== this && o.act === 'watch' && o.clip === k ? 1.5 : 0), 0);
+    const c = this.pick(!this.tense ? 'bench' : this.rng.next() < CLAPS ? 'celebrate' : 'ready', (k) => same(k) + (k.act === 'celebrate' && k.style !== 'clap' ? 50 : 0));
+    this.play(c, this.rng.range(0, c.n * 0.6), 0.22);
+    this.easeIn = this.rng.range(3.5, 8);
+  }
+  private tense = false;
+  /** Seconds before he shifts into another way of standing. */
+  private easeIn = 0;
+
+  private locomotion(p: PlayerView, dt: number, gait: 'guard' | 'sad' | 'walk') {
+    const sad = gait === 'sad', walk = gait === 'walk';
     const db = this.db, s = Math.sin(this.theta), c = Math.cos(this.theta);
     const vx = p.vx + this.strayX, vz = p.vz + this.strayZ, lvx = vx * c - vz * s, lvz = vx * s + vz * c, speed = Math.hypot(lvx, lvz);
     const lax = this.ax * c - this.az * s, laz = this.ax * s + this.az * c;
@@ -543,10 +564,10 @@ export class Actor {
         query[18 + o] = wx * c - wz * s; query[19 + o] = clamp((this.foot[o + 1] - this.footBefore[o + 1]) * d, -4, 4); query[20 + o] = wx * s + wz * c;
       }
       const tense = Math.max(this.nerve.tension, p.raider ? 0.2 : 0.4 + p.intent * 0.5);
-      query[24] = lerp(sad ? 0.95 : lerp(0.86, 0.7, tense), 0.86, smooth(speed, 1.8, 5));
-      query[25] = sad ? 0.1 : lerp(lerp(0.36, 0.58, tense), 0.42, smooth(speed, 1.8, 5));
+      query[24] = lerp(sad || walk ? 0.95 : lerp(0.86, 0.7, tense), 0.86, smooth(speed, 1.8, 5));
+      query[25] = sad || walk ? 0.1 : lerp(lerp(0.36, 0.58, tense), 0.42, smooth(speed, 1.8, 5));
       for (let d = 0; d < DIMS; d++) query[d] *= db.scale[d];
-      if (sad) { bias.fill(Infinity); bias[6] = 0; } else {
+      if (sad) { bias.fill(Infinity); bias[6] = 0; } else if (walk) { bias.fill(Infinity); bias[WALK] = 0; } else {
         bias[0] = speed < 1.2 ? 1.2 : 0; bias[1] = 0; bias[2] = p.raider ? 0.35 : -0.6; bias[3] = speed < 0.5 ? -0.5 : 0;
         bias[4] = p.raider ? 0.3 : 0; bias[5] = p.raider ? 0 : 0.5; bias[6] = Infinity;
         const t = this.nerve.tension * (1 - smooth(speed, 2, 4));
@@ -576,15 +597,21 @@ export class Actor {
     this.facing = this.theta;
   }
 
-  private advance(raid: RaidView, p: PlayerView, dt: number) {
+  private advance(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const c = this.clip, t = p.actTime, speed = Math.hypot(p.vx, p.vz);
     switch (p.act) {
-      case 'move': case 'feint': this.locomotion(p, dt, false); return;
+      case 'move': case 'feint': this.locomotion(p, dt, 'guard'); return;
+      case 'watch':
+        if (speed > (this.clip.act === 'loco' ? STROLL * 0.6 : STROLL)) { this.locomotion(p, dt, 'walk'); return; }
+        this.easeIn -= dt;
+        if (this.clip.act === 'loco' || this.easeIn <= 0 || this.tense !== p.intent > (this.tense ? 0.35 : 0.55)) this.standEasy(p.intent, others);
+        this.settle(dt); this.cycle(dt); this.facing = this.theta;
+        return;
       case 'windup':
-        if (speed > 0.6 || this.clip.act === 'loco') { this.locomotion(p, dt, false); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
+        if (speed > 0.6 || this.clip.act === 'loco') { this.locomotion(p, dt, 'guard'); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
         this.settle(dt); this.cycle(dt, 1); this.overlayTime = this.time; return;
       case 'dejected':
-        if (speed > 0.3 || this.clip.act === 'loco') { this.locomotion(p, dt, true); return; }
+        if (speed > 0.3 || this.clip.act === 'loco') { this.locomotion(p, dt, 'sad'); return; }
         this.settle(dt); this.cycle(dt); return;
       case 'strike': {
         this.settle(dt);
@@ -1611,7 +1638,7 @@ export class Actor {
   private look(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const b = this.body, head = J.head * 3;
     this.lookFor -= dt;
-    const busy = p.act === 'dodge' && this.clip.style === 'spin' || p.act === 'awaken' || p.act === 'celebrate' || p.act === 'dejected' || p.act === 'bench' || (p.act === 'whiff' && SPRAWL.has(this.clip.style));
+    const busy = p.act === 'dodge' && this.clip.style === 'spin' || p.act === 'awaken' || p.act === 'celebrate' || p.act === 'dejected' || (p.act === 'whiff' && SPRAWL.has(this.clip.style));
     let tx = 0, ty = 0, tz = 0, some = false;
     if (p.raider) {
       if (p.act === 'strike' && p.target >= 0) { this.lookAt = p.target; this.lookFor = 0.25; }
@@ -1630,7 +1657,7 @@ export class Actor {
         this.lookFor = this.rng.range(0.28, 0.75);
       }
       if (this.lookAt >= 0) { const o = others[this.lookAt].body.p; tx = o[head]; ty = o[head + 1] - 0.15; tz = o[head + 2]; some = true; }
-    } else if (raid.players[p.id]?.side !== raid.raidingSide) {
+    } else {
       for (const o of raid.players) if (o.raider && o.id < others.length) { const q = others[o.id].body.p; tx = q[J.chest * 3]; ty = q[J.chest * 3 + 1] + 0.1; tz = q[J.chest * 3 + 2]; some = true; }
     }
     this.gazing = some && !busy;

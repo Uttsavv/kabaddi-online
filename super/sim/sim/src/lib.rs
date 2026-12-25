@@ -3,10 +3,12 @@
 #![cfg_attr(feature = "lab", deny(unsafe_code))]
 
 pub mod abi;
+mod chain;
 mod defender;
 pub mod kinds;
 #[cfg(feature = "lab")]
 pub mod lab;
+mod mates;
 pub mod math;
 mod pile;
 mod pilot;

@@ -17,6 +17,7 @@ wire! {
         pub nerve: f32,
         pub angle: f32,
         pub post: V2,
+        pub place: V2,
         pub row: f32,
         pub settled: bool,
         pub stick: V2,
@@ -117,6 +118,8 @@ wire! {
         pub quiet: f32,
         pub guard: Guard,
         pub thin: f32,
+        pub pairs: [i8; 7],
+        pub apart: [f32; 7],
     }
 
     pub struct Config {
@@ -200,7 +203,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0003;
+const VERSION: u32 = 0x5355_0004;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {

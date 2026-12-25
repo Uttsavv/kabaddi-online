@@ -1231,3 +1231,120 @@ fn a_person_who_holds_the_raider_gets_help() {
     }
     assert!(holds > 200 && alone * 100 < holds * 28, "{alone} of {holds}");
 }
+
+#[test]
+fn defenders_work_in_linked_pairs() {
+    let (mut free, mut paired, mut apart, mut crowded) = (0u32, 0u32, 0.0f32, 0u32);
+    for seed in 0..12 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid || s.r().act == Act::Struggle {
+                continue;
+            }
+            for i in s.defenders().filter(|&i| s.p[i].active()) {
+                free += 1;
+                let Some(j) = s.linked(i) else {
+                    continue;
+                };
+                assert_eq!(s.linked(j), Some(i));
+                assert!(!s.p[i].touched && matches!(s.p[i].act, Act::Move | Act::Ready), "{:?}", s.p[i].act);
+                let d = (s.p[i].pos - s.p[j].pos).len();
+                paired += 1;
+                apart += d;
+                crowded += (d < 0.8) as u32;
+            }
+        }
+    }
+    let (share, apart, crowded) = (paired as f32 / free as f32, apart / paired as f32, crowded as f32 / paired as f32);
+    assert!(share > 0.4, "linked {share}");
+    assert!((1.0..1.35).contains(&apart), "{apart} m");
+    assert!(crowded < 0.05, "crowded {crowded}");
+}
+
+/// A raider on his way home at `speed` with a linked pair, 7 and 8, across his path.
+fn into_the_chain(speed: f32, evade: bool) -> Sim {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    for i in 9..14 {
+        put(&mut s, i, v2(6.0, i as f32 * 0.8 - 9.5));
+    }
+    put(&mut s, 0, v2(3.4, 0.0));
+    s.w.tags = 1;
+    s.w.p[0].vel = v2(-speed, 0.0);
+    for (i, z) in [(7, -0.62), (8, 0.62)] {
+        put(&mut s, i, v2(2.0, z));
+        s.w.p[i].yaw = 0.0;
+        s.w.p[i].brain.nerve = 1.0;
+        s.w.squad.pairs[i - 7] = if i == 7 { 1 } else { 0 };
+    }
+    let mut hands = STILL;
+    for t in 0..50 {
+        hands[0] = Some(Input { stick: v2(-1.0, 0.0), evade: evade && t == 6, ..Input::default() });
+        s.step(&hands);
+        if s.r().act == Act::Struggle {
+            break;
+        }
+    }
+    s
+}
+
+#[test]
+fn joined_arms_stop_a_runner_but_not_one_who_goes_over_or_under() {
+    assert_eq!(into_the_chain(6.0, false).r().act, Act::Struggle);
+    let over = into_the_chain(6.0, true);
+    assert!(over.r().act != Act::Struggle && over.r().pos.x < 1.4, "{:?} at {}", over.r().act, over.r().pos.x);
+    assert_eq!(over.linked(7), None);
+}
+
+#[test]
+fn the_raiders_men_watch_him_from_their_own_half_and_do_not_stand_still() {
+    let (mut frames, mut away, mut close) = (0u32, 0u32, 0u32);
+    for seed in 0..12 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        let mut walked = [0.0f32; PLAYERS];
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid {
+                walked = [0.0; PLAYERS];
+                continue;
+            }
+            let side = s.raiding as usize * TEAM;
+            let mates: Vec<usize> = (side..side + TEAM).filter(|&i| s.p[i].on_mat && !s.p[i].raider).collect();
+            for &i in &mates {
+                let p = &s.p[i];
+                assert_eq!(p.act, Act::Watch);
+                assert!(p.pos.x < -0.5 && p.pos.x > -T.court.half_length && p.pos.z.abs() < T.court.half_width - T.court.lobby, "{:?}", p.pos);
+                assert!(p.vel.len() < 3.2, "{} m/s", p.vel.len());
+                walked[i] += p.vel.len() * TICK;
+                frames += 1;
+                away += (wrap((s.r().pos - p.pos).yaw() - p.yaw).abs() > 0.8) as u32;
+                close += mates.iter().any(|&j| j != i && (s.p[j].pos - p.pos).len() < 0.7) as u32;
+            }
+            if s.time > 7.0 && s.time - TICK < 7.0 && mates.len() > 3 {
+                assert!(mates.iter().any(|&i| walked[i] > 0.5), "seed {seed}: {walked:?}");
+            }
+        }
+    }
+    assert!(away * 50 < frames && close * 50 < frames, "{away} looked away and {close} crowded of {frames}");
+}
+
+#[test]
+fn the_score_and_the_empties_choose_the_set_up() {
+    let guard = |defending: u8, raiding: u8, empties: u8, raid_no: u8| {
+        let mut s = Sim::new(Config { raids: 30, ..config(3, Mode::Match, 7) });
+        s.w.raid_no = raid_no;
+        // The second raid of the pair is the other side's, so side 0 defends it.
+        s.w.score = [defending, raiding];
+        s.w.empties = [0, empties];
+        while s.raiding == 0 {
+            s.w.score = [defending, raiding];
+            s.w.empties[1] = empties;
+            s.step(&STILL);
+        }
+        s.squad.guard
+    };
+    assert_eq!(guard(10, 10, 2, 5), Guard::Deep);
+    assert_eq!(guard(30, 10, 0, 26), Guard::Deep);
+    assert_eq!(guard(10, 30, 0, 26), Guard::High);
+}

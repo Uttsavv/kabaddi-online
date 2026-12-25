@@ -58,6 +58,10 @@ export class Audit {
   readonly piled: Table = {};
   /** Hips of the men holding him, once he is down. */
   readonly hung: Table = {};
+  /** Metres between the wrists of men who are linked. */
+  readonly hands: Table = {};
+  /** The raider's team mates: head height over standing height, degrees the face is off him, and the largest share of them in one clip. */
+  readonly wait: Table = {};
   readonly worst: Record<string, Worst[]> = {};
   ticks = 0;
 
@@ -134,6 +138,22 @@ export class Audit {
         }
         rot[i].set(pose.rot); o.set(w); w0.x = p.x; w0.z = p.z; w0.act = p.act;
       }
+      if (raid.phase === 'raid' && tick % 3 === 0) {
+        const r = raid.players.find((x) => x.raider)!, clips = new Map<number, number>(), mates = raid.players.filter((p) => p.act === 'watch');
+        for (const p of raid.players) if ((p.mate ?? -1) > p.id) {
+          const at3 = (i: number, b: Bone) => { const w = troupe.actors[i].body.pose.world, k = at[b] * 3; return [w[k], w[k + 1], w[k + 2]] as const; }, sides = ['handL', 'handR'] as const;
+          add(this.hands, 'linked', Math.min(...sides.flatMap((e) => sides.map((f) => { const u = at3(p.id, e), v = at3(p.mate!, f); return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); }))));
+        }
+        for (const p of mates) {
+          const a = troupe.actors[p.id], w = a.body.pose.world, h = at.head * 3;
+          qrot(way, 0, a.body.g, J.head * 4, 0, 0, 1);
+          const off = Math.abs(Math.atan2(way[0], way[2]) - Math.atan2(r.x - w[h], r.z - w[h + 2])) * DEGREES;
+          add(this.wait, 'height', w[h + 1] / skels[p.id].rest[h + 1]);
+          add(this.wait, 'look', Math.min(off, 360 - off));
+          clips.set(a.clip.id, (clips.get(a.clip.id) ?? 0) + 1);
+        }
+        if (mates.length > 3) add(this.wait, 'alike', Math.max(...clips.values()) / mates.length);
+      }
       const held = raid.players.filter((p) => p.act === 'struggle' || p.act === 'pinned'), holders = raid.players.filter((p) => p.act === 'hold' && p.actTime > 0.2);
       if (held.length && held[0].actTime > 0.15) {
         const w = troupe.actors[held[0].id].body.pose.world, side = raid.raidingSide === 0 ? 1 : -1, far = Math.max(...REACHES.map((b) => -w[at[b] * 3] * side));
@@ -178,6 +198,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }

@@ -93,7 +93,12 @@ impl Sim {
                 (_, false, _) => (v2((1.4 + k as f32 * 0.8) * if attack { -1.0 } else { 1.0 }, 6.4), -PI * 0.5),
             };
             p.brain.post = p.pos;
-            p.go(if here { Act::Ready } else { Act::Bench });
+            p.brain.place = p.pos;
+            p.go(match (here, attack && !raids) {
+                (false, _) => Act::Bench,
+                (_, true) => Act::Watch,
+                _ => Act::Ready,
+            });
             p.brain.nerve = T.person(p.temper).nerve;
             w.p[i] = p;
         }
@@ -162,7 +167,7 @@ impl Sim {
     /// The man who made the catch gets up to enjoy it; those who joined him stay on the raider.
     fn tackler_up(&mut self) {
         let on = self.defenders().filter(|&i| self.p[i].act == Act::Hold);
-        if let Some(i) = on.max_by(|&a, &b| self.p[a].act_t.total_cmp(&self.p[b].act_t)) {
+        if let Some(i) = on.min_by(|&a, &b| self.p[b].act_t.total_cmp(&self.p[a].act_t)) {
             self.p[i].start(Act::Rise, T.rise_time, 0.0);
         }
     }

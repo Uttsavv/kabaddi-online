@@ -6,7 +6,7 @@ codes! {
         Move = "move", Feint = "feint", Strike = "strike", Dodge = "dodge", Leap = "leap",
         Struggle = "struggle", Burst = "burst", Windup = "windup", Tackle = "tackle", Whiff = "whiff", Hold = "hold",
         Blown = "blown", Stagger = "stagger", Down = "down", Rise = "rise", Pinned = "pinned", Awaken = "awaken",
-        Celebrate = "celebrate", Dejected = "dejected", Ready = "ready", Bench = "bench",
+        Celebrate = "celebrate", Dejected = "dejected", Ready = "ready", Bench = "bench", Watch = "watch",
     }
     pub enum Limb { HandL = "handL", HandR = "handR", FootL = "footL", FootR = "footR" }
     pub enum TackleKind { Ankle = "ankle", Thigh = "thigh", Waist = "waist", Block = "block", Dash = "dash" }

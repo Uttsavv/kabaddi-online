@@ -65,7 +65,7 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "mark" => out_w.mark,
 });
 
-fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {
+fields!(PLAYER, PLAYER_LEN, player(p: &Player, mate: i8, f: Frame) {
     "id" => p.id,
     "side" => p.side,
     "slot" => p.slot,
@@ -97,6 +97,7 @@ fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {
     "touched" => flag(p.touched),
     "bit" => flag(p.bit),
     "live" => flag(p.live),
+    "mate" => mate,
 });
 
 fields!(EVENT, EVENT_LEN, event(e: &Event, f: Frame) {
@@ -127,7 +128,7 @@ pub fn write(s: &Sim, out: &mut [f32; VIEW_LEN]) {
     let f = if s.raiding == 1 { Frame { m: -1.0, turn: PI } } else { Frame { m: 1.0, turn: 0.0 } };
     head(out, s, f);
     for (i, p) in s.p.iter().enumerate() {
-        player(&mut out[PLAYERS_AT + i * PLAYER_LEN..], p, f);
+        player(&mut out[PLAYERS_AT + i * PLAYER_LEN..], p, s.linked(i).map_or(NOBODY, |j| j as i8), f);
     }
     out[EVENTS_AT] = s.event_count as f32;
     for (i, e) in s.events[..s.event_count].iter().enumerate() {

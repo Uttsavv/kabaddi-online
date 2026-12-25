@@ -11,7 +11,7 @@ export const TICK = 1 / 60;
 export const ACTS = [
   'move', 'feint', 'strike', 'dodge', 'leap', 'struggle', 'burst',
   'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise',
-  'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench',
+  'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench', 'watch',
 ] as const;
 export type Act = (typeof ACTS)[number];
 
@@ -33,6 +33,8 @@ export interface PlayerView {
   onMat: boolean;
   /** Has been touched, so is out if the raider gets home. */
   touched: boolean;
+  /** The team mate whose hand he holds in the chain, or -1. */
+  mate?: number;
   x: number;
   y: number;
   z: number;
