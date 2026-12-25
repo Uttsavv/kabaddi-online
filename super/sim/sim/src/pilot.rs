@@ -31,7 +31,15 @@ impl Sim {
         let want = self.w.rng.range(c.greed[0], c.greed[1]);
         let weave = self.w.rng.range(0.0, TAU);
         let bait_t = self.w.rng.range(c.wait[0], c.wait[1]);
-        self.pilot = Pilot { want: libm::roundf(want) as u8, watch: NOBODY, prey: NOBODY, weave, bait_t, glance_t: 1.0, ..Pilot::default() };
+        let lead = self.score[self.raiding as usize] as i32 - self.score[1 - self.raiding as usize] as i32;
+        let late = self.config.mode == Mode::Match && self.raid_no + T.late_raids > self.raids();
+        // Ahead near the end one touch is plenty; behind, it is not. On a do-or-die raid he may not come home with nothing.
+        let want = match (late, lead) {
+            (true, 4..) => want.min(1.0),
+            (true, ..=-4) => want + 1.0,
+            _ => want,
+        };
+        self.pilot = Pilot { want: libm::roundf(want).max(self.do_or_die as u8 as f32) as u8, watch: NOBODY, prey: NOBODY, weave, bait_t, glance_t: 1.0, ..Pilot::default() };
     }
 
     /// What a hand on the stick makes of the pilot's mind: it turns quickly, never in one frame.
@@ -67,14 +75,16 @@ impl Sim {
         let mut input = Input::default();
         let trip = r.pos.x.max(0.0) / 5.0 + c.margin;
         let safe = self.active() == 0;
+        let owed = self.do_or_die && self.tags == 0 && !self.bonus;
         let enough = self.tags >= self.pilot.want || self.tags > 3 && steady && self.danger > 0.85 && self.phantom == 0;
-        self.pilot.home = self.pilot.home || enough || safe || self.breath < trip;
+        self.pilot.home = self.pilot.home || enough || safe || self.breath < trip && !owed;
         let home = self.pilot.home;
 
         if self.awaken_now(steady) {
             input.awaken = !r.was_awaken;
         }
 
+        let chain = self.chain_across(r.vel * T.chain_sight);
         // Watch the soonest tackle, decide once whether this one is seen, then time the dodge.
         if let Some(t) = self.incoming() {
             let d = self.p[t.from];
@@ -93,8 +103,23 @@ impl Sim {
                 input.stick = if home { HOME } else { V2::ZERO };
                 return input;
             }
-        } else {
+        } else if chain.is_none() {
             self.pilot.watch = NOBODY;
+        }
+
+        // Joined arms in his way: he ducks or leaps through them if he sees it in time and has the legs.
+        if let Some(pair) = chain {
+            let new = self.pilot.watch != pair.0 as i8;
+            if new {
+                let respond = self.w.rng.chance(c.respond);
+                self.pilot.watch = pair.0 as i8;
+                self.pilot.respond = respond;
+            }
+            if self.pilot.respond && self.chain_across(r.vel * 0.14).is_some() && r.stamina > T.evade_stamina && !r.was_evade {
+                input.evade = true;
+                input.stick = r.vel.norm_or(HOME);
+                return input;
+            }
         }
 
         if r.act == Act::Feint || self.pilot.hold_for > 0.0 {

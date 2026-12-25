@@ -1,5 +1,5 @@
 // Generated from super/sim by build.mjs.
-export const ACT = ['move', 'feint', 'strike', 'dodge', 'leap', 'struggle', 'burst', 'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise', 'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench'] as const;
+export const ACT = ['move', 'feint', 'strike', 'dodge', 'leap', 'struggle', 'burst', 'windup', 'tackle', 'whiff', 'hold', 'blown', 'stagger', 'down', 'rise', 'pinned', 'awaken', 'celebrate', 'dejected', 'ready', 'bench', 'watch'] as const;
 export const LIMB = ['handL', 'handR', 'footL', 'footR'] as const;
 export const TACKLE = ['ankle', 'thigh', 'waist', 'block', 'dash'] as const;
 export const PHASE = ['intro', 'raid', 'result', 'over'] as const;
@@ -12,12 +12,12 @@ export const DIFFICULTY = ['easy', 'normal', 'hard', 'first'] as const;
 export const SKILL = ['idle', 'basher', 'competent', 'expert'] as const;
 export const EVENT = ['feint', 'bite', 'awaken', 'dodge', 'leapOver', 'crossedMidline', 'baulk', 'bonus', 'burst', 'strike', 'tag', 'phantom', 'zone', 'broke', 'telegraph', 'tackleMiss', 'grab', 'breakFree', 'land', 'stray', 'raidEnd'] as const;
 export const HEAD = { tick: 0, time: 1, flow: 2, phase: 3, raidingSide: 4, breath: 5, meter: 6, danger: 7, threatX: 8, threatZ: 9, crossedBaulk: 10, bonusTaken: 11, tags: 12, chain: 13, struggle: 14, score0: 15, score1: 16, raider: 17, raidNumber: 18, holders: 19, doOrDie: 20, lobbiesOpen: 21, lastStand: 22, phantom: 23, zone: 24, opening: 25, broke: 26, still: 27, reads: 28, meter0: 29, meter1: 30, lean: 31, rally: 32, raids: 33, heave: 34, low: 35, open: 36, guard: 37, mark: 38, owes: 39, } as const;
-export const PLAYER = { id: 0, side: 1, slot: 2, raider: 3, human: 4, onMat: 5, x: 6, y: 7, z: 8, vx: 9, vz: 10, yaw: 11, act: 12, actTime: 13, actSpan: 14, actHit: 15, dirX: 16, dirZ: 17, target: 18, limb: 19, tackle: 20, charge: 21, aura: 22, awake: 23, intent: 24, stamina: 25, evade: 26, temper: 27, touched: 28, bit: 29, live: 30, } as const;
+export const PLAYER = { id: 0, side: 1, slot: 2, raider: 3, human: 4, onMat: 5, x: 6, y: 7, z: 8, vx: 9, vz: 10, yaw: 11, act: 12, actTime: 13, actSpan: 14, actHit: 15, dirX: 16, dirZ: 17, target: 18, limb: 19, tackle: 20, charge: 21, aura: 22, awake: 23, intent: 24, stamina: 25, evade: 26, temper: 27, touched: 28, bit: 29, live: 30, mate: 31, } as const;
 export const EVENT_FIELD = { kind: 0, actor: 1, target: 2, limb: 3, tackle: 4, result: 5, power: 6, count: 7, x: 8, y: 9, z: 10, dirX: 11, dirZ: 12, side: 13, superRaid: 14, superTackle: 15, } as const;
-export const PLAYER_STRIDE = 31;
+export const PLAYER_STRIDE = 32;
 export const EVENT_STRIDE = 16;
 export const PLAYERS_AT = 40;
-export const EVENTS_AT = 474;
-export const VIEW_LENGTH = 1115;
+export const EVENTS_AT = 488;
+export const VIEW_LENGTH = 1129;
 export const BREATH = 13;
 export const COURT_CHECK = { halfLength: 8, halfWidth: 6.2, lobby: 1, baulk: 4.6, bonus: 5.8 } as const;

@@ -130,7 +130,7 @@ const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
 
 test('in real raids the raider is always in view, and so are the line and the chasers on the way home', () => {
   const tally = { home: 0, line: 0, chasers: 0, near: 0 };
-  for (let seed = 1; seed <= 48; seed++) {
+  for (let seed = 1; seed <= 120; seed++) {
     const raid = new kit.Raid(sim, { seed, difficulty: (['easy', 'normal', 'hard'] as const)[seed % 3]!, humanSide: -1, humanSlot: 0, mode: 'raid', defenders: 7 });
     const d = new kit.Director(), v = raid.view;
     d.aspect = [844 / 390, 16 / 9, 932 / 430][seed % 3]!;

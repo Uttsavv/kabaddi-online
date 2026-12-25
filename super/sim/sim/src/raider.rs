@@ -653,6 +653,9 @@ impl Sim {
                 (false, _) => dir,
                 _ => (side + away * 0.35).norm_or(side),
             };
+        } else if self.chain_across(dir * T.step.distance).is_some() {
+            // Under the arms at a walk, over them at a run.
+            kind = if r.vel.len() > T.leap_from { EvadeKind::Leap } else { EvadeKind::Step };
         } else if steering && self.pick(dir, 1.7, 0.7, 0).is_some() {
             kind = EvadeKind::Spin;
         }

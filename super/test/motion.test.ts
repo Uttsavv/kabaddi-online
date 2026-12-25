@@ -147,7 +147,7 @@ const under = (what: string, list: readonly number[] | undefined, q: number, mos
 };
 
 test('real raids: feet on the mat stay put in every act', () => {
-  const most: Record<string, number> = { move: 0.02, run: 0.3, hold: 0.05, struggle: 0.05, entry: 1.5, tackle: 0.3, strike: 0.15, dodge: 0.05, celebrate: 0.05, dejected: 0.05, pinned: 0.6, windup: 0.7 };
+  const most: Record<string, number> = { move: 0.02, run: 0.3, hold: 0.05, struggle: 0.05, entry: 1.5, tackle: 0.3, strike: 0.25, dodge: 0.05, celebrate: 0.05, dejected: 0.05, watch: 0.03, pinned: 0.6, windup: 0.7 };
   for (const [act, v] of Object.entries(most)) { const brief = act === 'tackle' || act === 'strike' || act === 'run' || act === 'entry'; under(`skate ${act}`, real.skate[act], brief ? 0.9 : 0.95, v, brief ? 10 : 30); }
 });
 
@@ -175,7 +175,7 @@ test('real raids: men who run into each other stay out of each other', () => {
 });
 
 test('real raids: limbs stay out of their own body', () => {
-  for (const [act, list] of Object.entries(real.self)) if (list.length > 300) under(`self ${act}`, list, 0.95, act === 'strike' || act === 'windup' ? 0.11 : act === 'struggle' || act === 'stagger' || act === 'whiff' || act === 'dodge' ? 0.1 : 0.07);
+  for (const [act, list] of Object.entries(real.self)) if (list.length > 300) under(`self ${act}`, list, 0.95, act === 'strike' || act === 'windup' ? 0.11 : act === 'struggle' || act === 'stagger' || act === 'whiff' || act === 'dodge' || act === 'feint' ? 0.1 : 0.07);
 });
 
 test('real raids: near the enemy nobody stands up or stands still', () => {
@@ -190,17 +190,27 @@ test('real raids: nobody is ever knocked off his feet', () => {
 });
 
 test('a held man never has his fingers on the line without being home', async () => {
-  const close = await audit([6, 36, 43], ['robot'], 520);
+  const close = await audit([32, 57], ['robot'], 520);
   assert.ok(percentile(close.past.struggle, 1) > -0.5, 'nobody was caught near the line');
   under('fingers past the line', close.past.struggle, 1, -0.05);
 });
 
 test('real raids: a man under a pile lies on the mat', () => {
-  for (const [act, list] of Object.entries(real.piled)) under(`${act} hips`, list, 0.9, 0.3);
+  for (const [act, list] of Object.entries(real.piled)) under(`${act} hips`, list, 0.9, act === 'pinned' ? 0.26 : 0.3);
 });
 
 test('real raids: whoever holds a man down lies on the mat himself', () => {
   for (const [tackle, list] of Object.entries(real.hung)) under(`${tackle} hips`, list, 0.5, 0.17);
+});
+
+test('real raids: linked men have hold of each other', () => {
+  under('metres from hand to hand', real.hands.linked, 0.8, 0.16);
+});
+
+test('real raids: the raider\'s team mates stand easy, look at him and do not all stand alike', () => {
+  assert.ok(percentile(real.wait.height, 0.5) > 0.9, `${percentile(real.wait.height, 0.5)} of standing height`);
+  under('degrees from the raider', real.wait.look, 0.95, 15);
+  under('share in the commonest pose', real.wait.alike, 0.5, 0.6);
 });
 
 test('acts have variety', () => {

@@ -357,6 +357,35 @@ pub struct Tune {
     pub guard_slide: f32,
     /// Nobody waits flat-footed: they drift this far to and fro.
     pub guard_sway: f32,
+    /// How far apart two linked men stand, how near their hands meet, how far off a man is called over, and when a grip tears.
+    pub chain_len: f32,
+    pub chain_reach: f32,
+    /// How far off his place a linked man lets himself be.
+    pub chain_leave: f32,
+    pub chain_call: f32,
+    pub chain_snap: f32,
+    /// How deep joined arms are, and how long before a man who let go takes a hand again.
+    pub chain_thick: f32,
+    pub chain_again: f32,
+    /// How near a linked pair closes before both let go and dive, and how often a side that can work together sends one.
+    pub chain_release: f32,
+    pub chain_play: f32,
+    /// How much likelier that is against a man with his back to a line.
+    pub trap_chain: f32,
+    /// How many raids from the end the score starts to change how both sides play.
+    pub late_raids: u8,
+    /// How far ahead, in seconds, a robot raider sees joined arms in his way.
+    pub chain_sight: f32,
+    /// Speed from which he leaps joined arms rather than ducking under them.
+    pub leap_from: f32,
+    /// How close to the midline the raider's men come, how far they drift across with him, and the lane they leave him.
+    pub mates_line: f32,
+    pub mates_drift: f32,
+    pub mates_lane: f32,
+    pub mates_room: f32,
+    /// How far a settled man lets the play move before he walks after it, and his stick at a stroll and in a hurry.
+    pub mates_leave: f32,
+    pub mates_pace: [f32; 2],
     pub opening: f32,
     /// Every touch makes the rest come sooner and closer together.
     pub anger: f32,
@@ -615,6 +644,25 @@ pub const GAME: Tune = Tune {
     guard_load: 0.64,
     guard_slide: 0.4,
     guard_sway: 0.55,
+    chain_len: 1.3,
+    chain_reach: 1.5,
+    chain_leave: 0.3,
+    chain_call: 3.7,
+    chain_snap: 4.2,
+    chain_thick: 0.2,
+    chain_again: 1.1,
+    chain_release: 1.9,
+    chain_play: 0.6,
+    trap_chain: 0.6,
+    late_raids: 8,
+    chain_sight: 0.45,
+    leap_from: 3.5,
+    mates_line: 0.9,
+    mates_drift: 0.35,
+    mates_lane: 1.3,
+    mates_room: 1.3,
+    mates_leave: 0.9,
+    mates_pace: [0.2, 0.42],
     opening: 7.0,
     anger: 0.55,
     rash: 1.4,

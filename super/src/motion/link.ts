@@ -1,38 +1,31 @@
-import type { PlayerView, RaidView } from '../contract.ts';
+import type { RaidView } from '../contract.ts';
 import type { Actor } from './actor.ts';
 import { J } from './db.ts';
 import { clamp, damp, smooth } from './math.ts';
 
-/** Metres the raider must keep away before two men take hands, and how fast either may be going. */
-const CLEAR = 1.7;
-const BRISK = 3;
-const line: number[] = [];
 const goal = new Float64Array(32);
+/** Metres by which the other hands must be nearer. */
+const KEEP = 0.25;
 
-const steady = (p: PlayerView, r: PlayerView) => (p.act === 'move' || p.act === 'ready') && p.onMat && !p.human && Math.hypot(p.vx, p.vz) < BRISK && Math.hypot(p.x - r.x, p.z - r.z) > CLEAR && Math.abs(Math.sin(p.yaw - Math.atan2(r.z - p.z, r.x - p.x))) < 0.85;
-
-/** Neighbours in the chain hold hands while the raider is out of reach, and let go the moment one of them goes for him. */
+/** Joins the hands of every pair the simulation has linked, at a height their arms can hang from. */
 export function link(raid: RaidView, actors: readonly Actor[], dt: number) {
-  const r = raid.players.find((p) => p.raider), n = Math.min(raid.players.length, actors.length);
-  if (!r) return;
-  line.length = 0;
+  const n = Math.min(raid.players.length, actors.length), r = raid.players.find((p) => p.raider);
   goal.fill(0);
   for (let i = 0; i < n; i++) {
-    const p = raid.players[i]!;
-    if (p.side !== r.side && p.onMat) line.push(i);
-  }
-  if (raid.phase !== 'raid' && raid.phase !== 'intro' || r.act === 'struggle') line.length = 0;
-  line.sort((a, b) => raid.players[a]!.z - raid.players[b]!.z);
-  for (let k = 1; k < line.length; k++) {
-    const i = line[k - 1]!, j = line[k]!, p = raid.players[i]!, q = raid.players[j]!;
-    if (!steady(p, r) || !steady(q, r)) continue;
-    const a = actors[i]!, b = actors[j]!, way = Math.sign(r.x - p.x) || 1, ea = way < 0 ? 0 : 1, eb = 1 - ea;
+    const p = raid.players[i]!, j = p.mate ?? -1;
+    if (j <= i || j >= n || !r) continue;
+    const q = raid.players[j]!, a = actors[i]!, b = actors[j]!;
+    // The hands on the sides they have towards each other, kept until the other two are clearly nearer.
+    const gap = (e: number) => { const s = (J.upperArmL + e * 4) * 3, t = (J.upperArmL + (1 - e) * 4) * 3; return Math.hypot(a.body.p[s]! - b.body.p[t]!, a.body.p[s + 2]! - b.body.p[t + 2]!) + (a.clasp[e * 4 + 3]! > 0.3 ? 0 : KEEP); };
+    const ea = gap(0) < gap(1) ? 0 : 1, eb = 1 - ea;
     const s = (J.upperArmL + ea * 4) * 3, t = (J.upperArmL + eb * 4) * 3, u = a.body.p, v = b.body.p;
-    const apart = Math.hypot(u[s]! - v[t]!, u[s + 2]! - v[t + 2]!), reach = a.body.arm + b.body.arm, w = smooth(apart, reach * 1.04, reach * 0.94);
+    const apart = Math.hypot(u[s]! - v[t]!, u[s + 2]! - v[t + 2]!), reach = a.body.arm + b.body.arm, w = smooth(apart, reach * 1.3, reach * 1.05);
     if (w <= 0) continue;
     const x = (u[s]! + v[t]!) / 2, z = (u[s + 2]! + v[t + 2]!) / 2, hang = clamp(Math.sqrt(Math.max(0, (reach / 2) ** 2 - (apart / 2) ** 2)) * 0.8, 0.08, 0.4), y = (u[s + 1]! + v[t + 1]!) / 2 - hang;
+    const onX = ((p.vx + q.vx) / 2) * dt, onZ = ((p.vz + q.vz) / 2) * dt;
     for (const [m, e] of [[a, ea], [b, eb]] as const) {
       const c = m.clasp, o = e * 4, ease = c[o + 3] < 0.05 ? 1 : damp(0.04, dt);
+      c[o] += onX; c[o + 2] += onZ;
       c[o] += (x - c[o]) * ease; c[o + 1] += (y - c[o + 1]) * ease; c[o + 2] += (z - c[o + 2]) * ease;
       goal[(m.index * 2 + e) & 31] = w;
     }
