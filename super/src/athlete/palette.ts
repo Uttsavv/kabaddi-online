@@ -42,6 +42,9 @@ function twist(from: number, to: number, axis: number, invert: boolean): void {
 const F = new Float64Array(FEATURES);
 const D = new Float64Array(4);
 const M = new Float64Array(12);
+const C = new Float64Array(9);
+/** The least of its volume that flesh keeps when a joint squeezes it. */
+const FULL = 0.5;
 
 /** G[from]⁻¹ G[to] into D. */
 function turn(from: number, to: number): void {
@@ -66,12 +69,24 @@ function features(frame: number, driver: number, limb: number, axis: number): vo
   F[12] = u * u; F[13] = v * v; F[14] = u * v; F[15] = u * t; F[16] = v * t;
 }
 
+/** Flesh squeezed flat keeps some depth: the cofactors point along whichever way it has thinned, so adding them thickens only that. */
+function plump(m: Float64Array): void {
+  C[0] = m[5] * m[10] - m[6] * m[9]; C[1] = m[6] * m[8] - m[4] * m[10]; C[2] = m[4] * m[9] - m[5] * m[8];
+  C[3] = m[2] * m[9] - m[1] * m[10]; C[4] = m[0] * m[10] - m[2] * m[8]; C[5] = m[1] * m[8] - m[0] * m[9];
+  C[6] = m[1] * m[6] - m[2] * m[5]; C[7] = m[2] * m[4] - m[0] * m[6]; C[8] = m[0] * m[5] - m[1] * m[4];
+  const thin = FULL - (m[0] * C[0] + m[1] * C[1] + m[2] * C[2]);
+  if (thin <= 0) return;
+  const by = thin / Math.hypot(...C);
+  for (let i = 0; i < 9; i++) m[i + ((i / 3) | 0)] += by * C[i];
+}
+
 /** `size` is how much bigger the man is than the one the muscles were fitted on. */
 function muscle(m: Muscles, i: number, world: Float32Array, rest: Float32Array, size: number, out: Float32Array): void {
   const [frame, joint, driver, limb, axis] = m.wiring[i], c = m.coefficients, at = i * FEATURES * 12, o = (BONES.length + i) * 12, q = frame * 4, j = joint * 3;
   features(frame, driver, limb, axis);
   M.fill(0);
   for (let f = 0; f < FEATURES; f++) for (let k = 0; k < 12; k++) M[k] += F[f] * c[at + f * 12 + k];
+  plump(M);
   const x = G[q], y = G[q + 1], z = G[q + 2], w = G[q + 3];
   for (let k = 0; k < 4; k++) {
     const a = M[k], b = M[4 + k], d = M[8 + k];

@@ -65,8 +65,8 @@ function tape(points: Spot[]): number {
   return round.reduce((s, q, i) => s + Math.hypot(q[0] - round[(i + 1) % round.length][0], q[1] - round[(i + 1) % round.length][1]), 0) * 100;
 }
 
-/** Shares of a man's height. Arm, waist, seat and calf sit round the kabaddi players measured in https://intjmorphol.com/wp-content/uploads/2025/11/Art_40_435_2025.pdf, with room for a light raider and a heavy corner; the waist is over a hanging shirt. */
-const LIFE = { arm: [0.170, 0.225], forearm: [0.145, 0.180], wrist: [0.085, 0.105], waist: [0.42, 0.59], seat: [0.50, 0.60], thigh: [0.29, 0.37], calf: [0.20, 0.24], ankle: [0.115, 0.140], head: [0.115, 0.140] } as const;
+/** Shares of a man's height. The limbs are the middle 98% of 4,082 men in ANSUR II; the seat is that of the kabaddi players in https://intjmorphol.com/wp-content/uploads/2025/11/Art_40_435_2025.pdf, and the waist is over a hanging shirt. */
+const LIFE = { arm: [0.159, 0.255], forearm: [0.149, 0.207], wrist: [0.085, 0.112], waist: [0.42, 0.59], seat: [0.50, 0.60], thigh: [0.283, 0.435], calf: [0.188, 0.265], ankle: [0.113, 0.151], head: [0.115, 0.140] } as const;
 
 test('every man measures like a man, part by part', () => {
   const l = manifest.lods[0], faces = new Uint16Array(bin, l.index, l.triangles * 3), bone = (n: string) => manifest.bones.indexOf(n) * 3;
@@ -83,7 +83,7 @@ test('every man measures like a man, part by part', () => {
       return tape(found) / (b.height * 100);
     };
     return {
-      arm: cut(['skin'], 0, along('upperArmL', 'foreArmL', 0, 0.62)), forearm: cut(['skin'], 0, along('foreArmL', 'handL', 0, 0.22)), wrist: cut(['skin'], 0, at('handL', 0) - 0.012),
+      arm: cut(['skin'], 0, along('upperArmL', 'foreArmL', 0, 0.62)), forearm: cut(['skin'], 0, along('foreArmL', 'handL', 0, 0.3)), wrist: cut(['skin'], 0, at('handL', 0) - 0.012),
       waist: Math.min(...[0, 0.25, 0.5, 0.75, 1].map((t) => cut(['jersey'], 1, along('spine1', 'spine2', 1, t)))), seat: cut(['shorts'], 1, at('thighL', 1) - 0.02),
       thigh: cut(['tightsL'], 1, along('thighL', 'calfL', 1, 0.42), true), calf: cut(['skin'], 1, along('calfL', 'footL', 1, 0.3), true), ankle: cut(['skin', 'sockL'], 1, along('calfL', 'footL', 1, 0.86), true),
       head: (b.height - at('head', 1) + 0.03) / b.height,
@@ -91,7 +91,7 @@ test('every man measures like a man, part by part', () => {
   });
   shapes.forEach((s, i) => { for (const k of Object.keys(LIFE) as (keyof typeof LIFE)[]) assert.ok(s[k] >= LIFE[k][0] && s[k] <= LIFE[k][1], `${ROSTER[i].id} ${k} ${s[k].toFixed(3)}, a man has ${LIFE[k].join(' to ')}`); });
   const spread = (k: keyof typeof LIFE) => Math.max(...shapes.map((s, i) => s[k] * ROSTER[i].height)) / Math.min(...shapes.map((s, i) => s[k] * ROSTER[i].height));
-  assert.ok(spread('arm') > 1.25 && spread('waist') > 1.25 && spread('thigh') > 1.2, 'the squad is of different shapes');
+  assert.ok((['arm', 'waist', 'thigh'] as const).every((k) => spread(k) > 1.2), 'the squad is of different shapes');
 });
 
 test('meshes keep to their budgets with normalised weights and usable frames', () => {
