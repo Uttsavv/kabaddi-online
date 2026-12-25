@@ -653,7 +653,7 @@ pub const GAME: Tune = Tune {
     stand_range: 1.15,
 
     down_time: 0.75,
-    rise_time: 0.7,
+    rise_time: 1.1,
     break_time: 0.3,
     stagger_time: 0.5,
     intro: 1.0,

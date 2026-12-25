@@ -169,7 +169,7 @@ test('real raids: a pile is bodies round a body', () => {
 test('real raids: men who run into each other stay out of each other', () => {
   under('foes', real.bump.foes, 0.95, 0.17);
   under('mates', real.bump.mates, 0.95, 0.135);
-  under('mates after the raid', real.after.mates, 0.95, 0.14);
+  under('mates after the raid', real.after.mates ?? [0], 0.95, 0.14, 0);
 });
 
 test('real raids: limbs stay out of their own body', () => {
