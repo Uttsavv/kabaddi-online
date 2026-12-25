@@ -92,7 +92,7 @@ uniform highp isampler2D uMorphs;
 uniform int uMorphCount;
 uniform float uFace[${FACES}];
 uniform vec3 uHairSway, uHemSway;
-uniform vec4 uLife, uEnergy;
+uniform vec4 uLife, uEnergy, uFolds;
 vec4 boneX, boneY, boneZ;
 vec3 turn(vec3 v) { return vec3(dot(boneX.xyz, v), dot(boneY.xyz, v), dot(boneZ.xyz, v)); }
 vec3 athleteRest() {
@@ -125,6 +125,7 @@ vec3 athletePosition(vec3 rest) {
     }
     else {
       float a = atan(rest.x, rest.z);
+      p += turn(vec3(0.0, 0.034 * uFolds.y * flex, 0.0));
       p += uHemSway * flex + turn(normal) * (flex * min(uLife.x, 6.0) * 0.0032 * (sin(uLife.y * 17.0 + a * 3.0 + rest.y * 24.0) + 0.6));
       if (lift > 0.01) p += (vec3(0.0, 0.034, 0.0) + turn(normal) * 0.03) * flex * lift * (0.75 + 0.55 * sin(uLife.y * 19.0 + a * 4.0 + rest.y * 31.0));
     }
@@ -224,7 +225,8 @@ if (isHair) {
     if (uCurl > 0.5) h.xy = h.zw;
     strandShade = h.x;
     diffuseColor.a = clamp((h.y - cut) / max(fwidth(h.y), 0.06) + 0.5, 0.0, 1.0);
-    tex = vec4(uHairColor * (0.45 + 1.3 * h.x) * (0.55 + 0.65 * cut), 0.45 + 0.55 * cut);
+    float beard = smoothstep(0.045, 0.06, vRest.z) * smoothstep(uNape + 0.055, uNape + 0.035, vRest.y);
+    tex = vec4(uHairColor * (0.45 + 1.3 * h.x) * (0.55 + 0.65 * cut) * (1.0 + 0.9 * beard), 0.45 + 0.55 * cut);
   }
   #ifdef SOLID
   if (diffuseColor.a < 0.5) discard;
@@ -293,7 +295,7 @@ if (!isHair && !isEye) {
   if (page == 2) {
     vec4 fa = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds}.0), stx, sty) * 2.0 - 1.0, fb = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds + 1}.0), stx, sty) * 2.0 - 1.0;
     if (vRest.y < uShorts.y + uShorts.z) n *= smoothstep(0.03, 0.11, abs(vRest.x));
-    n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 0.6;
+    n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 1.05;
   }
   #ifdef NEAR
   float distanceFade = 1.0 - smoothstep(1.6, 5.0, vViewPosition.z);

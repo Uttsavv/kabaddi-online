@@ -70,12 +70,12 @@ interface Grip { from: 'hips' | 'chest' | 'head'; at: Triple; fingers: Triple; p
 
 /** Where the wrist of a left hand goes from a joint, in metres on a man of 1.80, and which way its fingers, palm and elbow point. */
 const GRIPS: Readonly<Record<Exclude<Hold, 'hang' | 'thigh'>, Grip>> = {
-  hip: { from: 'hips', at: [0.21, 0.1, -0.02], fingers: [-0.42, -0.4, 0.82], palm: [-0.9, -0.1, -0.42], elbow: [0.85, 0, -0.55] },
-  fold: { from: 'chest', at: [-0.15, -0.105, 0.17], fingers: [-0.9, 0.22, -0.36], palm: [-0.25, -0.1, -1], elbow: [0.5, -1, -0.1] },
-  under: { from: 'chest', at: [-0.15, -0.165, 0.12], fingers: [-0.95, 0.1, -0.3], palm: [-0.2, 0.1, -1], elbow: [0.5, -1, -0.1] },
+  hip: { from: 'hips', at: [0.235, 0.12, -0.035], fingers: [-0.16, -0.42, 0.9], palm: [-1, -0.05, -0.2], elbow: [0.85, 0, -0.55] },
+  fold: { from: 'chest', at: [-0.15, -0.07, 0.215], fingers: [-0.85, 0.3, -0.45], palm: [-0.4, -0.1, -1], elbow: [0.6, -0.8, 0.35] },
+  under: { from: 'chest', at: [-0.13, -0.17, 0.115], fingers: [-0.95, 0.1, -0.3], palm: [-0.2, 0.1, -1], elbow: [0.5, -1, -0.1] },
   crown: { from: 'head', at: [0.1, 0.165, 0], fingers: [-0.95, 0.05, 0.1], palm: [-0.1, -1, 0], elbow: [1, 0.1, 0] },
 };
-const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.45, hip: 0.35, fold: 0.75, under: 0.35, crown: 0.25 };
+const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.45, hip: 0.35, fold: 0.65, under: 0.35, crown: 0.25 };
 
 /** The hands of a man standing in his own way: on his hips, folded, on his knees. */
 export class Rest {

@@ -148,7 +148,7 @@ export class Life {
     A.applyQuaternion(Q);
     B.set(0, 0, 1).applyQuaternion(R).applyQuaternion(Q);
     const bend = Math.atan2(A.z, A.y), twist = Math.atan2(B.x, B.z), k = ease(16, dt), f = this.folds;
-    f.x += (sat(0.04 + 1.5 * bend + 0.55 * Math.max(0, knees)) - f.x) * k;
+    f.x += (sat(0.12 + 1.5 * bend + 0.55 * Math.max(0, knees)) - f.x) * k;
     f.y += (sat(lift) - f.y) * k;
     f.z += (sat(1.7 * twist) - f.z) * k;
     f.w += (sat(-1.7 * twist) - f.w) * k;

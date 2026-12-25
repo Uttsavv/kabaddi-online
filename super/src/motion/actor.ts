@@ -1757,8 +1757,8 @@ export class Actor {
     const k = damp(0.05, dt), run = smooth(Math.hypot(p.vx, p.vz), 3, 6);
     for (let e = 0; e < 2; e++) {
       const h = this.hands[e];
-      let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.35, thumb = 0.2;
-      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.2, 0.5, ease), 0.75, run); spread = lerp(lerp(0.7, 0.25, ease), 0.2, run); }
+      let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.08, thumb = 0.3;
+      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.32, 0.55, ease), 0.8, run); spread = lerp(lerp(0.4, 0.12, ease), 0.05, run); }
       const calm = this.carriage.weight;
       curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm);
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }

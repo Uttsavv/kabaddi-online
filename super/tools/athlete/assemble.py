@@ -65,8 +65,8 @@ def padded(b):
     X=B[b]["X"]; Jb=B[b]["J"]; out=np.zeros((N0,3))
     for side,sg in((0,1),(1,-1)):
         mine=XR[:,0]*sg>0
-        if b in PADS['kneepad'][side]: w=.45*mine*(np.abs(XR[:,0])<.3)*ss(.076,.054,np.abs(XR[:,1]-j('calfL')[1]-.004)); out+=w[:,None]*(Jb[BI['calf'+'LR'[side]]]-X)*[1,0,1]
-        if b in PADS['elbowpad'][side]: w=.5*mine*ss(.068,.048,np.abs(XR[:,0]*sg-j('foreArmL')[0])); out+=w[:,None]*(Jb[BI['foreArm'+'LR'[side]]]-X)*[0,1,1]
+        if b in PADS['kneepad'][side]: w=.58*mine*(np.abs(XR[:,0])<.3)*ss(.076,.054,np.abs(XR[:,1]-j('calfL')[1]-.004)); out+=w[:,None]*(Jb[BI['calf'+'LR'[side]]]-X)*[1,0,1]
+        if b in PADS['elbowpad'][side]: w=.68*mine*ss(.072,.050,np.abs(XR[:,0]*sg-j('foreArmL')[0])); out+=w[:,None]*(Jb[BI['foreArm'+'LR'[side]]]-X)*[0,1,1]
     return out
 tuck=.007*ss(j('thighL')[1]-.282,j('thighL')[1]-.262,XR[:,1])*(XR[:,1]<j('thighL')[1])*(np.abs(XR[:,0])<.3) # the compression layer presses the thigh in, so the thigh stays under it in a deep crouch
 part('skin','skin','head',rm[Fk],uv[used],{b:(B[b]['X']-skN[b]*tuck[:,None]+padded(b))[sv] for b in BUILDN},WS[sv],morph=MORPH[:,sv],nrm={b:skN[b][sv] for b in BUILDN})
@@ -187,7 +187,7 @@ for name,f,it,sub,cut,onL,onR in GEAR:
             be=np.unique(bedges(m.F)); Q=smooth_rim(Q,m.F,40,2); N=vnorm(Q,m.F); refY=m.C@relax(XR,it); Q=Q+N*foff(name,refY,N)[:,None]
             Xq=Xb if sd=='L' else Xb*[-1,1,1]; Fq=F0 if sd=='L' else F0[:,::-1]
             Q=smooth_rim(pushout(Q,m.F,Xq,Fq,.0034 if name=='tights' else .0026,it=5),m.F,8,1); N=vnorm(Q,m.F)
-            if name=='sock': lo=.20*ss(.080,.060,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
+            if name=='sock': lo=.38*ss(.086,.064,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
             q=Q.copy(); bb=np.zeros(len(Q),bool); bb[be]=True; Q=np.where(bb[:,None],Q-N*.0014,Q)
             pos[sd,b]=Q if sd=='L' else Q*[-1,1,1]
     glist.append((name,m,pos,dict(L=onL,R=onR)))

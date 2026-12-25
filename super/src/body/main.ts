@@ -132,7 +132,7 @@ async function cast(): Promise<void> {
 }
 
 const rot = new Float64Array(JOINTS * 4), next = new Float64Array(JOINTS * 4), hips = new Float64Array(3), hipsNext = new Float64Array(3), q = new Float64Array(4);
-const HANDS = [{ curl: 0.3, spread: 0.2, thumb: 0.2 }, { curl: 0.3, spread: 0.2, thumb: 0.2 }] as const;
+const HANDS = [{ curl: 0.45, spread: 0.04, thumb: 0.3 }, { curl: 0.45, spread: 0.04, thumb: 0.3 }] as const;
 
 /** The game's own acting, one man at a time. */
 function act(face: Act, dt: number): void {
