@@ -8,7 +8,7 @@ SV=L['shape_vectors']; mir=cKDTree(L['base_shape']).query(L['base_shape']*[-1,1,
 KIND=dict(skin=0,cloth=1,gear=2,eye=3,hair=4,mouth=5); PAGE=dict(head=0,body=1,kit=2,gear=3,hair=4)
 EXPR=dict(blink={'eyesClosed':1},
  focus={'browLowerer':.8,'lidTightener':.45,'cheekRaiser':.25,'noseWrinkler':.15,'lipPressor':.4},
- strain={'browLowerer':.7,'upperLidRaiser':.45,'lidTightener':.3,'cheekRaiser':.3,'upperLipRaiser':.75,'lipStretcher':.8,'lowerLipDepressor':1.,'noseWrinkler':.45,'nasolabialFurrow':.7,'jawDrop':.13},
+ strain={'browLowerer':.7,'lidTightener':.5,'cheekRaiser':.9,'upperLipRaiser':.75,'lipStretcher':.8,'lowerLipDepressor':1.,'noseWrinkler':.45,'nasolabialFurrow':.7,'jawDrop':.13},
  roar={'browLowerer':.75,'lidTightener':.5,'noseWrinkler':.55,'upperLipRaiser':.8,'lipStretcher':.5,'nasolabialFurrow':1.,'lowerLipDepressor':.6,'cheekRaiser':.9,'jawDrop':1.0,'nostrilDilator':.8},
  shock={'upperLidRaiser':1.,'innerBrowRaiser':1.,'outerBrowRaiser':.9,'jawDrop':.38,'lipStretcher':.2},
  smirk={'lipCornerPuller_L':1.,'dimpler_L':.7,'cheekRaiser_L':.4,'lidTightener':.35,'outerBrowRaiser_R':.7,'browLowerer_L':.4},

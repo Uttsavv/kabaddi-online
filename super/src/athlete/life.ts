@@ -170,7 +170,7 @@ export class Life {
     const since = this.clock - this.blinkAt;
     if (since > 0.24) this.blinkAt = this.clock + (this.random() < 0.15 ? 0.05 : blink * (1 + 2 * this.random()));
     const lids = v.act === 'dejected' ? 0.35 : v.act === 'down' || v.act === 'pinned' ? 0.25 : 0;
-    this.face[0] = Math.max(lids, since > 0 && since < 0.24 ? Math.min(1, Math.min(since / 0.07, (0.24 - since) / 0.12)) : 0) * (1 - 0.8 * this.face[4]) + (since > 0 && since < 0.24 ? 0 : this.lids * (1 + this.face[2]) + hang * calm);
+    this.face[0] = Math.min(1, Math.max(lids, since > 0 && since < 0.24 ? Math.min(1, Math.min(since / 0.07, (0.24 - since) / 0.12)) : 0) * (1 - 0.8 * this.face[4]) + (since > 0 && since < 0.24 ? 0 : this.lids * (1 + this.face[2]) + hang * calm) + 0.30 * Math.max(this.face[3], this.face[6], 0.7 * this.face[2]));
   }
 
   private eyes(pose: Pose, v: PlayerView, dt: number): void {

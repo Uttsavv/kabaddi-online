@@ -213,9 +213,9 @@ float pulled(vec3 p) {
   float reach = length(pit), fan = atan(-pit.x, -pit.y);
   float turned = side * face > 0.0 ? uFolds.z : uFolds.w;
   float tight = 0.45 + 0.55 * max(uFolds.y, max(turned, 0.6 * uFolds.x));
-  float rays = pow(0.5 + 0.5 * sin(fan * 11.0 + 5.0 * wander + side * 1.3 + face), 2.0) * smoothstep(0.02, 0.07, reach) * smoothstep(0.34, 0.10, reach) * smoothstep(0.09, 0.25, reach + 0.1 * wander) * smoothstep(0.0, 0.05, abs(p.x));
+  float rays = pow(0.5 + 0.5 * sin(fan * 8.0 + 3.0 * wander + side * 1.3 + face), 2.0) * smoothstep(0.02, 0.07, reach) * smoothstep(0.50, 0.16, reach) * smoothstep(0.09, 0.25, reach + 0.1 * wander) * smoothstep(0.0, 0.05, abs(p.x));
   float belt = uLabel.x - 0.165 + 0.03 * side * (uFolds.z - uFolds.w), stack = pow(0.5 + 0.5 * sin((p.y + 0.30 * p.x * sin(uLife.w)) * 88.0 + 15.0 * wander), 2.0) * smoothstep(0.14, 0.03, abs(p.y - belt));
-  return 0.0105 * rays * tight + 0.0100 * stack * (0.10 + 0.90 * max(uFolds.x, 0.6 * max(uFolds.z, uFolds.w))) * smoothstep(0.35, 0.65, noise31(p * vec3(13.0, 5.0, 13.0) - uLife.w));
+  return 0.0150 * rays * tight + 0.0100 * stack * (0.10 + 0.90 * max(uFolds.x, 0.6 * max(uFolds.z, uFolds.w))) * smoothstep(0.35, 0.65, noise31(p * vec3(13.0, 5.0, 13.0) - uLife.w));
 }
 `;
 
@@ -289,8 +289,8 @@ furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4
 if (isSkin) diffuseColor.rgb *= mix(uSkinTint * (1.0 - uFlush * (page == 0 ? 1.0 : 0.4) * vec3(-0.10, 0.13, 0.08)), vec3(1.0), furry);
 if (isSkin) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.36, 0.52, 0.12))) * vec3(1.05, 0.98, 1.02), diffuseColor.rgb, mix(0.70, 1.0, furry));
 if (isSkin && page == 1) {
-  float blotch = noise31(vRest * 11.0) * 0.6 + noise31(vRest * 31.0) * 0.4;
-  diffuseColor.rgb *= mix(vec3(0.80, 0.74, 0.76), vec3(1.12, 1.13, 1.12), smoothstep(0.25, 0.75, blotch));
+  float blotch = noise31(vRest * 9.0);
+  diffuseColor.rgb *= mix(vec3(0.86, 0.80, 0.82), vec3(1.08, 1.09, 1.08), smoothstep(0.25, 0.75, blotch));
 }
 if (isSkin && page == 0) {
   float jaw = furry * smoothstep(0.040, 0.056, vRest.z) * smoothstep(1.610, 1.590, vRest.y);
@@ -314,7 +314,7 @@ if (page == 2) {
   athleteAo = mix(0.55, 1.0, athleteAo);
   vec3 dyed = teamKit(diffuseColor.rgb);
   float damp = uLife.z * smoothstep(0.42, 0.72, noise31(vRest * vec3(9.0, 6.0, 9.0) + uLife.w) * 0.55 + noise31(vRest * 24.0) * 0.2 + 0.35 * smoothstep(0.30, 0.0, abs(vRest.y - uLabel.x)));
-  diffuseColor.rgb = mix(vec3(dot(dyed, vec3(0.3, 0.55, 0.15))), dyed, 0.88) * (0.93 + 0.14 * noise31(vRest * 7.0)) * (1.0 - 0.30 * damp) + 0.004;
+  diffuseColor.rgb = mix(vec3(dot(dyed, vec3(0.3, 0.55, 0.15))), dyed, 0.88) * (0.97 + 0.06 * noise31(vRest * 5.0)) * (1.0 - 0.14 * damp) + 0.004;
 }
 if (page == 2) {
   bool back = vRest.z < -0.015, leg = vInner > 0.01;
