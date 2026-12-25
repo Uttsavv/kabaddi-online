@@ -837,6 +837,7 @@ export class Actor {
   private solve(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, shared: number) {
     const b = this.body, act = p.act, lying = LYING.has(act), speed = Math.hypot(p.vx, p.vz);
     b.roll = jumped ? 9 : 0.06 + dt * 24;
+    b.ease = jumped ? 1 : 3 * dt;
     const holding = act === 'hold' && this.holds >= 0;
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && !(act === 'whiff' && SPRAWL.has(this.clip.style)) && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
@@ -1761,7 +1762,7 @@ export class Actor {
       let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.08, thumb = 0.3;
       if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.32, 0.55, ease), 0.8, run); spread = lerp(lerp(0.4, 0.12, ease), 0.05, run); }
       const calm = this.carriage.weight;
-      curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm);
+      curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm); spread = Math.max(spread, this.rest.spread[e]); thumb = lerp(thumb, -0.3, this.rest.spread[e]);
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }

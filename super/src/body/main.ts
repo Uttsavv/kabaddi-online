@@ -2,18 +2,18 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Athlete as Now, loadAthletes as Load } from '../athlete/index.ts';
 import type { ROSTER as Roster } from '../athlete/roster.ts';
-import type { Act, PlayerView, RaidView } from '../contract.ts';
+import type { Act } from '../contract.ts';
 import { Body } from '../motion/body.ts';
 import { J, JOINTS } from '../motion/db.ts';
 import type { MotionDb } from '../motion/db.ts';
 import { Choreographer, loadMotion } from '../motion/index.ts';
-import { qexp, qmul } from '../motion/math.ts';
+import { alone, HANDS, moment, PLAYER, repertoire } from './moves.ts';
+import type { Clip, Takes } from './moves.ts';
 import { claims } from './ruler.ts';
 
 interface Release { id: string; name: string; note: string; girdle: boolean }
-interface Clip { name: string; frames: number; read(frame: number, rot: Float64Array, hips: Float64Array): void; face: Act; live?: true }
 interface Module { Athlete: typeof Now; loadAthletes: typeof Load; ROSTER: typeof Roster }
-interface Figure { release: Release; athlete: Now; body: Body; troupe: Choreographer; x: number; label: HTMLElement }
+interface Figure { release: Release; athlete: Now; body: Body; troupe: Choreographer; x: number; hips: Float32Array; label: HTMLElement }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const DEG = Math.PI / 180;
@@ -23,20 +23,6 @@ const JOINT_NAMES: readonly (readonly [string, number])[] = [
   ['Hips', J.hips], ['Lower back', J.spine1], ['Ribs', J.chest], ['Neck', J.neck], ['Head', J.head], ['Left shoulder', J.upperArmL], ['Left elbow', J.foreArmL], ['Left wrist', J.handL], ['Right shoulder', J.upperArmR], ['Right elbow', J.foreArmR], ['Right wrist', J.handR],
   ['Left hip', J.thighL], ['Left knee', J.calfL], ['Left ankle', J.footL], ['Right hip', J.thighR], ['Right knee', J.calfR], ['Right ankle', J.footR],
 ];
-type Turns = Readonly<Partial<Record<keyof typeof J, readonly [number, number, number]>>>;
-const STILLS: readonly (readonly [string, Turns, number])[] = [
-  ['Stand', { spine1: [0, 0, 2], chest: [0, -4, 1], neck: [0, 6, 0], upperArmL: [6, -12, -78], upperArmR: [2, 6, 80], foreArmL: [0, -26, 0], foreArmR: [0, 16, 0], thighL: [0, 4, 4], thighR: [-7, -14, -7], calfR: [12, 0, 0], footL: [0, 6, -4], footR: [-5, -8, 7] }, 0.955],
-  ['Arms out', {}, 0.96],
-  ['Arms up', { upperArmL: [0, -10, 78], upperArmR: [0, 10, -78], foreArmL: [0, -10, 0], foreArmR: [0, 10, 0] }, 0.96],
-  ['Reach', { upperArmL: [0, -88, -4], upperArmR: [0, 88, 4] }, 0.96],
-  ['Arms back', { upperArmL: [0, 55, -62], upperArmR: [0, -55, 62], foreArmL: [0, -20, 0], foreArmR: [0, 20, 0] }, 0.96],
-  ['Sprint, frozen', { hips: [14, 0, 0], chest: [0, 18, 0], thighL: [-78, 0, 0], calfL: [92, 0, 0], thighR: [16, 0, 0], calfR: [38, 0, 0], footR: [24, 0, 0], upperArmL: [0, 44, -58], foreArmL: [0, -92, 0], upperArmR: [0, 52, 60], foreArmR: [0, 95, 0] }, 0.93],
-  ['Squat', { hips: [34, 0, 0], chest: [-14, 0, 0], neck: [-14, 0, 0], thighL: [-122, 26, 10], thighR: [-122, -26, -10], calfL: [116, 0, 0], calfR: [116, 0, 0], footL: [-28, 0, 0], footR: [-28, 0, 0], upperArmL: [0, -70, -26], upperArmR: [0, 70, 26], foreArmL: [0, -30, 0], foreArmR: [0, 30, 0] }, 0.48],
-  ['Lunge', { hips: [18, 0, 0], thighL: [-92, 0, 6], calfL: [80, 0, 0], footL: [-6, 0, 0], thighR: [28, 0, -6], calfR: [26, 0, 0], footR: [-20, 0, 0], toeR: [-30, 0, 0], upperArmL: [0, -80, 0], upperArmR: [0, -20, 40], foreArmR: [0, 60, 0] }, 0.66],
-];
-const ACTS: readonly (readonly [string, Act])[] = [['Raid touch', 'strike'], ['Tackle', 'tackle'], ['Dodge', 'dodge'], ['Leap', 'leap'], ['Struggle', 'struggle'], ['Celebrate', 'celebrate']];
-
-const LIVE: readonly (readonly [string, Act])[] = [['Himself, waiting', 'watch'], ['Himself, ready', 'ready'], ['On guard', 'move'], ['Himself, celebrating', 'celebrate']];
 
 const state = { man: 0, view: 0, clip: 0, frame: 0, speed: 1, playing: true, all: true, joint: 5 };
 const extra = new Float64Array(JOINTS * 3);
@@ -125,44 +111,35 @@ async function cast(): Promise<void> {
     scene.add(athlete.object);
     label.textContent = release.name;
     $('labels').append(label);
-    return { release, athlete, body: new Body(db, athlete.skeleton), troupe: new Choreographer(db, [{ ...athlete.skeleton, temper: spec.temper }, athlete.skeleton], state.man), x: (i - (list.length - 1) / 2) * gap, label };
+    return { release, athlete, body: new Body(db, athlete.skeleton), troupe: new Choreographer(db, [{ ...athlete.skeleton, temper: spec.temper }, athlete.skeleton], state.man), x: (i - (list.length - 1) / 2) * gap, hips: new Float32Array(3), label };
   });
   frameUp();
   measure();
 }
 
-const rot = new Float64Array(JOINTS * 4), next = new Float64Array(JOINTS * 4), hips = new Float64Array(3), hipsNext = new Float64Array(3), q = new Float64Array(4);
-const HANDS = [{ curl: 0.45, spread: 0.04, thumb: 0.3 }, { curl: 0.45, spread: 0.04, thumb: 0.3 }] as const;
+const rot = new Float64Array(JOINTS * 4), hips = new Float64Array(3);
 
 /** The game's own acting, one man at a time. */
 function act(face: Act, dt: number): void {
   time += dt;
-  for (const { athlete, troupe, x } of figures) {
-    const guarding = face === 'move', man: PlayerView = { ...PLAYER, act: face, actTime: time, x, intent: guarding ? 1 : 0 };
-    const raider: PlayerView = { ...PLAYER, id: 1, side: 1, raider: true, act: 'move', x, z: 2.4, yaw: -Math.PI / 2, onMat: guarding };
-    const [p] = troupe.update({ ...RAID, phase: guarding ? 'raid' : 'over', time, players: [man, raider] }, dt);
+  for (const { athlete, troupe, x, hips: at } of figures) {
+    const { man, raid } = alone(face, time, x), [p] = troupe.update(raid, dt);
+    at.set(p.hips);
     athlete.apply(p, face === 'watch' ? { ...man, act: 'bench' } : man, Math.max(dt, 1e-4), camera);
   }
 }
 let time = 0;
 
 function pose(dt: number): void {
-  const c = clips[state.clip], f = Math.floor(state.frame), u = state.frame - f;
+  const c = clips[state.clip];
   if (c.live) { act(c.face, dt); return; }
-  c.read(f, rot, hips);
-  c.read(Math.min(c.frames - 1, f + 1), next, hipsNext);
-  for (let j = 0; j < JOINTS; j++) {
-    let d = 0, n = 0;
-    for (let k = 0; k < 4; k++) d += rot[j * 4 + k] * next[j * 4 + k];
-    for (let k = 0; k < 4; k++) n += (rot[j * 4 + k] = rot[j * 4 + k] * (1 - u) + next[j * 4 + k] * (d < 0 ? -u : u)) ** 2;
-    for (let k = 0; k < 4; k++) rot[j * 4 + k] /= Math.sqrt(n);
-    if (extra[j * 3] || extra[j * 3 + 1] || extra[j * 3 + 2]) { qexp(q, 0, extra[j * 3] * DEG, extra[j * 3 + 1] * DEG, extra[j * 3 + 2] * DEG); qmul(rot, j * 4, rot, j * 4, q, 0); }
-  }
+  moment(c, state.frame, extra, rot, hips);
   const lines: number[] = [];
-  for (const { athlete, body, release, x } of figures) {
-    const at = (k: 0 | 2): number => (hips[k] * (1 - u) + hipsNext[k] * u) * body.legScale;
-    body.fk(rot, x + at(0) * (figures.length > 1 ? 0.35 : 1), body.hipHeight(hips[1] * (1 - u) + hipsNext[1] * u), at(2) * (figures.length > 1 ? 0.35 : 1));
+  for (const { athlete, body, release, x, hips: here } of figures) {
+    const at = (k: 0 | 2): number => hips[k] * body.legScale;
+    body.fk(rot, x + at(0) * (figures.length > 1 ? 0.35 : 1), body.hipHeight(hips[1]), at(2) * (figures.length > 1 ? 0.35 : 1));
     body.write(HANDS, 0, release.girdle);
+    here.set(body.pose.hips);
     athlete.apply(body.pose, { ...PLAYER, act: c.face }, Math.max(dt, 1e-4), camera);
     if (state.view === 3) for (const [a, b] of LINKS) lines.push(...body.p.subarray(a * 3, a * 3 + 3), ...body.p.subarray(b * 3, b * 3 + 3));
   }
@@ -173,9 +150,6 @@ const LINKS: readonly (readonly [number, number])[] = [
   [J.hips, J.spine1], [J.spine1, J.spine2], [J.spine2, J.chest], [J.chest, J.neck], [J.neck, J.head],
   ...[0, 4].flatMap((s) => [[J.chest, J.clavL + s], [J.clavL + s, J.upperArmL + s], [J.upperArmL + s, J.foreArmL + s], [J.foreArmL + s, J.handL + s], [J.hips, J.thighL + s], [J.thighL + s, J.calfL + s], [J.calfL + s, J.footL + s], [J.footL + s, J.toeL + s]] as const),
 ];
-const PLAYER: PlayerView = { id: 0, side: 0, slot: 0, raider: false, human: false, onMat: true, touched: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: Math.PI / 2, act: 'ready', actTime: 1, actSpan: 0, actHit: 0, dirX: 0, dirZ: 1, target: -1, limb: 'handR', tackle: 'ankle', stamina: 1, aura: 0, awake: false, intent: 0, charge: 0 };
-
-const RAID: RaidView = { tick: 0, time: 0, flow: 1, phase: 'over', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0], players: [] };
 
 function frameUp(angle = 0.35, height = 1.15): void {
   const wide = Math.max(1.5, (figures.length - 1) * 1.25 + 1.5), high = 2.35, t = Math.tan((camera.fov * DEG) / 2), d = Math.max(high / (2 * t), wide / (2 * t * camera.aspect)) * 1.02;
@@ -230,31 +204,6 @@ function wire(): void {
 }
 let modulesRoster: typeof Roster = [];
 
-function repertoire(bin: ArrayBuffer, index: { clips: { name: string; frames: number; at: number }[] }): Clip[] {
-  const wide = 3 + JOINTS * 4;
-  return [
-    ...LIVE.map(([name, face]): Clip => ({ name, face, frames: 600, live: true, read: () => {} })),
-    ...index.clips.map(({ name, frames, at }): Clip => {
-      const a = new Int16Array(bin, at, frames * wide), [x, y, z, w] = Array.from(a.subarray(3, 7), (v) => v / 32767);
-      const yaw = -Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), c = Math.cos(yaw), s = Math.sin(yaw), ahead = new Float64Array(4);
-      qexp(ahead, 0, 0, yaw, 0);
-      return { name, frames, face: 'ready', read(f, r, h) { for (let k = 0; k < 3; k++) h[k] = a[f * wide + k] / 4000; for (let k = 0; k < JOINTS * 4; k++) r[k] = a[f * wide + 3 + k] / 32767; qmul(r, 0, ahead, 0, r, 0); [h[0], h[2]] = [h[0] * c + h[2] * s, h[2] * c - h[0] * s]; } };
-    }),
-    ...STILLS.map(([name, turns, y]): Clip => ({ name, frames: 1, face: 'ready', read(_, r, h) {
-      h[0] = 0; h[1] = y; h[2] = 0;
-      for (let j = 0; j < JOINTS; j++) for (let k = 0; k < 4; k++) r[j * 4 + k] = k === 3 ? 1 : 0;
-      for (const [n, [x, yy, z]] of Object.entries(turns)) {
-        const o = J[n as keyof typeof J] * 4;
-        qexp(r, o, 0, yy * DEG, 0); qexp(q, 0, x * DEG, 0, 0); qmul(r, o, r, o, q, 0); qexp(q, 0, 0, 0, z * DEG); qmul(r, o, r, o, q, 0);
-      }
-    } })),
-    ...ACTS.flatMap(([name, act]): Clip[] => {
-      const c = db.byAct.get(act)?.[0];
-      return c ? [{ name, frames: c.n, face: act, read(f, r, h) { const at = c.at + Math.min(c.n - 1, f); for (let k = 0; k < 3; k++) h[k] = db.hips[at * 3 + k]; for (let k = 0; k < JOINTS * 4; k++) r[k] = db.rot[at * JOINTS * 4 + k]; } }] : [];
-    }),
-  ];
-}
-
 function resize(): void {
   const box = renderer.domElement.parentElement!, w = box.clientWidth, h = box.clientHeight;
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -274,8 +223,10 @@ function draw(dt: number): void {
   $<HTMLInputElement>('scrub').value = String(c.frames > 1 ? state.frame / (c.frames - 1) : 0);
   $('play').textContent = state.playing ? 'Pause' : 'Play';
   const { clientWidth: w, clientHeight: h } = renderer.domElement;
+  const middle = figures.map((f) => (spot.set(f.hips[0], 0, f.hips[2]).project(camera).x * 0.5 + 0.5) * w), room = Math.min(w, ...middle.slice(1).map((x, i) => Math.abs(x - middle[i]) - 8));
   for (const f of figures) {
-    spot.set(f.body.p[0], 0, f.body.p[2]).project(camera);
+    spot.set(f.hips[0], 0, f.hips[2]).project(camera);
+    f.label.style.maxWidth = `${Math.max(64, room)}px`;
     f.label.style.transform = `translate(-50%, 0) translate(${(spot.x * 0.5 + 0.5) * w}px, ${Math.min(h - 26, (0.5 - spot.y * 0.5) * h + 10)}px)`;
   }
 }
@@ -285,10 +236,10 @@ async function start(): Promise<void> {
   resize();
   new ResizeObserver(() => { const wide = camera.aspect; resize(); if (Math.abs(wide - camera.aspect) > 0.05) frameUp(); }).observe(renderer.domElement.parentElement!);
   const get = async (u: string): Promise<Response> => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r; };
-  const [list, motion, moves, index] = await Promise.all([get('versions.json').then((r) => r.json() as Promise<Release[]>), get('motion.bin').then((r) => r.arrayBuffer()), get('moves.bin').then((r) => r.arrayBuffer()), get('moves.json').then((r) => r.json() as Promise<Parameters<typeof repertoire>[1]>)]);
+  const [list, motion, moves, index] = await Promise.all([get('versions.json').then((r) => r.json() as Promise<Release[]>), get('motion.bin').then((r) => r.arrayBuffer()), get('moves.bin').then((r) => r.arrayBuffer()), get('moves.json').then((r) => r.json() as Promise<Takes>)]);
   releases = list;
   db = loadMotion(motion);
-  clips = repertoire(moves, index);
+  clips = repertoire(moves, index, db);
   const last = releases[releases.length - 1];
   shown = new Set([releases[releases.length - 2]?.id ?? last.id, last.id]);
   modulesRoster = (await open(last)).module.ROSTER;

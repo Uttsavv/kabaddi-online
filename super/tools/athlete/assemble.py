@@ -1,7 +1,7 @@
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from kit import *; from holes import holes; from unwrap import unwrap
 from scipy.spatial import cKDTree; from scipy.optimize import least_squares
-import pickle, json, subprocess, os; from shoes import shoe,outward,labels
+import pickle, json, subprocess, os; from shoes import shoe,model,TILE; from cloth import fallen
 from mhr import FACE_EXPRESSION_NAMES as FE
 T0=L['texcoords'].astype(float); TF=L['texcoord_faces'].astype(int); t2v=np.zeros(len(T0),int); t2v[TF.ravel()]=np.asarray(L['faces']).astype(int).ravel(); np.save(O+'t2v.npy',t2v); H=holes(L)
 SV=L['shape_vectors']; mir=cKDTree(L['base_shape']).query(L['base_shape']*[-1,1,1]); assert mir[0].max()<.2 and len(set(mir[1].tolist()))==N0,mir[0].max(); mir=mir[1]
@@ -24,9 +24,6 @@ parts=[]
 def part(name,kind,page,F,uv,pos,W,flex=None,morph=None,only=None,nrm=None):
     n=len(uv); assert all(len(p)==n for p in pos.values()),name
     parts.append(dict(name=name,kind=KIND[kind],page=PAGE[page],F=np.asarray(F,int),uv=np.asarray(uv,float),pos=pos,W=np.asarray(W),flex=np.zeros(n) if flex is None else np.asarray(flex),morph=np.zeros((len(EXPR),n,3)) if morph is None else morph,only=only,nrm=nrm or {b:vnorm_uv(p,F) for b,p in pos.items()}))
-def weld(P): return np.unique(np.round(P*2e5).astype(np.int64),axis=0,return_inverse=True)[1].ravel()
-def vnorm_uv(P,F):
-    i=weld(P); F=np.asarray(F,int); n=i.max()+1; Q=np.zeros((n,3)); Q[i]=P; return vnorm(Q,i[F])[i]
 def split_uv(F,uvc,arrs):
     """per-corner uv to per-vertex; returns F, uv, source vertex"""
     k=np.concatenate([F.reshape(-1,1),np.round(uvc.reshape(-1,2)*1e6)],1); u,i,inv=np.unique(k,axis=0,return_index=True,return_inverse=True); return inv.reshape(-1,3),uvc.reshape(-1,2)[i],F.reshape(-1)[i]
@@ -144,14 +141,26 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
     if nme=='shorts': over={b:(ge[b],m.F) for b in BUILDN}; pelvis=Wg
     else:
         d_,i_=cKDTree(over[REF][0]).query(ge[REF],k=6); w=1/(d_+.004)**2; w/=w.sum(1,keepdims=True); t=ss(TOP+.05,TOP-.02,y)[:,None]; Wg=Wg*(1-t)+(pelvis[i_]*w[...,None]).sum(1)*t; legs=[BI[q+S] for q in('thigh','thighTwist') for S in 'LR']; reach=t[:,0]*ss(TOP+.02,HEM,y); mass=Wg[:,legs].sum(1)*.75; Wg[:,legs]*=(1-reach)[:,None]; left=ss(-.15,.15,x); Wg[:,BI['thighTwistL']]+=reach*mass*left; Wg[:,BI['thighTwistR']]+=reach*mass*(1-left); Wg[:,BI['hips']]+=reach*mass/3; Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
-    ge={b:iron(stand(ge[b],Wg,b,True),m.F) for b in BUILDN}; src.insert(0,(nme,m.F,ge,Wg,m.lab))
+    fell,shapes=fallen(nme,ge[REF],Wg)
+    if nme=='jersey': # the arm hanging in the armpit leaves a knot on the front of the shoulder
+        knot=ss(.10,.05,np.linalg.norm(np.abs(m.C@XR)-[j('upperArmL')[0]+.01,j('upperArmL')[1]+.01,j('upperArmL')[2]+.05],axis=1))[:,None]
+        for _ in range(60): fell=fell+.5*knot*(A@fell-fell)
+    ge={b:ge[b]+fell*BY[b]['height']/BY[REF]['height'] for b in BUILDN}
+    for b in BUILDN:
+        ge[b]=smooth_rim(pushout(ge[b],m.F,stand(B[b]['X'],WS,b),F0,.0085 if nme=='shorts' else .003,sm=1),m.F,25,2)
+        if nme=='jersey': low=ss(TOP+.04,TOP,y)[:,None]; ge[b]=ge[b]+(pushout(ge[b],m.F,*worn[b],.006,sm=1)-ge[b])*low
+    if nme=='shorts': worn={b:(ge[b],m.F) for b in BUILDN}
+    if nme=='shorts': tuck=ss(HEM+.012,HEM+.045,y); ge={b:q-vnorm(q,m.F)*(.007*tuck)[:,None] for b,q in ge.items()}; shapes=shapes*(1-tuck)[None,:,None] # what the shirt hides stays clear of it
+    ge={b:stand(ge[b],Wg,b,True) for b in BUILDN}
+    if nme=='jersey': near=ss(.13,.17,np.abs(x))[:,None]; ge={b:q+(iron(q,m.F)-q)*near for b,q in ge.items()}
+    ge={b:smooth_rim(q,m.F,12,1) for b,q in ge.items()}; src.insert(0,(nme,m.F,ge,Wg,m.lab,shapes))
 Fa=np.concatenate([src[0][1],src[1][1]+len(src[0][3])]); Xa=np.concatenate([q[2][REF] for q in src]); la=np.concatenate([src[0][4],src[1][4]+2])
 uvc=unwrap(Xa,Fa,la); np.save(O+'uvkit.npy',uvc)
 nj=len(src[0][1])
-for (nme,F,pos,Wg,lab),u in zip(src,(uvc[:nj],uvc[nj:])):
+for (nme,F,pos,Wg,lab,shapes),u in zip(src,(uvc[:nj],uvc[nj:])):
     Fs,U,s=split_uv(F,u,None); y=pos[REF][:,1]; up_=y-HEM
     fl=.3*ss(.20,.0,up_) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,LEG,y)*ss(HEM+.01,HEM-.04,y)
-    part(nme,'cloth','kit',Fs,U,{b:p[s] for b,p in pos.items()},Wg[s],flex=fl[s])
+    part(nme,'cloth','kit',Fs,U,{b:p[s] for b,p in pos.items()},Wg[s],flex=fl[s]); parts[-1]['drape']=shapes[:,s]; parts[-1]['under']=np.maximum(ss(HEM-.075,HEM-.015,y)[s],.03)*(nme=='shorts')
 # ---------------------------------------------------------------- pads, socks, shoes, bands (left built, right mirrored)
 gF=[];gU=[]
 def band(f,it,sub,off,cut):
@@ -187,25 +196,25 @@ for name,f,it,sub,cut,onL,onR in GEAR:
             be=np.unique(bedges(m.F)); Q=smooth_rim(Q,m.F,40,2); N=vnorm(Q,m.F); refY=m.C@relax(XR,it); Q=Q+N*foff(name,refY,N)[:,None]
             Xq=Xb if sd=='L' else Xb*[-1,1,1]; Fq=F0 if sd=='L' else F0[:,::-1]
             Q=smooth_rim(pushout(Q,m.F,Xq,Fq,.0034 if name=='tights' else .0026,it=5),m.F,8,1); N=vnorm(Q,m.F)
-            if name=='sock': lo=.38*ss(.086,.064,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
+            if name=='sock': lo=.38*ss(.074,.054,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
             q=Q.copy(); bb=np.zeros(len(Q),bool); bb[be]=True; Q=np.where(bb[:,None],Q-N*.0014,Q)
             pos[sd,b]=Q if sd=='L' else Q*[-1,1,1]
     glist.append((name,m,pos,dict(L=onL,R=onR)))
-SHOE={(sd,b):shoe(B[b]['X'],B[b]['J'],sd) for sd in 'LR' for b in BUILDN}; _,Cz,Fz=SHOE['L',REF]; Fz=outward(SHOE['L',REF][0],Cz,Fz); spos={k:v[0] for k,v in SHOE.items()}
-class M_: pass
-ms=M_(); ms.F=Fz; ms.lab=labels(Cz,Fz); glist.append(('shoe',ms,spos,dict(L=ALL,R=ALL)))
+SHOE=model()
 off=0;Fg=[];Xg=[];lg=[]
-for i,(name,m,pos,only) in enumerate(glist): Fg.append(m.F+off); Xg.append(pos['L',REF]*(1.7 if name=='shoe' else 1)); lg.append(m.lab+20*i); off+=len(Xg[-1])
-ug=unwrap(np.concatenate(Xg),np.concatenate(Fg),np.concatenate(lg)); ug=ug/ug.reshape(-1,2).max(0)*[.99,.785]+[.005,.004]; o=0
+for i,(name,m,pos,only) in enumerate(glist): Fg.append(m.F+off); Xg.append(pos['L',REF]); lg.append(m.lab+20*i); off+=len(Xg[-1])
+ug=unwrap(np.concatenate(Xg),np.concatenate(Fg),np.concatenate(lg)); ug=ug/ug.reshape(-1,2).max(0)*[.425,.785]+[.005,.004]; o=0
+for sd in 'LR':
+    Fs,U,s=split_uv(SHOE['F'],SHOE['uv'].astype(float)*TILE[2]+TILE[:2],None); Pb={b:shoe(SHOE,B[b]['X'],B[b]['J'],sd)[s] for b in BUILDN}; q=Pb[REF]; t=ss(.095,.135,q[:,2]); rise=.6*ss(.080,.115,q[:,1]); W_=np.zeros((len(q),NB)); W_[:,BI['toe'+sd]]=t; W_[:,BI['foot'+sd]]=(1-t)*(1-rise); W_[:,BI['calf'+sd]]=(1-t)*rise; part('shoe'+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_); parts[-1]['piece']=SHOE['piece']; sole_=np.zeros((len(q),4)); sole_[Fs[SHOE['piece']=='sole'],0]=1; sole_[Fs[np.char.startswith(SHOE['piece'],'lace')],1]=1; sole_[Fs[SHOE['piece']=='upper'],2]=1; sole_[Fs[np.isin(SHOE['piece'],('heel','loop'))],3]=1; parts[-1]['par']=sole_
 for (name,m,pos,only) in glist:
     u=ug[o:o+len(m.F)]; o+=len(m.F); Fs,U,s=split_uv(m.F,u,None)
     for sd in 'LR':
         if not only[sd]: continue
         Pb={b:pos[sd,b][s] for b in BUILDN}
-        if name=='shoe':
-            zz=pos['L',REF][:,2]; t=ss(.095,.135,zz); w=np.zeros((len(zz),NB)); up_=.6*ss(.085,.135,pos['L',REF][:,1]); w[:,BI['foot'+sd]]=(1-t)*(1-up_); w[:,BI['toe'+sd]]=t; w[:,BI['calf'+sd]]=(1-t)*up_; W_=w[s]
-        else: W_=under(pos[sd,REF],own*(1 if sd=='L' else -1)>0); W_=np.maximum(W_-np.sort(W_,1)[:,-5:-4],0); W_=(W_/W_.sum(1,keepdims=True))[s]
+        W_=under(pos[sd,REF],own*(1 if sd=='L' else -1)>0); W_=np.maximum(W_-np.sort(W_,1)[:,-5:-4],0); W_=(W_/W_.sum(1,keepdims=True))[s]
         part(name+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_,only=only[sd] if only[sd]!=ALL else None)
-        if name=='shoe': parts[-1]['par']=Cz[s]
+for p in parts:
+    if p['name'].startswith('tights'): p['under']=.6*ss(LEG-.006,LEG+.012,p['pos'][REF][:,1])
+    elif p['name'].startswith(('kneepad','elbowpad')): p['under']=np.ones(len(p['uv']))
 pickle.dump(dict(parts=parts,eyeC=eyeC,rects=gear_rect,H={k:v[1] for k,v in H.items()},expr=list(EXPR)),open(O+'parts.pkl','wb'))
 for p in parts: print(p['name'],'tris',len(p['F']),'verts',len(p['uv']))

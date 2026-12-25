@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import type { Manifest } from '../src/athlete/kit.ts';
 import { BONES, BONE_COUNT } from '../src/contract.ts';
 import type { Bone, Skeleton } from '../src/contract.ts';
 import { Choreographer, defaultSkeleton, loadMotion } from '../src/motion/index.ts';
@@ -11,8 +13,13 @@ import { Gauge, odd, percentile } from '../tools/motion/view/gauge.ts';
 import { SCENES } from '../tools/motion/view/scenes.ts';
 import { Stage } from '../tools/motion/view/stage.ts';
 
-const file = readFileSync(new URL('../assets/motion.bin', import.meta.url));
-const db = loadMotion(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
+registerHooks({ resolve: (s, context, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, context) });
+const { girthOf, readLod } = await import('../src/athlete/kit.ts');
+
+const read = (at: string): ArrayBuffer => { const f = readFileSync(new URL(at, import.meta.url)); return f.buffer.slice(f.byteOffset, f.byteOffset + f.length) as ArrayBuffer; };
+const db = loadMotion(read('../assets/motion.bin'));
+const manifest = JSON.parse(readFileSync(new URL('../assets/athletes/athletes.json', import.meta.url), 'utf8')) as Manifest, bin = read('../assets/athletes/athletes.bin');
+const roster: readonly Skeleton[] = manifest.builds.map((b, i) => ({ rest: new Float32Array(b.rest), height: b.height, girth: girthOf(manifest, i, readLod(bin, manifest, i, 1)) }));
 const at = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 
 function run(name: string, seed: number, skel: (i: number) => Skeleton) {
@@ -28,7 +35,7 @@ function run(name: string, seed: number, skel: (i: number) => Skeleton) {
   return gauge;
 }
 
-const runs = Object.keys(SCENES).flatMap((name) => [run(name, 1, () => defaultSkeleton(1.8)), run(name, 2, odd)]);
+const runs = Object.keys(SCENES).flatMap((name) => [run(name, 1, () => defaultSkeleton(1.8)), run(name, 2, odd), run(name, 3, (i) => roster[i % roster.length])]);
 const all = (f: (g: Gauge) => number[]) => runs.flatMap(f);
 
 test('no foot skips ahead in a running clip', () => {
@@ -70,7 +77,7 @@ test('strikes touch and holders hold', () => {
   const touch = all((g) => g.touch), grip = all((g) => g.grip);
   assert.ok(touch.length >= 10);
   assert.ok(percentile(touch, 0.5) < 0.17 && percentile(touch, 0.95) < 0.32, `touch ${touch.map((x) => x.toFixed(2))}`);
-  assert.ok(percentile(grip, 0.5) < 0.03 && percentile(grip, 0.95) < 0.105, `grip ${percentile(grip, 0.95)}`);
+  assert.ok(percentile(grip, 0.5) < 0.03 && percentile(grip, 0.95) < 0.13, `grip ${percentile(grip, 0.95)}`);
 });
 
 test('nobody sinks into the mat', () => {

@@ -70,6 +70,13 @@
     "changes": "None"
   },
   {
+    "asset": "athletes (shoes)",
+    "source": "Materials Variants Shoe, copyright 2020 Shopify, Inc., from the Khronos glTF sample assets",
+    "licence": "CC-BY-4.0",
+    "url": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/MaterialsVariantsShoe",
+    "changes": "Shaped to each player's foot, side strips, eyelets and lettering removed, recoloured, decimated and repacked"
+  },
+  {
     "asset": "sound/sfx.mp3 (shouts), sound/crowd.mp3, sound/drums.mp3 (shouts)",
     "source": "Speech from Kokoro-82M v1.0 by hexgrad, an open text to speech model",
     "licence": "Apache-2.0",

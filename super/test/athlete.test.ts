@@ -97,7 +97,7 @@ test('every man measures like a man, part by part', () => {
 test('meshes keep to their budgets with normalised weights and usable frames', () => {
   manifest.builds.forEach((b, who) => ([0, 1] as const).forEach((level) => {
     const { geometry: g, triangles, morphCount } = readLod(bin, manifest, who, level), vertices = g.getAttribute('position').count;
-    assert.ok(triangles <= [27500, 7000][level], `${b.name} ${level}: ${triangles}`);
+    assert.ok(triangles <= [29500, 7000][level], `${b.name} ${level}: ${triangles}`);
     assert.ok(morphCount < vertices);
     const joints = g.getAttribute('aJoint').array, weights = g.getAttribute('aWeight').array, index = g.index!.array;
     const normal = g.getAttribute('normal').array, tangent = g.getAttribute('aTangent').array;

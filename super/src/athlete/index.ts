@@ -106,7 +106,7 @@ export class Athlete {
     const { info } = this.build;
     this.muscles = kit.muscles;
     this.size = info.height / kit.manifest.muscles.size;
-    this.skeleton = { rest: this.build.rest, height: info.height, temper: spec.temper };
+    this.skeleton = { rest: this.build.rest, height: info.height, temper: spec.temper, girth: this.build.girth };
     this.label = drawLabel(kit, spec);
     this.uniforms = athleteUniforms(kit.maps, this.label, spec.man, spec.team, info);
     this.material = athleteMaterial(this.uniforms, true, kit.quality === 'low');
@@ -175,6 +175,7 @@ export class Athlete {
     this.object.geometry = lod.geometry;
     this.uniforms.uMorphs.value = lod.morphs;
     this.uniforms.uMorphCount.value = lod.morphCount;
+    this.uniforms.uMorphDrape.value = lod.drape;
   }
 
   /** Points at freshly loaded pictures after the graphics context was lost. */
