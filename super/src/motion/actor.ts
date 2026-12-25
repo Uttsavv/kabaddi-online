@@ -524,6 +524,17 @@ export class Actor {
     this.play(c, this.rng.range(0, c.n * 0.6), 0.22);
     this.easeIn = this.rng.range(3.5, 8);
   }
+  /** He walks with his arms the way he had them while he stood. */
+  private strollArms(dt: number) {
+    if (this.overlayGoal === 0) {
+      const stood = this.clip.act === 'bench';
+      this.overlay = stood ? this.clip : this.clips('bench')[this.index % this.clips('bench').length]!;
+      this.overlayMirror = this.mirror;
+      this.overlayTime = stood ? this.time : this.rng.range(0, this.overlay.n * 0.6);
+      this.overlayGoal = 1;
+    }
+    this.overlayTime = Math.min(this.overlay.n - 1.05, this.overlayTime + dt * FPS);
+  }
   private tense = false;
   /** Seconds before he shifts into another way of standing. */
   private easeIn = 0;
@@ -602,7 +613,8 @@ export class Actor {
     switch (p.act) {
       case 'move': case 'feint': this.locomotion(p, dt, 'guard'); return;
       case 'watch':
-        if (speed > (this.clip.act === 'loco' ? STROLL * 0.6 : STROLL)) { this.locomotion(p, dt, 'walk'); return; }
+        if (speed > (this.clip.act === 'loco' ? STROLL * 0.6 : STROLL)) { this.strollArms(dt); this.locomotion(p, dt, 'walk'); return; }
+        this.overlayGoal = 0;
         this.easeIn -= dt;
         if (this.clip.act === 'loco' || this.easeIn <= 0 || this.tense !== p.intent > (this.tense ? 0.35 : 0.55)) this.standEasy(p.intent, others);
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
