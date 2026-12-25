@@ -244,6 +244,7 @@ if (isHair) {
     vec4 h = texture2D(uHairMap, vSt * 16.0);
     if (uCurl > 0.5) h.xy = h.zw;
     strandShade = h.x;
+    cut += smoothstep(0.052, 0.034, vRest.z) * smoothstep(uNape + 0.045, uNape, vRest.y + 0.022 * (noise31(vRest * vec3(420.0, 90.0, 420.0)) - 0.5)) * 0.75;
     diffuseColor.a = clamp((h.y - cut) / max(fwidth(h.y), 0.06) + 0.5, 0.0, 1.0);
     float beard = smoothstep(0.045, 0.06, vRest.z) * smoothstep(uNape + 0.055, uNape + 0.035, vRest.y);
     tex = vec4(uHairColor * (0.72 + 0.70 * h.x) * (0.55 + 0.65 * cut) * (1.0 + 2.4 * beard), 0.45 + 0.55 * cut);
@@ -285,8 +286,8 @@ if (isSkin && page == 0 && uNape > 0.0) {
   float fade = (1.0 - ear) * smoothstep(uNape - 0.044, uNape + 0.004, vRest.y + 0.010 * (noise31(vRest * 60.0) - 0.5)) * smoothstep(0.052, 0.034, vRest.z);
   float behind = (1.0 - ear) * smoothstep(0.052, 0.034, vRest.z) * furry, strands = noise31(vRest * vec3(1100.0, 260.0, 1100.0)) * 0.65 + noise31(vRest * vec3(430.0, 90.0, 430.0)) * 0.35;
   diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * (0.35 + 1.7 * strands), behind * 0.85);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * (1.5 + 2.0 * strands), behind * smoothstep(uNape + 0.050, uNape, vRest.y));
-  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * 2.5, fade * (0.62 + 0.3 * strands) * (1.0 - behind));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * (0.8 + 0.8 * strands), behind * smoothstep(uNape + 0.050, uNape, vRest.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * 0.9, pow(fade, 1.6) * (0.74 + 0.26 * strands) * (1.0 - behind));
   diffuseColor.rgb = mix(diffuseColor.rgb, uSkinTint * vec3(0.29, 0.135, 0.085), ear * 0.65);
   athleteAo = mix(athleteAo, 1.0, ear * 0.5);
   furry *= 1.0 - ear;
