@@ -42,7 +42,7 @@ Two themes: **Dark** (the default, used by the game and Studio) and **Light** (f
 
 **Super Raid HUD.** No plates. Score, breath and icons sit straight on the picture in **Sofia Sans Extra Condensed 800**, upright. From the first raid to the last there are no words and no oversized type, only icons, numbers, colour and motion. Other tools keep `hud-plate` (#0B0D11) with `shadow-hud`.
 
-**Never:** violet or lavender outside a clean dodge and the Zone, blue-to-purple gradients, neon glows, or a second accent colour invented for one screen.
+**Never:** violet or lavender outside a clean dodge, the Zone and the Super Raid mat (purple, as in real televised kabaddi), blue-to-purple gradients, neon glows, or a second accent colour invented for one screen.
 
 ## Type
 

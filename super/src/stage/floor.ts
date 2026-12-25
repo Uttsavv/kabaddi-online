@@ -14,7 +14,7 @@ export const MARKS = 14 * 3 + 40;
 type Bounds = RaidView & { readonly lobbiesOpen?: boolean; readonly owes?: boolean };
 const WHITE = new THREE.Color(1, 0.95, 0.85);
 const EDGE = new THREE.Color(1, 0.93, 0.8), OUT = new THREE.Color(1, 0.12, 0.05), LINE = new THREE.Color();
-const GOLD = new THREE.Color(1, 0.62, 0.05), VIOLET = new THREE.Color(0.5, 0.25, 1);
+const GOLD = new THREE.Color(1, 0.62, 0.05), VIOLET = new THREE.Color(0.04, 0.005, 0.24);
 /** Where a warning ring starts, in metres outside the man it closes on, and seconds before the hands land. */
 const CLOSING = [1.5, 0.55] as const;
 /** Below this share of his wind a dodge no longer keeps him safe. */
@@ -91,19 +91,19 @@ export class Floor {
           }
           v *= a;
           if (v < 0.003) discard;
-          gl_FragColor = vec4(vTint.rgb * v, v * vTint.a);
+          gl_FragColor = vec4(vTint.rgb * v, min(1.0, v) * 0.92);
         }`,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
   }
 
-  private mark(kind: number, x: number, z: number, angle: number, half: number, wide: number, form: number, alpha: number, c: THREE.Color, gain = 1, cover = 0): void {
+  private mark(kind: number, x: number, z: number, angle: number, half: number, wide: number, form: number, alpha: number, c: THREE.Color, gain = 1): void {
     if (this.count >= MARKS || alpha <= 0.004) return;
     const d = this.data, o = this.count++ * STRIDE;
     d[o] = x; d[o + 1] = z; d[o + 2] = angle; d[o + 3] = kind;
     d[o + 4] = half; d[o + 5] = wide; d[o + 6] = form; d[o + 7] = alpha;
-    d[o + 8] = c.r * gain; d[o + 9] = c.g * gain; d[o + 10] = c.b * gain; d[o + 11] = cover;
+    d[o + 8] = c.r * gain; d[o + 9] = c.g * gain; d[o + 10] = c.b * gain;
   }
 
   private contact(x: number, z: number, h: number, size: number, dark: number, fall: number): void {
@@ -118,7 +118,7 @@ export class Floor {
     this.goal = 0;
   }
 
-  update(raid: Bounds, poses: readonly Pose[], dt: number, follow = -1, target = -1, veil?: Readonly<Float32Array>): void {
+  update(raid: Bounds, poses: readonly Pose[], dt: number, follow = -1, target = -1, veil?: Readonly<Float32Array>, plain = false): void {
     this.count = 0;
     const P = raid.players;
     let r: PlayerView | null = null;
@@ -129,11 +129,11 @@ export class Floor {
       for (let f = 0; f < 2; f++) {
         const j = f ? JOINT.footR : JOINT.footL, t = f ? JOINT.toeR : JOINT.toeL;
         const x = (w[j]! + w[t]!) / 2, z = (w[j + 2]! + w[t + 2]!) / 2, h = Math.max(0, w[j + 1]! - 0.08);
-        this.contact(x, z, h, 0.3, 1.25, 6);
+        this.contact(x, z, h, 0.36, 1.5, 16);
       }
-      this.contact(w[JOINT.hips]!, w[JOINT.hips + 2]!, Math.max(0, w[JOINT.hips + 1]! - 0.15), 0.75, 0.7, 1.1);
+      this.contact(w[JOINT.hips]!, w[JOINT.hips + 2]!, Math.max(0, w[JOINT.hips + 1]! - 0.15), 1.05, 0.95, 0.9);
     }
-    if (!r) return;
+    if (!r || plain) return;
     const live = raid.phase === 'raid', attack = raid.raidingSide === 0 ? 1 : -1, held = r.act === 'struggle' || r.act === 'pinned';
     const depth = r.x * attack;
     const team = ramp(r.side), reach = REACH * (r.awake ? LONG_REACH : 1), time = this.shared.time.value;
@@ -164,7 +164,7 @@ export class Floor {
     const steered = P[follow];
     if (this.lock > 0.02) {
       const size = 0.72 + 0.7 * (1 - this.lock) + 0.03 * Math.sin(time * 9), tint = this.shut ? ramp(P[target]?.side ?? 1).main : GOLD, gain = this.shut ? 1 : 2.6;
-      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, this.shut ? 0.05 : 0.13, this.lock, tint, gain, 0.5);
+      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, this.shut ? 0.05 : 0.13, this.lock, tint, gain);
       if (steered) {
         const dx = this.aimX - steered.x, dz = this.aimZ - steered.z, d = Math.hypot(dx, dz), long = d - 0.62 - size * 0.86;
         if (long > 0.08) this.mark(KIND.line, steered.x + (dx / d) * (0.62 + long / 2), steered.z + (dz / d) * (0.62 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.09, long / 2, 0, this.lock * 0.8, tint, gain);
@@ -226,8 +226,8 @@ export class Floor {
     const w = raid.warning, by = w ? raid.players[w.by] : undefined;
     if (!w || !own || !by || w.eta > CLOSING[1]) return;
     const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : OUT, gain = w.clean ? 3 : 2;
-    this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.16 : 0.07, 0.55 + 0.45 * near, tint, gain, 0.3);
-    this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.16, 0.5 + 0.5 * near, tint, gain, 0.3);
+    this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.16 : 0.07, 0.55 + 0.45 * near, tint, gain);
+    this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.16, 0.5 + 0.5 * near, tint, gain);
   }
 
   flush(): void {
