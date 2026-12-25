@@ -5,6 +5,9 @@ use crate::sense::in_sight;
 use crate::tune::{Level, T, TICK, shared};
 use crate::world::*;
 
+/// How wide the line-up stands, from the middle to the last man.
+const WING: f32 = START[TEAM - 1].z;
+
 const BUSY: [Plan; 3] = [Plan::Close, Plan::Feint, Plan::Commit];
 
 /// Having tried and missed, a man with nothing to lose does not back away.
@@ -100,7 +103,7 @@ impl Squad {
     /// Where a place in the even line moves to in this set-up. A crowded side stands in two rows.
     pub(crate) fn stance(&self, at: V2, rank: usize) -> V2 {
         let loaded = self.guard == Guard::Loaded;
-        let z = if loaded { self.load(at.z * self.thin / 3.4) * self.thin * 3.4 } else { at.z };
+        let z = if loaded { self.load(at.z * self.thin / WING) * self.thin * WING } else { at.z };
         let row = if loaded && rank % 2 == 1 { 0.3 } else { 0.0 };
         v2((at.x + self.depth() + row).min(T.court.half_length - 0.6), z)
     }

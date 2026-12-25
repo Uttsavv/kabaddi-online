@@ -1,9 +1,9 @@
 export const COURT = {
-  halfLength: 6.5,
-  halfWidth: 5,
+  halfLength: 8,
+  halfWidth: 6.2,
   lobby: 1,
-  baulk: 3.75,
-  bonus: 4.75,
+  baulk: 4.6,
+  bonus: 5.8,
 } as const;
 
 export const TICK = 1 / 60;
@@ -93,7 +93,7 @@ export interface RaidView {
 }
 
 export type GameEvent =
-  | { kind: 'feint' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst' | 'zone'; actor: number; x: number; z: number }
+  | { kind: 'feint' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst' | 'zone' | 'stray'; actor: number; x: number; z: number }
   | { kind: 'strike'; actor: number; target: number; limb: Limb; power: number; x: number; z: number }
   | { kind: 'tag'; actor: number; target: number; limb: Limb; power: number; combo: number; x: number; y: number; z: number; dirX: number; dirZ: number }
   | { kind: 'phantom' | 'bite'; actor: number; target: number; x: number; z: number }
