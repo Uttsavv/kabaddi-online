@@ -1,7 +1,7 @@
 import type { Act } from '../contract.ts';
 import { qaxis, qmul, qrot, TAU, wrap } from './math.ts';
 import type { Nums } from './math.ts';
-import { STANCES, stood } from './stances.ts';
+import { SORROWS, STANCES, stood } from './stances.ts';
 import type { Stance } from './stances.ts';
 
 /** The captured joints, parents first. The contract's twist, jaw and finger bones are solved at runtime. */
@@ -88,8 +88,9 @@ export class MotionDb {
     const raw = new Uint16Array(buffer, 8 + size, head.frames * 73);
     this.fps = head.fps;
     this.rest = Float32Array.from(head.rest.flat());
-    this.frames = head.frames + STANCES.length * STOOD;
-    const played = [...head.clips, ...STANCES.map((stance, i) => ({ act: 'bench' as const, take: `${stance.temper}-${i}`, style: stance.temper, at: head.frames + i * STOOD, n: STOOD, loop: true, stance }))];
+    const held = [...STANCES.map((stance, i) => ({ act: 'bench' as const, take: `${stance.temper}-${i}`, style: stance.temper ?? '', stance })), ...SORROWS.map((stance, i) => ({ act: 'dejected' as const, take: `beaten-${i}`, stance }))];
+    this.frames = head.frames + held.length * STOOD;
+    const played = [...head.clips.filter((c) => c.act !== 'dejected'), ...held.map((c, i) => ({ ...c, at: head.frames + i * STOOD, n: STOOD, loop: true }))];
     this.clips = played.map((c, id) => ({ group: '', style: '', loop: false, limb: '', dir: 0, axis: 0, hit: 0, lie: '', reach: [0, 1, 0], ...c, id }));
     const byAct = new Map<string, Clip[]>();
     for (const c of this.clips) {

@@ -20,7 +20,7 @@ export const athleteGlobals = {
   uRimB: u(new THREE.Color(1.2, 0.72, 0.36)),
   uRimStrength: u(1),
   /** Light the mat throws up at a man, and light from behind the camera. */
-  uBounce: u(new THREE.Color(0.62, 0.46, 0.74)),
+  uBounce: u(new THREE.Color(0.80, 0.56, 0.94)),
   uFill: u(new THREE.Color(0.30, 0.29, 0.30)),
 };
 
@@ -47,6 +47,8 @@ export interface AthleteUniforms {
   uEnergyCore: THREE.IUniform<THREE.Color>;
   /** Forward crunch, arms raised, twist to the left, twist to the right. */
   uFolds: THREE.IUniform<THREE.Vector4>;
+  /** Where the left upper arm starts and ends at rest, and how far each elbow is bent, 0 to 1. */
+  uArms: THREE.IUniform<THREE.Vector4>;
   uFlash: THREE.IUniform<THREE.Vector4>;
   /** How far he is lit out from the others. */
   uLead: THREE.IUniform<number>;
@@ -84,7 +86,7 @@ export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: 
   return {
     uBones: u(new Float32Array(PALETTE * 12)), uMorphs: u(null), uMorphCount: u(0), uMorphDrape: u(new THREE.Vector3()), uFace: u(new Float32Array(FACES)),
     uHairSway: u(new THREE.Vector3()), uHemSway: u(new THREE.Vector3()),
-    uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uEnergy: u(new THREE.Vector4()), uEnergyColor: u(rgb(t.energy)), uEnergyCore: u(rgb(t.core)), uFolds: u(new THREE.Vector4()), uFlash: u(new THREE.Vector4(1, 1, 1, 0)), uLead: u(0),
+    uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uEnergy: u(new THREE.Vector4()), uEnergyColor: u(rgb(t.energy)), uEnergyCore: u(rgb(t.core)), uFolds: u(new THREE.Vector4()), uArms: u(new THREE.Vector4()), uFlash: u(new THREE.Vector4(1, 1, 1, 0)), uLead: u(0),
     uHeadMap: u(maps.head), uHeadSurfaceMap: u(maps.headSurface), uColorMap: u(maps.color), uSmallMap: u(maps.small), uSurfaceMap: u(maps.surface), uHairMap: u(maps.hair), uEyeMap: u(maps.eye), uLabelMap: u(label), uLabel: u(new THREE.Vector4().fromArray(frame)),
     uShorts: u(new THREE.Vector3().fromArray(shorts)), uBuild: u(build), uCurl: u(curl), uNape: u(nape), uFlush: u(0), uChestPrint: u(rgb(t.chest)), uShortsPrint: u(rgb(t.shorts)), uShoe: u(rgb(shoe)), uBand: u(rgb(band)), uTeam: u(team), uSkinTint: u(rgb(tint)), uHairColor: u(rgb(hair)), uIris: u(rgb(iris)), uAccent: u(rgb(t.accent)), uPrint: u(rgb(t.print)), uPrintEdge: u(rgb(t.edge)),
   };
@@ -98,7 +100,7 @@ uniform int uMorphCount;
 uniform vec3 uMorphDrape;
 uniform float uFace[${FACES}];
 uniform vec3 uHairSway, uHemSway;
-uniform vec4 uLife, uEnergy, uFolds;
+uniform vec4 uLife, uEnergy, uFolds, uArms;
 vec4 boneX, boneY, boneZ;
 vec3 turn(vec3 v) { return vec3(dot(boneX.xyz, v), dot(boneY.xyz, v), dot(boneZ.xyz, v)); }
 vec3 morphed(int k) { return vec3(texelFetch(uMorphs, ivec2(k % ${MORPH_WIDTH}, k / ${MORPH_WIDTH}), 0).xyz) * ${(MORPH_RANGE / 32767).toExponential(8)}; }
@@ -118,11 +120,21 @@ vec3 athleteRest() {
   }
   return p;
 }
+/** Metres the flesh of the upper arm stands out, and its slope along the arm: the biceps gathers toward the shoulder as the elbow bends, the triceps as it straightens. */
+vec2 belly(vec3 rest, vec3 n) {
+  float along = (abs(rest.x) - uArms.x) / (uArms.y - uArms.x);
+  if (along < 0.0 || along > 1.05) return vec2(0.0);
+  float flex = rest.x > 0.0 ? uArms.z : uArms.w, front = smoothstep(-0.1, 0.9, n.z), rear = smoothstep(-0.1, 0.9, -n.z);
+  float a = (along - 0.60 + 0.07 * flex) / 0.20, c = (along - 0.42) / 0.24;
+  float fore = front * (0.0025 + 0.0125 * flex) * exp(-a * a), back = rear * (0.0060 - 0.0030 * flex) * exp(-c * c);
+  return vec2(fore + back, -2.0 * (fore * a / 0.20 + back * c / 0.24) / (uArms.y - uArms.x));
+}
 vec3 athletePosition(vec3 rest) {
   ivec4 j = ivec4(aJoint + 0.5) * 3;
   boneX = uBones[j.x] * aWeight.x + uBones[j.y] * aWeight.y + uBones[j.z] * aWeight.z + uBones[j.w] * aWeight.w;
   boneY = uBones[j.x + 1] * aWeight.x + uBones[j.y + 1] * aWeight.y + uBones[j.z + 1] * aWeight.z + uBones[j.w + 1] * aWeight.w;
   boneZ = uBones[j.x + 2] * aWeight.x + uBones[j.y + 2] * aWeight.y + uBones[j.z + 2] * aWeight.z + uBones[j.w + 2] * aWeight.w;
+  if (aKind.x < 1.5) rest += normal * belly(rest, normal).x;
   vec4 r = vec4(rest, 1.0);
   vec3 p = vec3(dot(boneX, r), dot(boneY, r), dot(boneZ, r));
   if (aKind.x > 0.5 && aKind.x < 1.5) p -= turn(normal) * 0.014 * smoothstep(0.1, 0.6, aKind.w / 255.0);
@@ -159,7 +171,7 @@ varying vec4 vTan;
 const VERTEX_BODY = /* glsl */`
 vec3 athleteR = athleteRest();
 vec3 athleteP = athletePosition(athleteR);
-vec3 objectNormal = normalize(turn(normal));
+vec3 objectNormal = normalize(turn(normal - vec3(sign(athleteR.x) * (aKind.x < 1.5 ? belly(athleteR, normal).y : 0.0), 0.0, 0.0)));
 vKind = aKind;
 vInner = aKind.w / 255.0;
 vSt = uv;
@@ -202,20 +214,6 @@ float noise31(vec3 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash31(i), hash31(i + vec3(1, 0, 0)), f.x), mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x), f.y),
     mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-`;
-
-/** Height in metres of the cloth pulled tight: creases fan out from the armpits and stack up over the waist as the trunk bends, twists and reaches. */
-const PULL_CODE = /* glsl */`
-float pulled(vec3 p) {
-  float side = p.x < 0.0 ? -1.0 : 1.0, face = p.z < 0.0 ? -1.0 : 1.0, wander = noise31(p * vec3(9.0, 7.0, 9.0) + uLife.w);
-  vec2 pit = vec2(abs(p.x) - 0.185, p.y - uLabel.z - 0.03);
-  float reach = length(pit), fan = atan(-pit.x, -pit.y);
-  float turned = side * face > 0.0 ? uFolds.z : uFolds.w;
-  float tight = 0.45 + 0.55 * max(uFolds.y, max(turned, 0.6 * uFolds.x));
-  float rays = pow(0.5 + 0.5 * sin(fan * 8.0 + 3.0 * wander + side * 1.3 + face), 2.0) * smoothstep(0.02, 0.07, reach) * smoothstep(0.50, 0.16, reach) * smoothstep(0.09, 0.25, reach + 0.1 * wander) * smoothstep(0.0, 0.05, abs(p.x));
-  float belt = uLabel.x - 0.165 + 0.03 * side * (uFolds.z - uFolds.w), stack = pow(0.5 + 0.5 * sin((p.y + 0.30 * p.x * sin(uLife.w)) * 88.0 + 15.0 * wander), 2.0) * smoothstep(0.14, 0.03, abs(p.y - belt));
-  return 0.0150 * rays * tight + 0.0100 * stack * (0.10 + 0.90 * max(uFolds.x, 0.6 * max(uFolds.z, uFolds.w))) * smoothstep(0.35, 0.65, noise31(p * vec3(13.0, 5.0, 13.0) - uLife.w));
 }
 `;
 
@@ -287,7 +285,7 @@ diffuseColor.rgb = tex.rgb;
 athleteAo = isHair ? tex.a : tex.a * (1.0 - (isSkin || isEye ? 0.75 : isCloth ? 0.3 : 0.0) * vInner); athleteMask = surf.a; athleteRough = surf.b;
 furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4, 0.2))) : 0.0;
 if (isSkin) diffuseColor.rgb *= mix(uSkinTint * (1.0 - uFlush * (page == 0 ? 1.0 : 0.4) * vec3(-0.10, 0.13, 0.08)), vec3(1.0), furry);
-if (isSkin) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.36, 0.52, 0.12))) * vec3(1.05, 0.98, 1.02), diffuseColor.rgb, mix(0.70, 1.0, furry));
+if (isSkin) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.36, 0.52, 0.12))) * vec3(1.05, 0.98, 1.02), diffuseColor.rgb, mix(0.86, 1.0, furry));
 if (isSkin && page == 1) {
   float blotch = noise31(vRest * 9.0);
   diffuseColor.rgb *= mix(vec3(0.86, 0.80, 0.82), vec3(1.08, 1.09, 1.08), smoothstep(0.25, 0.75, blotch));
@@ -314,7 +312,7 @@ if (page == 2) {
   athleteAo = mix(0.55, 1.0, athleteAo);
   vec3 dyed = teamKit(diffuseColor.rgb);
   float damp = uLife.z * smoothstep(0.42, 0.72, noise31(vRest * vec3(9.0, 6.0, 9.0) + uLife.w) * 0.55 + noise31(vRest * 24.0) * 0.2 + 0.35 * smoothstep(0.30, 0.0, abs(vRest.y - uLabel.x)));
-  diffuseColor.rgb = mix(vec3(dot(dyed, vec3(0.3, 0.55, 0.15))), dyed, 0.88) * (0.97 + 0.06 * noise31(vRest * 5.0)) * (1.0 - 0.14 * damp) + 0.004;
+  diffuseColor.rgb = mix(vec3(dot(dyed, vec3(0.3, 0.55, 0.15))), dyed, 0.88) * (0.97 + 0.06 * noise31(vRest * 5.0)) * (1.0 - 0.05 * damp) + 0.004;
 }
 if (page == 2) {
   bool back = vRest.z < -0.015, leg = vInner > 0.01;
@@ -339,7 +337,7 @@ if (page == 2) {
 
 /** Span of the slopes in the fold pictures. */
 const FOLD_RANGE = 1.0;
-const FOLD_DEPTH = 2.1;
+const FOLD_DEPTH = 0.8;
 const NORMAL_CODE = /* glsl */`
 vec3 normal = normalize(vNormal);
 float facing = isCloth ? (gl_FrontFacing || dot(normal, vViewPosition) > 0.0 ? 1.0 : -1.0) : (page == 3 || isHair) && dot(normal, vViewPosition) < 0.0 ? -1.0 : 1.0;
@@ -350,7 +348,7 @@ vec3 Bt = cross(softNormal, T) * vTan.w * facing;
 strand = normalize(vTan.xyz);
 float wet = 0.0;
 if (!isHair && !isEye) {
-  vec2 n = (surf.rg * 2.0 - 1.0) * (isSkin ? (page == 0 ? 1.15 : 0.95) : page == 2 ? 2.0 : 1.0);
+  vec2 n = (surf.rg * 2.0 - 1.0) * (isSkin ? (page == 0 ? 1.15 : 0.95) : 1.0);
   if (page == 2) {
     vec4 fa = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds}.0), stx, sty) * 2.0 - 1.0, fb = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds + 1}.0), stx, sty) * 2.0 - 1.0;
     if (vInner > 0.01) n *= smoothstep(0.03, 0.11, abs(vRest.x));
@@ -385,13 +383,6 @@ if (!isHair && !isEye) {
   if (isSkin) wet = 0.42 * uLife.z;
   #endif
   normal = normalize(T * n.x + Bt * n.y + softNormal * sqrt(max(0.05, 1.0 - dot(n, n))));
-  if (page == 2 && vInner <= 0.01) {
-    float h = pulled(vRest) * smoothstep(0.235, 0.20, abs(vRest.x));
-    vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), across = cross(py, softNormal), up = cross(softNormal, px);
-    float area = dot(px, across);
-    normal = normalize(abs(area) * normal - sign(area) * (dFdx(h) * across + dFdy(h) * up));
-    diffuseColor.rgb *= 0.74 + 0.26 * smoothstep(0.0, 0.0045, h);
-  }
   #ifdef NEAR
   if (page == 2) {
     vec3 side = normalize(cross(normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), softNormal) + 1e-4);
@@ -430,14 +421,14 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
     float s1 = pow(max(0.0, 1.0 - th * th), 70.0), s2 = pow(max(0.0, 1.0 - th2 * th2), 14.0);
     float back = pow(saturate(dot(-V, L)), 3.0);
     o.directDiffuse += light.color * wrap * BRDF_Lambert(material.diffuseContribution);
-    o.directSpecular += light.color * wrap * wrap * athleteAo * (0.35 + strandShade) * (vec3(0.014, 0.013, 0.013) * s1 + material.diffuseContribution * (0.7 * s2 + 0.6 * back));
+    o.directSpecular += light.color * wrap * wrap * athleteAo * (0.35 + strandShade) * (vec3(0.006) * s1 + material.diffuseContribution * (0.45 * s2 + 0.4 * back));
     return;
   }
   float nl = dot(N, L);
   vec3 bent = vec3(nl);
   if (isSkin) bent = mix(bent, vec3(dot(softNormal, L)), vec3(0.66, 0.32, 0.18));
   vec3 lit = saturate((bent + scatter) / (1.0 + scatter));
-  if (isSkin) lit *= lit * 0.25 + 0.75;
+  lit = mix(lit, smoothstep(0.10, 0.46, lit) * (0.5 + 0.5 * lit), 0.65);
   o.directDiffuse += light.color * lit * BRDF_Lambert(material.diffuseContribution);
   float ns = saturate(nl), nv = saturate(dot(N, V)) + 1e-4, nh = saturate(dot(N, H)), vh = saturate(dot(V, H));
   float a = pow2(material.roughness);
@@ -460,9 +451,9 @@ const AO_CODE = /* glsl */`
   float dotNV = saturate(dot(geometryNormal, geometryViewDir));
   reflectedLight.indirectDiffuse *= isSkin ? pow(vec3(athleteAo), vec3(0.85, 1.05, 1.12)) : vec3(athleteAo);
   reflectedLight.indirectSpecular *= computeSpecularOcclusion(dotNV, athleteAo, material.roughness) * (isHair ? 0.35 : isCloth ? 0.30 : isSkin ? 0.85 - 0.6 * furry : 1.0);
-  reflectedLight.directDiffuse *= mix(1.0, athleteAo, 0.45);
+  reflectedLight.directDiffuse *= mix(1.0, athleteAo, 0.25);
   float down = 0.5 - 0.5 * inverseTransformDirection(geometryNormal, viewMatrix).y;
-  reflectedLight.indirectDiffuse += material.diffuseContribution * athleteAo * RECIPROCAL_PI * (uBounce * down * down * (1.5 - 0.6 * min(vWorld.y, 2.0)) + uFill * dotNV);
+  reflectedLight.indirectDiffuse += material.diffuseContribution * athleteAo * RECIPROCAL_PI * (uBounce * down * (0.35 + 0.65 * down) * (1.5 - 0.35 * min(vWorld.y, 2.0)) + uFill * dotNV);
 }
 `;
 
@@ -473,7 +464,7 @@ vec3 rimN = normalize(mix(softNormal, normal, 0.6));
 float rimShape = (1.0 - (isCloth ? 0.0 : vInner)) * smoothstep(isCloth ? 0.62 : 0.42, 0.97, edge) * mix(0.35, 1.0, athleteAo);
 if (page == 2) rimShape *= vRest.y < uShorts.y + uShorts.z ? smoothstep(0.03, 0.08, abs(vRest.x)) : 1.0;
 if (page == 2 && !gl_FrontFacing && dot(vNormal, vViewPosition) < 0.0) { rimShape = 0.0; outgoingLight *= 0.3; }
-float gloss = isSkin ? 0.09 - 0.05 * furry : isCloth ? 0.06 : isHair ? 0.10 * strandShade : isEye || kind == 5 ? 0.0 : 0.5;
+float gloss = isSkin ? 0.44 - 0.34 * furry : isCloth ? 0.24 : isHair ? 0.07 * strandShade : isEye || kind == 5 ? 0.0 : 0.24;
 outgoingLight *= 1.0 + 0.22 * uLead;
 vec3 rim = rimShape * gloss * uRimStrength * (1.0 + 1.5 * uLead) * (uRimA * smoothstep(0.05, 0.75, dot(rimN, uRimDirA)) + uRimB * smoothstep(0.05, 0.75, dot(rimN, uRimDirB)));
 outgoingLight += rim * (isSkin ? mix(vec3(1.0), vec3(1.15, 0.92, 0.8), 0.6) : vec3(1.0));
@@ -543,7 +534,7 @@ ${TUCKED}`],
       ['#include <begin_vertex>', 'vec3 transformed = athleteP;'],
     ]);
     s.fragmentShader = swap(s.fragmentShader, [
-      ['#include <common>', `#include <common>\n${FRAGMENT_DECL}${PULL_CODE}${KIT_CODE}`],
+      ['#include <common>', `#include <common>\n${FRAGMENT_DECL}${KIT_CODE}`],
       ['#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${LIGHT_FUNCTION}`],
       ['#include <map_fragment>', SURFACE_CODE],
       ['#include <roughnessmap_fragment>', ''],

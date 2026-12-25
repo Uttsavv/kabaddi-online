@@ -6,7 +6,7 @@ REPO=os.path.abspath(__file__).split('/super/')[0]
 _=lambda *a:dict(zip(('id','number','role','height','power','belly','tone'),a))
 P=[_('arjun',7,'raider',1.83,.30,0,(.429,.231,.141)),
  _('kiran',10,'raider',1.69,.02,0,(.404,.225,.142)),
- _('dev',3,'leftCorner',1.86,.92,1.0,(.380,.194,.111)),
+ _('dev',3,'leftCorner',1.86,.92,.85,(.380,.194,.111)),
  _('manoj',11,'leftCover',1.78,.48,.5,(.422,.220,.132)),
  _('rohit',4,'rightCover',1.87,.36,0,(.424,.242,.158)),
  _('vivek',9,'allRounder',1.79,.80,1.5,(.316,.156,.088)),

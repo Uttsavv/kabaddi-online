@@ -24,7 +24,7 @@ if __name__=='__main__':
     # -------------------------------------------------- kit
     o=comp(['jersey','shorts']); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; jer=idd==0; fr=N[...,2]>0; ax=np.abs(x); aa=lambda d,w=.0009:np.clip(.5+d/(2*w),0,1); mix=lambda c,k,q:c*(1-k[...,None])+np.asarray(q)*k[...,None]
     crease_=np.clip((~jer)*ss(.060,.030,ax)*ss(thigh[1]+.02,thigh[1]-.02,y)+jer*ss(.07,.03,np.linalg.norm(np.stack([ax-.185,(y-arm[1]+.075),z*.5],2),axis=2)),0,1); o['ao']=np.maximum(o['ao'],.45*crease_+.55*jer+.86*(~jer)); o['ts']*=(1-.8*crease_)[...,None]; o['cv']*=(1-crease_)*np.where(jer,1,.4)
-    fold=np.exp(np.clip(o['cv']/2.5e-4,-1.5,1.5)*.16)*(.70+.30*o['ao']); bias=fbm(P,9,3,3); seam=np.where(jer,np.abs(z-.03)+(ax<.1)*9,np.abs(z+.012)+(ax<.05)*9)
+    fold=np.exp(np.clip(o['cv']/2.5e-4,-1.5,1.5)*np.where(jer,.03,.10))*np.where(jer,1,.70+.30*o['ao']); bias=fbm(P,9,3,3); seam=np.where(jer,np.abs(z-.03)+(ax<.1)*9,np.abs(z+.012)+(ax<.05)*9)
     def shield(cx,cy,h):
         """crest: a shield with a pale rim and two chevrons"""
         u,v=(x-cx)/h,(y-cy)/h; w=.40*np.clip(1-np.clip(-v-.12,0,1)**1.5*3.2,0,1); d=np.minimum(w-np.abs(u),np.minimum(.5-v+.10*np.abs(u),v+.52))*h; k=(z>0); ch=np.zeros_like(x)
@@ -48,7 +48,7 @@ if __name__=='__main__':
         panel=ss(.0,.03,.055+.10*(y-1.1)-np.abs(z-.03))*ss(.10,.13,ax)*ss(arm[1]-.07,arm[1]-.10,y); col=mix(col,panel*.55,main*.50)
         shard=np.zeros_like(x) # the printed pattern: blades that climb from the hem and thin out toward the chest
         for q,(sl,st,w_) in enumerate(((.62,.071,.020),(-.55,.083,.017),(1.3,.109,.013))): shard=np.maximum(shard,aa(w_*np.clip((arm[1]-.10-y)/(arm[1]-.10-hem),0,1)-np.abs((x+sl*y+.017*q)%st-st/2),.0012)*(.55+.2*q))
-        col=mix(col,shard*.42*(1-panel),main*.42)
+        col=mix(col,shard*.14*(1-panel),main*.42)
         sleeve=aa(ax-(.072+.086*t**.75),.0012)*(y>yb-.03)*jer; sleeve=np.maximum(sleeve,(ax>arm[0]+.01)*jer); col=mix(col,sleeve,SLEEVE[team]); col=mix(col,rag,PALE if not ember else np.array([.95,.45,.05]))
         for q,w_ in((.088,.0045),(.100,.0020)): col=mix(col,aa(w_-np.abs(ax-arm[0]-q))*jer,np.array([.95,.40,.04]) if ember else PALE)
         col=mix(col,words(SPONSOR[team],0,arm[1]-.232,.032)*jer*fr,PALE); col=mix(col,words(SPONSOR[team],arm[0]+.055,0,.011,sleeve_=True)*jer,PALE)
@@ -59,7 +59,7 @@ if __name__=='__main__':
         for q in(-.0085,.0085): cs=mix(cs,aa(.0040-np.abs(zz-q))*(ax>.10),ac)
         cs=mix(cs,aa(.0020-np.abs(hd-.0085))*(y<thigh[1]),ac);
         r_,i_,c_=shield(.112,thigh[1]-.125,.044); cs=mix(cs,r_,PALE if ember else INK); cs=mix(cs,i_,INK); cs=mix(cs,i_*c_,ac*1.05)
-        col=np.where(jer[...,None],col,cs)*np.exp(.04*bias)[...,None]*fold[...,None]; save('kit_'+team+'_col',srgb(fill(col,o['m'])))
+        col=np.where(jer[...,None],col,cs)*np.exp(.012*bias)[...,None]*fold[...,None]; save('kit_'+team+'_col',srgb(fill(col,o['m'])))
     bump=-.0008*np.exp(-(seam/.0016)**2)-.0006*np.exp(-((hd-.0125)/.0012)**2)+.0006*(hd<.012)+.00007*fbm(P,240,2,6)
     pack(o,None,.80+.05*fbm(P,30,2,2),0*bump,'kit',bump)
     # -------------------------------------------------- how the slopes change in each pose, two poses to a picture

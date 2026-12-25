@@ -5,7 +5,7 @@ import type { MotionDb } from './db.ts';
 import { PART_COUNT, spare, sunk, THIGH_PARTS, TRUNK } from './girth.ts';
 import { rangeOf } from './range.ts';
 import type { Range } from './range.ts';
-import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
+import { clamp, lerp, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
 
 const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const CAPTURED: readonly number[] = (Object.keys(J) as (keyof typeof J)[]).map((n) => BONE[n]);
@@ -20,8 +20,8 @@ const q1 = new Float64Array(4);
 const v0 = new Float64Array(3);
 const v1 = new Float64Array(3);
 
-/** Radians a thumb lies in toward the fingers when the hand is not spread. */
-const BESIDE = 1.1;
+/** Ways the thumb of a left hand held out palm down points: as he was built, along the forefinger, stretched away, and over a fist. */
+const THUMB = { rest: [0.75, -0.5, 0.44], beside: [0.93, -0.3, 0.2], wide: [0.6, -0.35, 0.72], over: [0.55, -0.7, -0.45] } as const;
 
 export interface Hand { curl: number; spread: number; thumb: number; point?: number }
 
@@ -240,6 +240,32 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
     }
   }
 
+  /** The head goes where a neck can carry it, and neck and head share the bend. */
+  carryHead(limit: Neck) {
+    const { g } = this, c = J.chest * 4, n = J.neck * 4, h = J.head * 4;
+    qdiv(held, 0, g, c, g, h);
+    qrot(v0, 0, held, 0, 0, 1, 0);
+    const pitch = Math.atan2(v0[2], v0[1]), side = Math.asin(clamp(v0[0], -1, 1));
+    qbetween(q0, 0, 0, 1, 0, v0[0], v0[1], v0[2]);
+    qdiv(q1, 0, q0, 0, held, 0);
+    const yaw = 2 * Math.atan2(q1[3] < 0 ? -q1[1] : q1[1], Math.abs(q1[3]));
+    const p = eased(pitch, limit[pitch < 0 ? 1 : 0] * DEG), s = eased(side, limit[2] * DEG), y = eased(yaw, limit[3] * DEG);
+    if (Math.abs(p - pitch) + Math.abs(s - side) + Math.abs(y - yaw) < 1e-4) return;
+    this.nod(J.neck, c, p * NECK_BENDS, s * NECK_BENDS, y * NECK_TURNS, n);
+    this.nod(J.head, c, p, s, y, h);
+  }
+
+  private nod(j: number, chest: number, pitch: number, side: number, yaw: number, at: number) {
+    const { g } = this;
+    qbetween(q0, 0, 0, 1, 0, Math.sin(side), Math.cos(side) * Math.cos(pitch), Math.cos(side) * Math.sin(pitch));
+    qaxis(q1, 0, 0, 1, 0, yaw);
+    qmul(held, 0, q0, 0, q1, 0);
+    qmul(held, 0, g, chest, held, 0);
+    qset(kept, 0, -g[at], -g[at + 1], -g[at + 2], g[at + 3]);
+    qmul(held, 0, held, 0, kept, 0);
+    this.swing(j, J.clavL, held);
+  }
+
   /** Turns foot `j` back to what an ankle allows. */
   ankleHold(j: number): boolean {
     const { g } = this, a = PARENT[j] * 4;
@@ -342,9 +368,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
   /** The turn of a thumb at its root, into q0. */
   private thumb(e: number, f: Hand) {
     const m = e ? -1 : 1;
-    qaxis(q0, 0, 0.35, m * 0.8, -m * 0.48, f.thumb);
-    qaxis(q1, 0, 0, 1, 0, m * BESIDE * (1 - 0.8 * f.spread));
-    qmul(q0, 0, q1, 0, q0, 0);
+const over = smooth(f.thumb * f.curl, 0.35, 0.9), wide = Math.min(1, f.spread) * (1 - over);
+    const at = (k: number) => lerp(lerp(THUMB.beside[k], THUMB.wide[k], wide), THUMB.over[k], over);
+    qbetween(q0, 0, m * THUMB.rest[0], THUMB.rest[1], THUMB.rest[2], m * at(0), at(1), at(2));
   }
 
   /** From 0 for a limb with a bend to give to 1 for one with none. */
@@ -486,7 +512,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
       this.thumb(e, f);
       qcopy(out, (hand + 1) * 4, q0, 0);
       qaxis(out, (hand + 2) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb * 0.7);
-      const index = 0.8 * c * (1 - (f.point ?? 0));
+      const index = lerp(0.8, 1.05, smooth(f.curl, 0.9, 1.4)) * c * (1 - (f.point ?? 0));
       this.bend(hand + 3, index * 0.85, -m * f.spread * 0.16);
       this.bend(hand + 4, index * 1.15, 0);
       this.bend(hand + 5, c, m * f.spread * 0.12);
@@ -587,6 +613,14 @@ const DEG = Math.PI / 180;
 const SLACK = 9 * DEG;
 const GIVE = 4 * DEG;
 /** How far a back bends before the hips take over, the share of any more it still rounds by, and the share the pelvis tips by. */
+/** Degrees a head bends forward, back and to a side and turns on the chest. */
+export type Neck = readonly [forward: number, back: number, side: number, turn: number];
+/** The neck's share of the bend and of the turn. */
+const NECK_BENDS = 0.7, NECK_TURNS = 0.3;
+const eased = (x: number, most: number): number => {
+  const a = Math.abs(x), free = 0.75 * most, soft = most - free;
+  return a <= free ? x : Math.sign(x) * (free + soft * Math.tanh((a - free) / soft));
+};
 const FLAT = 1 * DEG, ROUNDS = 0.15, TIPS = 0.7;
 const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
 /** The limbs before the collar bones moved and they were put clear of one another, which is what the next frame goes on from. */

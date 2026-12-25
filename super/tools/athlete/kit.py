@@ -96,7 +96,7 @@ def garment(name,m,b,over=None):
     """cloth on a standing man: the smoothed body moved out by the ease of each zone"""
     X=stand(B[b]['X'],WS,b); Jb=B[b]['J']; g=lambda n:Jb[BI[n]]; Y=smooth_surface(m,relax(X,16),10); A=lap(m.F,len(Y)); bd=np.zeros(len(Y),bool); bd[np.unique(bedges(m.F))]=True; x,y,z=(m.C@relax(XR,16)).T
     if name=='jersey':
-        w=(~bd)*ss(.19,.15,np.abs(x))*(1-.5*ss(1.30,1.18,y)*ss(1.04,1.12,y)) # bridges the chest, follows the waist, falls straight from there
+        w=(~bd)*ss(.19,.15,np.abs(x)) # bridges the chest and the waist
         for _ in range(6):
             for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
             Y=pushout(Y,m.F,X,F0,.002)
@@ -108,10 +108,10 @@ def garment(name,m,b,over=None):
             Y=pushout(Y,m.F,X,F0,.004)
         o=.0035+.0210*t; d=.0050
     zc=g('hips')[2]-.01; crotch=g('thighL')[1]-.075; trunk=X[TRUNK]
-    if name=='jersey': top=g('chest')[1]-.03; k=ss(top,top-.09,Y[:,1])*(np.abs(Y[:,0])<.24); Y=Y+(drape(Y,[trunk,over[0]],Y[:,1].min(),top,zc,.45,.0026)-Y)*k[:,None]
+    if name=='jersey': top=g('chest')[1]-.03; k=ss(top,top-.09,Y[:,1])*(np.abs(Y[:,0])<.24); Y=Y+(drape(Y,[trunk,over[0]],Y[:,1].min(),top,zc,.72,.0018)-Y)*k[:,None]
     else: n=vnorm(Y,m.F); u=Y-[0,0,zc]; out=(n[:,[0,2]]*u[:,[0,2]]).sum(1)/np.hypot(u[:,0],u[:,2]); k=np.maximum(ss(crotch-.055,crotch-.005,Y[:,1]),ss(.25,.7,out)*ss(.015,.05,np.abs(Y[:,0]))); Y=Y+(drape(Y,[trunk],Y[:,1].min(),Y[:,1].max(),zc,0,.0055)-Y)*k[:,None]
     turn=np.arctan2(Y[:,0],Y[:,2]-zc)
-    if name=='jersey': o=o+.0042*np.sin(6*turn+1.7*np.sin(turn)+9*(y-HEM))*ss(g('chest')[1]-.06,HEM,y)*(np.abs(x)<.2)+.0042*ss(g('chest')[1]-.06,HEM,y)*(np.abs(x)<.2)
+    if name=='jersey': o=o+.0018*np.sin(6*turn+1.7*np.sin(turn)+9*(y-HEM))*ss(g('chest')[1]-.06,HEM,y)*(np.abs(x)<.2)+.0042*ss(g('chest')[1]-.06,HEM,y)*(np.abs(x)<.2)
     Y=Y+vnorm(Y,m.F)*o[:,None]; Y=pushout(Y,m.F,X,F0,d)
     if over: # the shirt lies on the shorts
         low=ss(TOP+.04,TOP,y)[:,None]; Y=Y+(pushout(Y,m.F,*over,.0045)-Y)*low

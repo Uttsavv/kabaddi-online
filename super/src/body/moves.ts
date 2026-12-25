@@ -20,7 +20,7 @@ const STILLS: readonly (readonly [string, Turns, number])[] = [
 ];
 const ACTS: readonly (readonly [string, Act])[] = [['Raid touch', 'strike'], ['Tackle', 'tackle'], ['Dodge', 'dodge'], ['Leap', 'leap'], ['Struggle', 'struggle'], ['Celebrate', 'celebrate']];
 
-const LIVE: readonly (readonly [string, Act])[] = [['Himself, waiting', 'watch'], ['Himself, ready', 'ready'], ['On guard', 'move'], ['Himself, celebrating', 'celebrate']];
+const LIVE: readonly (readonly [string, Act])[] = [['Himself, waiting', 'watch'], ['Himself, ready', 'ready'], ['On guard', 'move'], ['Himself, celebrating', 'celebrate'], ['Himself, beaten', 'dejected']];
 export const HANDS = [{ curl: 0.55, spread: 0.04, thumb: 0.3 }, { curl: 0.55, spread: 0.04, thumb: 0.3 }] as const;
 export const PLAYER: PlayerView = { id: 0, side: 0, slot: 0, raider: false, human: false, onMat: true, touched: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: Math.PI / 2, act: 'ready', actTime: 1, actSpan: 0, actHit: 0, dirX: 0, dirZ: 1, target: -1, limb: 'handR', tackle: 'ankle', stamina: 1, set: true, aura: 0, awake: false, intent: 0, charge: 0 };
 

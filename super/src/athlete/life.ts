@@ -20,10 +20,10 @@ interface Nature {
   wander: number;
 }
 const NATURE: Record<Temper, Nature> = {
-  locked: { rest: [0.9, 0, 0, 0, 0, 0], joy: [0.3, 0.3, 1, 0, 0, 0], lids: 0.02, blink: 2.2, wander: 0.25 },
-  serious: { rest: [0.5, 0.05, 0, 0, 0, 0], joy: [0.5, 0.35, 0.55, 0, 0, 0], lids: 0.05, blink: 1.4, wander: 0.5 },
-  loose: { rest: [0.05, 0, 0, 0, 0.45, 0], joy: [0, 0, 0.25, 0, 0.3, 0.7], lids: 0.2, blink: 1.6, wander: 0.8 },
-  joker: { rest: [0.4, 0, 0, 0, 0.45, 0.1], joy: [0, 0, 0.3, 0, 0.25, 0.6], lids: 0.16, blink: 0.8, wander: 1.5 },
+  locked: { rest: [0.9, 0, 0, 0, 0, 0], joy: [0.5, 0, 0.85, 0, 0, 0], lids: 0.02, blink: 2.2, wander: 0.25 },
+  serious: { rest: [0.5, 0.05, 0, 0, 0, 0], joy: [0.4, 0, 0.6, 0, 0, 0], lids: 0.05, blink: 1.4, wander: 0.5 },
+  loose: { rest: [0.05, 0, 0, 0, 0.45, 0], joy: [0, 0, 0.2, 0, 0, 0.6], lids: 0.2, blink: 1.6, wander: 0.8 },
+  joker: { rest: [0.4, 0, 0, 0, 0.45, 0.1], joy: [0, 0, 0.3, 0, 0, 0.6], lids: 0.16, blink: 0.8, wander: 1.5 },
 };
 const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion();
 const V = new THREE.Vector3();
@@ -86,6 +86,8 @@ export class Life {
   readonly hem = new Spring(260, 9, 0.7, 0.07);
   /** Forward crunch, arms raised, twist to the left and twist to the right, each 0 to 1. */
   readonly folds = new THREE.Vector4();
+  /** How far the left and right elbows are bent and loaded, 0 to 1. */
+  readonly arms = new THREE.Vector2();
   readonly target = new THREE.Vector3();
   gazing = false;
   speed = 0;
@@ -143,6 +145,12 @@ export class Life {
     A.set(0, 1, 0).applyQuaternion(R);
     let lift = 0;
     for (const [shoulder, elbow] of JOINTS.arms) lift += sat(0.45 + 1.1 * B.fromArray(world, elbow * 3).sub(V.fromArray(world, shoulder * 3)).normalize().dot(A)) * 0.5;
+    JOINTS.arms.forEach(([shoulder, elbow], e) => {
+      A.fromArray(world, elbow * 3);
+      const bent = B.fromArray(world, shoulder * 3).sub(A).angleTo(V.fromArray(world, (elbow + 2) * 3).sub(A)), to = sat((Math.PI - bent) / 1.7);
+      this.arms.setComponent(e, this.arms.getComponent(e) + (to - this.arms.getComponent(e)) * ease(12, dt));
+    });
+    A.set(0, 1, 0).applyQuaternion(R);
     let knees = 0;
     for (const [hip, knee] of JOINTS.legs) knees = Math.max(knees, B.fromArray(world, knee * 3).sub(V.fromArray(world, hip * 3)).normalize().applyQuaternion(Q).z);
     A.applyQuaternion(Q);
@@ -162,7 +170,7 @@ export class Life {
     for (let i = 0; i < FACES - 1; i++) {
       let to = f[i] ?? 0;
       if (i === 0) to = Math.max(to, 0.9 * v.intent, 2 * effort);
-      if (i === 1) to = Math.min(1, Math.max(to, 0.45 * f[2]) + tired);
+      if (i === 1) to = v.act === 'celebrate' ? 0 : Math.min(1, Math.max(to, 0.45 * f[2]) + tired);
       if (i === 2 && v.act !== 'celebrate') to = Math.max(to, pant);
       if (i === 2 && v.act === 'struggle') to += 0.35 * Math.max(0, Math.sin(this.clock * 5));
       this.face[i + 1] += (Math.min(1, Math.max(to, rest[i] * calm)) - this.face[i + 1]) * k;
@@ -170,7 +178,11 @@ export class Life {
     const since = this.clock - this.blinkAt;
     if (since > 0.24) this.blinkAt = this.clock + (this.random() < 0.15 ? 0.05 : blink * (1 + 2 * this.random()));
     const lids = v.act === 'dejected' ? 0.35 : v.act === 'down' || v.act === 'pinned' ? 0.25 : 0;
-    this.face[0] = Math.min(1, Math.max(lids, since > 0 && since < 0.24 ? Math.min(1, Math.min(since / 0.07, (0.24 - since) / 0.12)) : 0) * (1 - 0.8 * this.face[4]) + (since > 0 && since < 0.24 ? 0 : this.lids * (1 + this.face[2]) + hang * calm) + 0.30 * Math.max(this.face[3], this.face[6], 0.7 * this.face[2]));
+const mouth = this.face[2] + this.face[3] + this.face[4] + this.face[5] + this.face[6];
+    if (mouth > 1) for (let i = 2; i < FACES; i++) this.face[i] /= mouth;
+    const shut = since > 0 && since < 0.24 ? Math.min(1, Math.min(since / 0.07, (0.24 - since) / 0.12)) : 0;
+    const squint = Math.min(0.4, lids + this.lids * (1 + this.face[2]) + hang * calm + 0.12 * Math.max(this.face[3], this.face[6], this.face[2])) * (1 - 0.8 * this.face[4]);
+    this.face[0] = Math.max(shut, squint);
   }
 
   private eyes(pose: Pose, v: PlayerView, dt: number): void {
