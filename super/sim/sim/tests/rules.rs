@@ -967,7 +967,7 @@ fn a_match_ends_with_the_winners_lined_up_and_moving() {
 }
 
 #[test]
-fn a_held_man_goes_down_within_a_second_and_a_bit_and_crawls_for_the_line() {
+fn a_held_man_goes_down_within_two_seconds_and_crawls_for_the_line() {
     for z in [-2.0, 0.0, 1.5] {
         let mut s = quiet(Mode::Raid, 7);
         cross(&mut s);
@@ -977,7 +977,7 @@ fn a_held_man_goes_down_within_a_second_and_a_bit_and_crawls_for_the_line() {
         home[0] = Some(Input { stick: v2(-1.0, 0.0), ..Input::default() });
         let caught = (0..60).find(|_| has(&run(&mut s, &STILL, 1), EventKind::Grab)).is_some();
         assert!(caught && s.low == 0.0, "from {z}: grabbed on his feet");
-        run(&mut s, &home, 72);
+        run(&mut s, &home, 96);
         assert_eq!((s.p[0].act, s.p[9].act, s.low), (Act::Struggle, Act::Hold, 1.0), "from {z}");
         let from = s.p[0].pos.x;
         run(&mut s, &home, 20);
@@ -1662,4 +1662,41 @@ fn a_dodge_goes_where_he_steers_and_the_arrow_said_so() {
         assert!(arrow.dot(went) > 0.97, "the arrow said {arrow:?} and he went {went:?}");
         assert!(stick.x < 0.9 || went.dot(stick) < 0.8, "he dodged into the man");
     }
+}
+
+/// One man has hold of the raider in the middle of the half and nobody else comes.
+fn clinched() -> Sim {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(4.0, 0.0));
+    wind_up(&mut s, 9, v2(5.3, 0.0));
+    assert!((0..60).any(|_| has(&run(&mut s, &STILL, 1), EventKind::Grab)));
+    s
+}
+
+#[test]
+fn hammering_the_button_from_the_first_contact_never_tightens_the_grip() {
+    let (mut s, mut idle) = (clinched(), clinched());
+    for t in 0..70 {
+        run(&mut s, &hold(0, V2::ZERO, t % 8 < 4), 1);
+        run(&mut idle, &STILL, 1);
+        assert_eq!((s.phase, idle.phase), (Phase::Raid, Phase::Raid), "tick {t}");
+        assert!(s.grip <= idle.grip + 1e-4, "tick {t}: {} over {}", s.grip, idle.grip);
+    }
+}
+
+#[test]
+fn a_pull_on_the_beat_loosens_the_grip_and_a_squeeze_tightens_it() {
+    let after = |who: Option<usize>, steady: bool| {
+        let mut s = clinched();
+        for t in 0..75 {
+            let press = if steady { (s.heave_t - T.heave_period).abs() < 0.03 } else { t % 6 < 3 };
+            let inputs = who.map_or(STILL, |i| hold(i, V2::ZERO, press));
+            run(&mut s, &inputs, 1);
+        }
+        s.grip
+    };
+    let idle = after(None, true);
+    assert!(after(Some(0), true) < after(Some(0), false) - 0.1);
+    assert!(after(Some(9), true) > idle + 0.05);
 }

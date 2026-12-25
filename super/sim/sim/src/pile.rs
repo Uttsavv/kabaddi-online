@@ -24,6 +24,8 @@ impl Sim {
         p.intent = 1.0;
         p.live = false;
         p.stamina = p.stamina.max(0.6);
+        p.tug_t = T.tug_rest;
+        p.buf_attack = 0;
         p.start(Act::Hold, 0.0, 0.0);
         let out = r.pos.z.signum();
         let edge = p.tackle == TackleKind::Block && room < T.trap_room && p.dir.z * out > 0.35;
@@ -44,6 +46,7 @@ impl Sim {
             self.fall_at = hold.fall * if own { T.own_fall } else { 1.0 };
             self.heave_t = T.heave_lead;
             self.p[ri].charge = 0.0;
+            self.p[ri].tug_t = T.tug_rest;
         } else {
             self.grip = (self.grip + T.grip_join).min(0.96);
             self.fall_at = self.fall_at.min(self.held_t + T.fall_join);
@@ -66,6 +69,12 @@ impl Sim {
         self.broke = 0;
         let count = self.holders() as u8;
         self.emit(Event { count, ..e });
+    }
+
+    /// The grip gives at one moment in each pull, for both sides: 1 at that moment, 0 away from it.
+    fn beat(&self) -> f32 {
+        let off = (self.heave_t - T.heave_period).abs();
+        if off < T.heave_width { 1.0 - 0.4 * off / T.heave_width } else { 0.0 }
     }
 
     fn last_line(&self) -> bool {
@@ -100,6 +109,12 @@ impl Sim {
         let mut hold_rate = 0.0;
         let mut drag = 1.0;
         let mut centre = V2::ZERO;
+        self.heave_t += dt;
+        if self.heave_t > T.heave_period + T.heave_width {
+            self.heave_t -= T.heave_period;
+        }
+        let beat = self.beat();
+        let mut clinch = 0.0;
         for i in foes.clone() {
             let p = &mut self.w.p[i];
             if p.act != Act::Hold {
@@ -110,16 +125,17 @@ impl Sim {
             hold_rate += h.grip * (0.6 + 0.4 * p.stamina) * [1.0, 0.8, 0.6, 0.5][(n as usize).min(3)];
             drag *= if n == 0.0 { h.drag } else { 0.9 };
             centre += p.offset;
+            clinch += T.clinch * tug(p, beat, dt);
             n += 1.0;
         }
         if n == 0.0 {
             self.free();
             return;
         }
+        let pull = tug(&mut self.p[ri], beat, dt);
         let r = self.p[ri];
         self.held_t += dt;
         self.flat = sat(self.flat + if n > 1.0 { dt } else { -dt } / T.flat_time);
-        self.heave_t += dt;
         let away = -(centre.norm_or(V2::ZERO));
         let home = v2(-1.0, 0.0);
         // The lens leaves his back while he is held, so any push on the stick is a pull for home.
@@ -129,23 +145,16 @@ impl Sim {
         let tired = 0.55 + 0.45 * r.stamina;
         let effort = T.pull * angle.max(0.0) * tired;
         let mut kick = V2::ZERO;
-        let tapped = r.buf_attack == T.buffer_ticks || r.buf_evade == T.buffer_ticks;
-        if tapped {
-            // The grip gives at one moment in each pull. A twist there loosens it, and one anywhere else lets them settle it.
-            let off = (self.heave_t - T.heave_period).abs();
-            if off < T.heave_width {
-                let timing = 1.0 - 0.4 * off / T.heave_width;
-                self.grip -= T.heave * timing * tired * awake * (0.55 + 0.45 * angle.max(0.0)) / libm::sqrtf(n);
-                kick = stick * (T.heave_kick * timing * awake / n);
-                if self.low == 0.0 {
-                    self.fall_at += T.fall_stall;
-                }
-            } else {
-                self.grip += T.fumble;
+        if pull > 0.0 {
+            self.grip -= T.heave * pull * tired * awake * (0.55 + 0.45 * angle.max(0.0)) / libm::sqrtf(n);
+            kick = stick * (T.heave_kick * pull * awake / n);
+            if self.low == 0.0 {
+                self.fall_at += T.fall_stall * pull;
             }
-            self.heave_t = 0.0;
-        } else if self.heave_t > T.heave_period + T.heave_width {
-            self.heave_t -= T.heave_period;
+        }
+        if clinch > 0.0 {
+            self.grip += clinch;
+            kick += home * (-T.heave_kick * clinch / T.clinch);
         }
         let ramp = 1.0 + T.grip_ramp * self.held_t;
         self.grip += (T.grip_rate * hold_rate * stand * ramp / lerp(1.0, awake, 0.6) - effort * awake) * dt;
@@ -268,4 +277,17 @@ impl Sim {
         r.charge = 0.0;
         r.go(Act::Move);
     }
+}
+
+/// What one press is worth. Hammering the button leaves no weight behind any single pull.
+fn tug(p: &mut Player, beat: f32, dt: f32) -> f32 {
+    p.tug_t += dt;
+    if p.buf_attack != T.buffer_ticks && p.buf_evade != T.buffer_ticks {
+        return 0.0;
+    }
+    let rest = sat(p.tug_t / T.tug_rest);
+    p.buf_attack = 0;
+    p.buf_evade = 0;
+    p.tug_t = 0.0;
+    beat * rest * rest
 }

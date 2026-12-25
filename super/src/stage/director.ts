@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GameEvent, PlayerView, RaidView } from '../contract';
-import type { Lens, Shot as Planned } from './film';
+import type { Film, Lens } from './film';
 import { clamp, damp, smooth, wrap } from './shared';
 
 export const RULES = {
@@ -161,7 +161,7 @@ export class Director {
   private escaped = false;
   private finale = false;
   /** A planned shot that takes the place of the live camera, and the tick of it to show. */
-  film: Planned | null = null;
+  film: Film | null = null;
   filmTick = 0;
   private readonly frame: Lens = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, fov: 0, roll: 0 };
 
@@ -398,19 +398,19 @@ export class Director {
     this.aim(dt);
   }
 
-  private screen(film: Planned, raid: RaidView, opens: boolean, dt: number): void {
+  private screen(film: Film, raid: RaidView, opens: boolean, dt: number): void {
     const f = film.at(this.filmTick, this.frame), { star, foe } = film.take;
     this.cut = opens;
-    this.focus = film.wide ? 0 : 1;
+    this.focus = 1;
     this.position.set(f.x, f.y, f.z);
     this.look.set(f.lx, f.ly, f.lz);
     this.fov = f.fov + this.kickLens.to(0, 13, dt) * 0.4;
     this.roll = f.roll + this.kickRoll.to(0, 11, dt) * 0.5;
     raid.players.forEach((q, i) => {
-      const near = !film.wide && i !== star && i !== foe && Math.hypot(q.x - f.x, q.z - f.z) < (this.veil[i]! > 0.5 ? 1.3 : 1.05) ? 1 : 0;
+      const near = i !== star && i !== foe && Math.hypot(q.x - f.x, q.z - f.z) < (this.veil[i]! > 0.5 ? 1.3 : 1.05) ? 1 : 0;
       this.veil[i] = opens ? near : clamp(damp(this.veil[i]!, near, 16, dt), 0, 1);
     });
-    this.aim(dt, 10);
+    this.aim(dt);
   }
 
   private guard(raid: RaidView, r: PlayerView): PlayerView | null {
@@ -624,16 +624,16 @@ export class Director {
       }
       case 'hero': {
         s.yaw = wrap(s.yaw + clamp(wrap(this.stand(raid, subject, 3.7, s.yaw) - s.yaw), -0.6, 0.6) * (1 - Math.exp(-2.2 * dt)));
-        const a = s.yaw + s.side * 0.10 * Math.min(1, s.t / 5), d = 4.3 - 0.5 * smooth(0, 2.4, s.t), low = stature(subject) < 1.2 ? 0.5 : 1;
+        const a = s.yaw + s.side * 0.10 * Math.min(1, s.t / 5), d = 3.5 - 0.6 * smooth(0, 2.4, s.t), low = stature(subject) < 1.2 ? 0.5 : 1;
         let lean = 0;
         for (const q of raid.players) if (q !== subject && q.side === subject.side) {
           const x = (q.x - subject.x) * -Math.sin(a) + (q.z - subject.z) * Math.cos(a);
           if (Math.abs(x) < 3.5) lean += x * 0.12;
         }
         this.lean = this.cut ? clamp(lean, -0.7, 0.7) : damp(this.lean, clamp(lean, -0.7, 0.7), 2, dt);
-        p.set(subject.x + Math.cos(a) * d, 0.95 + 0.12 * smooth(0, 3, s.t), subject.z + Math.sin(a) * d);
+        p.set(subject.x + Math.cos(a) * d, 0.5 + 0.12 * smooth(0, 3, s.t), subject.z + Math.sin(a) * d);
         l.set(subject.x - Math.sin(a) * this.lean, 1.22 * low + up, subject.z + Math.cos(a) * this.lean);
-        fov = 36;
+        fov = 45; roll = s.side * 0.025;
         break;
       }
     }
@@ -671,7 +671,7 @@ export class Director {
     }
   }
 
-  private aim(dt: number, tightest = 30): void {
+  private aim(dt: number): void {
     this.trauma = Math.max(0, this.trauma - dt * 2.4);
     const s = this.trauma * this.trauma, t = this.age;
     const n = (k: number, f: number) => Math.sin(t * f + k * 1.7) * 0.6 + Math.sin(t * f * 1.93 + k * 4.1) * 0.4;
@@ -681,6 +681,6 @@ export class Director {
     this.quaternion.multiply(Q);
     Q.set(n(2, 53) * 0.018 * s, n(1, 47) * 0.016 * s, 0, 1).normalize();
     this.quaternion.multiply(Q);
-    this.fov = clamp(this.fov, tightest, 74);
+    this.fov = clamp(this.fov, 30, 74);
   }
 }

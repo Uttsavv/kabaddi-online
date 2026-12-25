@@ -80,6 +80,7 @@ export class Post {
   readonly tally: Record<string, [calls: number, triangles: number]> = {};
   counting = false;
   private readonly scene: THREE.WebGLRenderTarget;
+  readonly mirror: THREE.WebGLRenderTarget;
   private readonly soft: THREE.WebGLRenderTarget;
   private readonly far: THREE.WebGLRenderTarget;
   private readonly glow: THREE.WebGLRenderTarget[];
@@ -106,6 +107,7 @@ export class Post {
       samples, depthBuffer: depth, resolveDepthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false,
     });
     this.scene = rt(samples, true);
+    this.mirror = rt(0, true);
     this.soft = rt(0, false);
     this.far = rt(0, false);
     this.glow = [rt(0, false), rt(0, false), rt(0, false), rt(0, false)];
@@ -243,7 +245,7 @@ export class Post {
 
         if (uStill > 0.001) {
           float own = smoothstep(0.74, 0.92, mask), l = dot(c, vec3(0.25, 0.65, 0.10));
-          vec3 dark = mix(mix(vec3(l), c, 0.45), c, fig) * mix(mix(0.40, 0.10, smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask)), 0.9, fig);
+          vec3 dark = mix(mix(vec3(l), c, 0.92), c, fig) * mix(mix(0.46, 0.14, smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask)), 0.9, fig);
           c = mix(c, dark, uStill * (1.0 - own) * (1.0 - uPhantom));
         }
 
@@ -256,13 +258,13 @@ export class Post {
 
         c = film(c * uExposure);
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(c * vec3(0.97, 0.99, 1.04), c, smoothstep(0.02, 0.4, lum));
-        c = mix(vec3(lum), c, 1.14);
+        c = mix(c * vec3(0.90, 0.94, 1.22), c * vec3(1.06, 1.0, 0.94), smoothstep(0.03, 0.5, lum));
+        c = mix(vec3(lum), c, 1.26);
         c = c * c * (3.0 - 2.0 * c) * 0.42 + c * 0.58;
 
         vec2 e = (vUv - 0.5) * vec2(1.0, 0.92);
         float edge = dot(e, e) * 2.0;
-        c *= 1.0 - smoothstep(0.12, 0.75, edge) * 0.14;
+        c *= 1.0 - smoothstep(0.12, 0.75, edge) * 0.62;
         if (uDanger > 0.02) {
           float r = length((vUv - mix(vec2(0.5), uFocus, 0.35)) * vec2(1.0, 0.86)) * 2.0;
           float open = 1.42 - 0.62 * uDanger - 0.07 * uBeat * uDanger;
@@ -327,6 +329,7 @@ export class Post {
     this.h = h;
     this.scene.setSize(w, h);
     const q = (d: number): [number, number] => [Math.max(2, Math.round(w / d)), Math.max(2, Math.round(h / d))];
+    this.mirror.setSize(...q(3));
     this.soft.setSize(...q(4));
     this.far.setSize(...q(4));
     this.glow.forEach((t, i) => t.setSize(...q(4 << i)));
@@ -346,7 +349,7 @@ export class Post {
     this.tally[name] = [i.calls - calls, i.triangles - triangles];
   }
 
-  render(scene: THREE.Scene, camera: THREE.Camera, shadows: boolean): void {
+  render(scene: THREE.Scene, camera: THREE.Camera, mirror: THREE.Camera | null, shadows: boolean): void {
     const r = this.renderer;
     const sw = this.width, sh = this.height;
     this.scene.viewport.set(0, 0, sw, sh);
@@ -355,6 +358,13 @@ export class Post {
     this.texel.value.set(1 / this.w, 1 / this.h);
     this.spread.value = (1.1 + 2.6 * Math.max(0, this.look.dof.value - 0.5)) * (sh / 683);
     r.shadowMap.autoUpdate = false;
+    r.shadowMap.needsUpdate = false;
+    if (mirror) {
+      r.setRenderTarget(this.mirror);
+      r.clear();
+      this.count('mirror', () => r.render(scene, mirror));
+    }
+    // The mirror sees only some bodies, so the shadow map waits for the main view.
     r.shadowMap.needsUpdate = shadows;
     r.setRenderTarget(this.scene);
     r.clear();

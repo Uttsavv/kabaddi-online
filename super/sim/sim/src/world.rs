@@ -69,6 +69,7 @@ wire! {
         pub tackle: TackleKind,
         pub evade: EvadeKind,
         pub charge: f32,
+        pub tug_t: f32,
         pub aura: f32,
         pub awake_t: f32,
         pub intent: f32,

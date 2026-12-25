@@ -64,64 +64,28 @@ export interface Take {
 
 export interface Lens { x: number; y: number; z: number; lx: number; ly: number; lz: number; fov: number; roll: number }
 
-/** The middle of the play over a take, averaged over `glide` ticks to either side, as x and z in turn. */
-function follow(track: Track, { from, to, star, foe }: Take, share: number, glide: number): Float32Array {
-  const path = new Float32Array((to - from + 1) * 2), other = foe < 0 ? star : foe;
-  for (let i = 0; i <= to - from; i++) {
-    let x = 0, z = 0, sum = 0;
-    for (let k = -glide; k <= glide; k++) {
-      const w = 1 + Math.cos((Math.PI * k) / (glide + 1)), t = from + i + k;
-      x += w * (track.x(t, star) * (1 - share) + track.x(t, other) * share);
-      z += w * (track.z(t, star) * (1 - share) + track.z(t, other) * share);
-      sum += w;
-    }
-    path[i * 2] = x / sum;
-    path[i * 2 + 1] = z / sum;
-  }
-  return path;
-}
-
-/** A shot that knows the whole take before it starts. */
-export interface Shot {
-  readonly take: Take;
-  /** Shows the hall as well as the men, everything sharp. */
-  readonly wide: boolean;
-  /** As a television camera saw it: no rings, trails or painted flashes. */
-  readonly plain: boolean;
-  at(tick: number, out: Lens): Lens;
-}
-
-/** The main match camera: on its tripod up in the stand, level with the midline, panning with the raid on a long lens. */
-const TRIPOD = { y: 7.6, z: 15.2, look: 0.6, glide: 40, share: 0.35, lens: [23, 18], lead: 0.95 } as const;
-export class Broadcast implements Shot {
-  readonly wide = true;
-  readonly plain = true;
-  private readonly path: Float32Array;
-
-  constructor(track: Track, readonly take: Take) {
-    this.path = follow(track, take, TRIPOD.share, TRIPOD.glide);
-  }
-
-  at(tick: number, out: Lens): Lens {
-    const { from, to } = this.take, t = clamp(tick, from, to) - from;
-    out.x = 0; out.y = TRIPOD.y; out.z = TRIPOD.z;
-    out.lx = this.path[t * 2]! * TRIPOD.lead; out.ly = TRIPOD.look; out.lz = this.path[t * 2 + 1]! * 0.8;
-    out.fov = TRIPOD.lens[0] + (TRIPOD.lens[1] - TRIPOD.lens[0]) * smooth(0, 1, t / (to - from)); out.roll = 0;
-    return out;
-  }
-}
-
-/** One planned close shot. Everything that will happen is known, so the lens never has to react. */
-export class Film implements Shot {
-  readonly wide = false;
+/** One planned shot. Everything that will happen is known, so the lens never has to react. */
+export class Film {
   /** What stands in the way over the whole shot: 0 is a clear view. */
   readonly cost: number;
   private readonly yaw: number;
   private readonly turn: number;
   private readonly path: Float32Array;
 
-  constructor(track: Track, readonly take: Take, private readonly framing: Framing, readonly plain = false) {
-    this.path = follow(track, take, framing.share, GLIDE);
+  constructor(track: Track, readonly take: Take, private readonly framing: Framing) {
+    const { from, to } = take, n = to - from + 1;
+    this.path = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      let x = 0, z = 0, sum = 0;
+      for (let k = -GLIDE; k <= GLIDE; k++) {
+        const w = 1 + Math.cos((Math.PI * k) / (GLIDE + 1)), t = from + i + k, share = take.foe < 0 ? 0 : framing.share;
+        x += w * (track.x(t, take.star) * (1 - share) + track.x(t, Math.max(0, take.foe)) * share);
+        z += w * (track.z(t, take.star) * (1 - share) + track.z(t, Math.max(0, take.foe)) * share);
+        sum += w;
+      }
+      this.path[i * 2] = x / sum;
+      this.path[i * 2 + 1] = z / sum;
+    }
     let cost = Infinity, yaw = 0, turn = 1;
     for (let i = 0; i < BEARINGS; i++) for (const side of [-1, 1]) {
       const a = (i / BEARINGS) * Math.PI * 2, c = this.price(track, a, side);
@@ -155,7 +119,7 @@ export class Film implements Shot {
       const sx = track.x(t, star) - lens.x, sz = track.z(t, star) - lens.z, run = Math.hypot(sx, sz) || 1, ux = sx / run, uz = sz / run;
       const off = Math.abs(wrap(Math.atan2(-sz, -sx) - track.yaw(t, star)));
       cost += 0.5 * Math.max(0, round[0] - off, off - round[1]);
-      cost += 4 * Math.max(0, Math.abs(lens.x) - 10.2, Math.abs(lens.z) - 8.8);
+      cost += 4 * Math.max(0, Math.abs(lens.x) - 9.8, Math.abs(lens.z) - 7.1);
       for (let q = 0; q < MEN; q++) {
         const tall = track.tall(t, q);
         if (q === star || tall === 0) continue;
