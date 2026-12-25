@@ -66,6 +66,8 @@ const PEEL = 0.013;
 const FOLDS = 0.27;
 /** Radians toes point up off a flat foot at most. */
 const CURLS = 0.12;
+/** What a hand does while it waits: open to catch, half shut, a loose fist, flat, the forefinger leading. */
+const IDLE_HANDS: readonly Required<Hand>[] = [{ curl: 0.28, spread: 0.6, thumb: 0.05, point: 0.2 }, { curl: 0.7, spread: 0.1, thumb: 0.4, point: 0.35 }, { curl: 1.15, spread: 0, thumb: 0.7, point: 0.1 }, { curl: 0.12, spread: 0.25, thumb: 0.25, point: 0 }, { curl: 0.85, spread: 0.2, thumb: 0.2, point: 0.35 }];
 /** How high a running foot comes up behind, in leg lengths. */
 const KICK = 0.5;
 /** How firmly a body follows the simulation, the most it can speed up in metres a second squared, and the furthest it may trail. */
@@ -255,7 +257,7 @@ export class Actor {
   private leg = 0;
   private crossed = false;
   private holdSide = 1;
-  private readonly hands: [Hand, Hand] = [{ curl: 0.4, spread: 0.3, thumb: 0.2 }, { curl: 0.4, spread: 0.3, thumb: 0.2 }];
+  private readonly hands: [Required<Hand>, Required<Hand>] = [{ curl: 0.4, spread: 0.3, thumb: 0.2, point: 0 }, { curl: 0.4, spread: 0.3, thumb: 0.2, point: 0 }];
 
   constructor(db: MotionDb, skel: Skeleton, index: number, seed: number) {
     this.db = db;
@@ -1894,16 +1896,16 @@ export class Actor {
     const k = damp(0.05, dt), run = smooth(Math.hypot(p.vx, p.vz), 3, 6);
     for (let e = 0; e < 2; e++) {
       const h = this.hands[e];
-      let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.08, thumb = 0.3;
-      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.32, 0.55, ease), 0.8, run); spread = lerp(lerp(0.4, 0.12, ease), 0.05, run); }
+      let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.08, thumb = 0.3, point = 0;
+      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const idle = IDLE_HANDS[Math.floor(this.clock / (2.3 + 1.9 * this.seed + 0.7 * e) + this.seed * 37 + e * 2) % IDLE_HANDS.length]; curl = lerp(idle.curl, 0.8, run) + 0.05 * Math.sin(this.clock * 1.7 + e + this.seed * 11); spread = lerp(idle.spread, 0.05, run); thumb = lerp(idle.thumb, 0.4, run); point = idle.point * (1 - run); }
       const calm = this.carriage.weight;
-      curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm); spread = Math.max(spread, this.rest.spread[e]); thumb = lerp(thumb, -0.3, this.rest.spread[e]);
+      curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm); point *= 1 - calm; spread = Math.max(spread, this.rest.spread[e]); thumb = lerp(thumb, -0.3, this.rest.spread[e]);
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
       if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 0.95; spread = 0.3; thumb = 0.5; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
-      h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k;
+      h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k; h.point += (point - h.point) * k;
     }
   }
 }
