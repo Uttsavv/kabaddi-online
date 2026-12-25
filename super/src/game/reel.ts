@@ -38,8 +38,8 @@ export const REEL = Object.keys(CUTS) as readonly CutName[];
 const LEAD = 30;
 const LONGEST = 1100;
 /** A view this clear is taken at once; otherwise the best of a few. */
-const CLEAR = 0.12, TRIES = 8;
-const LEVELS = ['normal', 'easy', 'hard'] as const;
+const CLEAR = 0.12, TRIES = 14;
+const LEVELS = ['easy', 'first', 'normal'] as const;
 
 export interface Clip {
   readonly name: CutName;
@@ -54,8 +54,9 @@ export interface Clip {
 
 interface Seen { name: CutName; tick: number; star: number; foe: number }
 
-/** Plays to the gallery: he dodges late, takes a set number of touches and runs. */
+/** Plays to the gallery: he dodges late, fakes a balanced man, takes a set number of touches and runs. */
 class Showman {
+  private hold = 0;
   private rest = 0;
 
   constructor(private readonly greed: number) {}
@@ -65,19 +66,22 @@ class Showman {
     if (v.phase !== 'raid') return REST;
     if (r.act === 'struggle') return { ...REST, moveX: -deep, attack: v.tick % 20 < 3 };
     if (v.reads >= READS) return { ...REST, awaken: v.tick % 20 < 3 };
+    if (v.warning?.clean) return { ...REST, moveX: -deep, moveZ: v.players[v.warning.by]!.z > r.z ? -1 : 1, evade: v.tick % 2 === 0 };
     this.rest = Math.max(0, this.rest - 1);
+    this.hold = Math.max(0, this.hold - 1);
+    if (this.hold > 0) return { ...REST, attack: true };
     let near = null, close = Infinity;
     for (const p of v.players) {
       if (p.side === r.side || !p.onMat || p.touched) continue;
       const d = Math.hypot(p.x - r.x, p.z - r.z);
-      if (this.rest === 0 && d < 2.6 && (p.act === 'windup' || p.act === 'tackle')) {
-        this.rest = 30;
-        return { ...REST, moveZ: p.z > r.z ? -1 : 1, evade: true };
-      }
       if (d < close) { close = d; near = p; }
     }
     if (!near || v.tags >= this.greed) return { ...REST, moveX: -deep };
-    return { ...REST, moveX: (near.x - r.x) / close, moveZ: (near.z - r.z) / close, attack: close < 1.7 && v.tick % 24 < 3 };
+    if (near.set && close < 2.3 && this.rest === 0) {
+      this.hold = 22;
+      this.rest = 70;
+    }
+    return { ...REST, moveX: (near.x - r.x) / close, moveZ: (near.z - r.z) / close, attack: close < 1.7 && !near.set && v.tick % 24 < 3 };
   }
 }
 

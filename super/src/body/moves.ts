@@ -22,7 +22,7 @@ const ACTS: readonly (readonly [string, Act])[] = [['Raid touch', 'strike'], ['T
 
 const LIVE: readonly (readonly [string, Act])[] = [['Himself, waiting', 'watch'], ['Himself, ready', 'ready'], ['On guard', 'move'], ['Himself, celebrating', 'celebrate']];
 export const HANDS = [{ curl: 0.55, spread: 0.04, thumb: 0.3 }, { curl: 0.55, spread: 0.04, thumb: 0.3 }] as const;
-export const PLAYER: PlayerView = { id: 0, side: 0, slot: 0, raider: false, human: false, onMat: true, touched: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: Math.PI / 2, act: 'ready', actTime: 1, actSpan: 0, actHit: 0, dirX: 0, dirZ: 1, target: -1, limb: 'handR', tackle: 'ankle', stamina: 1, aura: 0, awake: false, intent: 0, charge: 0 };
+export const PLAYER: PlayerView = { id: 0, side: 0, slot: 0, raider: false, human: false, onMat: true, touched: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: Math.PI / 2, act: 'ready', actTime: 1, actSpan: 0, actHit: 0, dirX: 0, dirZ: 1, target: -1, limb: 'handR', tackle: 'ankle', stamina: 1, set: true, aura: 0, awake: false, intent: 0, charge: 0 };
 
 const RAID: RaidView = { tick: 0, time: 0, flow: 1, phase: 'over', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0], players: [] };
 

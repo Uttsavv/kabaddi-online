@@ -479,6 +479,7 @@ fn a_touched_man_goes_straight_for_the_raider() {
             }
             put(&mut s, 0, v2(3.0, 0.0));
             put(&mut s, 10, v2(4.4, 0.0));
+            s.p[10].poise = 0.0;
             inputs[0] = Some(Input { attack: true, ..Input::default() });
             run(&mut s, &inputs, 2);
             inputs[0] = Some(Input::default());
@@ -1574,4 +1575,91 @@ fn the_last_defender_stepping_off_is_all_out() {
     put(&mut s, 13, v2(T.court.half_length - 0.6, 0.0));
     run(&mut s, &hold(13, v2(1.0, 0.0), false), 90);
     assert_eq!((s.phase, s.outcome, s.score, s.out_count[1]), (Phase::Result, Outcome::Escape, [3, 0], 0));
+}
+
+/// Touches thrown at a man standing in front of the raider, out of 40.
+fn touched_at(poise: f32, yaw: f32) -> u32 {
+    (0..40)
+        .filter(|&seed| {
+            let mut s = quiet(Mode::Raid, 7);
+            s.w.rng = super_sim::math::Rng::new(seed);
+            put(&mut s, 0, v2(3.0, 0.0));
+            put(&mut s, 10, v2(4.3, 0.0));
+            s.w.p[10].poise = poise;
+            s.w.p[10].yaw = yaw;
+            let mut inputs = STILL;
+            inputs[10] = None;
+            inputs[0] = Some(Input { attack: true, ..Input::default() });
+            run(&mut s, &inputs, 2);
+            inputs[0] = Some(Input::default());
+            run(&mut s, &inputs, 30);
+            s.p[10].touched
+        })
+        .count() as u32
+}
+
+#[test]
+fn a_balanced_man_slips_a_touch_unless_he_is_off_balance_or_looking_away() {
+    let (set, off, behind) = (touched_at(1.0, std::f32::consts::PI), touched_at(0.0, std::f32::consts::PI), touched_at(1.0, 0.0));
+    assert!(set <= 4 && off >= 36 && behind >= 36, "set {set}, off balance {off}, from behind {behind}, of 40");
+}
+
+#[test]
+fn only_one_man_warns_at_a_time_on_the_gentle_levels() {
+    for difficulty in [Difficulty::First, Difficulty::Easy] {
+        for seed in 0..30 {
+            let mut s = Sim::new(Config { difficulty, ..config(seed, Mode::Match, 7) });
+            // Those who were already coming to help hold him finish what they began when he breaks free.
+            let mut loose = 0;
+            while s.phase != Phase::Over {
+                s.step(&ROBOTS);
+                loose = if s.phase == Phase::Raid && s.r().act != Act::Struggle { loose + 1 } else { 0 };
+                let warning = s.defenders().filter(|&i| s.p[i].act == Act::Windup && !s.p[i].bit).count();
+                assert!(loose < 60 || warning < 2, "{difficulty:?} seed {seed} tick {}", s.tick);
+            }
+        }
+    }
+}
+
+#[test]
+fn he_touches_the_man_he_steers_at_even_when_another_is_nearer() {
+    for side in [1.0, -1.0] {
+        let mut s = quiet(Mode::Raid, 2);
+        cross(&mut s);
+        s.w.tags = 1;
+        s.w.stood = true;
+        let men: Vec<usize> = (7..14).filter(|&i| s.p[i].on_mat).collect();
+        put(&mut s, 0, v2(4.0, 0.0));
+        put(&mut s, men[0], v2(4.8, 0.9 * side));
+        put(&mut s, men[1], v2(5.1, -1.3 * side));
+        let mut toward = STILL;
+        toward[0] = Some(Input { stick: v2(0.6, -0.7 * side) * 0.4, ..Input::default() });
+        run(&mut s, &toward, 15);
+        assert_eq!(s.w.mark, men[1] as i8);
+    }
+}
+
+#[test]
+fn a_dodge_goes_where_he_steers_and_the_arrow_said_so() {
+    for k in 0..16 {
+        let stick = V2::from_yaw(k as f32 * std::f32::consts::TAU / 16.0);
+        let mut s = quiet(Mode::Raid, 1);
+        cross(&mut s);
+        put(&mut s, 0, v2(3.0, 0.0));
+        let man = (7..14).find(|&i| s.p[i].on_mat).unwrap();
+        wind_up(&mut s, man, v2(4.4, 0.0));
+        let mut inputs = STILL;
+        inputs[0] = Some(Input { stick, ..Input::default() });
+        run(&mut s, &inputs, 1);
+        let mut out = [0.0; VIEW_LEN];
+        view::write(&s, &mut out);
+        let arrow = v2(out[view::PLAYERS_AT - 2], out[view::PLAYERS_AT - 1]);
+        inputs[0] = Some(Input { stick, evade: true, ..Input::default() });
+        run(&mut s, &inputs, 1);
+        let went = s.p[0].dir;
+        assert!(matches!(s.p[0].act, Act::Dodge | Act::Leap), "{k}: {:?}", s.p[0].act);
+        assert!(stick.x > 0.75 || went.dot(stick) > 0.95, "steered {stick:?} and went {went:?}");
+        assert!(arrow.dot(went) > 0.97, "the arrow said {arrow:?} and he went {went:?}");
+        assert!(stick.x < 0.9 || went.dot(stick) < 0.8, "he dodged into the man");
+    }
 }

@@ -78,7 +78,7 @@ export class RaidLab implements Tab {
         slider('Defenders', { min: 1, max: 7, step: 1 }, 7, (v) => { this.defenders = v; this.start(); }).el,
         button('Start again', () => this.start(), { kind: 'strong' }),
         h('div', { class: 'pair' }, button('Play on from here', () => this.takeOver('me')), button('Robot plays on', () => this.takeOver(this.driver === 'me' ? 'expert' : this.driver))),
-        h('p', { class: 'note' }, 'Stop anywhere and wind back, then play on from that tick. WASD moves, J attacks, K evades, E awakens.')),
+        h('p', { class: 'note' }, 'Stop anywhere and wind back, then play on from that tick. WASD moves, J attacks, K evades, L awakens.')),
       section('Camera and overlays', this.lens.control.el, ...LAYERS.map(([id, name]) => toggle(name, this.layers.get(id)!, (v) => { this.layers.set(id, v); if (this.world) this.world.camera.moved = true; }).el), this.pace),
       section('Tuning', h('p', { class: 'note' }, 'Changes count from the next tick. They live only in this workbench until they are copied into tune.rs.'), this.changed,
         h('div', { class: 'pair' }, button('Copy changes', () => { const t = this.tuning?.text(); if (t) void copy(t, 'Copied. Paste it into tune.rs.'); else toast('Nothing is changed yet'); }), button('Reset all', () => this.resetAll())), this.knobBox),

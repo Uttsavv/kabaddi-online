@@ -209,7 +209,7 @@ impl Sim {
             let p = &mut w.p[i];
             p.offset = p.offset.norm_or(v2(1.0, 0.0)) * T.hold(p.tackle).offset;
             let to = rpos + p.offset;
-            p.pos = p.pos.lerp(to, 0.35);
+            p.pos += ((to - p.pos) * 0.35).clamp_len(T.hold_pull * TICK);
             p.vel = rvel;
             p.yaw = turn(p.yaw, (-p.offset).yaw(), 0.2);
         }

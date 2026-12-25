@@ -62,6 +62,8 @@ export interface PlayerView {
   /** 0 calm to 1 about to launch a tackle. */
   intent: number;
   stamina: number;
+  /** On balance: a touch or a grab at him from the front finds nobody. */
+  set: boolean;
 }
 
 /** A grab or a touch about to land on the man the player steers. */
@@ -77,6 +79,8 @@ export interface Warning {
 
 export interface RaidView {
   warning?: Warning | null;
+  /** The way the player's man goes if he dodges now, zero length when nobody lunges and the stick rests. */
+  escape?: readonly [x: number, z: number];
   tick: number;
   /** Dilated seconds since the raid began. */
   time: number;

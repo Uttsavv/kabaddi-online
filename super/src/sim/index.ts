@@ -1,7 +1,7 @@
 import type { ACTS, COURT, GameEvent, Input, LIMBS, PlayerView, RaidView, Side, TACKLES, Warning } from '../contract';
 import {
   ACT, DIFFICULTY, EVADE, EVENT, EVENT_FIELD as E, EVENT_STRIDE, EVENTS_AT, HEAD as H, LIMB, MODE, PHASE, PLAYER as P, PLAYER_STRIDE,
-  GUARD, PLAYERS_AT, RESULT, SKILL, TACKLE, TEMPER, VIEW_LENGTH,
+  GUARD, PLAYERS_AT, RESULT, SKILL, SNAPSHOT_MAX, TACKLE, TEMPER, VIEW_LENGTH,
 } from './abi';
 import type { COURT_CHECK } from './abi';
 
@@ -107,7 +107,7 @@ const ROBOT_SKILL: Record<Difficulty, Skill> = { first: 'basher', easy: 'basher'
 function blankPlayer(): SimPlayer {
   return {
     id: 0, side: 0, slot: 0, raider: false, human: false, onMat: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act: 'ready', actTime: 0, actSpan: 0,
-    actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, evade: 'step',
+    actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, set: true, evade: 'step',
     temper: 'ghost', touched: false, bit: false,
   };
 }
@@ -224,7 +224,7 @@ export class Raid {
 
   restore(s: Uint8Array): void {
     const room = new Uint8Array(this.sim.memory.buffer, this.sim.bytes_at(this.session));
-    if (s.length > 4096) throw new Error('Not a raid snapshot');
+    if (s.length > SNAPSHOT_MAX) throw new Error('Not a raid snapshot');
     room.set(s);
     if (!this.sim.load(this.session, s.length)) throw new Error('Snapshot is damaged or from another version');
     this.read();
@@ -284,6 +284,9 @@ export class Raid {
     this.warning.eta = d[H.hitIn];
     this.warning.clean = d[H.hitClean] !== 0;
     this.warning.beat = d[H.hitBeat] !== 0;
+    this.escape[0] = d[H.dodgeX];
+    this.escape[1] = d[H.dodgeZ];
+    v.escape = this.escape;
     v.warning = d[H.hitBy] < 0 ? null : this.warning;
     v.lastStand = d[H.lastStand] !== 0;
     v.phantom = d[H.phantom] !== 0;
@@ -306,6 +309,7 @@ export class Raid {
     this.takeSeat();
   }
 
+  private readonly escape: [number, number] = [0, 0];
   private readonly warning: Warning = { by: -1, eta: 0, clean: false, beat: false };
 
   private readEvents(d: Float32Array): void {
@@ -365,6 +369,7 @@ function readPlayer(p: SimPlayer, d: Float32Array, at: number): void {
   p.aura = d[at + P.aura];
   p.awake = d[at + P.awake] !== 0;
   p.intent = d[at + P.intent];
+  p.set = d[at + P.set] === 1;
   p.stamina = d[at + P.stamina];
   p.evade = EVADE[d[at + P.evade]];
   p.temper = TEMPER[d[at + P.temper]];

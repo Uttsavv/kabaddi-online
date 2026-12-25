@@ -73,6 +73,10 @@ wire! {
         pub awake_t: f32,
         pub intent: f32,
         pub stamina: f32,
+        pub poise: f32,
+        pub drift: V2,
+        pub steady: bool,
+        pub stale_t: f32,
         pub live: bool,
         pub launched: bool,
         pub wish: V2,
@@ -114,6 +118,7 @@ wire! {
         pub cool: f32,
         pub sort_t: f32,
         pub join_t: f32,
+        pub turn_t: f32,
         pub quiet: f32,
         pub guard: Guard,
         pub thin: f32,
@@ -176,6 +181,7 @@ wire! {
         pub held_t: f32,
         pub flat: f32,
         pub mark: i8,
+        pub steer: V2,
         pub heave_t: f32,
         pub low: f32,
         pub fall_at: f32,
@@ -207,8 +213,8 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0006;
-pub const SNAPSHOT_MAX: usize = 4096;
+const VERSION: u32 = 0x5355_0007;
+pub const SNAPSHOT_MAX: usize = 4608;
 
 impl core::ops::Deref for Sim {
     type Target = World;
@@ -287,6 +293,12 @@ impl Sim {
         let mut buf = [0; SNAPSHOT_MAX];
         let n = self.snapshot(&mut buf);
         checksum(&buf[..n])
+    }
+}
+
+impl Player {
+    pub fn set(&self) -> bool {
+        self.poise >= T.set && matches!(self.act, Act::Move | Act::Ready)
     }
 }
 
