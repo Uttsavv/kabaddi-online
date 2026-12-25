@@ -139,6 +139,10 @@ pub struct Tune {
     pub toe_from: f32,
     /// How much better another man must be before the mark moves to him.
     pub mark_keep: f32,
+    /// What a full cone off his stick costs a man against a full reach of distance, when a person steers.
+    pub mark_steer: f32,
+    /// How soon the mark follows the stick, so a shaking thumb does not throw it about.
+    pub steer_ease: f32,
     pub tap_power: f32,
     pub tap_stamina: f32,
     pub tap_tired: f32,
@@ -483,6 +487,8 @@ pub const GAME: Tune = Tune {
     foot_reach: 1.32,
     toe_from: 2.0,
     mark_keep: 0.4,
+    mark_steer: 2.6,
+    steer_ease: 0.1,
     tap_power: 0.3,
     tap_stamina: 0.17,
     tap_tired: 0.6,

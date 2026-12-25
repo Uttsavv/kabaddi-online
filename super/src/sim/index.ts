@@ -284,6 +284,9 @@ export class Raid {
     this.warning.eta = d[H.hitIn];
     this.warning.clean = d[H.hitClean] !== 0;
     this.warning.beat = d[H.hitBeat] !== 0;
+    this.escape[0] = d[H.dodgeX];
+    this.escape[1] = d[H.dodgeZ];
+    v.escape = this.escape;
     v.warning = d[H.hitBy] < 0 ? null : this.warning;
     v.lastStand = d[H.lastStand] !== 0;
     v.phantom = d[H.phantom] !== 0;
@@ -306,6 +309,7 @@ export class Raid {
     this.takeSeat();
   }
 
+  private readonly escape: [number, number] = [0, 0];
   private readonly warning: Warning = { by: -1, eta: 0, clean: false, beat: false };
 
   private readEvents(d: Float32Array): void {

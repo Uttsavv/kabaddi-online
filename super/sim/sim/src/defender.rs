@@ -402,13 +402,17 @@ impl Sim {
     }
 }
 
+pub(crate) fn hop_way(p: &Player, from: V2) -> V2 {
+    let away = (p.pos - from).norm_or(v2(1.0, 0.0));
+    if p.wish.len() > 0.3 { p.wish.norm_or(away) } else { away }
+}
+
 pub(crate) fn hop(p: &mut Player, from: V2) {
     let fresh = p.stamina > T.slip_fresh;
     p.buf_evade = 0;
     p.steady = false;
     p.stamina = (p.stamina - 0.4).max(0.0);
-    let away = (p.pos - from).norm_or(v2(1.0, 0.0));
-    p.dir = if p.wish.len() > 0.3 { p.wish.norm_or(away) } else { away };
+    p.dir = hop_way(p, from);
     p.safe_t = if !fresh {
         0.0
     } else if p.human {

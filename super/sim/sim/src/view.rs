@@ -70,6 +70,8 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "hitBy" => out_w.warning().map_or(NOBODY, |w| w.from as i8),
     "hitClean" => flag(out_w.warning().is_some_and(|w| w.clean)),
     "hitBeat" => flag(out_w.warning().is_some_and(|w| w.beat)),
+    "dodgeX" => out_w.dodge_way().x * f.m,
+    "dodgeZ" => out_w.dodge_way().z * f.m,
 });
 
 fields!(PLAYER, PLAYER_LEN, player(p: &Player, mate: i8, f: Frame) {

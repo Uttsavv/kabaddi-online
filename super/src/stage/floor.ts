@@ -5,7 +5,7 @@ import { OVERLAY, clamp, damp, ramp, smooth, type Shared } from './shared';
 
 export const REACH = 2.2;
 const LONG_REACH = 1.3;
-const KIND = { contact: 0, print: 1, reach: 2, lane: 3, line: 4, ring: 5, target: 6, gauge: 7 } as const;
+const KIND = { contact: 0, print: 1, arrow: 2, lane: 3, line: 4, ring: 5, target: 6, gauge: 7 } as const;
 /** How far inside a line, in metres, the raider is when it starts to warn him and when it is at its brightest. */
 const WARN = [0.8, 0.15] as const;
 const STRIDE = 12;
@@ -36,6 +36,8 @@ export class Floor {
   private aimX = 0;
   private aimZ = 0;
   private shut = false;
+  private way = 0;
+  private arrow = 0;
 
   constructor(private readonly shared: Shared) {
     this.buffer.setUsage(THREE.DynamicDrawUsage);
@@ -69,9 +71,8 @@ export class Floor {
             float r = length(q);
             v = pow(max(0.0, 1.0 - r), 1.6) * (0.55 + 0.45 * p) + smoothstep(0.10, 0.0, abs(r - 0.72 + 0.35 * p)) * p * 0.7;
           } else if (vKind < 2.5) {
-            float x = vP.x + p, r = length(vec2(x, vP.y)), s = atan(vP.y, x) * p / vForm.y;
-            float w = fwidth(r) + 0.012, fade = max(0.0, 1.0 - s * s);
-            v = smoothstep(0.03 + w, 0.03, abs(r - p)) * fade + smoothstep(p - 0.55, p, r) * step(r, p) * fade * 0.22;
+            float w = fwidth(q.x) + 0.01, side = abs(q.y), wide = mix(0.26, 1.0 - q.x, step(0.0, q.x));
+            v = smoothstep(wide + w, wide - w, side) * smoothstep(-1.0, -0.5, q.x);
           } else if (vKind < 3.5) {
             float along = q.x * 0.5 + 0.5, m = along * vForm.x * 2.0;
             float chev = fract(m * 1.4 - abs(q.y) * 0.8 - uTime * p);
@@ -143,10 +144,7 @@ export class Floor {
       const open = live && !held && p.onMat && !p.touched && (p.act === 'move' || p.act === 'windup' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'stagger');
       this.near[k] = damp(this.near[k]!, open && d < reach ? 1 : 0, 14, dt);
       const n = this.near[k]!;
-      if (n > 0.02) {
-        this.mark(KIND.reach, r.x + (dx / d) * reach, r.z + (dz / d) * reach, Math.atan2(dz, dx), 0.62, reach * 0.5, reach, n * 0.6, team.hot, 0.8);
-      }
-      if (open && i !== target && P[follow] === r && !p.set) this.mark(KIND.ring, p.x, p.z, 0, 0.5, 0.5, 0.06, 0.6 * smooth(3.6, 2.6, d), GOLD, 1.2);
+      if (P[follow] === r && i !== target) this.mark(KIND.ring, p.x, p.z, 0, 0.44, 0.44, 0.04, n * 0.55, p.set ? ramp(p.side).main : GOLD);
       if (!live || !w || !p.onMat) continue;
       if (P[follow] && !P[follow]!.raider && i !== follow) continue;
       const winding = p.act === 'windup', coil = held ? 0 : winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
@@ -163,10 +161,14 @@ export class Floor {
       this.aimX = P[target].x; this.aimZ = P[target].z;
       this.shut = P[target].set;
     }
+    const steered = P[follow];
     if (this.lock > 0.02) {
-      const size = 0.72 + 0.7 * (1 - this.lock) + 0.03 * Math.sin(time * 9);
-      if (this.shut) this.mark(KIND.ring, this.aimX, this.aimZ, 0, 0.6, 0.6, 0.03, this.lock * 0.55, ramp(P[target]?.side ?? 1).main);
-      else this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, 0.13, this.lock, GOLD, 2.6, 0.5);
+      const size = 0.72 + 0.7 * (1 - this.lock) + 0.03 * Math.sin(time * 9), tint = this.shut ? ramp(P[target]?.side ?? 1).main : GOLD, gain = this.shut ? 1 : 2.6;
+      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, this.shut ? 0.05 : 0.13, this.lock, tint, gain, 0.5);
+      if (steered) {
+        const dx = this.aimX - steered.x, dz = this.aimZ - steered.z, d = Math.hypot(dx, dz), long = d - 0.62 - size * 0.86;
+        if (long > 0.08) this.mark(KIND.line, steered.x + (dx / d) * (0.62 + long / 2), steered.z + (dz / d) * (0.62 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.09, long / 2, 0, this.lock * 0.8, tint, gain);
+      }
     }
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     const own = P[follow], mine = own === r;
@@ -175,6 +177,7 @@ export class Floor {
     const under = own?.act === 'hold' ? poses[follow]?.world : undefined;
     if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, under?.[JOINT.hips] ?? own.x, under?.[JOINT.hips + 2] ?? own.z, -attack, 1);
     this.warn(raid, own);
+    this.dodge(raid, own, dt);
     const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
     this.side = raid.lobbiesOpen ? damp(this.side, COURT.halfWidth, 9, dt) : inner;
     if (live) {
@@ -203,6 +206,19 @@ export class Floor {
   /** His stamina, as how much is left of the ring he stands in. */
   private wind(p: PlayerView, x: number, z: number, ahead: number, alpha: number): void {
     this.mark(KIND.gauge, x, z, ahead > 0 ? 0 : Math.PI, 0.62, 0.62, p.stamina, alpha * 0.95, p.stamina < SPENT ? OUT : WHITE, p.stamina < SPENT ? 1.6 : 1.15);
+  }
+
+  /** An arrow at the player's feet, the way he goes if he dodges now: faint while nobody comes, in the colour of the warning once somebody does. */
+  private dodge(raid: RaidView, own: PlayerView | undefined, dt: number): void {
+    const [x, z] = raid.escape ?? [0, 0], far = Math.hypot(x, z), w = raid.warning, soon = !!w && w.eta < CLOSING[1];
+    if (far > 0.1) {
+      const to = Math.atan2(z, x), turn = Math.atan2(Math.sin(to - this.way), Math.cos(to - this.way));
+      this.way = this.arrow < 0.05 ? to : this.way + turn * (1 - Math.exp(-dt * 28));
+    }
+    this.arrow = damp(this.arrow, own && far > 0.1 && raid.phase === 'raid' ? soon ? 1 : 0.35 * (1 - this.lock) : 0, 16, dt);
+    if (!own || this.arrow < 0.03) return;
+    const half = soon ? 0.6 : 0.2, at = (soon ? 1.15 : 0.74) + half;
+    this.mark(KIND.arrow, own.x + Math.cos(this.way) * at, own.z + Math.sin(this.way) * at, this.way, half, soon ? 0.48 : 0.18, 0, this.arrow, !soon ? WHITE : w.clean ? VIOLET : OUT, soon ? w.clean ? 3 : 2 : 1);
   }
 
   /** A ring that shrinks onto the player's man and meets him as the hands do: gold while his own hand would be first, red once it would not, violet when a dodge is clean. */
