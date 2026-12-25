@@ -97,6 +97,8 @@ export interface AthleteKit {
 export const POSITION_RANGE = 2.2;
 export const MORPH_RANGE = 0.12;
 export const MORPH_WIDTH = 256;
+/** Blink, focus, strain, roar, shock, smirk and grin. */
+export const FACES = 7;
 export const SURFACE = { body: 0, kit: 1, gear: 2, detail: 3, folds: 4 } as const;
 
 const HEADS = ROSTER.map((r) => r.id);

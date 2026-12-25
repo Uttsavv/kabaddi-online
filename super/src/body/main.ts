@@ -2,18 +2,18 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Athlete as Now, loadAthletes as Load } from '../athlete/index.ts';
 import type { ROSTER as Roster } from '../athlete/roster.ts';
-import type { Act, PlayerView } from '../contract.ts';
+import type { Act, PlayerView, RaidView } from '../contract.ts';
 import { Body } from '../motion/body.ts';
 import { J, JOINTS } from '../motion/db.ts';
 import type { MotionDb } from '../motion/db.ts';
-import { loadMotion } from '../motion/index.ts';
+import { Choreographer, loadMotion } from '../motion/index.ts';
 import { qexp, qmul } from '../motion/math.ts';
 import { claims } from './ruler.ts';
 
 interface Release { id: string; name: string; note: string; girdle: boolean }
-interface Clip { name: string; frames: number; read(frame: number, rot: Float64Array, hips: Float64Array): void; face: Act }
+interface Clip { name: string; frames: number; read(frame: number, rot: Float64Array, hips: Float64Array): void; face: Act; live?: true }
 interface Module { Athlete: typeof Now; loadAthletes: typeof Load; ROSTER: typeof Roster }
-interface Figure { release: Release; athlete: Now; body: Body; x: number; label: HTMLElement }
+interface Figure { release: Release; athlete: Now; body: Body; troupe: Choreographer; x: number; label: HTMLElement }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const DEG = Math.PI / 180;
@@ -25,7 +25,7 @@ const JOINT_NAMES: readonly (readonly [string, number])[] = [
 ];
 type Turns = Readonly<Partial<Record<keyof typeof J, readonly [number, number, number]>>>;
 const STILLS: readonly (readonly [string, Turns, number])[] = [
-  ['Stand', { upperArmL: [0, -10, -77], upperArmR: [0, 10, 77], foreArmL: [0, -18, 0], foreArmR: [0, 18, 0], thighL: [0, 0, 4], thighR: [0, 0, -4], footL: [0, 0, -4], footR: [0, 0, 4] }, 0.96],
+  ['Stand', { spine1: [0, 0, 2], chest: [0, -4, 1], neck: [0, 6, 0], upperArmL: [6, -12, -78], upperArmR: [2, 6, 80], foreArmL: [0, -26, 0], foreArmR: [0, 16, 0], thighL: [0, 4, 4], thighR: [-7, -14, -7], calfR: [12, 0, 0], footL: [0, 6, -4], footR: [-5, -8, 7] }, 0.955],
   ['Arms out', {}, 0.96],
   ['Arms up', { upperArmL: [0, -10, 78], upperArmR: [0, 10, -78], foreArmL: [0, -10, 0], foreArmR: [0, 10, 0] }, 0.96],
   ['Reach', { upperArmL: [0, -88, -4], upperArmR: [0, 88, 4] }, 0.96],
@@ -35,6 +35,8 @@ const STILLS: readonly (readonly [string, Turns, number])[] = [
   ['Lunge', { hips: [18, 0, 0], thighL: [-92, 0, 6], calfL: [80, 0, 0], footL: [-6, 0, 0], thighR: [28, 0, -6], calfR: [26, 0, 0], footR: [-20, 0, 0], toeR: [-30, 0, 0], upperArmL: [0, -80, 0], upperArmR: [0, -20, 40], foreArmR: [0, 60, 0] }, 0.66],
 ];
 const ACTS: readonly (readonly [string, Act])[] = [['Raid touch', 'strike'], ['Tackle', 'tackle'], ['Dodge', 'dodge'], ['Leap', 'leap'], ['Struggle', 'struggle'], ['Celebrate', 'celebrate']];
+
+const LIVE: readonly (readonly [string, Act])[] = [['Himself, waiting', 'watch'], ['Himself, ready', 'ready'], ['On guard', 'move'], ['Himself, celebrating', 'celebrate']];
 
 const state = { man: 0, view: 0, clip: 0, frame: 0, speed: 1, playing: true, all: true, joint: 5 };
 const extra = new Float64Array(JOINTS * 3);
@@ -123,7 +125,7 @@ async function cast(): Promise<void> {
     scene.add(athlete.object);
     label.textContent = release.name;
     $('labels').append(label);
-    return { release, athlete, body: new Body(db, athlete.skeleton), x: (i - (list.length - 1) / 2) * gap, label };
+    return { release, athlete, body: new Body(db, athlete.skeleton), troupe: new Choreographer(db, [{ ...athlete.skeleton, temper: spec.temper }], state.man), x: (i - (list.length - 1) / 2) * gap, label };
   });
   frameUp();
   measure();
@@ -132,8 +134,19 @@ async function cast(): Promise<void> {
 const rot = new Float64Array(JOINTS * 4), next = new Float64Array(JOINTS * 4), hips = new Float64Array(3), hipsNext = new Float64Array(3), q = new Float64Array(4);
 const HANDS = [{ curl: 0.3, spread: 0.2, thumb: 0.2 }, { curl: 0.3, spread: 0.2, thumb: 0.2 }] as const;
 
+/** The game's own acting, one man at a time. */
+function act(face: Act, dt: number): void {
+  time += dt;
+  for (const { athlete, troupe, x } of figures) {
+    const man: PlayerView = { ...PLAYER, act: face, actTime: time, x }, [p] = troupe.update({ ...RAID, time, players: [man] }, dt);
+    athlete.apply(p, face === 'watch' ? { ...man, act: 'bench' } : man, Math.max(dt, 1e-4), camera);
+  }
+}
+let time = 0;
+
 function pose(dt: number): void {
   const c = clips[state.clip], f = Math.floor(state.frame), u = state.frame - f;
+  if (c.live) { act(c.face, dt); return; }
   c.read(f, rot, hips);
   c.read(Math.min(c.frames - 1, f + 1), next, hipsNext);
   for (let j = 0; j < JOINTS; j++) {
@@ -158,7 +171,9 @@ const LINKS: readonly (readonly [number, number])[] = [
   [J.hips, J.spine1], [J.spine1, J.spine2], [J.spine2, J.chest], [J.chest, J.neck], [J.neck, J.head],
   ...[0, 4].flatMap((s) => [[J.chest, J.clavL + s], [J.clavL + s, J.upperArmL + s], [J.upperArmL + s, J.foreArmL + s], [J.foreArmL + s, J.handL + s], [J.hips, J.thighL + s], [J.thighL + s, J.calfL + s], [J.calfL + s, J.footL + s], [J.footL + s, J.toeL + s]] as const),
 ];
-const PLAYER: PlayerView = { id: 0, side: 0, slot: 0, raider: false, human: false, onMat: true, touched: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, act: 'ready', actTime: 1, actSpan: 0, actHit: 0, dirX: 0, dirZ: 1, target: -1, limb: 'handR', tackle: 'ankle', stamina: 1, aura: 0, awake: false, intent: 0, charge: 0 };
+const PLAYER: PlayerView = { id: 0, side: 0, slot: 0, raider: false, human: false, onMat: true, touched: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: Math.PI / 2, act: 'ready', actTime: 1, actSpan: 0, actHit: 0, dirX: 0, dirZ: 1, target: -1, limb: 'handR', tackle: 'ankle', stamina: 1, aura: 0, awake: false, intent: 0, charge: 0 };
+
+const RAID: RaidView = { tick: 0, time: 0, flow: 1, phase: 'over', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0], players: [] };
 
 function frameUp(angle = 0.35, height = 1.15): void {
   const wide = Math.max(1.5, (figures.length - 1) * 1.25 + 1.5), high = 2.35, t = Math.tan((camera.fov * DEG) / 2), d = Math.max(high / (2 * t), wide / (2 * t * camera.aspect)) * 1.02;
@@ -216,6 +231,7 @@ let modulesRoster: typeof Roster = [];
 function repertoire(bin: ArrayBuffer, index: { clips: { name: string; frames: number; at: number }[] }): Clip[] {
   const wide = 3 + JOINTS * 4;
   return [
+    ...LIVE.map(([name, face]): Clip => ({ name, face, frames: 600, live: true, read: () => {} })),
     ...index.clips.map(({ name, frames, at }): Clip => {
       const a = new Int16Array(bin, at, frames * wide), [x, y, z, w] = Array.from(a.subarray(3, 7), (v) => v / 32767);
       const yaw = -Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), c = Math.cos(yaw), s = Math.sin(yaw), ahead = new Float64Array(4);
@@ -295,7 +311,8 @@ Object.assign(window, { lab: {
     frameUp(o.angle, o.height);
     if (o.aim) { orbit.target.y = o.aim; camera.position.y = o.aim + 0.1; }
     if (o.zoom) camera.position.lerp(orbit.target, 1 - 1 / o.zoom);
-    for (let i = 0; i < 5; i++) draw(1 / 30);
+    for (let i = clips[state.clip].live ? 30 * (o.at ?? 2) : 4; i > 0; i--) pose(1 / 30);
+    draw(1 / 30);
     return renderer.domElement.toDataURL('image/png');
   },
   clips: () => clips.map((c) => c.name),

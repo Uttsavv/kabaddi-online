@@ -38,7 +38,7 @@ if __name__=='__main__':
         panel=ss(.0,.03,.055+.10*(y-1.1)-np.abs(z-.03))*ss(.10,.13,ax)*ss(arm[1]-.07,arm[1]-.10,y); col=mix(col,panel*.55,main*.50)
         col=mix(col,rag,line)
         for q in(.082,.104): col=mix(col,aa(.0056-np.abs(ax-arm[0]-q))*jer,trim)
-        cuff=(ax>arm[0]+.05)*jer; col=mix(col,cuff*aa(.0125-hd),trim); col=mix(col,cuff*aa(.0016-np.abs(hd-.0090)),PALE if ember else main); low=(y<hem+.05)*jer; col=mix(col,low*aa(.0110-hd),trim); collar=(ax<.12)*(y>arm[1]-.07)*jer; col=mix(col,collar*aa(.0130-hd),trim); col=mix(col,collar*aa(.0016-np.abs(hd-.0095)),PALE if ember else main)
+        cuff=(ax>arm[0]+.05)*jer; col=mix(col,cuff*aa(.0125-hd),trim); col=mix(col,cuff*aa(.0016-np.abs(hd-.0090)),PALE if ember else main); col=mix(col,aa(hem+.0095-y)*jer,PALE); collar=(ax<.12)*(y>arm[1]-.07)*jer; col=mix(col,collar*aa(.0130-hd),trim); col=mix(col,collar*aa(.0016-np.abs(hd-.0095)),PALE if ember else main)
         cy=arm[1]-.032; r_,i_,c_=shield(.078,cy,.052); col=mix(col,r_*jer,PALE); col=mix(col,i_*jer,INK); col=mix(col,i_*c_*jer,ac*1.05); col=mix(col,slashes(-.078,cy,.022)*jer*fr,INK if ember else PALE)
         # shorts
         cs=np.asarray(sh)*np.ones((S,S,1)); zz=z+.012

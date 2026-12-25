@@ -10,20 +10,20 @@ EXPR=dict(blink={'eyesClosed':1},
  focus={'browLowerer':.8,'lidTightener':.45,'cheekRaiser':.25,'noseWrinkler':.15,'lipPressor':.4},
  strain={'browLowerer':.7,'upperLidRaiser':.45,'lidTightener':.3,'cheekRaiser':.3,'upperLipRaiser':.75,'lipStretcher':.8,'lowerLipDepressor':1.,'noseWrinkler':.45,'nasolabialFurrow':.7,'jawDrop':.13},
  roar={'browLowerer':.75,'upperLidRaiser':.8,'noseWrinkler':.55,'upperLipRaiser':.8,'lipStretcher':.5,'nasolabialFurrow':1.,'lowerLipDepressor':.6,'cheekRaiser':.2,'jawDrop':1.15,'nostrilDilator':.8},
+ shock={'upperLidRaiser':1.,'innerBrowRaiser':1.,'outerBrowRaiser':.9,'jawDrop':.38,'lipStretcher':.2},
  smirk={'lipCornerPuller_L':1.,'dimpler_L':.7,'cheekRaiser_L':.4,'lidTightener':.35,'outerBrowRaiser_R':.7,'browLowerer_L':.4},
- grin={'lipCornerPuller':1.05,'cheekRaiser':.65,'upperLipRaiser':.35,'lowerLipDepressor':.35,'dimpler':.3,'jawDrop':.10,'nasolabialFurrow':.4},
- shock={'upperLidRaiser':1.,'innerBrowRaiser':1.,'outerBrowRaiser':.9,'jawDrop':.38,'lipStretcher':.2})
+ grin={'lipCornerPuller':1.05,'cheekRaiser':.65,'upperLipRaiser':.35,'lowerLipDepressor':.35,'dimpler':.3,'jawDrop':.10,'nasolabialFurrow':.4})
 def expr(d):
     v=np.zeros((N0,3))
     for k,a in d.items():
         for i,n in enumerate(FE):
             if n==k or n.rsplit('_',1)[0]==k: v+=a*SV[45+i]
     return v/100
-MORPH=np.stack([expr(d) for d in EXPR.values()])  # 5,N0,3 metres at model scale
+MORPH=np.stack([expr(d) for d in EXPR.values()])  # expression,N0,3 metres at model scale
 parts=[]
 def part(name,kind,page,F,uv,pos,W,flex=None,morph=None,only=None,nrm=None):
     n=len(uv); assert all(len(p)==n for p in pos.values()),name
-    parts.append(dict(name=name,kind=KIND[kind],page=PAGE[page],F=np.asarray(F,int),uv=np.asarray(uv,float),pos=pos,W=np.asarray(W),flex=np.zeros(n) if flex is None else np.asarray(flex),morph=np.zeros((5,n,3)) if morph is None else morph,only=only,nrm=nrm or {b:vnorm_uv(p,F) for b,p in pos.items()}))
+    parts.append(dict(name=name,kind=KIND[kind],page=PAGE[page],F=np.asarray(F,int),uv=np.asarray(uv,float),pos=pos,W=np.asarray(W),flex=np.zeros(n) if flex is None else np.asarray(flex),morph=np.zeros((len(EXPR),n,3)) if morph is None else morph,only=only,nrm=nrm or {b:vnorm_uv(p,F) for b,p in pos.items()}))
 def weld(P): return np.unique(np.round(P*2e5).astype(np.int64),axis=0,return_inverse=True)[1].ravel()
 def vnorm_uv(P,F):
     i=weld(P); F=np.asarray(F,int); n=i.max()+1; Q=np.zeros((n,3)); Q[i]=P; return vnorm(Q,i[F])[i]
@@ -123,7 +123,7 @@ an=np.arctan2(PR[:,1]-PR[:,1].mean(),PR[:,0]) ; cuv=lambda r:np.stack([R1[0]+R1[
 part('mouth','mouth','gear',Fm,np.concatenate([cuv(.47),cuv(.40),cuv(.2),[[R1[0]+R1[2]*.5,R1[1]+R1[3]*.5]]]),mp,np.concatenate([w1,w1,np.where(low,jaw_w,hd),[jaw_w*.5+hd*.5]]),morph=mm)
 a=np.arange(14); q=lambda o:np.concatenate([np.stack([a+o,a+15+o,a+1+o],1),np.stack([a+1+o,a+15+o,a+16+o],1)])
 tu=np.linspace(0,1,15); tuv=np.concatenate([np.stack([R2[0]+R2[2]*(.01+.98*tu),np.full(15,R2[1]+R2[3]*v)],1) for v in(.98,.52,.48,.02)])
-part('teeth','mouth','gear',np.concatenate([q(0),q(30)]),tuv,tp,np.concatenate([np.tile(hd,(30,1)),np.tile(jaw_w,(30,1))]),morph=np.concatenate([np.zeros((5,30,3)),np.repeat(jd[:,None],30,1)],1))
+part('teeth','mouth','gear',np.concatenate([q(0),q(30)]),tuv,tp,np.concatenate([np.tile(hd,(30,1)),np.tile(jaw_w,(30,1))]),morph=np.concatenate([np.zeros((len(EXPR),30,3)),np.repeat(jd[:,None],30,1)],1))
 # ---------------------------------------------------------------- kit
 leg=lambda q:WS[:,[BI[n+q] for n in('thigh','calf','foot')]].sum(1)
 own=np.where(leg('L')+leg('R')>.02,leg('L')-leg('R'),XR[:,0]) # touching thighs overlap at the middle, so a side is told by the bones

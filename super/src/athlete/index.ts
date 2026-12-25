@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PlayerView, Pose, Side, Skeleton } from '../contract.ts';
+import type { PlayerView, Pose, Side, Skeleton, Temper } from '../contract.ts';
 import { Life } from './life.ts';
 import type { AthleteKit, Build } from './kit.ts';
 import { solvePalette, HEAD } from './palette.ts';
@@ -12,16 +12,13 @@ export { loadAthletes } from './kit.ts';
 export type { AthleteKit } from './kit.ts';
 export { athleteGlobals, athleteMaterial } from './shader.ts';
 
-/** Focus, strain, roar and shock the face rests at. */
-export type Mood = readonly [number, number, number, number];
-
 export interface AthleteSpec {
   /** Whose face and body, by place in the roster. */
   man: number;
   team: Side;
   number: number;
   name: string;
-  mood?: Mood;
+  temper: Temper;
 }
 
 const LABEL = { width: 576, height: 384 };
@@ -109,7 +106,7 @@ export class Athlete {
     const { info } = this.build;
     this.muscles = kit.muscles;
     this.size = info.height / kit.manifest.muscles.size;
-    this.skeleton = { rest: this.build.rest, height: info.height };
+    this.skeleton = { rest: this.build.rest, height: info.height, temper: spec.temper };
     this.label = drawLabel(kit, spec);
     this.uniforms = athleteUniforms(kit.maps, this.label, spec.man, spec.team, info);
     this.material = athleteMaterial(this.uniforms, true, kit.quality === 'low');
@@ -121,7 +118,7 @@ export class Athlete {
     this.object.castShadow = this.object.receiveShadow = true;
     this.object.frustumCulled = false;
     this.object.matrixAutoUpdate = false;
-    this.life = new Life(spec.number * 131 + spec.man * 17 + spec.team * 7 + 1, info.lids, spec.mood);
+    this.life = new Life(spec.number * 131 + spec.man * 17 + spec.team * 7 + 1, info.lids, spec.temper);
     this.uniforms.uLife.value.w = spec.number * 0.37;
     this.uniforms.uFace.value = this.life.face;
     this.uniforms.uGaze.value = this.life.gaze;

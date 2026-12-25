@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MORPH_RANGE, MORPH_WIDTH, POSITION_RANGE, SURFACE } from './kit.ts';
+import { FACES, MORPH_RANGE, MORPH_WIDTH, POSITION_RANGE, SURFACE } from './kit.ts';
 import type { AthleteMaps, BuildInfo } from './kit.ts';
 import { PALETTE } from './palette.ts';
 
@@ -77,7 +77,7 @@ export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: 
   const rgb = (c: readonly number[]): THREE.Color => new THREE.Color(c[0], c[1], c[2]);
   const t = TEAM[team];
   return {
-    uBones: u(new Float32Array(PALETTE * 12)), uMorphs: u(null), uMorphCount: u(0), uFace: u(new Float32Array(5)),
+    uBones: u(new Float32Array(PALETTE * 12)), uMorphs: u(null), uMorphCount: u(0), uFace: u(new Float32Array(FACES)),
     uHairSway: u(new THREE.Vector3()), uHemSway: u(new THREE.Vector3()),
     uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uEnergy: u(new THREE.Vector4()), uEnergyColor: u(rgb(t.energy)), uEnergyCore: u(rgb(t.core)), uFolds: u(new THREE.Vector4()), uFlash: u(new THREE.Vector4(1, 1, 1, 0)), uLead: u(0),
     uHeadMap: u(maps.head), uHeadSurfaceMap: u(maps.headSurface), uColorMap: u(maps.color), uSmallMap: u(maps.small), uSurfaceMap: u(maps.surface), uHairMap: u(maps.hair), uEyeMap: u(maps.eye), uLabelMap: u(label), uLabel: u(new THREE.Vector4().fromArray(frame)),
@@ -90,7 +90,7 @@ attribute vec4 aTangent, aJoint, aWeight, aKind;
 uniform highp vec4 uBones[${PALETTE * 3}];
 uniform highp isampler2D uMorphs;
 uniform int uMorphCount;
-uniform float uFace[5];
+uniform float uFace[${FACES}];
 uniform vec3 uHairSway, uHemSway;
 uniform vec4 uLife, uEnergy;
 vec4 boneX, boneY, boneZ;
@@ -98,7 +98,7 @@ vec3 turn(vec3 v) { return vec3(dot(boneX.xyz, v), dot(boneY.xyz, v), dot(boneZ.
 vec3 athleteRest() {
   vec3 p = position * ${POSITION_RANGE.toFixed(4)};
   if (gl_VertexID < uMorphCount) {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < ${FACES}; i++) {
       if (abs(uFace[i]) < 0.004) continue;
       int k = i * uMorphCount + gl_VertexID;
       p += vec3(texelFetch(uMorphs, ivec2(k % ${MORPH_WIDTH}, k / ${MORPH_WIDTH}), 0).xyz) * (uFace[i] * ${(MORPH_RANGE / 32767).toExponential(8)});

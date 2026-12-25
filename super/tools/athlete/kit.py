@@ -74,11 +74,26 @@ def iron(Y,F):
         for _ in range(6): Y+=(.5*w)[:,None]*(A@Y-Y)
     return Y
 C_=np.load(O+'weights.npz')['C']
+TRUNK=np.abs(XR[:,0])<j('upperArmL')[0]*1.02; TURN=np.linspace(-np.pi,np.pi,73)
+def drape(Y,clouds,lo,hi,zc,hang,fall):
+    """cloth round the trunk hangs from its widest places: slices of the body closed over their hollows, then hung down from one another"""
+    from scipy.spatial import ConvexHull; from scipy.ndimage import gaussian_filter
+    ys=np.arange(lo,hi+.008,.008); P=np.concatenate(clouds); R_=np.zeros((len(ys),len(TURN)-1)); mid=TURN[:-1]; u=np.stack([np.sin(mid),np.cos(mid)],1)
+    for i,y in enumerate(ys):
+        q=P[np.abs(P[:,1]-y)<.009][:,[0,2]]-[0,zc]; h=ConvexHull(q).equations; d=u@h[:,:2].T; R_[i]=np.where(d>1e-6,-h[:,2]/np.where(d>1e-6,d,1),9).min(1)
+    if hang:
+        full=R_.copy()
+        for k in range(len(mid)):
+            e=ConvexHull(np.concatenate([np.stack([ys,R_[:,k]],1),[[ys[0],0],[ys[-1],0]]])); v=e.vertices; v=v[R_[np.clip(v,0,len(ys)-1),k]>0]; v=np.sort(v[v<len(ys)]); full[:,k]=np.interp(ys,ys[v],R_[v,k])
+        R_=R_+(full-R_)*(hang+(1-hang)*ss(.12,.0,ys-lo))[:,None]
+    for i in range(len(ys)-2,-1,-1): R_[i]=np.maximum(R_[i],R_[i+1]-fall)
+    R_=gaussian_filter(R_,(1.5,1.2),mode=('nearest','wrap')); a=np.arctan2(Y[:,0],Y[:,2]-zc); fi=(a+np.pi)/(2*np.pi)*(len(mid)); i0=np.floor(fi).astype(int)%len(mid); f=fi-np.floor(fi); g=np.clip((Y[:,1]-lo)/.008,0,len(ys)-1.001); g0=g.astype(int); g=g-g0
+    at=lambda i,k:R_[i,k]; r=(1-g)*((1-f)*at(g0,i0)+f*at(g0,(i0+1)%len(mid)))+g*((1-f)*at(g0+1,i0)+f*at(g0+1,(i0+1)%len(mid))); return np.stack([np.sin(a)*r,Y[:,1],np.cos(a)*r+zc],1)
 def garment(name,m,b,over=None):
     """cloth on a standing man: the smoothed body moved out by the ease of each zone"""
-    X=stand(B[b]['X'],WS,b); Jb=B[b]['J']; g=lambda n:Jb[BI[n]]; Y=smooth_surface(m,relax(X,16),10); A=lap(m.F,len(Y)); bd=np.zeros(len(Y),bool); bd[np.unique(bedges(m.F))]=True; x,y,z=XR_[name].T if name in XR_ else (m.C@relax(XR,16)).T
+    X=stand(B[b]['X'],WS,b); Jb=B[b]['J']; g=lambda n:Jb[BI[n]]; Y=smooth_surface(m,relax(X,16),10); A=lap(m.F,len(Y)); bd=np.zeros(len(Y),bool); bd[np.unique(bedges(m.F))]=True; x,y,z=(m.C@relax(XR,16)).T
     if name=='jersey':
-        w=(~bd)*ss(.19,.15,np.abs(x))*(1-.75*ss(1.30,1.18,y)*ss(1.04,1.12,y)) # bridges the chest, follows the waist, falls straight from there
+        w=(~bd)*ss(.19,.15,np.abs(x))*(1-.5*ss(1.30,1.18,y)*ss(1.04,1.12,y)) # bridges the chest, follows the waist, falls straight from there
         for _ in range(6):
             for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
             Y=pushout(Y,m.F,X,F0,.002)
@@ -89,8 +104,14 @@ def garment(name,m,b,over=None):
             for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
             Y=pushout(Y,m.F,X,F0,.004)
         o=.0030+.0070*t; d=.0050
+    zc=g('hips')[2]-.01; crotch=g('thighL')[1]-.075; trunk=X[TRUNK]
+    if name=='jersey': top=g('chest')[1]-.10; k=ss(top,top-.09,Y[:,1])*(np.abs(Y[:,0])<.24); Y=Y+(drape(Y,[trunk,over[0]],Y[:,1].min(),top,zc,.45,.002)-Y)*k[:,None]
+    else: n=vnorm(Y,m.F); u=Y-[0,0,zc]; out=(n[:,[0,2]]*u[:,[0,2]]).sum(1)/np.hypot(u[:,0],u[:,2]); k=np.maximum(ss(crotch,crotch+.05,Y[:,1]),ss(.25,.7,out)*ss(.015,.05,np.abs(Y[:,0]))); Y=Y+(drape(Y,[trunk],Y[:,1].min(),Y[:,1].max(),zc,0,.0030)-Y)*k[:,None]
     Y=Y+vnorm(Y,m.F)*o[:,None]; Y=pushout(Y,m.F,X,F0,d)
     if over: # the shirt lies on the shorts
         low=ss(TOP+.04,TOP,y)[:,None]; Y=Y+(pushout(Y,m.F,*over,.0045)-Y)*low
-    Y=smooth_rim(Y,m.F,10); end=HEM if name=='jersey' else LEG; e=ss(end+.040,end+.010,y); Y[:,1]+=e*(g('thighL')[1]+(y-j('thighL')[1])*B[b]['k']/R['k']-Y[:,1]); return Y
-XR_={}
+    Y=smooth_rim(Y,m.F,10)
+    if over:
+        for _ in range(4): Y=Y+(pushout(Y,m.F,*over,.0055,sm=1)-Y)*low; Y=Y+(.4*low)*(A@Y-Y)*(~bd)[:,None]
+        Y=Y+(pushout(Y,m.F,*over,.0045,sm=1)-Y)*low
+    end=HEM if name=='jersey' else LEG; e=ss(end+.040,end+.010,y); Y[:,1]+=e*(g('thighL')[1]+(y-j('thighL')[1])*B[b]['k']/R['k']-Y[:,1]); return Y

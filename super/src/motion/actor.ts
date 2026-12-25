@@ -4,6 +4,7 @@ import type { Hand } from './body.ts';
 import { DIMS, GROUPS, J, JOINTS, PARENT } from './db.ts';
 import type { Clip, Match, MotionDb } from './db.ts';
 import { Flesh } from './flesh.ts';
+import { Bearing } from './manner.ts';
 import { Nerve } from './nerve.ts';
 import { STAND, MAT } from './pile.ts';
 import type { Role } from './pile.ts';
@@ -162,6 +163,7 @@ export class Actor {
   private readonly step = new Float64Array(2);
 
   readonly nerve: Nerve;
+  private readonly carriage: Bearing;
   readonly flesh: Flesh;
   /** This holder's grip in the pile, and his place round the raider as an angle in the court plane. */
   role: Role | null = null;
@@ -228,6 +230,7 @@ export class Actor {
     this.rng = new Random(index + 11 + seed * 131);
     this.seed = this.rng.next();
     this.nerve = new Nerve(this.rng, this.seed);
+    this.carriage = new Bearing(skel.temper ?? 'serious', this.seed);
     this.flesh = new Flesh(this.body.scale);
     this.used = new Float32Array(db.clips.length);
     this.clip = db.byAct.get('ready')![0];
@@ -885,6 +888,8 @@ export class Actor {
     this.crouch += ((act === 'strike' && this.strikeFoot ? this.nerve.tension : 0) - this.crouch) * damp(0.05, dt);
     if (this.crouch > 0.02) b.shift(0, JOINTS, 0, -clamp(b.p[1] - 0.8 * b.scale, 0, 0.2) * this.crouch, 0);
     this.nerve.body(b, p, this.theta, dt);
+    this.carriage.update(p, this.nerve.tension, speed, dt);
+    if (grounded) this.carriage.body(b, this.theta);
     this.breathe(p, dt);
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 - this.low : 0) - this.wrestleWeight) * damp(0.06, dt);
@@ -901,7 +906,7 @@ export class Actor {
     this.legs(grounded, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
-    if (!lying) { this.nerve.head(b); this.nerve.hands(b, p, this.theta); this.link(); }
+    if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.link(); }
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
@@ -1748,6 +1753,8 @@ export class Actor {
       const h = this.hands[e];
       let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.35, thumb = 0.2;
       if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.2, 0.5, ease), 0.75, run); spread = lerp(lerp(0.7, 0.25, ease), 0.2, run); }
+      const calm = this.carriage.weight;
+      curl = lerp(curl, 1.25 * this.carriage.manner.fist + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm);
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }

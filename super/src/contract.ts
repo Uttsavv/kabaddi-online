@@ -132,9 +132,13 @@ export type Bone = (typeof BONES)[number][0];
 export const BONE_COUNT = BONES.length;
 
 /** Metres, athlete space, BONE_COUNT * 3 rest positions. */
+/** What a player is like: it shows in his face, his stance and his habits. */
+export type Temper = 'locked' | 'serious' | 'loose' | 'joker';
+
 export interface Skeleton {
   rest: Float32Array;
   height: number;
+  temper?: Temper;
 }
 
 /** One athlete's solved pose for one frame. */
