@@ -20,7 +20,7 @@
     "serve": "npx --yes serve .",
     "lint": "eslint .",
     "test": "node --test \"test/*.test.mjs\"",
-    "test:super": "tsc -p super && node --test \"super/test/*.test.ts\"",
+    "test:super": "tsc -p super && node --test \"super/test/*.test.ts\" && node --test super/test/speed.ts",
     "test:sim": "cd super/sim && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --release && node build.mjs && git diff --exit-code ../src/sim/abi.ts",
     "check:assets": "node tools/check-assets.mjs",
     "smoke": "npm run build && node tools/smoke.mjs",

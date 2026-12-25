@@ -93,7 +93,6 @@ wire! {
         pub spin: f32,
         pub turned: bool,
         pub clasp: u8,
-        pub sham: bool,
         pub bit: bool,
         pub open_coil: bool,
         pub brain: Brain,
@@ -208,7 +207,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0005;
+const VERSION: u32 = 0x5355_0006;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {

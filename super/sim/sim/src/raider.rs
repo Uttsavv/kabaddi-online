@@ -16,7 +16,45 @@ pub(crate) struct Incoming {
     pub eta: f32,
 }
 
+/// What is about to land on the man a person is steering, and what can still be done about it.
+#[derive(Clone, Copy)]
+pub(crate) struct Warning {
+    pub from: usize,
+    pub eta: f32,
+    /// A dodge pressed now is a clean one.
+    pub clean: bool,
+    /// His own touch or grab would still get there first.
+    pub beat: bool,
+}
+
 impl World {
+    pub(crate) fn warning(&self) -> Option<Warning> {
+        if self.phase != Phase::Raid {
+            return None;
+        }
+        let r = self.r();
+        let window = T.level(self.config.difficulty).phantom_window;
+        if r.human {
+            if matches!(r.act, Act::Struggle | Act::Pinned) {
+                return None;
+            }
+            let Incoming { from, eta } = self.incoming()?;
+            let d = &self.p[from];
+            let lands = d.act_t + f32::from(T.tap_startup_ticks) * TICK + T.tap_active * 0.5;
+            let beat = self.mark == from as i8 && d.act == Act::Windup && lands < d.act_span * T.set_late;
+            return Some(Warning { from, eta, clean: eta <= window && r.stamina >= T.evade_stamina * 0.9, beat });
+        }
+        let me = usize::try_from(r.target).ok().filter(|&i| self.p[i].human && self.p[i].active() && !self.p[i].touched)?;
+        if r.act != Act::Strike || r.launched && !r.live {
+            return None;
+        }
+        let gap = (self.p[me].pos - r.pos).len();
+        let travel = (gap - T.hand_reach).max(0.0) / T.tap_speed;
+        let eta = if r.launched { 0.0 } else { (r.act_hit - r.act_t).max(0.0) } + travel;
+        let clean = eta <= T.slip_safe && self.p[me].stamina >= T.slip_fresh;
+        Some(Warning { from: self.raider as usize, eta, clean, beat: !r.launched && gap < T.tackle[1].range && eta > T.quick_windup + 2.0 * TICK })
+    }
+
     /// How exposed the raider is right now, 0 set to 1 helpless.
     pub(crate) fn raider_open(&self) -> f32 {
         let r = self.r();
@@ -108,6 +146,11 @@ impl World {
 }
 
 impl Sim {
+    /// Whether a dodge now is clean, and the seconds until a person's man is reached.
+    pub fn view_warning(&self) -> Option<(bool, f32)> {
+        self.warning().map(|w| (w.clean, w.eta))
+    }
+
     pub(crate) fn raider_act(&mut self, input: &Input, dt: f32) {
         let open = self.raider_can_act();
         {
@@ -132,6 +175,7 @@ impl Sim {
             self.w.mark = NOBODY;
             return;
         }
+        self.open_zone();
         if self.config.powers && self.r().buf_awaken > 0 && self.meter[self.raiding as usize] >= 1.0 && !matches!(self.r().act, Act::Pinned | Act::Awaken) {
             self.awaken();
         }
@@ -292,9 +336,9 @@ impl Sim {
             r.target = NOBODY;
             r.power = 0.0;
             r.lean = -T.lean_grace;
-            let hit = T.tap_startup_ticks as f32 * TICK;
-            r.start(Act::Strike, hit + T.tap_active + T.tap_recover_miss, hit);
             let target = usize::try_from(self.mark).ok().or_else(|| self.pick(self.aim(), T.tap_range + 0.5, PI, 0));
+            let hit = if self.shows(target) { T.level(self.difficulty()).tell } else { f32::from(T.tap_startup_ticks) * TICK };
+            self.rm().start(Act::Strike, hit + T.tap_active + T.tap_recover_miss, hit);
             let limb = self.reaching(target);
             let r = self.rm();
             r.target = target.map_or(NOBODY, |t| t as i8);
@@ -302,6 +346,11 @@ impl Sim {
             return true;
         }
         false
+    }
+
+    /// A person has to be able to see a robot's touch coming.
+    fn shows(&self, target: Option<usize>) -> bool {
+        !self.r().human && target.is_some_and(|t| self.p[t].human)
     }
 
     fn within_reach(&self) -> Option<usize> {
@@ -350,10 +399,17 @@ impl Sim {
             return;
         }
         if !input.attack {
-            let near = self.mark != NOBODY;
+            let (mark, near) = (self.mark, self.mark != NOBODY);
+            let shown = self.shows(usize::try_from(mark).ok());
+            let tell = T.level(self.difficulty()).tell * T.tell_after_fake;
             let r = self.rm();
             r.charge = 0.0;
-            if near {
+            if shown {
+                r.launched = false;
+                r.hits = 0;
+                r.target = mark;
+                r.start(Act::Strike, tell + T.tap_active + T.tap_recover_miss, tell);
+            } else if near {
                 r.start(Act::Strike, T.tap_active + T.tap_recover_miss, 0.03);
                 self.launch_tap();
             } else {
@@ -558,7 +614,7 @@ impl Sim {
             let near = dist < reach + 0.08 && gap.norm_or(at.dir).dot(at.dir) > 0.4 && (at.target < 0 || at.target as usize == i || dist < 0.8);
             let slipped = d.act == Act::Dodge && d.safe_t > 0.0;
             // A committed tackle beats a touch.
-            let set = d.act == Act::Windup && !d.sham && d.act_span > 0.0 && d.act_t > d.act_span * T.set_late;
+            let set = d.act == Act::Windup && d.act_span > 0.0 && d.act_t > d.act_span * T.set_late;
             let beaten = d.act == Act::Tackle || set;
             if near && !slipped && !beaten {
                 self.rm().hits |= 1 << (i % TEAM);
@@ -702,6 +758,51 @@ impl Sim {
         self.emit(Event { kind: EventKind::Broke, actor: r.id as i8, target: i as i8, pos: self.p[i].pos, ..Event::default() });
     }
 
+    /// A clean dodge gives the wind back and charges the power.
+    fn read(&mut self, i: usize) {
+        self.reads = (self.reads + 1).min(T.zone_reads);
+        let p = &mut self.p[i];
+        p.stamina = sat(p.stamina + T.evade_stamina);
+    }
+
+    /// A defender steered by a person let the hand go past him: the raider is wide open.
+    pub(crate) fn slip_past(&mut self, i: usize) {
+        self.p[i].safe_t = T.phantom_safe;
+        self.read(i);
+        self.slow_to(T.slip_ticks, T.slip_flow, T.slip_flow);
+        let pos = self.p[i].pos;
+        self.emit(Event { kind: EventKind::Phantom, actor: i as i8, target: self.raider as i8, pos, ..Event::default() });
+    }
+
+    /// Whether a person asked for the power and has it.
+    pub(crate) fn charged(&self, i: usize) -> bool {
+        self.phase == Phase::Raid && self.p[i].human && self.p[i].buf_awaken > 0 && self.reads >= T.zone_reads
+    }
+
+    fn open_zone(&mut self) {
+        let who = self.raider as usize;
+        if !self.charged(who) || self.r().act == Act::Pinned {
+            return;
+        }
+        self.reads = 0;
+        if self.r().act == Act::Struggle {
+            self.throw_off(true);
+        }
+        self.phantom = 0;
+        self.slow = 0;
+        self.zone = T.zone_ticks;
+        let r = self.rm();
+        r.buf_awaken = 0;
+        r.awake_t = f32::from(T.zone_ticks) * TICK;
+        r.stamina = 1.0;
+        self.note(EventKind::Zone);
+        if !self.opened {
+            self.opened = true;
+            self.opening = T.opening_ticks;
+            self.broke = 0;
+        }
+    }
+
     fn start_phantom(&mut self, from: usize) {
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_phantom);
@@ -715,18 +816,7 @@ impl Sim {
         let id = r.id as i8;
         self.emit(Event { kind: EventKind::Phantom, actor: id, target: from as i8, pos, ..Event::default() });
         if self.r().human {
-            self.reads += 1;
-            if self.reads >= T.zone_reads {
-                self.reads = 0;
-                self.zone = T.zone_ticks;
-                self.rm().awake_t = f32::from(T.zone_ticks) * TICK;
-                self.note(EventKind::Zone);
-                if !self.opened {
-                    self.opened = true;
-                    self.opening = T.opening_ticks;
-                    self.broke = 0;
-                }
-            }
+            self.read(id as usize);
         }
         for i in self.defenders() {
             self.p[i].brain.nerve *= 0.5;

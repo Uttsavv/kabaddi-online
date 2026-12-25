@@ -1,6 +1,6 @@
-import { COURT } from '../contract.ts';
+import { COURT, TICK } from '../contract.ts';
 import type { GameEvent } from '../contract.ts';
-import { BREATH } from '../sim/abi.ts';
+import { BREATH, READS } from '../sim/abi.ts';
 import type { SimPlayer, SimView } from '../sim/index.ts';
 
 const el = (id: string): HTMLElement => {
@@ -10,16 +10,17 @@ const el = (id: string): HTMLElement => {
 };
 
 type Role = 'raid' | 'defend' | 'held';
-type Button = 'attack' | 'evade';
-const BUTTONS: readonly Button[] = ['attack', 'evade'];
-const ICONS: Record<Role, Record<Button, 'touch' | 'grab' | 'dodge' | 'block' | 'twist'>> = {
-  raid: { attack: 'touch', evade: 'dodge' },
-  defend: { attack: 'grab', evade: 'block' },
-  held: { attack: 'twist', evade: 'twist' },
-};
-const SKILLS = ['touch', 'home', 'fake', 'dodge', 'grab', 'block'] as const;
+type Button = 'attack' | 'evade' | 'power';
+const BUTTONS: readonly Button[] = ['attack', 'evade', 'power'];
+/** What the big button does in each role. Dodge and power are the same all match. */
+const MOVES = { raid: 'touch', defend: 'grab', held: 'twist' } as const satisfies Record<Role, string>;
+type Move = (typeof MOVES)[Role] | 'dodge' | 'power';
+const NAMES: Record<Move, string> = { touch: 'Touch', grab: 'Grab', twist: 'Break free', dodge: 'Dodge', power: 'Power' };
+/** A button carries its name until its move has worked this often. */
+const PRACTICE = 3;
+const SKILLS = ['touch', 'home', 'fake', 'dodge', 'grab', 'power', 'move'] as const;
 type Skill = (typeof SKILLS)[number];
-const KNOWN = 'super.learned';
+const KNOWN = 'super.learned', PRACTISED = 'super.practised';
 
 type End = Extract<GameEvent, { kind: 'raidEnd' }>;
 /** What a new player is shown: a button to press, whether to hold it, and where to steer. */
@@ -31,6 +32,10 @@ interface Cue { target: number; way: number | null }
 /** Where the +1 may start, as a share of the height: clear of the score and the points under it. */
 const SCORE_ROW = 0.35;
 const GRAB = 1.75, SQUAD = 7;
+/** Seconds of warning the dodge button shows, and the share of his wind a safe dodge takes. */
+const SOON = 0.55, SPENT = 0.28;
+/** Seconds of moving after which the keys for it go away. */
+const STROLL = 6;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
 /** A raider this near the middle line can step home before anyone gets a grip. */
@@ -58,9 +63,13 @@ export class Hud {
   private readonly promised = el('promised');
   private readonly raids = el('raids');
   private readonly points = el('points');
-  private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade') };
+  private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade'), power: el('power') };
   private readonly reads = [...document.querySelectorAll('.read')];
+  private readonly wasd = el('wasd');
+  /** Seconds he has been on the move. */
+  private moved = 0;
   private readonly beat = el('beat');
+  private readonly closing = el('closing');
   private readonly pull = el('pull');
   private readonly pullFill = el('pull-fill');
   private readonly nudge = el('nudge');
@@ -72,8 +81,27 @@ export class Hud {
   private shown = '';
   private role: Role | null = null;
   private result: End['result'] = 'empty';
+  private readonly practised: Record<Move, number> = { touch: 0, grab: 0, twist: 0, dodge: 0, power: 0, ...JSON.parse(localStorage.getItem(PRACTISED) ?? '{}') as Partial<Record<Move, number>> };
   /** What the player has already done, so each lesson shows until it is learnt and never again. */
   private readonly learned = new Set<Skill>(SKILLS.filter((s) => (localStorage.getItem(KNOWN) ?? '').split(' ').includes(s)));
+
+  constructor() {
+    this.name('evade', 'dodge');
+    this.name('power', 'power');
+  }
+
+  private name(b: Button, move: Move): void {
+    const label = this.pads[b].querySelector('.name')!;
+    label.textContent = NAMES[move];
+    toggle(this.pads[b], 'named', this.practised[move] < PRACTICE);
+  }
+
+  private practise(move: Move): void {
+    this.practised[move]++;
+    localStorage.setItem(PRACTISED, JSON.stringify(this.practised));
+    if (move === 'dodge' || move === 'power') this.name(move === 'dodge' ? 'evade' : 'power', move);
+    else if (this.role && MOVES[this.role] === move) this.name('attack', move);
+  }
 
   show(on: boolean): void {
     toggle(this.root, 'on', on);
@@ -127,12 +155,15 @@ export class Hud {
     toggle(this.root, 'held', held);
     toggle(this.root, 'guard', !raiding);
     toggle(this.root, 'zone', live && raiding && v.zone > 0);
+    if (live && self.act === 'move' && Math.hypot(self.vx, self.vz) > 1 && (this.moved += TICK) > STROLL) this.learn('move');
+    toggle(this.wasd, 'on', !this.learned.has('move'));
     this.board(v, self.side);
     this.wear(held ? 'held' : raiding ? 'raid' : 'defend');
 
-    const { attack, evade } = this.pads;
+    const { attack, evade, power } = this.pads;
     attack.style.setProperty('--charge', String(self.act === 'feint' || self.act === 'windup' ? self.charge : 0));
-    evade.style.setProperty('--zone', v.zone.toFixed(3));
+    power.style.setProperty('--zone', Math.max(v.zone, raiding ? 0 : v.rally).toFixed(3));
+    toggle(power, 'ready', live && v.reads >= READS);
     this.reads.forEach((n, i) => toggle(n, 'lit', v.reads > i));
     const now = held && v.heave > BEAT;
     if (held) this.beat.style.scale = String(1 + 0.4 * (1 - v.heave));
@@ -140,12 +171,16 @@ export class Hud {
     toggle(this.pull, 'on', live && r.act === 'struggle');
     if (r.act === 'struggle') this.pullFill.style.scale = `${raiding ? v.struggle : 1 - v.struggle} 1`;
     const prey = !live || held ? null : raiding ? v.players[v.mark] ?? null : this.grabbable(r, self);
-    const threat = live && raiding && !held && v.players.some((p) => p.side !== r.side && (p.act === 'windup' || p.act === 'tackle') && Math.hypot(p.x - r.x, p.z - r.z) < 2.8);
-    const lesson: Lesson = live ? this.lesson(v, r, self, raiding, prey !== null, threat) : {};
+    const warning = live ? v.warning ?? null : null, threat = warning !== null && warning.eta < SOON, clean = threat && warning.clean, beat = threat && warning.beat;
+    if (threat) this.closing.style.scale = String(1 + warning.eta / SOON);
+    const lesson: Lesson = live ? this.lesson(v, r, self, raiding, prey !== null, clean) : {};
     toggle(attack, 'hot', prey !== null && !threat && lesson.toward === undefined);
-    toggle(attack, 'dim', threat);
-    toggle(attack, 'now', !threat && (now || prey?.bit === true || (!raiding && prey !== null && v.open > 0.3)));
-    toggle(evade, 'hot', threat);
+    toggle(attack, 'dim', threat && !beat);
+    toggle(attack, 'now', beat || !threat && (now || prey?.bit === true || (!raiding && prey !== null && v.open > 0.3)));
+    toggle(evade, 'hot', threat && !beat);
+    toggle(evade, 'clean', clean);
+    toggle(evade, 'closing', threat);
+    toggle(evade, 'spent', self.stamina < SPENT);
     this.teach(lesson, self, yaw);
     return { target: prey?.id ?? -1, way: lesson.toward ? Math.atan2(lesson.toward[1] - self.z, lesson.toward[0] - self.x) : null };
   }
@@ -201,16 +236,18 @@ export class Hud {
   private wear(role: Role): void {
     if (role === this.role) return;
     this.role = role;
-    for (const b of BUTTONS) this.pads[b].querySelector('use')!.setAttribute('href', `#icon-${ICONS[role][b]}`);
+    this.pads.attack.querySelector('.icon use')!.setAttribute('href', `#icon-${MOVES[role]}`);
+    this.name('attack', MOVES[role]);
   }
 
   private react(e: GameEvent, self: SimPlayer, raiding: boolean): void {
     switch (e.kind) {
-      case 'tag': if (raiding) this.learn('touch'); break;
+      case 'tag': if (raiding) { this.learn('touch'); this.practise('touch'); } break;
       case 'bite': if (raiding) this.learn('fake'); break;
-      case 'phantom': if (raiding) this.learn('dodge'); break;
-      case 'grab': if (e.actor === self.id) this.learn('grab'); break;
-      case 'dodge': if (e.actor === self.id && !raiding) this.learn('block'); break;
+      case 'phantom': if (e.actor === self.id) { this.learn('dodge'); this.practise('dodge'); } break;
+      case 'grab': if (e.actor === self.id) { this.learn('grab'); this.practise('grab'); } break;
+      case 'breakFree': if (raiding) this.practise('twist'); break;
+      case 'zone': case 'awaken': if (e.actor === self.id) { this.learn('power'); this.practise('power'); } break;
       case 'raidEnd': {
         this.result = e.result;
         if (e.points) {
@@ -231,12 +268,13 @@ export class Hud {
     return self.act === 'move' && Math.hypot(r.x - self.x, r.z - self.z) < GRAB ? r : null;
   }
 
-  private lesson(v: SimView, r: SimPlayer, self: SimPlayer, raiding: boolean, near: boolean, threat: boolean): Lesson {
+  private lesson(v: SimView, r: SimPlayer, self: SimPlayer, raiding: boolean, near: boolean, clean: boolean): Lesson {
     const knows = (s: Skill): boolean => this.learned.has(s);
+    if (clean && !knows('dodge')) return { ask: 'evade' };
+    if (v.reads >= READS && !knows('power')) return { ask: 'power' };
     if (raiding) {
       if (r.act === 'struggle') return v.heave > BEAT ? { ask: 'attack' } : {};
       const home: Lesson = v.tags && (!knows('home') || v.breath < 0.4) ? { toward: [0, r.z] } : {};
-      if (threat) return knows('dodge') ? home : { ...home, ask: 'evade' };
       if (v.tags) return home;
       if (r.act === 'strike' || r.act === 'dodge' || r.act === 'feint') return {};
       if (!knows('touch')) return near ? { ask: 'attack' } : { toward: this.closest(v, r) };
@@ -247,7 +285,7 @@ export class Hud {
       if (near) return v.open > 0.3 ? { ask: 'attack' } : {};
       return v.tags || Math.abs(r.x) > SHALLOW ? { toward: [r.x, r.z] } : {};
     }
-    return v.tags && !knows('block') ? { ask: 'evade' } : {};
+    return {};
   }
 
   private closest(v: SimView, r: SimPlayer): readonly [number, number] {

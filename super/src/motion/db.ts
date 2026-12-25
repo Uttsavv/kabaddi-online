@@ -238,10 +238,11 @@ export class MotionDb {
     for (let b = 0, r0 = 0; r0 < rows; b += DIMS, r0 += BLOCK) {
       const g = this.blockGroup[b / DIMS];
       let c = g < 255 ? bias[g] : least;
-      for (let d = 0; d < DIMS && c < best; d++) {
-        const q = query[d], l = lo[b + d], h = hi[b + d];
-        const e = q < l ? l - q : q > h ? q - h : 0;
-        c += e * e;
+      if (c >= best) continue;
+      for (let d = 0; d < DIMS; d += 2) {
+        const q = query[d], p = query[d + 1], e = Math.max(lo[b + d] - q, q - hi[b + d], 0), f = Math.max(lo[b + d + 1] - p, p - hi[b + d + 1], 0);
+        c += e * e + f * f;
+        if (c >= best) break;
       }
       if (c >= best) continue;
       const end = Math.min(rows, r0 + BLOCK);

@@ -155,7 +155,7 @@ impl Sim {
         self.slow_to(T.hush_ticks, T.hush_flow, T.hush_pace);
     }
 
-    fn slow_to(&mut self, ticks: u16, flow: f32, pace: f32) {
+    pub(crate) fn slow_to(&mut self, ticks: u16, flow: f32, pace: f32) {
         if self.phantom == 0 && self.zone == 0 {
             self.slow = ticks;
             self.slow_flow = flow;
@@ -291,7 +291,8 @@ impl Sim {
                 }
                 for j in i + 1..foes.end {
                     if w.p[j].solid() {
-                        push_apart(&mut w.p, i, j, 0.5);
+                        let reaching = [i, j].iter().any(|&k| matches!(w.p[k].act, Act::Windup | Act::Tackle | Act::Whiff));
+                        push_apart(&mut w.p, i, j, 0.5, T.body * 2.0 + if reaching { T.lean } else { 0.0 });
                     }
                 }
             }
@@ -307,9 +308,9 @@ impl Sim {
                 continue;
             }
             let closing = w.p[ri].vel.dot((w.p[i].pos - w.p[ri].pos).norm_or(V2::ZERO));
-            if push_apart(&mut w.p, ri, i, 0.35) && closing > 1.5 {
+            if push_apart(&mut w.p, ri, i, 0.35, T.body * 2.0) && closing > 1.5 {
                 match w.p[i].act {
-                    Act::Windup if w.p[i].act_t > 0.2 && !w.p[i].sham && !w.immune(w.p[i].tackle) => caught = Some(i),
+                    Act::Windup if w.p[i].act_t > 0.2 && !w.immune(w.p[i].tackle) => caught = Some(i),
                     Act::Tackle | Act::Windup => {}
                     Act::Move if closing > T.brush_speed && w.braced(i) => caught = Some(i),
                     _ if closing > T.brush_speed => brushed = Some(i),
@@ -341,7 +342,6 @@ impl Sim {
         p.dir = p.facing();
         p.vel = V2::ZERO;
         p.live = true;
-        p.sham = false;
         p.start(Act::Tackle, T.hold(kind).active, 0.0);
         p.clasp = if waiting { T.walk_in_ticks } else { T.clasp_ticks };
         if waiting {
@@ -371,10 +371,9 @@ fn latch(p: &mut Player, input: &Input, frozen: bool) {
 /// The most two men move apart in one tick: a man who comes down from a leap on top of another eases him aside.
 const GIVE: f32 = 0.2;
 
-fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32) -> bool {
+fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32, gap: f32) -> bool {
     let d = p[b].pos - p[a].pos;
     let l = d.len();
-    let gap = T.body * 2.0;
     if l >= gap {
         return false;
     }

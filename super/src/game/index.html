@@ -13,7 +13,7 @@
   <symbol id="icon-touch" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></symbol>
   <symbol id="icon-grab" viewBox="0 0 24 24"><path d="M18 11.5V9a2 2 0 0 0-4 0v1.4M14 10V8a2 2 0 0 0-4 0v2M10 9.9V9a2 2 0 0 0-4 0v5M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0" /></symbol>
   <symbol id="icon-dodge" viewBox="0 0 24 24"><path d="M3 20c0-8 4-12 10-12h7M15 3l5 5-5 5" /></symbol>
-  <symbol id="icon-block" viewBox="0 0 24 24"><path d="M12 5v14M8 8l-5 4 5 4M16 8l5 4-5 4" /></symbol>
+  <symbol id="icon-power" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7Z" /></symbol>
   <symbol id="icon-twist" viewBox="0 0 24 24"><path d="M12 2l2.2 5.2L19 4.6l-1.4 5.2L22.5 12l-4.9 2.2L19 19.4l-4.8-2.6L12 22l-2.2-5.2L5 19.4l1.4-5.2L1.5 12l4.9-2.2L5 4.6l4.8 2.6Z" /></symbol>
 </svg>
 <div id="app">
@@ -31,20 +31,28 @@
     <i id="foe"></i>
     <i id="way"></i>
     <div id="pull"><i id="pull-fill"></i></div>
+    <div id="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
     <div id="stick"><i id="nudge"></i><i id="knob"></i></div>
     <div id="evade" class="pad">
-      <svg viewBox="0 0 92 92"><circle class="face" cx="46" cy="46" r="44" /><circle class="read" pathLength="1" cx="46" cy="46" r="52" transform="rotate(98 46 46)" /><circle class="read" pathLength="1" cx="46" cy="46" r="52" transform="rotate(-82 46 46)" /><circle id="zone-left" pathLength="1" cx="46" cy="46" r="52" transform="rotate(-90 46 46)" /></svg>
-      <svg class="icon" viewBox="0 0 24 24"><use></use></svg>
+      <svg viewBox="0 0 92 92"><circle class="face" cx="46" cy="46" r="44" /><circle id="closing" cx="46" cy="46" r="46" /></svg>
+      <svg class="icon" viewBox="0 0 24 24"><use href="#icon-dodge" /></svg>
+      <b class="name"></b><kbd>Space</kbd>
+    </div>
+    <div id="power" class="pad">
+      <svg viewBox="0 0 76 76"><circle class="face" cx="38" cy="38" r="36" /><circle class="read" pathLength="1" cx="38" cy="38" r="36" transform="rotate(98 38 38)" /><circle class="read" pathLength="1" cx="38" cy="38" r="36" transform="rotate(-82 38 38)" /><circle id="zone-left" pathLength="1" cx="38" cy="38" r="36" transform="rotate(-90 38 38)" /></svg>
+      <svg class="icon" viewBox="0 0 24 24"><use href="#icon-power" /></svg>
+      <b class="name"></b><kbd>E</kbd>
     </div>
     <div id="attack" class="pad">
       <svg viewBox="0 0 124 124"><circle class="face" cx="62" cy="62" r="60" /><circle id="charge" pathLength="1" cx="62" cy="62" r="68" transform="rotate(-90 62 62)" /><circle id="beat" cx="62" cy="62" r="60" /></svg>
       <svg class="icon" viewBox="0 0 24 24"><use></use></svg>
+      <b class="name"></b><kbd>J</kbd>
     </div>
   </div>
   <section id="title">
     <h1><span lang="hi">कबड्डी</span> Super Raid</h1>
     <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5Z" /></svg></button>
-    <p class="keys">WASD to move. J or click to touch or grab, hold it to fake. Space or right click to dodge or block.</p>
+    <p class="keys">WASD to move. J or click to touch or grab, hold it to fake. Space or right click to dodge. E for power after two clean dodges.</p>
   </section>
   <section id="after">
     <p id="verdict" role="status"></p>
