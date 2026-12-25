@@ -3,7 +3,7 @@ import { HERO } from '../athlete/roster.ts';
 import { READS } from '../sim/abi.ts';
 import { Raid } from '../sim/index.ts';
 import type { RaidOptions, SimModule, SimView } from '../sim/index.ts';
-import { Film, Track } from '../stage/film.ts';
+import { Broadcast, Film, Track } from '../stage/film.ts';
 import type { Framing } from '../stage/film.ts';
 
 const REST: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
@@ -17,17 +17,19 @@ interface Cut {
   /** Two robot teams play, and only a blue raid counts: the orange team makes the catch. */
   readonly robots?: true;
   readonly superRaid?: true;
+  /** Shown first as it went out live, from the main camera, and then again close up. */
+  readonly live?: true;
 }
 
 const CUTS = {
-  leap: { event: 'leapOver', before: 26, after: 48, framing: { round: [0.4, 1.4], distance: [3.2, 3.1], height: [0.4, 0.5], look: [1.05, 1.4], lens: 46, orbit: 0.45, roll: 0.05, share: 0.15 } },
-  touch: { event: 'tag', before: 36, after: 40, framing: { round: [0.7, 1.5], distance: [2.8, 2.3], height: [1.05, 0.95], look: [1.1, 1.2], lens: 42, orbit: 0.4, roll: 0.03, share: 0.45 } },
-  catch: { event: 'grab', before: 34, after: 112, framing: { round: [0.6, 1.8], distance: [3.3, 2.7], height: [0.9, 0.5], look: [1.0, 0.7], lens: 44, orbit: 0.5, roll: 0.03, share: 0.35 }, robots: true },
-  dodge: { event: 'tackleMiss', before: 36, after: 40, framing: { round: [0.3, 1.4], distance: [3.2, 3.3], height: [0.5, 0.45], look: [1.0, 1.2], lens: 44, orbit: 0.45, roll: -0.04, share: 0.3 } },
-  zone: { event: 'zone', before: 26, after: 44, framing: { round: [0, 0.45], distance: [2.1, 1.35], height: [1.3, 1.5], look: [1.45, 1.6], lens: 38, orbit: 0.15, roll: 0.02, share: 0 } },
-  power: { event: 'zone', before: -44, after: 200, framing: { round: [0.3, 1.2], distance: [2.8, 3.2], height: [0.6, 0.5], look: [1.05, 1.05], lens: 44, orbit: 0.8, roll: -0.04, share: 0 } },
-  home: { event: 'raidEnd', before: 56, after: 12, framing: { round: [0.15, 0.7], distance: [3.5, 2.7], height: [0.45, 0.45], look: [1.1, 1.15], lens: 42, orbit: 0.3, roll: 0.04, share: 0 }, superRaid: true },
-  cheer: { event: 'raidEnd', before: -46, after: 150, framing: { round: [0.1, 0.6], distance: [2.6, 2.1], height: [0.8, 1.0], look: [1.35, 1.45], lens: 40, orbit: 0.3, roll: -0.03, share: 0 }, superRaid: true },
+  leap: { event: 'leapOver', before: 26, after: 48, framing: { round: [0.4, 1.4], distance: [5.6, 5.4], height: [1.7, 1.7], look: [0.9, 1.1], lens: 24, orbit: 0.15, roll: 0, share: 0.15 } },
+  touch: { event: 'tag', before: 36, after: 40, framing: { round: [0.7, 1.5], distance: [5.4, 4.8], height: [1.8, 1.7], look: [0.8, 0.85], lens: 18, orbit: 0.12, roll: 0, share: 0.45 }, live: true },
+  catch: { event: 'grab', before: 34, after: 112, framing: { round: [0.6, 1.8], distance: [5.8, 5.0], height: [1.8, 1.6], look: [0.75, 0.5], lens: 17, orbit: 0.15, roll: 0, share: 0.35 }, robots: true, live: true },
+  dodge: { event: 'tackleMiss', before: 36, after: 40, framing: { round: [0.3, 1.4], distance: [5.6, 5.4], height: [1.8, 1.7], look: [0.75, 0.85], lens: 18, orbit: 0.12, roll: 0, share: 0.3 }, live: true },
+  zone: { event: 'zone', before: 26, after: 44, framing: { round: [0, 0.45], distance: [2.7, 2.1], height: [1.3, 1.5], look: [1.45, 1.6], lens: 38, orbit: 0.15, roll: 0, share: 0 } },
+  power: { event: 'zone', before: -44, after: 200, framing: { round: [0.3, 1.2], distance: [5.2, 5.4], height: [1.0, 1.0], look: [1.05, 1.05], lens: 26, orbit: 0.2, roll: 0, share: 0 } },
+  home: { event: 'raidEnd', before: 56, after: 12, framing: { round: [0.15, 0.7], distance: [6.0, 5.0], height: [1.7, 1.6], look: [0.8, 0.85], lens: 18, orbit: 0.1, roll: 0, share: 0 }, superRaid: true },
+  cheer: { event: 'raidEnd', before: -46, after: 150, framing: { round: [0.1, 0.6], distance: [4.6, 4.0], height: [1.3, 1.4], look: [1.35, 1.45], lens: 24, orbit: 0.1, roll: 0, share: 0 }, superRaid: true },
 } as const satisfies Record<string, Cut>;
 export type CutName = keyof typeof CUTS;
 
@@ -36,6 +38,8 @@ export const REEL = Object.keys(CUTS) as readonly CutName[];
 
 /** Ticks played unseen before a cut, so every body is already in full motion when it shows. */
 const LEAD = 30;
+/** Ticks of the raid the main camera shows before a close shot of the same moment starts. */
+const BUILD_UP = 100;
 const LONGEST = 1100;
 /** A view this clear is taken at once; otherwise the best of a few. */
 const CLEAR = 0.12, TRIES = 14;
@@ -50,6 +54,7 @@ export interface Clip {
   readonly from: number;
   readonly to: number;
   readonly film: Film;
+  readonly live: Broadcast | null;
 }
 
 interface Seen { name: CutName; tick: number; star: number; foe: number }
@@ -162,9 +167,9 @@ export class Reel {
     for (const { name, tick, star, foe } of this.seen) {
       const cut: Cut = CUTS[name], from = Math.max(LEAD, tick - cut.before), to = tick + cut.after;
       if (to >= this.track.length) continue;
-      const shot = this.shots.findLast((s) => s.tick <= from - LEAD)!;
-      const film = new Film(this.track, { from, to, star, foe }, cut.framing), had = this.found.get(name), tries = (had?.tries ?? 0) + 1;
-      const clip = had && had.clip.film.cost <= film.cost ? had.clip : { name, options: raid.options, snapshot: shot.bytes, inputs: this.inputs.slice(shot.tick, to + 1), from: from - shot.tick, to: to - shot.tick, film };
+      const opens = cut.live ? Math.max(LEAD, from - BUILD_UP) : from, shot = this.shots.findLast((s) => s.tick <= opens - LEAD)!;
+      const film = new Film(this.track, { from, to, star, foe }, cut.framing, cut.live), had = this.found.get(name), tries = (had?.tries ?? 0) + 1;
+      const clip = had && had.clip.film.cost <= film.cost ? had.clip : { name, options: raid.options, snapshot: shot.bytes, inputs: this.inputs.slice(shot.tick, to + 1), from: from - shot.tick, to: to - shot.tick, film, live: cut.live ? new Broadcast(this.track, { from: opens, to, star, foe }) : null };
       this.found.set(name, { clip, tries });
     }
     raid.dispose();

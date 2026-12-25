@@ -8,7 +8,7 @@ const VSYNC = 1000 / 60;
 /** Picks how much of the screen to render from measured frame times. It drops within a third of a second and climbs back one careful step at a time. */
 export class Pacer {
   scale = 1;
-  /** 0 draws everything, 1 drops the mirror, 2 also halves the shadow rate. */
+  /** 0 draws everything, 1 halves the shadow rate. */
   relief = 0;
   private readonly times = new Float32Array(WINDOW);
   private count = 0;
@@ -19,7 +19,7 @@ export class Pacer {
   private budget = VSYNC;
   private before = 1;
 
-  constructor(private readonly least: number, private readonly reliefs = 2) {}
+  constructor(private readonly least: number, private readonly reliefs = 1) {}
 
   /** The mean of the window without its worst frame, so a lone hitch changes nothing. */
   private mean(): number {

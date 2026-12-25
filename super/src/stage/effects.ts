@@ -98,6 +98,7 @@ export class Effects {
 
   reset(): void {
     this.phantomOn = false;
+    this.phantom = 0;
     this.inkT = 1;
     this.inkSpan = 0;
     this.flash = this.rip = 0;
