@@ -147,19 +147,15 @@ Image.fromarray((noise * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/noise.webp'
 n = 1024
 c = (np.arange(n) + .5) / n * 2
 Y, X = np.meshgrid(c, c, indexing='ij')
-def jig(p, q):
-    k = q * 12; tooth = np.sign(np.sin(np.pi * k)) * .021
-    tri = abs((k % 1) - .5)
-    tooth *= sm(.5, .40, tri)
-    d = np.abs((p - tooth + .5) % 1 - .5)
-    return d
-sx, sy = jig(X, Y), jig(Y, X)
-near = np.minimum(sx, sy)
-seam = sm(.0055, .0015, near); lip = sm(.022, .004, near)
-g1, g2 = worley(n, 170, 81); emb = sm(.02, .4, g2 - g1)
-h = -seam * 1.6 - lip * .5 + emb * .2 + tile(n, 64, 82, 4) * .35 + tile(n, 3, 83, 3) * 1.4
-dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * .9; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * .9
-cav = np.clip(1 - seam * .8 - lip * .16 - (1 - emb) * .10, 0, 1)
+def edge(p): return np.abs((p + .5) % 1 - .5)
+near = np.minimum(edge(X), edge(Y))
+seam = sm(.004, .001, near)
+RIBS = 80
+rib = .5 + .5 * np.cos(np.pi * RIBS * Y)
+rib = sm(.12, .62, rib)
+h = rib * 1.5 - seam * .5 + tile(n, 128, 82, 3) * .25
+dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * .5; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * .5
+cav = np.clip(.74 + .26 * rib - .09 * seam, 0, 1)
 Image.fromarray((np.dstack([np.clip(.5 + dx * .5, 0, 1), np.clip(.5 + dy * .5, 0, 1), cav]) * 255).astype(np.uint8)).save(f'{OUT}/mat.webp', quality=90, method=6)
 
 n = 1024
@@ -187,19 +183,24 @@ def font(px, wd=100, wt=900):
 def slab(dr, x, y, w, h, skew, fill): dr.polygon([(x + skew, y), (x + w + skew, y), (x + w, y + h), (x, y + h)], fill=fill)
 
 
-BRANDS = [('VAYUKA', 'RUN THE WIND', (12, 14, 22), (255, 106, 26), (255, 235, 214)), ('DHRUVON', 'HOLD YOUR GROUND', (6, 40, 62), (62, 224, 255), (235, 252, 255)),
-          ('MITTIVO', 'EARTH MADE', (120, 26, 14), (255, 190, 70), (255, 240, 220)), ('OJASRA', 'ONE MORE BREATH', (6, 30, 22), (84, 206, 134), (232, 250, 240)),
-          ('KABADDI ONLINE', 'RAID. TOUCH. RUN.', (8, 8, 12), (255, 84, 20), (255, 255, 255)), ('ZORANTI', 'STEEL FOR LIFE', (222, 226, 232), (14, 40, 120), (12, 20, 40))]
+BRANDS = [('VAYUKA', 'RUN THE WIND', (244, 245, 248), (228, 40, 52), (24, 32, 92)), ('DHRUVON', 'HOLD YOUR GROUND', (20, 74, 176), (255, 206, 40), (255, 255, 255)),
+          ('MITTIVO', 'EARTH MADE', (214, 26, 44), (255, 214, 70), (255, 255, 255)), ('OJASRA', 'ONE MORE BREATH', (250, 214, 22), (16, 122, 62), (18, 24, 30)),
+          ('KABADDI ONLINE', 'RAID. TOUCH. RUN.', (58, 22, 120), (255, 132, 30), (255, 255, 255)), ('ZORANTI', 'STEEL FOR LIFE', (14, 16, 24), (90, 190, 255), (255, 255, 255))]
 sg = Image.new('RGB', (2048, 2048)); d = ImageDraw.Draw(sg)
 for i, (nm, tag, bg, ac, fg) in enumerate(BRANDS):
-    y = i * 128; d.rectangle([0, y, 2048, y + 128], fill=bg); x = 0; F1, F2 = font(104, 112), font(40, 100, 700)
-    reps = 2 if len(nm) > 9 else 3; step = 2048 / reps
-    room = step - 190 - (d.textlength(tag, font=font(34, 100, 700)) + 26 if reps == 2 else 0); F1 = font(int(104 * min(1, room / d.textlength(nm, font=F1))), 112); F2 = font(34, 100, 700)
-    for r in range(reps):
-        x = int(r * step) + 34
-        for k in range(3): slab(d, x + k * 26, y + 26, 15, 76, 22, ac)
-        x += 116; d.text((x, y + 64), nm, font=F1, fill=fg, anchor='lm'); x += d.textlength(nm, font=F1) + 26
-        if reps == 2: d.text((x, y + 68), tag, font=F2, fill=ac, anchor='lm')
+    y = i * 128; d.rectangle([0, y, 2048, y + 128], fill=bg); x = 0; F1 = font(104, 112)
+    F1 = font(int(104 * min(1, 520 / d.textlength(nm, font=F1))), 112)
+    def logo(x, name, mark):
+        for k in range(3): slab(d, x + 34 + k * 26, y + 26, 15, 76, 22, mark)
+        d.text((x + 150, y + 64), nm, font=F1, fill=name, anchor='lm')
+    logo(0, fg, ac)
+    # The rest of the row is one long advert: the slogan across a swoosh, then the name again on the brand's second colour.
+    d.polygon([(860, y + 128), (980, y), (1500, y), (1380, y + 128)], fill=ac)
+    for k in range(4): d.polygon([(770 + k * 26, y + 128), (890 + k * 26, y), (900 + k * 26, y), (780 + k * 26, y + 128)], fill=ac)
+    F3 = font(int(64 * min(1, 370 / d.textlength(tag, font=font(64, 100, 700)))), 100, 700)
+    d.text((1180, y + 64), tag, font=F3, fill=bg, anchor='mm')
+    d.ellipse([1520, y + 22, 1604, y + 106], outline=ac, width=14); d.ellipse([1550, y + 52, 1574, y + 76], fill=ac)
+    F4 = font(int(74 * min(1, 370 / d.textlength(nm, font=font(74, 112)))), 112); d.text((1640, y + 64), nm, font=F4, fill=fg, anchor='lm')
 for i, (t, bg, fg) in enumerate([('KABADDI  KABADDI  KABADDI  KABADDI', (30, 6, 0), (255, 120, 30)), ('RAID   ///   HOLD   ///   RAID   ///   HOLD   ///', (0, 14, 24), (70, 225, 255))]):
     y = (6 + i) * 128; d.rectangle([0, y, 2048, y + 128], fill=bg); f = font(112, 110); L = d.textlength(t, font=f); f = font(int(112 * 2000 / L), 110); d.text((1024, y + 64), t, font=f, fill=fg, anchor='mm')
 atl = (np.clip(atlas, 0, 1) * 255).astype(np.uint8)
