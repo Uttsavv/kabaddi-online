@@ -34,6 +34,8 @@ struct Hands {
     greed: [f32; 2],
     mash: [f32; 2],
     skilled: bool,
+    /// How often he sees that a man is set and fakes him first.
+    reads: f32,
     /// How often he steers nowhere in particular while he works out what to do.
     lost: f32,
 }
@@ -50,6 +52,7 @@ const FIRST: Hands = Hands {
     greed: [0.6, 2.2],
     mash: [8.0, 16.0],
     skilled: false,
+    reads: 0.0,
     lost: 0.22,
 };
 const CASUAL: Hands = Hands {
@@ -64,6 +67,7 @@ const CASUAL: Hands = Hands {
     greed: [0.8, 2.8],
     mash: [7.0, 13.0],
     skilled: false,
+    reads: 0.4,
     lost: 0.08,
 };
 const GOOD: Hands = Hands {
@@ -78,6 +82,7 @@ const GOOD: Hands = Hands {
     greed: [1.3, 3.2],
     mash: [7.0, 10.0],
     skilled: true,
+    reads: 0.9,
     lost: 0.02,
 };
 
@@ -405,8 +410,13 @@ impl Human {
         if dist < T.feint_range && self.rng.chance(h.feints * TICK) {
             let secs = self.rng.range(0.25, 0.6);
             self.hold(secs);
-        } else if dist < T.tap_range - 0.1 {
-            self.tap();
+        } else if dist < T.tap_range - 0.1 && r.act != Act::Feint {
+            // Whoever has learned the ring shows a set man the hand first, and goes when it opens.
+            if p.set() && p.stamina >= T.slip_wind && h.reads > 0.0 && self.rng.chance(h.reads) {
+                self.hold(0.36);
+            } else {
+                self.tap();
+            }
         }
         if skilled && r.act != Act::Feint {
             // He dances outside their reach and goes in when one shows him an opening.

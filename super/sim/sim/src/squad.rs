@@ -148,6 +148,7 @@ impl Sim {
         };
         let s = &mut self.w.squad;
         s.cool = (s.cool - dt).max(0.0);
+        s.turn_t = (s.turn_t - dt).max(0.0);
         if self.r().act == Act::Struggle {
             self.squad.quiet = 0.0;
             self.pile_in(level, dt);
@@ -192,7 +193,7 @@ impl Sim {
         self.squad.heat += gain * dt * if self.awake() && !self.stood { 0.6 } else { 1.0 } * if led.is_some() { 0.45 } else { 1.0 };
         let ripe = self.squad.heat > self.squad.trigger && (self.squad.cool == 0.0 || idle >= 1.0 || fleeing || g.open > 0.8 && hard > 0.4);
         // Nobody leaves the line to chase a man who is not really in yet.
-        if ripe && (g.pos.x > 1.4 || g.pos.x > 0.35 && (self.tags > 0 || self.breath < 6.0)) {
+        if ripe && (g.pos.x > 1.4 || g.pos.x > 0.35 && self.tags > 0) {
             self.call_play(&g, level);
         }
     }
@@ -489,7 +490,7 @@ impl Sim {
         let gap = me.pos - g.pos;
         let dist = gap.len();
         let hidden = !in_sight(g.yaw, gap);
-        let fleeing = g.vel.x < -2.2;
+        let fleeing = g.vel.x < -2.2 && (self.tags > 0 && g.pos.x > 0.3 || g.pos.x > 2.2);
         let closing = (g.vel - me.vel).dot(gap.norm_or(V2::ZERO));
         if me.touched && self.robots_ready(i) && b.plan_t > level.join_delay {
             self.send(i, Plan::Close, 0.0);
@@ -502,13 +503,7 @@ impl Sim {
                 self.send(i, Plan::Close, 0.0);
             }
         }
-        if hunted && !b.decided {
-            self.p[i].brain.decided = true;
-            if self.rng.chance(level.evade * (0.6 + 0.6 * person.patience)) && me.stamina > 0.4 {
-                let side = gap.right().norm_or(v2(0.0, 1.0)) * if i.is_multiple_of(2) { 1.0 } else { -1.0 };
-                return Input { stick: (gap.norm_or(side) + side * 0.6).norm_or(side), evade: !me.was_evade, ..Input::default() };
-            }
-        } else if dist > 3.1 {
+        if dist > 3.1 {
             self.p[i].brain.decided = false;
         }
         let fear = 1.0 - b.nerve;
@@ -578,8 +573,7 @@ impl Sim {
         let ease = if fleeing || hunted { T.spot_snap } else { T.spot_ease };
         let spot = if b.plan_t < dt * 1.5 { to } else { b.spot + (to - b.spot) * (1.0 - libm::expf(-dt / ease)) };
         let err = spot - me.pos;
-        let creeping = hidden && !fleeing && dist > radius;
-        let pace = if creeping { 0.6 } else { 1.0 };
+        let pace = if fleeing || me.touched { 1.0 } else { T.stalk_pace };
         let settled = !fleeing
             && err.len()
                 < if !b.settled {
@@ -637,6 +631,10 @@ impl Sim {
         let want = if leap { 2.75 } else { 1.7 } * self.stand_range() + if feint { 0.95 } else { 0.0 } - if held { 0.25 } else { 0.0 };
         let closing = g.vel.dot(-gap.norm_or(V2::ZERO)).max(0.0) * level.windup * 0.6;
         let ready = dist < want + closing;
+        // One man goes at a time, so every warning can be read and answered.
+        if ready && !held && self.squad.turn_t > 0.0 {
+            return self.stalk(i, g, dt);
+        }
         let lost = me.brain.plan_t > T.close_time || self.p[i].brain.nerve < 0.12 && !held;
         let p = &mut self.p[i];
         p.intent = toward(p.intent, 0.92, 2.6 * dt);

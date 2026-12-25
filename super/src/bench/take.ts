@@ -47,7 +47,7 @@ export function readActors(troupe: Choreographer, poses: readonly Pose[], slotOf
 
 const parked = (slot: number): PlayerView => ({
   id: slot, side: sideOf(slot), slot: slot % TEAM, raider: false, human: false, onMat: false, touched: false, x: slot < TEAM ? -60 : 60, y: 0, z: slot * 2, vx: 0, vz: 0, yaw: 0, act: 'bench', actTime: 0, actSpan: 0, actHit: 0,
-  dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1,
+  dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, set: true,
 });
 
 /** Works out from the acts what the simulation would have reported. */

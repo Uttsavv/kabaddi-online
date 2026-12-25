@@ -1,6 +1,7 @@
 use crate::defender::hop;
 use crate::kinds::*;
 use crate::math::*;
+use crate::sense::in_sight;
 use crate::step::{locomote, slide_to_rest};
 use crate::tune::{Evade, T, TICK, shared};
 use crate::world::*;
@@ -42,7 +43,7 @@ impl World {
             let d = &self.p[from];
             let lands = d.act_t + f32::from(T.tap_startup_ticks) * TICK + T.tap_active * 0.5;
             let beat = self.mark == from as i8 && d.act == Act::Windup && lands < d.act_span * T.set_late;
-            return Some(Warning { from, eta, clean: eta <= window && r.stamina >= T.evade_stamina * 0.9, beat });
+            return Some(Warning { from, eta, clean: eta <= window && r.stamina >= T.evade_stamina * 0.9 && r.stale_t == 0.0, beat });
         }
         let me = usize::try_from(r.target).ok().filter(|&i| self.p[i].human && self.p[i].active() && !self.p[i].touched)?;
         if r.act != Act::Strike || r.launched && !r.live {
@@ -69,8 +70,15 @@ impl World {
             Act::Dodge | Act::Leap if r.act_t > r.act_span * 0.75 => 0.6,
             Act::Feint => 0.35,
             Act::Struggle => 1.0,
+            Act::Move if !r.set() => 0.4 + 0.3 * (1.0 - r.poise / T.set).max(0.0),
             _ => 0.0,
         }
+    }
+
+    /// Balanced, with the wind to move and the raider in his sight: a touch at him finds nobody.
+    pub(crate) fn ready_for(&self, i: usize) -> bool {
+        let d = &self.p[i];
+        d.set() && d.stamina >= T.slip_wind && in_sight(d.yaw, self.r().pos - d.pos)
     }
 
     /// Soonest tackle that will actually arrive if nothing changes.
@@ -158,6 +166,7 @@ impl Sim {
             let r = w.rm();
             r.act_t += dt;
             r.safe_t = (r.safe_t - dt).max(0.0);
+            r.stale_t = (r.stale_t - dt).max(0.0);
             r.awake_t = (r.awake_t - dt).max(0.0);
             let tired = matches!(r.act, Act::Struggle | Act::Dodge | Act::Leap);
             if !tired {
@@ -548,21 +557,16 @@ impl Sim {
         self.strike_note();
     }
 
-    /// A set man who sees a long touch coming can hop out of it. It costs him wind, so pressing the same man breaks him.
+    /// A set man who sees a touch coming hops out of it. It costs him wind, so pressing the same man breaks him.
     fn maybe_slip(&mut self, t: usize) {
         let level = T.level(self.difficulty());
         let from = self.r().pos;
         let d = self.p[t];
-        let gap = from - d.pos;
-        let sees = d.facing().dot(gap.norm_or(d.facing())) > 0.3;
-        if d.human || d.act != Act::Move || !sees || d.stamina < 0.45 || self.phantom > 0 {
-            return;
-        }
-        let far = lerp(0.45, 1.0, ramp(gap.len(), 0.9, 1.7));
-        // Nobody is surprised by a hand from a man still standing on the midline.
-        let wary = lerp(1.5, 1.0, ramp(from.x, 1.2, 2.4));
-        if self.rng.chance(level.slip * far * wary * (0.6 + 0.4 * d.brain.nerve)) {
+        if !d.human && self.ready_for(t) && self.phantom == 0 && self.rng.chance(level.slip) {
             hop(&mut self.p[t], from);
+            let p = &mut self.p[t];
+            p.safe_t = p.act_span;
+            p.steady = true;
         }
     }
 
@@ -720,7 +724,7 @@ impl Sim {
         if steering && (r.pos.z + dir.z * 1.8).abs() > line && dir.z * r.pos.z > 0.0 {
             dir = v2(if dir.x.abs() < 0.2 { -1.0 } else { dir.x }, dir.z * 0.15).norm_or(v2(-1.0, 0.0));
         }
-        let fresh = r.stamina >= T.evade_stamina * 0.9;
+        let fresh = r.stamina >= T.evade_stamina * 0.9 && r.stale_t == 0.0;
         let shape = evade_shape(kind);
         let phantom = threat.is_some_and(|t| t.eta <= T.level(self.difficulty()).phantom_window) && fresh && self.phantom == 0;
         let r = self.rm();
@@ -732,7 +736,8 @@ impl Sim {
         r.charge = 0.0;
         r.live = false;
         r.travel = 0.0;
-        r.power = if fresh { 1.0 } else { 0.7 };
+        r.stale_t = if phantom { 0.0 } else { T.evade_stale };
+        r.power = if fresh { 1.0 } else { 0.35 };
         r.target = threat.map_or(NOBODY, |t| t.from as i8);
         r.safe_t = r.safe_t.max(if fresh { shape.safe } else { 0.0 });
         let act = match kind {

@@ -173,9 +173,10 @@ export class Hud {
     const prey = !live || held ? null : raiding ? v.players[v.mark] ?? null : this.grabbable(r, self);
     const warning = live ? v.warning ?? null : null, threat = warning !== null && warning.eta < SOON, clean = threat && warning.clean, beat = threat && warning.beat;
     if (threat) this.closing.style.scale = String(1 + warning.eta / SOON);
-    const lesson: Lesson = live ? this.lesson(v, r, self, raiding, prey !== null, clean) : {};
-    toggle(attack, 'hot', prey !== null && !threat && lesson.toward === undefined);
-    toggle(attack, 'dim', threat && !beat);
+    const lesson: Lesson = live ? this.lesson(v, r, self, raiding, prey, clean) : {};
+    const shut = prey?.set === true;
+    toggle(attack, 'hot', prey !== null && !shut && !threat && lesson.toward === undefined);
+    toggle(attack, 'dim', threat && !beat || shut);
     toggle(attack, 'now', beat || !threat && (now || prey?.bit === true || (!raiding && prey !== null && v.open > 0.3)));
     toggle(evade, 'hot', threat && !beat);
     toggle(evade, 'clean', clean);
@@ -268,7 +269,8 @@ export class Hud {
     return self.act === 'move' && Math.hypot(r.x - self.x, r.z - self.z) < GRAB ? r : null;
   }
 
-  private lesson(v: SimView, r: SimPlayer, self: SimPlayer, raiding: boolean, near: boolean, clean: boolean): Lesson {
+  private lesson(v: SimView, r: SimPlayer, self: SimPlayer, raiding: boolean, prey: SimPlayer | null, clean: boolean): Lesson {
+    const near = prey !== null;
     const knows = (s: Skill): boolean => this.learned.has(s);
     if (clean && !knows('dodge')) return { ask: 'evade' };
     if (v.reads >= READS && !knows('power')) return { ask: 'power' };
@@ -277,8 +279,8 @@ export class Hud {
       const home: Lesson = v.tags && (!knows('home') || v.breath < 0.4) ? { toward: [0, r.z] } : {};
       if (v.tags) return home;
       if (r.act === 'strike' || r.act === 'dodge' || r.act === 'feint') return {};
-      if (!knows('touch')) return near ? { ask: 'attack' } : { toward: this.closest(v, r) };
-      return near && knows('home') && !knows('fake') ? { ask: 'attack', hold: true } : {};
+      if (near && prey.set && !knows('fake')) return { ask: 'attack', hold: true };
+      return knows('touch') ? {} : near ? { ask: 'attack' } : { toward: this.closest(v, r) };
     }
     if (r.act === 'struggle') return self.act === 'hold' ? {} : near ? { ask: 'attack' } : { toward: [r.x, r.z] };
     if (!knows('grab')) {

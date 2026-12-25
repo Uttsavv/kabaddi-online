@@ -64,6 +64,7 @@ impl Sim {
         let stand = self.fired_up() && self.p[i].active();
         let line = self.side_line();
         let untested = raid && self.tags == 0 && !self.baulk && self.r().vel.x > -1.5;
+        let turn = self.squad.turn_t == 0.0 || self.r().act == Act::Struggle;
         let side = self.p[i].side as usize;
         if raid && self.config.powers && self.p[i].buf_awaken > 0 && self.meter[side] >= 1.0 && matches!(self.p[i].act, Act::Move | Act::Windup) {
             self.rally(i);
@@ -85,7 +86,7 @@ impl Sim {
         p.aura = toward(p.aura, if stand { 1.0 } else { 0.0 }, 2.5 * dt);
         match p.act {
             Act::Move | Act::Ready => {
-                if raid && p.buf_attack > 0 {
+                if raid && p.buf_attack > 0 && (p.human || turn) {
                     self.start_windup(i);
                     return;
                 }
@@ -219,7 +220,11 @@ impl Sim {
         p.intent = p.intent.max(0.8);
         let span = if p.open_coil { 0.0 } else { level.windup * T.hold(kind).windup * stand * rush };
         p.start(Act::Windup, span, 0.0);
+        let robot = !p.human;
         let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: r, tackle: kind, pos: p.pos, ..Event::default() };
+        if robot {
+            self.squad.turn_t = span + level.beat;
+        }
         self.emit(e);
     }
 
@@ -400,6 +405,7 @@ impl Sim {
 pub(crate) fn hop(p: &mut Player, from: V2) {
     let fresh = p.stamina > T.slip_fresh;
     p.buf_evade = 0;
+    p.steady = false;
     p.stamina = (p.stamina - 0.4).max(0.0);
     let away = (p.pos - from).norm_or(v2(1.0, 0.0));
     p.dir = if p.wish.len() > 0.3 { p.wish.norm_or(away) } else { away };

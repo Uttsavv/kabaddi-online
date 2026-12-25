@@ -90,7 +90,15 @@ impl Sim {
             let d = self.p[t.from];
             if self.pilot.watch != t.from as i8 {
                 let seen = in_sight(r.yaw, d.pos - r.pos);
-                let p = c.respond * if seen { 1.0 } else { 0.6 };
+                let caught_out = d.human && !r.set();
+                let p = c.respond
+                    * if caught_out {
+                        0.35
+                    } else if seen {
+                        1.0
+                    } else {
+                        0.6
+                    };
                 let respond = self.w.rng.chance(p);
                 let eta = self.w.rng.range(c.evade_eta[0], c.evade_eta[1]);
                 self.pilot.watch = t.from as i8;

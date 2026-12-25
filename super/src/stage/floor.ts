@@ -35,6 +35,7 @@ export class Floor {
   private lock = 0;
   private aimX = 0;
   private aimZ = 0;
+  private shut = false;
 
   constructor(private readonly shared: Shared) {
     this.buffer.setUsage(THREE.DynamicDrawUsage);
@@ -157,10 +158,14 @@ export class Floor {
       }
     }
     this.lock = damp(this.lock, P[target] ? 1 : 0, P[target] ? 20 : 10, dt);
-    if (P[target]) { this.aimX = P[target].x; this.aimZ = P[target].z; }
+    if (P[target]) {
+      this.aimX = P[target].x; this.aimZ = P[target].z;
+      this.shut = P[target].set;
+    }
     if (this.lock > 0.02) {
       const size = 0.72 + 0.7 * (1 - this.lock) + 0.03 * Math.sin(time * 9);
-      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, 0.075, this.lock, GOLD, 1.5, 0.5);
+      if (this.shut) this.mark(KIND.ring, this.aimX, this.aimZ, 0, 0.66, 0.66, 0.2, this.lock * 0.9, ramp(P[target]?.side ?? 1).main, 1.3, 0.5);
+      else this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, 0.1, this.lock, GOLD, 2.4, 0.5);
     }
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     const own = P[follow], mine = own === r;

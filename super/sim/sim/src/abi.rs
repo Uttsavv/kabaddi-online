@@ -2,6 +2,7 @@
 use crate::kinds::*;
 use crate::tune::T;
 use crate::view;
+use crate::world::SNAPSHOT_MAX;
 use core::fmt::{Result, Write};
 
 fn list(o: &mut dyn Write, name: &str, items: &[&str]) -> Result {
@@ -43,6 +44,7 @@ pub fn typescript(o: &mut dyn Write) -> Result {
     writeln!(o, "export const EVENTS_AT = {};", view::EVENTS_AT)?;
     writeln!(o, "export const VIEW_LENGTH = {};", view::VIEW_LEN)?;
     writeln!(o, "export const READS = {};", T.zone_reads)?;
+    writeln!(o, "export const SNAPSHOT_MAX = {SNAPSHOT_MAX};")?;
     writeln!(o, "export const BREATH = {};", T.breath)?;
     writeln!(
         o,

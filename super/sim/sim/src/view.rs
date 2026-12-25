@@ -99,6 +99,8 @@ fields!(PLAYER, PLAYER_LEN, player(p: &Player, mate: i8, f: Frame) {
     "awake" => flag(p.awake_t > 0.0),
     "intent" => p.intent,
     "stamina" => p.stamina,
+    "poise" => p.poise,
+    "set" => flag(p.set()),
     "evade" => p.evade as u8,
     "temper" => p.temper as u8,
     "touched" => flag(p.touched),

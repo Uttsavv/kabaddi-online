@@ -33,7 +33,7 @@ export class Stage {
     const id = this.men.length;
     const m: Man = {
       id, side: raider ? 0 : 1, slot: id, raider, human: raider, onMat: true, touched: false, x, y: 0, z, vx: 0, vz: 0, yaw, act: 'move', actTime: 0, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0,
-      target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, stickX: 0, stickZ: 0, face: yaw, vy: 0, offX: 0, offZ: 0, mind,
+      target: -1, limb: 'handR', tackle: 'ankle', charge: 0, aura: 0, awake: false, intent: 0, stamina: 1, set: true, stickX: 0, stickZ: 0, face: yaw, vy: 0, offX: 0, offZ: 0, mind,
     };
     this.men.push(m);
     return m;
