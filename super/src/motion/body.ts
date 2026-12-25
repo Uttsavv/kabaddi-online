@@ -19,6 +19,9 @@ const q1 = new Float64Array(4);
 const v0 = new Float64Array(3);
 const v1 = new Float64Array(3);
 
+/** Radians a thumb lies in toward the fingers when the hand is not spread. */
+const BESIDE = 0.5;
+
 export interface Hand { curl: number; spread: number; thumb: number; point?: number }
 
 /** One athlete's proportions and scratch pose. Globals are on the capture skeleton's axes; output is corrected to the athlete's own rest directions. */
@@ -349,7 +352,9 @@ export class Body {
       qaxis(q1, 0, 1, 0, 0, roll);
       qmul(out, h, q0, 0, q1, 0);
       const f = hands[e], c = -m * f.curl;
-      qaxis(out, (hand + 1) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb);
+      qaxis(q0, 0, 0.35, m * 0.8, -m * 0.48, f.thumb);
+      qaxis(q1, 0, 0, 1, 0, m * BESIDE * (1 - 0.8 * f.spread));
+      qmul(out, (hand + 1) * 4, q1, 0, q0, 0);
       qaxis(out, (hand + 2) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb * 0.7);
       const index = c * (1 - (f.point ?? 0));
       this.bend(hand + 3, index * 0.85, -m * f.spread * 0.16);

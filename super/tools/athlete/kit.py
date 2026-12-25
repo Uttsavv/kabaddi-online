@@ -10,12 +10,12 @@ def relax(X,it):
     Y=X.copy()
     for k in range(it): Y=.5*Y+.5*(LP@Y)
     return Y
-TOP,HEM,LEG=j('thighL')[1]+.055,j('thighL')[1]-.035,j('thighL')[1]-.190 # top of the shorts under the shirt, hem of the shirt, hem of the shorts
+TOP,HEM,LEG=j('thighL')[1]+.080,j('thighL')[1]-.012,j('thighL')[1]-.190 # top of the shorts under the shirt, hem of the shirt, hem of the shorts
 SLEEVE=.150 # from the shoulder joint along the arm
 def f_jersey(X):
     """signed distance inside the jersey: crew neck, short sleeves, hanging over the shorts"""
     n=j('neck'); hem=X[:,1]-HEM
-    collar=n[1]+.047-.105*ss(-.03,.125,X[:,2]); round_=(np.hypot(X[:,0]/.102,(X[:,2]-n[2]+.002)/.074)-1)*.085; neck=np.where(X[:,1]>n[1]+.055,-1,np.maximum(collar-X[:,1],round_))
+    collar=n[1]+.050-.092*ss(-.03,.125,X[:,2]); round_=(np.hypot(X[:,0]/.086,(X[:,2]-n[2]+.002)/.070)-1)*.078; neck=np.where(X[:,1]>n[1]+.055,-1,np.maximum(collar-X[:,1],round_))
     return np.minimum(np.minimum(hem,neck),j('upperArmL')[0]+SLEEVE-np.abs(X[:,0]))
 def f_shorts(X):
     top=TOP-X[:,1]; hem=X[:,1]-LEG; return np.minimum(np.minimum(top,hem),.3-np.abs(X[:,0]))
@@ -97,16 +97,16 @@ def garment(name,m,b,over=None):
         for _ in range(6):
             for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
             Y=pushout(Y,m.F,X,F0,.002)
-        o=.0055-.0020*ss(1.34,1.18,y)*ss(.19,.15,np.abs(x))+.0015*ss(.22,.29,np.abs(x))+.0030*ss(1.12,HEM,y); d=.0030
+        o=.0055+.0055*ss(.20,.31,np.abs(x))+.0050*ss(1.16,HEM,y); d=.0030
     else:
         t=ss(j('thighL')[1]+.03,LEG,y); w=(~bd)*1.
         for _ in range(6): # hangs straight across the hollows of the hips and between the legs
             for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
             Y=pushout(Y,m.F,X,F0,.004)
-        o=.0030+.0070*t; d=.0050
+        o=.0030+.0150*t; d=.0050
     zc=g('hips')[2]-.01; crotch=g('thighL')[1]-.075; trunk=X[TRUNK]
-    if name=='jersey': top=g('chest')[1]-.10; k=ss(top,top-.09,Y[:,1])*(np.abs(Y[:,0])<.24); Y=Y+(drape(Y,[trunk,over[0]],Y[:,1].min(),top,zc,.45,.002)-Y)*k[:,None]
-    else: n=vnorm(Y,m.F); u=Y-[0,0,zc]; out=(n[:,[0,2]]*u[:,[0,2]]).sum(1)/np.hypot(u[:,0],u[:,2]); k=np.maximum(ss(crotch,crotch+.05,Y[:,1]),ss(.25,.7,out)*ss(.015,.05,np.abs(Y[:,0]))); Y=Y+(drape(Y,[trunk],Y[:,1].min(),Y[:,1].max(),zc,0,.0030)-Y)*k[:,None]
+    if name=='jersey': top=g('chest')[1]-.03; k=ss(top,top-.09,Y[:,1])*(np.abs(Y[:,0])<.24); Y=Y+(drape(Y,[trunk,over[0]],Y[:,1].min(),top,zc,.64,.0022)-Y)*k[:,None]
+    else: n=vnorm(Y,m.F); u=Y-[0,0,zc]; out=(n[:,[0,2]]*u[:,[0,2]]).sum(1)/np.hypot(u[:,0],u[:,2]); k=np.maximum(ss(crotch,crotch+.05,Y[:,1]),ss(.25,.7,out)*ss(.015,.05,np.abs(Y[:,0]))); Y=Y+(drape(Y,[trunk],Y[:,1].min(),Y[:,1].max(),zc,0,.0055)-Y)*k[:,None]
     Y=Y+vnorm(Y,m.F)*o[:,None]; Y=pushout(Y,m.F,X,F0,d)
     if over: # the shirt lies on the shorts
         low=ss(TOP+.04,TOP,y)[:,None]; Y=Y+(pushout(Y,m.F,*over,.0045)-Y)*low

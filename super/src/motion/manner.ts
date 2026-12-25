@@ -52,7 +52,8 @@ export class Bearing {
   update(p: PlayerView, tension: number, speed: number, dt: number): void {
     this.clock += dt;
     const calm = p.act === 'ready' || p.act === 'watch' || p.act === 'bench' ? 1 : p.act === 'move' ? 1 - 0.75 * tension : p.act === 'celebrate' ? 0.4 : 0;
-    this.weight += (calm * (1 - smooth(speed, 0.8, 3)) - this.weight) * damp(0.16, dt);
+    const goal = calm * (1 - smooth(speed, 0.8, 3));
+    this.weight += (goal - this.weight) * damp(goal < this.weight ? 0.05 : 0.16, dt);
   }
 
   /** 0 to 1 while his habit runs, about two seconds long. */

@@ -1,10 +1,11 @@
-import type { Act, Limb, PlayerView, RaidView, Skeleton } from '../contract.ts';
+import type { Act, Limb, PlayerView, RaidView, Skeleton, Temper } from '../contract.ts';
 import { Body } from './body.ts';
 import type { Hand } from './body.ts';
 import { DIMS, GROUPS, J, JOINTS, PARENT } from './db.ts';
 import type { Clip, Match, MotionDb } from './db.ts';
 import { Flesh } from './flesh.ts';
 import { Bearing } from './manner.ts';
+import { Rest } from './stances.ts';
 import { Nerve } from './nerve.ts';
 import { STAND, MAT } from './pile.ts';
 import type { Role } from './pile.ts';
@@ -15,6 +16,8 @@ const FPS = 30;
 const STROLL = 0.35;
 /** How often a man on his toes claps his team mate on. */
 const CLAPS = 0.4;
+/** How often a man keeps to his own way of standing even when it gets tense. */
+const OWN_WAY = 0.4;
 const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
 const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['low', 'flat'], thigh: ['low', 'flat'], waist: ['mid'], block: ['high'], dash: ['flat'] };
@@ -163,7 +166,9 @@ export class Actor {
   private readonly step = new Float64Array(2);
 
   readonly nerve: Nerve;
+  private readonly temper: Temper;
   private readonly carriage: Bearing;
+  private readonly rest = new Rest();
   readonly flesh: Flesh;
   /** This holder's grip in the pile, and his place round the raider as an angle in the court plane. */
   role: Role | null = null;
@@ -230,7 +235,8 @@ export class Actor {
     this.rng = new Random(index + 11 + seed * 131);
     this.seed = this.rng.next();
     this.nerve = new Nerve(this.rng, this.seed);
-    this.carriage = new Bearing(skel.temper ?? 'serious', this.seed);
+    this.temper = skel.temper ?? 'serious';
+    this.carriage = new Bearing(this.temper, this.seed);
     this.flesh = new Flesh(this.body.scale);
     this.used = new Float32Array(db.clips.length);
     this.clip = db.byAct.get('ready')![0];
@@ -463,7 +469,7 @@ export class Actor {
         break;
       default: {
         if (p.act === 'dejected' && speed > STROLL) { this.searchIn = 0; break; }
-        const c = this.pick(p.act, () => 0);
+        const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : 0));
         this.play(c, c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
       }
     }
@@ -523,7 +529,7 @@ export class Actor {
   private standEasy(keen: number, others: readonly Actor[]) {
     this.tense = keen > (this.tense ? 0.35 : 0.55);
     const same = (k: Clip) => others.reduce((n, o) => n + (o !== this && o.act === 'watch' && o.clip === k ? 1.5 : 0), 0);
-    const c = this.pick(!this.tense ? 'bench' : this.rng.next() < CLAPS ? 'celebrate' : 'ready', (k) => same(k) + (k.act === 'celebrate' && k.style !== 'clap' ? 50 : 0));
+    const c = this.pick(!this.tense || this.rng.next() < OWN_WAY ? 'bench' : this.rng.next() < CLAPS ? 'celebrate' : 'ready', (k) => same(k) + (k.act === 'bench' && k.style !== this.temper ? 50 : 0) + (k.act === 'celebrate' && k.style !== 'clap' ? 50 : 0));
     this.play(c, this.rng.range(0, c.n * 0.6), 0.22);
     this.easeIn = this.rng.range(3.5, 8);
   }
@@ -531,7 +537,7 @@ export class Actor {
   private strollArms(dt: number) {
     if (this.overlayGoal === 0) {
       const stood = this.clip.act === 'bench';
-      this.overlay = stood ? this.clip : this.clips('bench')[this.index % this.clips('bench').length]!;
+      this.overlay = stood ? this.clip : this.clips('bench').find((k) => k.style === this.temper)!;
       this.overlayMirror = this.mirror;
       this.overlayTime = stood ? this.time : this.rng.range(0, this.overlay.n * 0.6);
       this.overlayGoal = 1;
@@ -906,7 +912,7 @@ export class Actor {
     this.legs(grounded, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
-    if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.link(); }
+    if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' ? this.clip.stance : undefined, this.mirror, dt); this.link(); }
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
@@ -1754,7 +1760,7 @@ export class Actor {
       let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.35, thumb = 0.2;
       if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.2, 0.5, ease), 0.75, run); spread = lerp(lerp(0.7, 0.25, ease), 0.2, run); }
       const calm = this.carriage.weight;
-      curl = lerp(curl, 1.25 * this.carriage.manner.fist + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm);
+      curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm);
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }

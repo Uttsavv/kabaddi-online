@@ -65,7 +65,7 @@ def padded(b):
     d=np.zeros(N0)
     for side,sg in((0,1),(1,-1)):
         mine=XR[:,0]*sg>0
-        if b in PADS['kneepad'][side]: d=np.maximum(d,.009*mine*(np.abs(XR[:,0])<.3)*ss(.074,.058,np.abs(XR[:,1]-j('calfL')[1]-.004)))
+        if b in PADS['kneepad'][side]: d=np.maximum(d,.017*mine*(np.abs(XR[:,0])<.3)*ss(.074,.058,np.abs(XR[:,1]-j('calfL')[1]-.004)))
         if b in PADS['elbowpad'][side]: d=np.maximum(d,.007*mine*ss(.066,.050,np.abs(XR[:,0]*sg-j('foreArmL')[0])))
     return d
 tuck=.007*ss(j('thighL')[1]-.282,j('thighL')[1]-.262,XR[:,1])*(XR[:,1]<j('thighL')[1])*(np.abs(XR[:,0])<.3) # the compression layer presses the thigh in, so the thigh stays under it in a deep crouch
@@ -143,7 +143,7 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
         Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
     if nme=='shorts': over={b:(ge[b],m.F) for b in BUILDN}; pelvis=Wg
     else:
-        d_,i_=cKDTree(over[REF][0]).query(ge[REF],k=6); w=1/(d_+.004)**2; w/=w.sum(1,keepdims=True); t=ss(TOP+.05,TOP-.02,y)[:,None]; Wg=Wg*(1-t)+(pelvis[i_]*w[...,None]).sum(1)*t; Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
+        d_,i_=cKDTree(over[REF][0]).query(ge[REF],k=6); w=1/(d_+.004)**2; w/=w.sum(1,keepdims=True); t=ss(TOP+.05,TOP-.02,y)[:,None]; Wg=Wg*(1-t)+(pelvis[i_]*w[...,None]).sum(1)*t; legs=[BI[q+S] for q in('thigh','thighTwist') for S in 'LR']; slack=.8*t[:,0]; Wg[:,BI['hips']]+=(Wg[:,legs]*slack[:,None]).sum(1); Wg[:,legs]*=(1-slack)[:,None]; Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
     ge={b:iron(stand(ge[b],Wg,b,True),m.F) for b in BUILDN}; src.insert(0,(nme,m.F,ge,Wg,m.lab))
 Fa=np.concatenate([src[0][1],src[1][1]+len(src[0][3])]); Xa=np.concatenate([q[2][REF] for q in src]); la=np.concatenate([src[0][4],src[1][4]+2])
 uvc=unwrap(Xa,Fa,la); np.save(O+'uvkit.npy',uvc)
@@ -187,7 +187,7 @@ for name,f,it,sub,cut,onL,onR in GEAR:
             be=np.unique(bedges(m.F)); Q=smooth_rim(Q,m.F,40,2); N=vnorm(Q,m.F); refY=m.C@relax(XR,it); Q=Q+N*foff(name,refY,N)[:,None]
             Xq=Xb if sd=='L' else Xb*[-1,1,1]; Fq=F0 if sd=='L' else F0[:,::-1]
             Q=smooth_rim(pushout(Q,m.F,Xq,Fq,.0034 if name=='tights' else .0026,it=5),m.F,8,1); N=vnorm(Q,m.F)
-            if name=='sock': lo=.42*ss(.116,.086,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
+            if name=='sock': lo=.42*ss(.088,.066,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
             q=Q.copy(); bb=np.zeros(len(Q),bool); bb[be]=True; Q=np.where(bb[:,None],Q-N*.0014,Q)
             pos[sd,b]=Q if sd=='L' else Q*[-1,1,1]
     glist.append((name,m,pos,dict(L=onL,R=onR)))
@@ -203,7 +203,7 @@ for (name,m,pos,only) in glist:
         if not only[sd]: continue
         Pb={b:pos[sd,b][s] for b in BUILDN}
         if name=='shoe':
-            zz=pos['L',REF][:,2]; t=ss(.095,.135,zz); w=np.zeros((len(zz),NB)); w[:,BI['foot'+sd]]=1-t; w[:,BI['toe'+sd]]=t; W_=w[s]
+            zz=pos['L',REF][:,2]; t=ss(.095,.135,zz); w=np.zeros((len(zz),NB)); up_=.6*ss(.085,.135,pos['L',REF][:,1]); w[:,BI['foot'+sd]]=(1-t)*(1-up_); w[:,BI['toe'+sd]]=t; w[:,BI['calf'+sd]]=(1-t)*up_; W_=w[s]
         else: W_=under(pos[sd,REF],own*(1 if sd=='L' else -1)>0); W_=np.maximum(W_-np.sort(W_,1)[:,-5:-4],0); W_=(W_/W_.sum(1,keepdims=True))[s]
         part(name+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_,only=only[sd] if only[sd]!=ALL else None)
         if name=='shoe': parts[-1]['par']=Cz[s]

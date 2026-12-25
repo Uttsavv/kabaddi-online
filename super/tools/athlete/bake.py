@@ -72,12 +72,13 @@ def finish(pg,b,N,m,g,rough):
 def body(b):
     f,low,m,P,nhi,th,bh=frames(1,b); J_=B[b]['J']; X=skin['pos'][b]; W_=skin['W']; V,F,off,bvh=scene_ao(b); A=ao(b,0,V,F,off,bvh); ao_=interp(A,f,*R_[1][0]); tri,bar=R_[1][0]
     cv=np.clip(curv(B[b]['X'],F0)[SRCV]/2.2e-4,-1.6,1.6); cv_=interp(cv,f,tri,bar); vh,vw=np.zeros((S,S)),np.zeros((S,S)); ve=limb_veins(b); vh[m],vw[m]=vein_field(P[m],ve)
-    gx,gy=grad_normal(gaussian_filter(fill(vh*.0009+fbm(P,420,2,31)*.00007,m),.7),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]; red=np.zeros((S,S)); rough=.50+.05*fbm(P,40,3,40)
+    creased=sum(np.exp(-((np.abs(P[...,0])-J_[BI[n]][0])/.0075)**2)*np.cos((np.abs(P[...,0])-J_[BI[n]][0])*2*np.pi/.0048)*ss(.2,.7,nhi[...,1]) for n in('index1L','index2L','fingers1L','fingers2L'))*m
+    gx,gy=grad_normal(gaussian_filter(fill(vh*.00045+.00028*creased+fbm(P,420,2,31)*.00007,m),.7),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]; red=np.zeros((S,S)); rough=.59+.05*fbm(P,40,3,40)
     hw=interp(W_[:,[BI[n+s] for s in 'LR' for n in('hand','thumb1','thumb2','index1','index2','fingers1','fingers2')]].sum(1),f,tri,bar); palm=ss(.25,.75,-nhi[...,1])*ss(.4,.9,hw); kn=np.zeros((S,S))
     for n in('foreArmL','foreArmR'): kn+=np.exp(-(np.linalg.norm(P-(J_[BI[n]]+[0,0,-.045]),axis=2)/.03)**2)
     for n in('index1L','index1R','fingers1L','fingers1R','index2L','index2R','fingers2L','fingers2R'): kn+=.7*np.exp(-(np.abs(P[...,0]-J_[BI[n]][0])/.008)**2)*ss(.2,.7,nhi[...,1])*ss(.4,.9,hw)
     red+=kn*.15; c=skinbase(P,nhi,np.where(hw>.4,ao_,1),cv_*1.25,red); c=c*(1-.14*np.clip(kn,0,1))[...,None]; c=c*(1-palm[...,None])+palm[...,None]*np.array([.52,.27,.18])*np.exp(.1*fbm(P,120,2,3))[...,None]
-    c=c*(1-vw[...,None]*np.array([.16,.10,.04])*.8)
+    c=c*(1-vw[...,None]*np.array([.16,.10,.04])*.4)
     # body hair, drawn along the limbs
     r=np.random.default_rng(3); im=Image.new('L',(2*S,2*S),0); dr=ImageDraw.Draw(im); rr,cc=np.where(m); sel=r.choice(len(rr),15000); gxP=np.gradient(P,axis=1); gyP=np.gradient(P,axis=0)
     for s_ in sel:
@@ -115,21 +116,21 @@ def head(b,A,ve):
     med=np.median(ph[sk],0); isskin=ss(.22,.5,lum(ps)); c=ps/med*TONE*np.exp(-.8*fit*isskin*(wp+far[...,0]*(1-wp)))[...,None]; L=c@np.array([.2126,.7152,.0722])/(TONE@np.array([.2126,.7152,.0722])); low=gaussian_filter(np.where(m,L,1),5); c=c/(1+.55*np.clip(low-1.12,0,1))[...,None]
     base=skinbase(Q0,nq,np.ones_like(ao_),np.zeros_like(ao_),.5*ear); shirt=(ph[...,2]>.75*ph[...,0])&(Q0[...,1]<1.490); shirt=gaussian_filter(np.where(m,shirt,1).astype(float),5); neck=ss(1.500,1.520,Q0[...,1]+.25*np.clip(Q0[...,2]-.06,0,.05))*(1-ss(.02,.2,shirt))
     # hair past the picture: strands along the comb, thinning to skin at a clipped nape
-    sn=strands(d,np.radians(az)); faded=p.p['cut'] in('buzz','fade','crop','brush','flat','ridge','spikes'); thick=ss(-1,30 if faded else 9,rg-(5 if faded else 1))*np.where(aa>58,1,0)+np.where(aa>58,0,1); thick=gaussian_filter(np.where(m,thick,1),6)
-    cov=hair*np.clip(thick*1.5+.55*fbm(Q0,900,2,4)*np.clip(1-thick,0,1)*(thick>.02),0,1); hcol=np.array([.0170,.0122,.0096])*np.exp(.6*sn)[...,None]; base=base*(1-cov[...,None])+hcol*cov[...,None]
+    sn=strands(d,np.radians(az)); faded=p.p['cut'] in('buzz','fade','crop','brush','flat','ridge','spikes'); thick=ss(-1,30 if faded else 20,rg-(5 if faded else 3))*np.where(aa>58,1,0)+np.where(aa>58,0,1); thick=gaussian_filter(np.where(m,thick,1),6)
+    cov=hair*np.clip(thick*1.5+.55*fbm(Q0,900,2,4)*np.clip(1-thick,0,1)*(thick>.02),0,1); hcol=np.array([.0215,.0158,.0124])*np.exp(.85*sn)[...,None]; base=base*(1-cov[...,None])+hcol*cov[...,None]
     w=(1-ear)*(1-cov*ss(44,52,aa))*np.maximum(wp*(np.abs(az2)<lim+4),near*ss(1.69,1.665,Q0[...,1]))*neck*np.where((nq[...,1]<-.55)&(Q0[...,1]<1.535),.0+1.*(lum(ps)<.5),1); w=gaussian_filter(np.where(m,w,0),1.5); c=c*w[...,None]+base*(1-w)[...,None]
     H_=np.maximum(np.where(aa<62,ss(-1,1,rg)*ss(.5,.25,lum(c/TONE*p.skin)),0),(1-w)*cov)*(p.p['cut']!='shaved'); lh=np.clip(c@np.array([.2126,.7152,.0722]),1e-4,None); c=np.where((H_>.3)[...,None],c*(np.minimum(lh,.012+.35*np.clip(lh-.012,0,1))/lh)[...,None],c); c=c*(1-(1-ao_)*(1-H_)*.35)[...,None]
     # growth on the face: how dark the picture is says how much of the skin it covers, and the hair itself is brown-black, never a black hole
-    may=p.allowed(Q0); by=ss(1.608,1.592,Q0[...,1])*may; shade=(1-may)*ss(1.60,1.57,Q0[...,1])*(1-ear); lc=c@np.array([.2126,.7152,.0722])/(TONE@np.array([.2126,.7152,.0722])); warmth=(c[...,0]/(c[...,2]+1e-4))/(TONE[0]/TONE[2]); cool=ss(.80,.45,warmth)*ss(.95,.6,lc); cf=np.clip(np.maximum(ss(.62,.12,lc),.75*cool),0,1)*by*(1-ss(1.02,1.2,(c[...,0]/(c[...,1]+1e-4))/(TONE[0]/TONE[1]))*(np.abs(Q0[...,1]-1.553)<.012)*(np.abs(Q0[...,0])<.028)); cf=np.where(m,cf,0)
+    may=p.allowed(Q0); by=ss(1.608,1.592,Q0[...,1])*may; shade=(1-may)*ss(1.60,1.57,Q0[...,1])*(1-ear); shade=np.maximum(shade,.8*ss(34,43,aa)*ss(1.672,1.655,Q0[...,1])*ss(1.585,1.60,Q0[...,1])*(1-ear)); lc=c@np.array([.2126,.7152,.0722])/(TONE@np.array([.2126,.7152,.0722])); warmth=(c[...,0]/(c[...,2]+1e-4))/(TONE[0]/TONE[2]); cool=ss(.80,.45,warmth)*ss(.95,.6,lc); cf=np.clip(np.maximum(ss(.62,.12,lc),.75*cool),0,1)*by*(1-ss(1.02,1.2,(c[...,0]/(c[...,1]+1e-4))/(TONE[0]/TONE[1]))*(np.abs(Q0[...,1]-1.553)<.012)*(np.abs(Q0[...,0])<.028)); cf=np.where(m,cf,0)
     lift=np.clip(.70/np.clip(gaussian_filter(np.where(m,lc,1),3),.02,None),1,9)[...,None]; c=c*(1-shade[...,None])+shade[...,None]*(.55*np.minimum(c*lift,TONE*1.1)+.45*TONE*.80)
-    tem=(ss(-13,-4,rg)*ss(28,42,aa)*ss(60,50,aa)*(1-H_)*(Q0[...,1]>1.60))[...,None]*.6; c=c*(1-tem)+base*tem; edge=(ss(-15,2,rg)**1.5*ss(24,40,aa)*(1-ear)*(Q0[...,1]>1.60)*(p.p['cut']!='shaved'))[...,None]*.8*np.clip(1+.6*fbm(Q0,900,2,4),0,1.6)[...,None]; edge=np.clip(edge,0,.85); c=c*(1-edge)+hcol*edge # clipped stubble leading into the hair
-    burn=ss(46,54,aa)*ss(1.672,1.655,Q0[...,1])*ss(1.560,1.580,Q0[...,1])*ss(earz+.004,earz+.012,Q0[...,2])*ss(74,68,aa)*(p.p['beard'] in('boxed','full','round','short','shadow','taper','chinstrap'))*(p.p['cut']!='shaved'); cf=np.maximum(gaussian_filter(np.where(m,cf,0),1.3),.85*burn*np.clip(1+.5*fbm(Q0*[1.6,.55,1.6],700,2,34),0,1.1)) # the beard meets the hair in front of the ear
-    fine=np.exp(.45*fbm(Q0*[1.6,.55,1.6],900,3,33)); under=np.clip(gaussian_filter(np.where(m,lc,1),6),.55,1.)[...,None]*TONE*.88; c=c*(1-cf[...,None])+cf[...,None]*(under*(1-.88*cf[...,None])+.88*cf[...,None]*np.array([.0240,.0168,.0130])*fine[...,None])
+    tem=(ss(-13,-4,rg)*ss(28,42,aa)*ss(60,50,aa)*(1-H_)*(Q0[...,1]>1.60))[...,None]*.6; c=c*(1-tem)+base*tem; edge=(ss(-9,2,rg)**1.5*ss(24,40,aa)*(1-ear)*(Q0[...,1]>1.60)*(p.p['cut']!='shaved'))[...,None]*.6*np.clip(1+.3*fbm(Q0,900,2,4),0,1.6)[...,None]; edge=np.clip(edge,0,.85); c=c*(1-edge)+hcol*edge # clipped stubble leading into the hair
+    burn=ss(earz+.046,earz+.030,Q0[...,2])*ss(1.676,1.660,Q0[...,1])*ss(1.545,1.560,Q0[...,1])*ss(earz+.002,earz+.011,Q0[...,2])*(1-ear)*(p.p['beard'] in('boxed','full','round','short','shadow','taper','chinstrap'))*(p.p['cut']!='shaved'); cf=np.maximum(gaussian_filter(np.where(m,cf,0),2.4),.92*burn*np.clip(1+.2*fbm(Q0*[1.6,.55,1.6],420,2,34),0,1.1)) # the beard meets the hair in front of the ear
+    fine=np.exp(.45*fbm(Q0*[1.6,.55,1.6],900,3,33)); under=np.clip(gaussian_filter(np.where(m,lc,1),6),.55,1.)[...,None]*TONE*.88; c=c*(1-cf[...,None])+cf[...,None]*(under*(1-.88*cf[...,None])+.88*cf[...,None]*np.array([.0200,.0146,.0115])*fine[...,None])
     # the upper lid rolls into view when the eye shuts, so it cannot stay as dark as the shade it sits in
     el=np.exp(-(((np.abs(Q0[...,0])-.032)/.019)**4+((Q0[...,1]-1.6300)/.0052)**6))*(Q0[...,2]>.07)*(Q0[...,1]>1.6215); lc=np.clip(gaussian_filter(np.where(m,c@np.array([.2126,.7152,.0722]),.2),2.5),.004,None)/(TONE@np.array([.2126,.7152,.0722])); lift=np.clip(.62/lc,1,8); c=c*(1-el[...,None])+el[...,None]*(.45*c*lift[...,None]+.55*TONE*.62)
     bd=np.zeros((S,S)); lc=c@np.array([.2126,.7152,.0722])/(TONE@np.array([.2126,.7152,.0722])); furry=ss(.42,.16,lc); lip=np.where(m,ss(1.10,1.30,(c[...,0]/(c[...,1]+1e-4))/(TONE[0]/TONE[1]))*(np.abs(Q0[...,1]-1.553)<.016)*(np.abs(Q0[...,0])<.032)*(Q0[...,2]>.1),0)
-    ld=np.log(np.clip(fill(lc,m),.02,None)); hf=ld-gaussian_filter(ld,3.5); h=np.clip(hf,-.6,.6)*(.00005+.00022*furry)*(1-.85*np.where(m,ss(-26,-14,rg)*ss(2,-2,rg)*(Q0[...,1]>1.655),0))+fbm(Q0,900,2,77)*.00003; gx,gy=grad_normal(gaussian_filter(h,.6),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]
-    vh,vw=np.zeros((S,S)),np.zeros((S,S)); vh[m],vw[m]=vein_field(P[m],ve); rough=.52+.04*fbm(Q0,60,3,40); rough=rough*(1-lip)+lip*.36; rough=np.maximum(rough,.74*furry)
+    ld=np.log(np.clip(fill(lc,m),.02,None)); hf=ld-gaussian_filter(ld,3.5); h=np.clip(hf,-.6,.6)*(.00005+.00022*furry)*(1-.85*np.where(m,ss(-26,-14,rg)*ss(2,-2,rg)*(Q0[...,1]>1.655),0))+fbm(Q0,900,2,77)*.00003+.00022*cov*sn; gx,gy=grad_normal(gaussian_filter(h,.6),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]
+    vh,vw=np.zeros((S,S)),np.zeros((S,S)); vh[m],vw[m]=vein_field(P[m],ve); rough=.57+.04*fbm(Q0,60,3,40); rough=rough*(1-lip)+lip*.36; rough=np.maximum(rough,.74*furry)
     save(f'head_{b}_col',srgb(fill(c,m))); save(f'head_{b}_nrm',finish(0,b,N,m,g,rough))
     if b==REF: save('head_aux',np.dstack([fill(ao_*.7+.3,m)]*3))
     print(b,'skin rms before',np.std(l[sk]).round(3),'after',np.std((l-fit)[sk]).round(3),flush=True)
@@ -146,6 +147,6 @@ from heads import project; from scipy.ndimage import binary_erosion,map_coordina
 R_=[[raster(skin['uv'],F_[vp[F_[:,0]]==pg],S) for F_ in(skin['F'],LOD[0])] for pg in(0,1)] if __name__=='__main__' else None
 if __name__=='__main__':
     only=sys.argv[1:]; c=O+'bodyao.pkl'
-    if only and os.path.exists(c): A,ve=pickle.load(open(c,'rb'))
+    if only and 'body' not in only and os.path.exists(c): A,ve=pickle.load(open(c,'rb'))
     else: A,ve=body(REF); pickle.dump((A,ve),open(c,'wb'))
-    for b in only or BUILDN: head(b,A,ve)
+    for b in [q for q in only if q!='body'] or ([] if only else BUILDN): head(b,A,ve)

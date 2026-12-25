@@ -25,7 +25,7 @@ def measure(X,J):
     g['chest']=max(hull(ring(X,1,y,body)) for y in ys(j('upperArmL')[1]-.135,j('upperArmL')[1]-.085,5))
     g['waist']=min(hull(ring(X,1,y,body)) for y in ys(j('hips')[1]+.07,j('hips')[1]+.24)); g['hip']=max(hull(ring(X,1,y,body)) for y in ys(j('thighL')[1]-.09,j('thighL')[1]+.03))
     c=j('thighL')[1]-.10; g['thigh']=max(hull(ring(X,1,y,left&body)) for y in ys(c-.05,c-.01,4)); a,b=j('calfL')[1],j('footL')[1]; g['calf']=max(hull(ring(X,1,y,left&body)) for y in ys(a+(b-a)*.12,a+(b-a)*.5))
-    a,b,c=j('upperArmL')[0],j('foreArmL')[0],j('handL')[0]; g['arm']=max(hull(ring(X,0,x,left)) for x in ys(a+(b-a)*.42,a+(b-a)*.72)); g['forearm']=max(hull(ring(X,0,x,left)) for x in ys(b+(c-b)*.08,b+(c-b)*.4)); g['wrist']=min(hull(ring(X,0,x,left)) for x in ys(c-.05,c+.005,6)); span=lambda q,a:100*np.ptp(q[:,a])
+    a,b,c=j('upperArmL')[0],j('foreArmL')[0],j('handL')[0]; g['arm']=max(hull(ring(X,0,x,left)) for x in ys(a+(b-a)*.42,a+(b-a)*.72)); g['forearm']=max(hull(ring(X,0,x,left)) for x in ys(b+(c-b)*.08,b+(c-b)*.4)); g['ankle']=min(hull(ring(X,1,y,left&body)) for y in ys(j('calfL')[1]+(j('footL')[1]-j('calfL')[1])*.78,j('footL')[1]+.03,6)); g['wrist']=min(hull(ring(X,0,x,left)) for x in ys(c-.05,c+.005,6)); span=lambda q,a:100*np.ptp(q[:,a])
     seat=[ring(X,1,y,body) for y in ys(j('thighL')[1]-.10,j('thighL')[1]+.02)]; g['seatwide']=max(span(q,0) for q in seat); g['seatdeep']=max(span(q,1) for q in seat); g['chestdeep']=max(span(ring(X,1,y,body),1) for y in ys(j('upperArmL')[1]-.13,j('upperArmL')[1]-.09,4)); return g
 def scanned():
     """the rest shape of a scanned athlete on the MHR rig: identity and what identity cannot say"""
@@ -43,7 +43,9 @@ def bones(X,J):
 RIDGE=4.
 TAPE=('neck','chest','waist','hip','arm','forearm','thigh','calf')
 SKULL=np.array([.02,.03,.06]) # the scan's head is small against the survey, most of all front to back
-LOCAL=('neck','wrist','arm','thigh','calf','seatwide','seatdeep','chestdeep') # what the identity space cannot reach alone, each drawn in or out where it is measured
+HEADED=.55 # heads vary far less than statures
+CUT_=.55 # how much deeper than the scan the lines between the muscles run on a trained man
+LOCAL=('neck','wrist','ankle','arm','thigh','calf','seatwide','seatdeep','chestdeep') # what the identity space cannot reach alone, each drawn in or out where it is measured
 if __name__=='__main__':
     D,I0,P0=scanned(); cache=O+'t_scan.npy'
     if not os.path.exists(cache): np.save(cache,solve(P0)[0].numpy())
@@ -53,15 +55,20 @@ if __name__=='__main__':
     along=lambda a,b:(b-a)/np.linalg.norm(b-a); neck=(bone('neck'),J0_[JI['c_neck']],along(J0_[JI['c_neck']],J0_[JI['c_head']])); wrists=[(np.exp(-(((BS-at('hand'+q))@along(at('foreArm'+q),at('hand'+q))+1.)/4.)**4)*(np.linalg.norm(BS-at('hand'+q),axis=1)<12),at('hand'+q),along(at('foreArm'+q),at('hand'+q))) for q in 'LR']
     def limb(a,b,lo,hi,reach):
         o,u=at(a),along(at(a),at(b)); n=np.linalg.norm(at(b)-at(a)); t=(BS-o)@u/n; q=BS-o-((BS-o)@u)[:,None]*u; return ss(lo-.22,lo,t)*ss(hi+.2,hi,t)*ss(reach+5,reach,np.linalg.norm(q,axis=1))*ss(0,2.5,BS[:,0]*np.sign(o[0])),o,u
-    skull=ss(.3,1.,head) if np.ndim(head) else bone('head'); limbs=[('arm',limb('upperArm'+q,'foreArm'+q,.42,.8,11)) for q in 'LR']+[('thigh',limb('thigh'+q,'calf'+q,.34,.66,15)) for q in 'LR']+[('calf',limb('calf'+q,'foot'+q,.18,.5,11)) for q in 'LR']
+    skull=ss(.3,1.,head) if np.ndim(head) else bone('head'); limbs=[('arm',limb('upperArm'+q,'foreArm'+q,.42,.8,11)) for q in 'LR']+[('thigh',limb('thigh'+q,'calf'+q,.34,.66,15)) for q in 'LR']+[('calf',limb('calf'+q,'foot'+q,.18,.5,11)) for q in 'LR']+[('ankle',limb('calf'+q,'foot'+q,.80,.98,9)) for q in 'LR']
     from geo import lap
     SMOOTH=lap(F,len(BS))
+    def even(q,n):
+        for _ in range(n): q=SMOOTH@q
+        return q
+    nipple=at('upperArmL')[1]-15.5; blob=lambda x,y,a,b:np.exp(-((np.abs(BS[:,0])-x)/a)**2-((BS[:,1]-y)/b)**2)*(BS[:,2]>2); fold=even(np.clip(1.6*blob(7,nipple-2.5,9,6),0,1),4)[:,None]; cheek=blob(5.6,155.2,2.6,2.2)*(BS[:,2]<11.5)*ss(150.5,152.5,BS[:,1]); cheek=even(cheek,2)[:,None]
+    lines=even((soft[:,0]>.98).astype(float)*(1-seat*.7)*ss(at('head')[1]-1,at('head')[1]-5,BS[:,1])*(1-.6*trunk*ss(at('upperArmL')[1]-4,at('upperArmL')[1]-9,BS[:,1]))*ss(2.5,6,np.linalg.norm(BS[:,:2]*[1,.5]-[0,.5*(at('thighL')[1]-9)],axis=1)),6)[:,None]*(1-fold)
     local={}
     def shape(p,c):
         """identity, what identity cannot say, the face, and the parts drawn to their measure"""
         S=BS+(basis@c)*soft+D+np.load(O+f"face_{p['id']}.npz")['d']; k=local.setdefault(p['id'],dict.fromkeys(LOCAL,0.)); out=S.copy()
         for name,(w,o,up) in [('neck',neck)]+[('wrist',q) for q in wrists]+limbs: r=S-o; r=r-(r@up)[:,None]*up; out+=r*(k[name]*w)[:,None]
-        D_=out-S; [D_.__iadd__(SMOOTH@D_-D_) for _ in range(12)]; out=S+D_; z0=at('thighL')[2]; out[:,0]+=S[:,0]*k['seatwide']*seat; out[:,2]+=(S[:,2]-z0)*k['seatdeep']*seat*np.where(S[:,2]<z0,1,.35); z1=at('spine2')[2]; out[:,2]+=(S[:,2]-z1)*k['chestdeep']*ribs; o=J0_[JI['c_head']]; return out+(S-o)*SKULL*skull[:,None]
+        out=S+even(out-S,12); out=out+CUT_*lines*(out-even(out,10)); out=out+.8*fold*(even(out,45)-out); out=out-cheek*np.sign(BS[:,:1])*[1,0,0]*p.get('gaunt',.45)-cheek*[0,0,.5]*p.get('gaunt',.45); z0=at('thighL')[2]; out[:,0]+=S[:,0]*k['seatwide']*seat; out[:,2]+=(S[:,2]-z0)*k['seatdeep']*seat*np.where(S[:,2]<z0,1,.35); z1=at('spine2')[2]; out[:,2]+=(S[:,2]-z1)*k['chestdeep']*ribs; o=J0_[JI['c_head']]; return out+(S-o)*((1+SKULL)*(1.80/p['height'])**HEADED-1)*skull[:,None]
     def man(p,c,s):
         P3=P2.clone()
         for i,n in enumerate(BONE_SCALES.values()):

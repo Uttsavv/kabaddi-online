@@ -3,5 +3,6 @@
   { "id": "a", "name": "Body A, 24 Dec", "ref": "66cccaa", "girdle": false },
   { "id": "scan1", "name": "Scanned body 1", "ref": "0cc9eba", "girdle": true },
   { "id": "scan2", "name": "Scanned body 2", "girdle": true, "ref": "dba9c07" },
-  { "id": "scan3", "name": "Real measurements", "girdle": true }
+  { "id": "scan3", "name": "Real measurements", "girdle": true, "ref": "5488647" },
+  { "id": "scan4", "name": "Upright and tough", "girdle": true }
 ]

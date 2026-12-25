@@ -1,6 +1,8 @@
 import type { Act } from '../contract.ts';
 import { qaxis, qmul, qrot, TAU, wrap } from './math.ts';
 import type { Nums } from './math.ts';
+import { STANCES, stood } from './stances.ts';
+import type { Stance } from './stances.ts';
 
 /** The captured joints, parents first. The contract's twist, jaw and finger bones are solved at runtime. */
 export const J = {
@@ -27,8 +29,11 @@ export interface Clip {
   readonly at: number;
   readonly n: number;
   readonly id: number;
+  readonly stance?: Stance;
 }
 
+/** Frames each authored stance is held for, enough to blend across. */
+const STOOD = 4;
 export const DIMS = 26;
 const HORIZON = [6, 12, 20] as const;
 const BLOCK = 16;
@@ -81,8 +86,9 @@ export class MotionDb {
     const raw = new Uint16Array(buffer, 8 + size, head.frames * 73);
     this.fps = head.fps;
     this.rest = Float32Array.from(head.rest.flat());
-    this.frames = head.frames;
-    this.clips = head.clips.map((c, id) => ({ group: '', style: '', loop: false, limb: '', dir: 0, axis: 0, hit: 0, lie: '', reach: [0, 1, 0], ...c, id }));
+    this.frames = head.frames + STANCES.length * STOOD;
+    const played = [...head.clips, ...STANCES.map((stance, i) => ({ act: 'bench' as const, take: `${stance.temper}-${i}`, style: stance.temper, at: head.frames + i * STOOD, n: STOOD, loop: true, stance }))];
+    this.clips = played.map((c, id) => ({ group: '', style: '', loop: false, limb: '', dir: 0, axis: 0, hit: 0, lie: '', reach: [0, 1, 0], ...c, id }));
     const byAct = new Map<string, Clip[]>();
     for (const c of this.clips) {
       const list = byAct.get(c.act);
@@ -97,7 +103,7 @@ export class MotionDb {
     this.clipOf = new Uint16Array(n);
     const origin = new Float32Array(n * 2), theta = new Float32Array(n);
     const signed = (v: number) => (v > 32767 ? v - 65536 : v);
-    for (let f = 0; f < n; f++) {
+    for (let f = 0; f < head.frames; f++) {
       const o = f * 73;
       for (let j = 0; j < JOINTS; j++) {
         const a = raw[o + j * 3], b = raw[o + j * 3 + 1], c = raw[o + j * 3 + 2];
@@ -115,6 +121,10 @@ export class MotionDb {
       origin[f * 2 + 1] = signed(raw[o + 70]) / 1000;
       theta[f] = (raw[o + 71] / 65535) * TAU - Math.PI;
       this.contact[f] = raw[o + 72];
+    }
+    for (const c of this.clips) if (c.stance) for (let f = c.at; f < c.at + c.n; f++) {
+      stood(c.stance, this.rest, this.rot.subarray(f * JOINTS * 4, (f + 1) * JOINTS * 4), this.hips.subarray(f * 3, f * 3 + 3));
+      this.contact[f] = 3;
     }
     for (const c of this.clips) for (let i = 0; i < c.n; i++) {
       const f = c.at + i, a = c.at + Math.max(0, i - 1), b = c.at + Math.min(c.n - 1, i + 1);

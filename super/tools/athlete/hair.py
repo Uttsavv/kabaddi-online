@@ -34,8 +34,8 @@ def grow(p,Y,far):
         f,uv,Fs=strands_uv(cut,X[u],F); u=u[f]; Fs=thin(Y[u],Fs,np.c_[dens[u],length[u]*100,uv*.1],330 if far else 900); out.append(shells(Y[u],Fs,comb(cut,X[u]),length[u],lift,dens[u],uv,u,(.10,.50) if far else (.04,.20,.38,.56,.74,.92),np.minimum(1,length[u]/.007)*.5))
     k=BEARD.get(p.p['beard'],0)
     if k>.0020:
-        w=p.beard(X)*np.maximum(ss(1.580,1.560,X[:,1]),ss(.052,.040,np.abs(X[:,0]))); L=np.clip(k*.55,.0010,.0022); dens=ss(.12,.95,w)*.9; u,F=patch(X,(w>.12)&(X[:,2]>.02)); Q=X[u]; flow=np.stack([-Q[:,0]*4,-np.ones(len(Q)),.25+0*Q[:,0]],1); mo=(np.abs(Q[:,1]-1.572)<.012)&(np.abs(Q[:,0])<.035); flow[mo]=np.stack([np.sign(Q[mo,0])*.9,-.7+0*Q[mo,0],.1+0*Q[mo,0]],1)
-        uv=np.stack([np.arctan2(Q[:,0],Q[:,2])*.085/TILE*2.4+6,(1.75-Q[:,1])/TILE*2.2],1); F=thin(Y[u],F,np.c_[dens[u],w[u]],150 if far else 480); out.append(shells(Y[u],F,nz(flow),np.full(len(u),L)*(.4+.6*w[u]),.35,dens[u]*.9,uv,u,(.15,) if far else (.05,.28,.52,.78),np.zeros(len(u))))
+        w=p.beard(X)*np.maximum(ss(1.580,1.560,X[:,1]),ss(.052,.040,np.abs(X[:,0]))); L=np.clip(k*.45,.0009,.0018); dens=ss(.12,.95,w)*.9; u,F=patch(X,(w>.12)&(X[:,2]>.02)); Q=X[u]; flow=np.stack([-Q[:,0]*4,-np.ones(len(Q)),.25+0*Q[:,0]],1); mo=(np.abs(Q[:,1]-1.572)<.012)&(np.abs(Q[:,0])<.035); flow[mo]=np.stack([np.sign(Q[mo,0])*.9,-.7+0*Q[mo,0],.1+0*Q[mo,0]],1)
+        uv=np.stack([np.arctan2(Q[:,0],Q[:,2])*.085/TILE*4+8,(1.75-Q[:,1])/TILE*3.6],1); F=thin(Y[u],F,np.c_[dens[u],w[u]],150 if far else 480); out.append(shells(Y[u],F,nz(flow),np.full(len(u),L)*(.4+.6*w[u]),.35,dens[u]*.9,uv,u,(.15,) if far else (.05,.28,.52,.78),np.zeros(len(u))))
     n=0
     for q in out: q['F']=q['F']+n; n+=len(q['V'])
     if not out: return None

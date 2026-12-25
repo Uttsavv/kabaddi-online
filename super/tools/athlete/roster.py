@@ -20,13 +20,14 @@ P=[_('arjun',7,'raider',1.83,.30,0,(.499,.273,.168)),
  _('aman',22,'raider',1.89,.22,0,(.495,.265,.160))]
 BY={p['id']:p for p in P}
 for r in json.load(open(REPO+'/studio/athlete/roster.json')): BY[r['name'].split()[0].lower()].update(name=r['name'],cut=r['cut'],beard=r['beard'],shoe=tuple(int(r['shoe'][i:i+2],16)/255 for i in(0,2,4)))
+for k,v in dict(kiran=.65,yash=.65,manoj=.75).items(): BY[k]['gaunt']=v # cm off the cheek
 IDS=[p['id'] for p in P]
 # cm at 1.80 m on the T-pose for a raider and a corner, set where dimensions.py puts each man among the fit men of his height
-LEAN=dict(neck=37.2,chest=104,waist=72.5,hip=95,arm=32.2,forearm=29.3,thigh=61.5,calf=40,wrist=17.2,seatwide=33.2,seatdeep=25.4,chestdeep=24.4)
-FULL=dict(neck=42,chest=117,waist=87,hip=105,arm=37.2,forearm=33,thigh=68.5,calf=43.5,wrist=18.8,seatwide=36.6,seatdeep=28.4,chestdeep=28)
+LEAN=dict(neck=37.6,chest=103.5,waist=77.5,hip=95,arm=32.4,forearm=30.6,thigh=60.5,calf=39.5,wrist=17.6,ankle=22.0,seatwide=32.8,seatdeep=24.4,chestdeep=24.2)
+FULL=dict(neck=41,chest=116,waist=88.5,hip=103.5,arm=36.4,forearm=33.8,thigh=66.5,calf=42.3,wrist=18.9,ankle=23.7,seatwide=35.6,seatdeep=26.8,chestdeep=27.6)
 # joint spacings, hand and foot in hundredths of the height
-FINE=dict(shoulder=19.9,uparm=16.5,forearm=15.0,hips=9.5,thigh=24.2,shank=24.4,spine=28.,hand=10.6,foot=15.2)
-WIDE=dict(shoulder=20.8,uparm=16.3,forearm=14.9,hips=9.8,thigh=23.9,shank=24.1,spine=28.4,hand=10.8,foot=15.5)
+FINE=dict(shoulder=19.9,uparm=16.5,forearm=15.0,hips=9.5,thigh=24.8,shank=24.6,spine=27.3,hand=10.6,foot=15.2)
+WIDE=dict(shoulder=20.8,uparm=16.3,forearm=14.9,hips=9.8,thigh=24.5,shank=24.4,spine=27.7,hand=10.8,foot=15.5)
 between=lambda a,b,t:{k:a[k]+(b[k]-a[k])*t for k in a}
 def girths(p): g=between(LEAN,FULL,p['power']); s=(p['height']/1.80)**.8; g={k:v*s for k,v in g.items()}; g['waist']+=p['belly']*.6; return g
 def frame(p): return between(FINE,WIDE,p['power'])

@@ -50,13 +50,13 @@ if __name__=='__main__':
     ang=np.arctan2(x,z-.0); R_=.16; ridge=lambda ph,sharp=1.6:(1-np.abs(np.sin(ph)))**sharp; wob=fbm(P,7,3,41)*1.1+fbm(P,19,2,42)*.45; brk=lambda sd,lo=-.55,hi=.45:ss(lo,hi,fbm(P,11,2,sd)); arcx=ang*R_
     hipY=j('hips')[1]; pitP=np.stack([np.sign(x)*.165,np.full_like(x,j('upperArmL')[1]-.09),np.full_like(x,.02)],2); dp=P-pitP; rp=np.linalg.norm(dp,axis=2); th_=np.arctan2(dp[...,1],np.abs(x)-.165)
     belly=ss(hem+.02,hem+.10,y)*ss(1.36,1.22,y); front=ss(-.35,.55,N[...,2])
-    fA=.0062*ridge(np.pi*(y+.10*np.abs(x)**1.0+.35*x*x*10*.1)/.047+wob*1.3)*belly*(.30+.70*front)*brk(43)+.0035*ridge(np.pi*(y-.6*np.abs(x))/.032+wob,2.)*belly*brk(44)*front
-    fB=.0026*ridge(th_*3.6+wob*1.9+rp*6)*ss(.045,.12,rp)*ss(.36,.16,rp)*brk(45,-.35,.6)+.0030*ridge(np.pi*arcx/.040+wob*.8,2.)*ss(1.34,1.15,y)*brk(46)
-    fT=lambda sg,sd:.0058*ridge(np.pi*(y*.78+sg*arcx*.62)/.043+wob*1.2)*ss(hem,hem+.06,y)*ss(1.42,1.30,y)*brk(sd)+.0028*ridge(np.pi*(y*.7+sg*arcx*.75)/.026+wob,2.)*ss(1.38,1.2,y)*brk(sd+1)
+    fA=.0040*ridge(np.pi*(y+.10*np.abs(x)**1.0+.35*x*x*10*.1)/.047+wob*1.3)*belly*(.30+.70*front)*brk(43)+.0035*ridge(np.pi*(y-.6*np.abs(x))/.032+wob,2.)*belly*brk(44)*front
+    fB=.0018*ridge(th_*3.6+wob*1.9+rp*6)*ss(.045,.12,rp)*ss(.36,.16,rp)*brk(45,-.35,.6)+.0030*ridge(np.pi*arcx/.040+wob*.8,2.)*ss(1.34,1.15,y)*brk(46)
+    fT=lambda sg,sd:.0038*ridge(np.pi*(y*.78+sg*arcx*.62)/.043+wob*1.2)*ss(hem,hem+.06,y)*ss(1.42,1.30,y)*brk(sd)+.0028*ridge(np.pi*(y*.7+sg*arcx*.75)/.026+wob,2.)*ss(1.38,1.2,y)*brk(sd+1)
     hx_,hy_=np.abs(x)-.085,y-(j('thighL')[1]+.03); tc=np.arctan2(hy_,hx_*np.sign(1.)); crease=.0050*ridge(np.pi*(y+.55*(np.abs(x)-.09))/.036+wob*1.1)*brk(51)*(.35+.65*front); fall=.0042*ridge(np.pi*arcx*1.0/.030+wob,1.6)*brk(52)
     fA=np.where(jer,fA,.22*crease); fB=np.where(jer,fB,fall*.45); f1=np.where(jer,fT(1,47),.18*crease+.18*fall); f2=np.where(jer,fT(-1,49),.4*fall+.18*crease)
     # how the shirt lies on a standing man: pulled from the armpits, hanging in long folds from the waist, slack at the small of the back
-    pull=.0030*ridge(th_*4.2+wob*1.2+rp*5,2.2)*ss(.03,.08,rp)*ss(.26,.11,rp)*brk(61,-.5,.4); blouse=.0046*ridge(np.pi*arcx/.052+wob*1.1+.5*(y-hem),1.7)*ss(hem+.34,hem+.06,y)*brk(62,-.6,.2)+.0026*ridge(np.pi*(y+.3*ax)/.046+wob*1.5,1.8)*ss(hem+.12,hem+.18,y)*ss(hem+.32,hem+.22,y)*brk(63); arms=.0026*ridge(np.pi*(ax*.8+.5*np.abs(z))/.030+wob*1.2,2.)*(ax>arm[0]-.01)*ss(arm[0]+.12,arm[0]+.04,ax)*brk(65)
+    pull=.0030*ridge(th_*4.2+wob*1.2+rp*5,2.2)*ss(.03,.08,rp)*ss(.26,.11,rp)*brk(61,-.5,.4); blouse=.0034*ridge(np.pi*arcx/.052+wob*1.1+.5*(y-hem),1.7)*ss(hem+.34,hem+.06,y)*brk(62,-.6,.2)+.0026*ridge(np.pi*(y+.3*ax)/.046+wob*1.5,1.8)*ss(hem+.12,hem+.18,y)*ss(hem+.32,hem+.22,y)*brk(63); arms=.0026*ridge(np.pi*(ax*.8+.5*np.abs(z))/.030+wob*1.2,2.)*(ax>arm[0]-.01)*ss(arm[0]+.12,arm[0]+.04,ax)*brk(65)
     hang=.0022*ridge(np.pi*arcx/.045+wob*.8,1.8)*1.*brk(66,-.4,.5)
     drape=np.where(jer,pull+blouse+arms,hang)
     bump=-.0008*np.exp(-(seam/.0016)**2)-.0006*np.exp(-((hd-.0125)/.0012)**2)+.0006*(hd<.012)+.00007*fbm(P,240,2,6)+gaussian_filter(np.where(o['m'],drape,0),2)

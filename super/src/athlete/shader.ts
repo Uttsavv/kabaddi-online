@@ -250,7 +250,7 @@ athleteAo = isHair ? tex.a : tex.a * (1.0 - 0.75 * vInner); athleteMask = surf.a
 furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4, 0.2))) : 0.0;
 if (isSkin) diffuseColor.rgb *= mix(uSkinTint * (1.0 - uFlush * (page == 0 ? 1.0 : 0.4) * vec3(-0.10, 0.13, 0.08)), vec3(1.0), furry);
 if (isSkin && page == 0 && uNape > 0.0) {
-  float fade = smoothstep(uNape - 0.032, uNape + 0.006, vRest.y + 0.010 * (noise31(vRest * 60.0) - 0.5)) * smoothstep(0.052, 0.034, vRest.z);
+  float fade = smoothstep(uNape - 0.044, uNape + 0.004, vRest.y + 0.010 * (noise31(vRest * 60.0) - 0.5)) * smoothstep(0.052, 0.034, vRest.z);
   diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * 2.5, fade * (0.62 + 0.3 * noise31(vRest * vec3(900.0, 420.0, 900.0))));
 }
 if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, (vRest.y < 0.14 ? uShoe : uAccent) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);

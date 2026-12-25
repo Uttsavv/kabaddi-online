@@ -95,11 +95,7 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
     { id: 'trudge', name: 'Trudges off', note: 'Walks away with his head down.', scene: solo('dejected', 5, true) },
   ],
   ready: [{ id: 'ready', name: 'Ready', note: 'On his toes before the whistle.', scene: solo('ready', 6) }],
-  bench: [
-    { id: 'arms-folded', name: 'Arms folded', note: 'Waits off the mat.', scene: solo('bench', 5), clip: 'ArmsFolded_ID' },
-    { id: 'hands-on-hips', name: 'Hands on hips', note: 'Waits off the mat.', scene: solo('bench', 5), clip: 'Akimbo_ID' },
-    { id: 'hands-behind', name: 'Hands behind back', note: 'Waits off the mat.', scene: solo('bench', 5), clip: 'ArmsBehindBack_ID' },
-  ],
+  bench: [{ id: 'waits', name: 'Waits his own way', note: 'Locked in, serious, laid back or joking: each man stands as he is.', scene: solo('bench', 8) }],
   watch: [
     { id: 'watch', name: 'Watches', note: 'Stands easy while a team mate raids.', scene: solo('watch', 6) },
     { id: 'stroll', name: 'Strolls', note: 'Follows the play across his own half.', scene: solo('watch', 5, true) },

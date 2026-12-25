@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Choreographer, defaultSkeleton, loadMotion } from '../../../src/motion/index.ts';
+import { ROSTER } from '../../../src/athlete/roster.ts';
 import { Gauge, percentile } from './gauge.ts';
 import { play } from './play.ts';
 
@@ -7,7 +8,7 @@ const file = readFileSync(new URL('../../../assets/motion.bin', import.meta.url)
 const db = loadMotion(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 const seconds = Number(process.argv[2] ?? 60), all: Gauge[] = [];
 for (const seed of (process.argv[3] ?? '5,8,13').split(',').map(Number)) {
-  const game = await play(seed), skels = game.view.players.map((_, i) => defaultSkeleton(1.68 + ((i * 37) % 11) * 0.022));
+  const game = await play(seed), skels = game.view.players.map((_, i) => ({ ...defaultSkeleton(1.68 + ((i * 37) % 11) * 0.022), temper: ROSTER[i].temper }));
   const gauge = new Gauge(new Choreographer(db, skels, seed), skels);
   for (let i = 0; i < seconds * 60; i++) {
     const dt = game.step(), poses = gauge.step(game.view, dt, `${seed}@${(i / 60).toFixed(2)}`);
