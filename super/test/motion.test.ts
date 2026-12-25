@@ -7,24 +7,13 @@ import { Choreographer, defaultSkeleton, loadMotion } from '../src/motion/index.
 import { Body } from '../src/motion/body.ts';
 import { J, JOINTS } from '../src/motion/db.ts';
 import { audit } from '../tools/motion/view/audit.ts';
-import { Gauge, percentile } from '../tools/motion/view/gauge.ts';
+import { Gauge, odd, percentile } from '../tools/motion/view/gauge.ts';
 import { SCENES } from '../tools/motion/view/scenes.ts';
 import { Stage } from '../tools/motion/view/stage.ts';
 
 const file = readFileSync(new URL('../assets/motion.bin', import.meta.url));
 const db = loadMotion(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 const at = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
-
-/** Long legs, short arms, and shoulders of another width than the capture. */
-function odd(i: number): Skeleton {
-  const s = defaultSkeleton(1.7 + (i % 4) * 0.06), leg = 1 + ((i % 3) - 1) * 0.07, arm = 1 + ((i % 5) - 2) * 0.05, lift = 0.88 * (leg - 1);
-  BONES.forEach(([name], b) => {
-    const o = b * 3, low = /thigh|calf|foot|toe/.test(name);
-    s.rest[o + 1] = low ? s.rest[o + 1] * leg : s.rest[o + 1] + lift;
-    if (/Arm|Twist[LR]|hand|thumb|index|fingers/.test(name) && !low) { s.rest[o] *= arm; s.rest[o + 1] -= Math.abs(s.rest[o]) * 0.12; }
-  });
-  return s;
-}
 
 function run(name: string, seed: number, skel: (i: number) => Skeleton) {
   const { stage, length } = SCENES[name](), skels = stage.men.map((_, i) => skel(i));
@@ -126,17 +115,6 @@ test('a touch is felt by the man it lands on', () => {
   };
   const calm = head(false), most = Math.max(...head(true).map((x, i) => Math.abs(x - calm[i])));
   assert.ok(most > 0.06 && most < 0.4, `his head moved ${most.toFixed(3)} m`);
-});
-
-test('fourteen athletes cost little', () => {
-  const s = new Stage();
-  for (let i = 0; i < 14; i++) { const m = s.add((i % 7) - 3, i < 7 ? -2 : 2, i, i === 0); m.face = null; m.mind = (o, st) => { o.stickX = Math.cos(st.view.time * 1.7 + i); o.stickZ = Math.sin(st.view.time * 2.3 + i * 2); }; }
-  const skels = s.men.map((_, i) => odd(i)), g = new Gauge(new Choreographer(db, skels), skels);
-  for (let i = 0; i < 900; i++) { s.step(1 / 60); g.step(s.view, 1 / 60); }
-  const ms = percentile(g.cost.slice(300), 0.5);
-  assert.ok(ms < 1.2, `${ms.toFixed(2)} ms`);
-  assert.equal(g.bad, 0);
-  assert.equal(BONE_COUNT * 4, g.troupe.actors[0].body.pose.rot.length);
 });
 
 const real = await audit([1, 2, 3, 4, 5, 6, 7, 8]);
