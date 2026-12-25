@@ -31,11 +31,11 @@ pub(crate) fn slide_to_rest(p: &mut Player, friction: f32, dt: f32) {
 }
 
 impl World {
-    /// Square to the raider with the nerve to take him on.
+    /// Balanced and square to the raider, with the nerve to take him on.
     pub(crate) fn braced(&self, i: usize) -> bool {
         let p = &self.p[i];
         let square = p.facing().dot((self.r().pos - p.pos).norm_or(p.facing())) > 0.4;
-        square && (p.human || p.brain.nerve > T.level(self.difficulty()).brace) && !self.immune(TackleKind::Block)
+        square && p.set() && (p.human || p.brain.nerve > T.level(self.difficulty()).brace) && !self.immune(TackleKind::Block)
     }
 }
 
@@ -85,6 +85,7 @@ impl Sim {
         self.stand_up(dt);
         self.pile_step(dt);
         self.bodies();
+        self.weigh(dt);
         self.rules_step(dt, lead_dt);
         self.sense_step(dt);
     }
@@ -175,6 +176,31 @@ impl Sim {
         let g = Glimpse { pos: r.pos, vel: r.vel, yaw: r.yaw, act: r.act, act_t: r.act_t, charge: r.charge, open };
         w.seen_at = (w.seen_at + 1) % MEMORY as u8;
         w.seen[w.seen_at as usize] = g;
+    }
+
+    /// Who is on his feet and ready, and who has his weight going the wrong way.
+    fn weigh(&mut self, dt: f32) {
+        for p in &mut self.p {
+            let turned = p.vel - p.drift;
+            let way = p.drift.norm_or(V2::ZERO);
+            let against = (-turned.dot(way)).max(0.0) + turned.dot(way.right()).abs();
+            let pace = p.drift.len();
+            p.drift = p.vel;
+            // He saw it coming, so he lands ready.
+            if p.act == Act::Dodge && p.steady {
+                p.poise = 1.0;
+                continue;
+            }
+            let most = match p.act {
+                Act::Whiff | Act::Stagger | Act::Blown | Act::Down | Act::Rise | Act::Tackle | Act::Struggle | Act::Pinned => 0.0,
+                Act::Strike if p.launched => 0.0,
+                Act::Dodge | Act::Leap => T.poise_hop,
+                Act::Feint => 0.5,
+                _ => lerp(1.0, T.poise_run, ramp(p.vel.len(), 2.6, 5.4)),
+            };
+            let lost = turned.len() * T.poise_cost + against * T.poise_against * ramp(pace, 0.8, 3.6);
+            p.poise = (p.poise - lost + dt / T.poise_back).clamp(0.0, most.max(p.poise - 6.0 * dt));
+        }
     }
 
     fn bodies(&mut self) {
@@ -308,11 +334,12 @@ impl Sim {
                 continue;
             }
             let closing = w.p[ri].vel.dot((w.p[i].pos - w.p[ri].pos).norm_or(V2::ZERO));
+            let reaching = w.p[ri].act == Act::Strike;
             if push_apart(&mut w.p, ri, i, 0.35, T.body * 2.0) && closing > 1.5 {
                 match w.p[i].act {
-                    Act::Windup if w.p[i].act_t > 0.2 && !w.immune(w.p[i].tackle) => caught = Some(i),
+                    Act::Windup if !reaching && w.p[i].act_t > 0.2 && !w.immune(w.p[i].tackle) => caught = Some(i),
                     Act::Tackle | Act::Windup => {}
-                    Act::Move if closing > T.brush_speed && w.braced(i) => caught = Some(i),
+                    Act::Move if !reaching && closing > T.brush_speed && w.braced(i) => caught = Some(i),
                     _ if closing > T.brush_speed => brushed = Some(i),
                     _ => {}
                 }

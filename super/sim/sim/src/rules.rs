@@ -90,7 +90,18 @@ impl Sim {
             let spread = spread(rank, total);
             let raids = i == w.raider as usize;
             let old = w.p[i];
-            let mut p = Player { id: old.id, side: old.side, slot: old.slot, temper: old.temper, stamina: 1.0, target: NOBODY, on_mat: here, raider: raids, ..Player::default() };
+            let mut p = Player {
+                id: old.id,
+                side: old.side,
+                slot: old.slot,
+                temper: old.temper,
+                stamina: 1.0,
+                poise: 1.0,
+                target: NOBODY,
+                on_mat: here,
+                raider: raids,
+                ..Player::default()
+            };
             let attack = s == side as usize;
             (p.pos, p.yaw) = match (raids, here, attack) {
                 (true, ..) => (v2(-1.4, 0.0), 0.0),
@@ -121,7 +132,18 @@ impl Sim {
             let (side, slot) = (i / TEAM, i % TEAM);
             let won = side == winners;
             let old = *p;
-            *p = Player { id: old.id, side: old.side, slot: old.slot, temper: old.temper, stamina: 1.0, target: NOBODY, on_mat: true, raider: old.raider, ..Player::default() };
+            *p = Player {
+                id: old.id,
+                side: old.side,
+                slot: old.slot,
+                temper: old.temper,
+                stamina: 1.0,
+                poise: 1.0,
+                target: NOBODY,
+                on_mat: true,
+                raider: old.raider,
+                ..Player::default()
+            };
             p.pos = if won { WEDGE[slot] } else { v2(-4.6, slot as f32 * 1.1 - 3.3) };
             p.yaw = if won { 0.0 } else { PI };
             p.go(match (level, won) {

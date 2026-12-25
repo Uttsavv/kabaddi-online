@@ -117,8 +117,8 @@ export class Audit {
         }
         if (p.onMat && AFOOT.has(p.act)) {
           const bent = a.body.bow() * DEGREES;
-          add(this.round, p.act, bent);
-          this.note('round', bent, where);
+          // He comes out of a reach or a hold still bent from it.
+          if (p.actTime > 0.12) { add(this.round, p.act, bent); this.note('round', bent, where); }
           if (p.act === 'move' && was[i].act === 'move' && dt > 0.004) {
             const speed = Math.hypot(p.vx, p.vz), g = (this.gait[speed > 3 ? 'run' : speed > 0.3 ? 'walk' : 'stand'] ??= { time: 0, clips: 0, steps: 0, air: 0 });
             const up = (['toeL', 'toeR'] as const).map((b) => { const k = at[b] * 3 + 1, floor = skels[i].rest[k] + 0.012; return [w[k] >= floor, o[k] >= floor]; });

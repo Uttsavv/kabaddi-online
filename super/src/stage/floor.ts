@@ -35,6 +35,7 @@ export class Floor {
   private lock = 0;
   private aimX = 0;
   private aimZ = 0;
+  private shut = false;
 
   constructor(private readonly shared: Shared) {
     this.buffer.setUsage(THREE.DynamicDrawUsage);
@@ -145,6 +146,7 @@ export class Floor {
       if (n > 0.02) {
         this.mark(KIND.reach, r.x + (dx / d) * reach, r.z + (dz / d) * reach, Math.atan2(dz, dx), 0.62, reach * 0.5, reach, n * 0.6, team.hot, 0.8);
       }
+      if (open && i !== target && P[follow] === r && !p.set) this.mark(KIND.ring, p.x, p.z, 0, 0.5, 0.5, 0.06, 0.6 * smooth(3.6, 2.6, d), GOLD, 1.2);
       if (!live || !w || !p.onMat) continue;
       if (P[follow] && !P[follow]!.raider && i !== follow) continue;
       const winding = p.act === 'windup', coil = held ? 0 : winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
@@ -157,10 +159,14 @@ export class Floor {
       }
     }
     this.lock = damp(this.lock, P[target] ? 1 : 0, P[target] ? 20 : 10, dt);
-    if (P[target]) { this.aimX = P[target].x; this.aimZ = P[target].z; }
+    if (P[target]) {
+      this.aimX = P[target].x; this.aimZ = P[target].z;
+      this.shut = P[target].set;
+    }
     if (this.lock > 0.02) {
       const size = 0.72 + 0.7 * (1 - this.lock) + 0.03 * Math.sin(time * 9);
-      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, 0.075, this.lock, GOLD, 1.5, 0.5);
+      if (this.shut) this.mark(KIND.ring, this.aimX, this.aimZ, 0, 0.6, 0.6, 0.03, this.lock * 0.55, ramp(P[target]?.side ?? 1).main);
+      else this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, 0.13, this.lock, GOLD, 2.6, 0.5);
     }
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     const own = P[follow], mine = own === r;

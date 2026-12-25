@@ -169,7 +169,7 @@ export class Players implements Tab {
       return {
         id: s, side: i < 0 ? sideOf(s) : this.crowd === 'all' ? sideOf(s) : this.kit, slot: s % TEAM, raider: i === 0, human: false, onMat: i >= 0, touched: false, x, y: 0, z, vx: 0, vz: 0, yaw: YAW,
         act: i < 0 ? 'bench' : posture === 'guard' ? 'move' : posture === 'rest' ? 'ready' : posture, actTime: this.time, actSpan: 0, actHit: 0, dirX: 0, dirZ: 0, target: -1, limb: 'handR', tackle: 'ankle',
-        charge: 0, aura: energy === 'aura' ? 1 : 0, awake: energy === 'awake', intent: 0, stamina: 1,
+        charge: 0, aura: energy === 'aura' ? 1 : 0, awake: energy === 'awake', intent: 0, stamina: 1, set: true,
       };
     });
     const view: RaidView = {
