@@ -384,7 +384,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
     qdiv(q0, 0, frame, J.hips * 4, frame, J.chest * 4);
     const bulge = 0.045 * smooth(2 * Math.abs(q0[0]), 0.2, 0.9);
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, s = a * 3, b = s + 3, h = s + 6, o = this.palm[e], l = Math.hypot(o[0], o[1], o[2]), curl = hands[e].curl * 1.2, m = 1 + (l * Math.cos(curl) * 0.9) / l;
+      const a = J.upperArmL + e * 4, s = a * 3, b = s + 3, h = s + 6, o = this.palm[e], l = Math.hypot(o[0], o[1], o[2]), curl = hands[e].curl * 1.2, fist = 0.02 * smooth(curl, 0.7, 1.4), m = 1 + (l * Math.cos(curl) * 0.9) / l;
       qrot(v0, 0, frame, (a + 2) * 4, o[0], o[1], o[2]);
       qrot(v1, 0, frame, (a + 2) * 4, o[0] * m, o[1] * m - l * Math.sin(curl) * 0.9, o[2] * m);
       reach.set(v0); reach.set(v1, 3);
@@ -396,7 +396,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
         let moved = false;
         const straight = this.straight(a);
         for (const [t, far, r] of TOUCH) for (let i = 0; i < PART_COUNT; i++) {
-          const at = (k: number) => p[b + k] + (p[h + k] - p[b + k]) * t + (far ? reach[(far - 1) * 3 + k] : 0), d = sunk(this, girth, i, at(0), at(1), at(2), r * this.scale) + (i < TRUNK ? bulge + 0.004 : 0.012);
+          const at = (k: number) => p[b + k] + (p[h + k] - p[b + k]) * t + (far ? reach[(far - 1) * 3 + k] : 0), d = sunk(this, girth, i, at(0), at(1), at(2), (r + (far === 1 ? fist : 0)) * this.scale) + (i < TRUNK ? bulge + 0.01 : 0.022);
           if (d <= 0) continue;
           moved = true;
           const up = far ? 0 : 1.6 * (1 - t), down = far ? 1 : Math.max(straight, 0.35 + 0.65 * t);
@@ -581,7 +581,7 @@ function hinge(q: Float64Array, m: number): boolean {
 const TOUCH: readonly (readonly [number, 0 | 1 | 2 | 3, number])[] = [[0, 0, 0.044], [0.2, 0, 0.048], [0.45, 0, 0.044], [0.7, 0, 0.042], [0.85, 0, 0.036], [1, 0, 0.028], [1, 1, 0.018], [1, 2, 0.026], [1, 3, 0.02]];
 const reach = new Float64Array(9);
 /** Where a leg is felt for: 0 at the hip, 1 at the knee, 2 at the ankle and 3 at the ball of the foot, and the thickness there. */
-const SHIN: readonly (readonly [number, number])[] = [[0.35, 0.085], [0.55, 0.075], [0.8, 0.06], [1, 0.052], [1.3, 0.052], [1.6, 0.045], [1.95, 0.05], [2.5, 0.045], [2.9, 0.04]];
+const SHIN: readonly (readonly [number, number])[] = [[0.35, 0.093], [0.55, 0.083], [0.8, 0.068], [1, 0.052], [1.3, 0.052], [1.6, 0.045], [1.95, 0.05], [2.5, 0.045], [2.9, 0.04]];
 const DEG = Math.PI / 180;
 /** How far past the capture a joint may turn. */
 const SLACK = 9 * DEG;
