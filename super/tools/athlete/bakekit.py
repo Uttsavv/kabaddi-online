@@ -19,7 +19,7 @@ def pack(o,c,rough,mask,name,bump=None,cols=None):
     ts=ts/np.maximum(1,np.linalg.norm(ts,axis=2,keepdims=True)/.95)
     save(name+'_nrm',np.dstack([fill(ts,m)*.5+.5,fill(rough,m)])); save(name+'_aux',np.dstack([fill(o['ao'],m),fill(mask,m),0*rough]))
 if __name__=='__main__':
-    hem=j('hips')[1]+.066; top=j('hips')[1]+.112; neck,arm,thigh=j('neck'),j('upperArmL'),j('thighL')
+    hem=j('hips')[1]+WAIST-.046; top=j('hips')[1]+WAIST; neck,arm,thigh=j('neck'),j('upperArmL'),j('thighL')
     # -------------------------------------------------- kit
     o=comp(['jersey','shorts']); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; jer=idd==0; fr=N[...,2]>0; ax=np.abs(x); aa=lambda d,w=.0009:np.clip(.5+d/(2*w),0,1); mix=lambda c,k,q:c*(1-k[...,None])+np.asarray(q)*k[...,None]
     crease_=np.clip((~jer)*ss(.060,.030,ax)*ss(thigh[1]+.02,thigh[1]-.02,y)+jer*ss(.07,.03,np.linalg.norm(np.stack([ax-.185,(y-arm[1]+.075),z*.5],2),axis=2)),0,1); o['ao']=np.maximum(o['ao'],.45*crease_+.55*jer+.86*(~jer)); o['ts']*=(1-.8*crease_)[...,None]; o['cv']*=(1-crease_)*np.where(jer,1,.4)
@@ -74,9 +74,8 @@ if __name__=='__main__':
     k=idd==0; f=ss(.05,.5,N[...,2])*ss(.066,.052,np.abs(y-kn_y)) if (kn_y:=j('calfL')[1]+.002) else 0; q=np.abs(((y-kn_y)/.026+.5)%1-.5); tubes=.0032*np.sqrt(np.clip(1-(q*2)**2.5,0,1))*f; bump=np.where(k,tubes+knit(y)*(1-f)*1.4,bump); col=np.where(k[...,None],np.array([.022,.023,.027])*(1-.0*f[...,None])+np.array([.012,.012,.015])*f[...,None],col); str_=aa(.0055-np.abs(np.abs(y-kn_y)-.069)); mask=np.where(k,np.maximum(str_,aa((.0045-np.abs(q-.5)*.026))*f*0),mask); rough=np.where(k,.74-.16*f,rough)
     k=idd==1; ex=j('foreArmL')[0]; f=ss(.05,.5,-N[...,2])*ss(.056,.044,np.abs(x-ex)); q=np.abs(((x-ex)/.024+.5)%1-.5); bump=np.where(k,.0026*np.sqrt(np.clip(1-(q*2)**2.5,0,1))*f+knit(x)*(1-f)*1.4,bump); col=np.where(k[...,None],np.array([.022,.023,.027])+np.array([.012,.012,.015])*f[...,None],col); mask=np.where(k,aa(.005-np.abs(np.abs(x-ex)-.060)),mask); rough=np.where(k,.72-.14*f,rough)
     k=idd==2; w=(x-(j('handL')[0]-.052)); bump=np.where(k,knit(w)*2.4,bump); col=np.where(k[...,None],np.array([.66,.66,.64]),col); col=mix(col,k*aa(.0030-np.abs(w-.014)),INK); rough=np.where(k,.85,rough)
-    k=idd==3; sk=j('footL')[1]+.150; bump=np.where(k,knit(np.arctan2(x-j('footL')[0],z)*.035)*2.0+.0009*(y>sk-.022),bump); col=np.where(k[...,None],np.array([.68,.68,.67]),col)
-    for q_ in(-.016,-.028): col=mix(col,k*aa(.0028-np.abs(y-sk-q_)),INK)
-    mask=np.where(k,0,mask); rough=np.where(k,.86,rough)
+    k=idd==3; sk=j('footL')[1]+.150; bump=np.where(k,knit(np.arctan2(x-j('footL')[0],z)*.035)*2.0+.0009*(y>sk-.022),bump); ring=aa(.0085-np.abs(y-sk+.010))+aa(.004-np.abs(y-sk+.033)); col=np.where(k[...,None],INK*1.3+ring[...,None]*.70,col)
+    mask=np.where(k,ring,mask); rough=np.where(k,.86,rough)
     k=idd==4; t,u,piece,sd=[o['par'][...,q] for q in range(4)]; ab=lambda d,w=.012:np.clip(.5+d/(2*w),0,1); is_=lambda q:np.abs(piece-q)<.5; sole,wall,upper,tongue,lace,lining=[is_(q) for q in range(6)]; GUM,WHITE,DARK=np.array([.50,.23,.075]),np.array([.70,.70,.68]),np.array([.022,.024,.032])
     cap=ab(t-.880+.12*u)*ab(.70-u); guard=ab(.11-u)*ab(t-.40); vamp=ab(t-.66-.05*u)*(1-cap); stay=ab(u-.80)*ab(t-.40)*ab(.80-t); counter=ab(.050-t+.03*u); rimc=ab(u-.90)*ab(.42-t); v_=t-.10*(u-.5); mark=lambda w:np.maximum(*[ab(w-np.abs(v_-q)) for q in(.300,.375)])*ab(u-.22)*ab(.74-u); over=np.clip(cap+guard+stay+counter+rimc,0,1)
     c=np.array([.62,.62,.61])*np.ones((S,S,1)); c=mix(c,vamp,np.array([.40,.40,.40])); c=mix(c,stay,np.array([.40,.41,.43])); c=mix(c,np.maximum(np.maximum(cap,guard),np.maximum(counter,rimc)),DARK); c=mix(c,mark(.030),DARK); c=mix(c,mark(.019),WHITE); tint=(1-over)*(1-mark(.030)); mesh_=np.sin(o['P'][...,2]*2600)*np.sin(o['P'][...,1]*2600+x*1800)

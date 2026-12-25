@@ -884,6 +884,7 @@ export class Actor {
 
     const panting = p.raider && raid.phase === 'raid' ? 0.04 + 0.03 * Math.sin(this.clock * 7) : 0;
     const roar = act === 'awaken' || act === 'burst' ? 0.42 : act === 'struggle' ? 0.2 : 0;
+    b.girdle();
     b.write(this.hands, Math.max(panting, roar));
   }
 

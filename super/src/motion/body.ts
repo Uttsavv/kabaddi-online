@@ -278,6 +278,24 @@ export class Body {
     }
   }
 
+  /** Collar bones go with the arms: up as an arm rises past the ribs, back as it goes out or behind, forward as it reaches. The hands stay where they are. */
+  girdle() {
+    const { g, p, off } = this, c = J.chest * 4;
+    for (let e = 0; e < 2; e++) {
+      const m = e ? -1 : 1, clav = J.clavL + e * 4, arm = clav + 1, hand = arm + 2, h = hand * 3;
+      qdiv(q1, 0, g, c, g, arm * 4);
+      qrot(v0, 0, q1, 0, m, 0, 0);
+      const rise = Math.acos(clamp(-v0[1], -1, 1)), up = 22 * smooth(rise, 30 * DEG, 150 * DEG), back = 14 * smooth(-v0[2], 0, 0.8) - 14 * smooth(v0[2], 0.2, 1) + 8 * smooth(rise, 60 * DEG, 150 * DEG);
+      qaxis(q0, 0, 0, 0, 1, m * up * DEG);
+      qaxis(q1, 0, 0, 1, 0, m * back * DEG);
+      qmul(q1, 0, q0, 0, q1, 0);
+      qmul(g, clav * 4, g, c, q1, 0);
+      qrot(v0, 0, g, clav * 4, off[arm * 3], off[arm * 3 + 1], off[arm * 3 + 2]);
+      for (let k = 0; k < 3; k++) p[arm * 3 + k] = p[clav * 3 + k] + v0[k];
+      this.limb(arm, p[h], p[h + 1], p[h + 2], 0, 0, 0, 0);
+    }
+  }
+
   write(hands: readonly [Hand, Hand], jaw: number) {
     const { g, p, out, pose, boneOff } = this, rot = pose.rot, world = pose.world;
     for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, 0, 0, i < 2 ? -1 : 1);
@@ -382,7 +400,7 @@ function shoulder(q: Float64Array, right: boolean, ribs: number): boolean {
     qmul(q, 0, q0, 0, q, 0);
   }
   qrot(v0, 0, q, 0, m, 0, 0);
-  const back = forward(q, m, 0, -0.72 + 0.27 * smooth(v0[1], -0.6, -0.1));
+  const back = forward(q, m, 0, -0.72 + 0.4 * smooth(v0[1], -0.6, -0.1));
   return unroll(q, right) || back || inside;
 }
 

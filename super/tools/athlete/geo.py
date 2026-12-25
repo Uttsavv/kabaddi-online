@@ -56,10 +56,7 @@ def loops(F):
             c=q
         out.append(np.array(l))
     return out
-DROP=dict(clavL=(0,-4,-11),clavR=(0,4,11),upperArmL=(0,4,11),upperArmR=(0,-4,-11)) # collar bones as they lie with the arms down, which is where a player's arms are nearly all the time
 def load_builds():
-    from posetest import lbs,smoothW,solvepose
-    B={}; WS=smoothW(np.load(LAB+'/out/weights.npz')['W'],lod(1)['faces'])
-    for b in BUILDN:
-        z=np.load(LAB+f'/out/body_{b}.npz'); J=np.stack([z['J'][JI[SRC[k]]] for k in BN]); p=solvepose(DROP,J)[1]; B[b]=dict(X=lbs(z['x'],WS,J,DROP),J=np.concatenate([p[k] for k in BN]),k=float(z['k']),hs=1.05)
+    B={}
+    for b in BUILDN: z=np.load(LAB+f'/out/body_{b}.npz'); B[b]=dict(X=z['worn'],J=z['J'][[JI[SRC[k]] for k in BN]],k=float(z['k']),hs=1.05)
     return B

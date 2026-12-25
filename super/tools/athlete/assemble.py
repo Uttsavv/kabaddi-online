@@ -79,7 +79,7 @@ for sd in 'LR':
             q=P[ids]; t=np.linspace(0,1,len(ids)); outw=(q-s)/np.linalg.norm(q-s,axis=1,keepdims=True); f=(.45+.55*np.sin(np.pi*np.clip(t if sd=='L' else 1-t,0,1)**.8))[:,None]
             tip=q+f*ln*(outw*.75+np.array([0,sgn*.62,.12])+np.stack([(t-.5)*.7,0*t,0*t],1)); e+=[q+outw*.0002,tip]
         lash[b]=np.concatenate(e)
-    R_=gear_rect['eye']; part('eye'+sd,'eye','gear',Fe,np.stack([R_[0]+R_[2]*(.5+.46*G[:,0]*(1 if sd=='L' else -1)),R_[1]+R_[3]*(.5+.46*G[:,1])],1),pos,np.eye(49)[[BI['head']]*len(G)],nrm={b:G.copy() for b in BUILDN})
+    R_=gear_rect['eye']; part('eye'+sd,'eye','gear',Fe,np.stack([R_[0]+R_[2]*(.5+.46*G[:,0]*(1 if sd=='L' else -1)),R_[1]+R_[3]*(.5+.46*G[:,1])],1),pos,np.eye(NB)[[BI['head']]*len(G)],nrm={b:G.copy() for b in BUILDN})
     n=len(lp); k=np.arange(n); k2=(k+1)%n; Fl=np.concatenate([np.stack([k,k2,k+n],1),np.stack([k2,k2+n,k+n],1)])
     nn=np.cross(lid[REF][Fl[:,1]]-lid[REF][Fl[:,0]],lid[REF][Fl[:,2]]-lid[REF][Fl[:,0]]).mean(0)
     a=lid[REF]; ce=a[:n].mean(0); fn=np.cross(a[Fl[:,1]]-a[Fl[:,0]],a[Fl[:,2]]-a[Fl[:,0]]); 
@@ -105,7 +105,7 @@ a=mp[REF]; fn=np.cross(a[Fm[:,1]]-a[Fm[:,0]],a[Fm[:,2]]-a[Fm[:,0]]); ce=a.mean(0
 if ((ce-a[Fm].mean(1))*fn)[2*n:].sum()<0: Fm=Fm[:,::-1]
 jd=MORPH[:,lp][:,isup<.5].mean(1); ju=MORPH[:,lp][:,isup>.5].mean(1)
 chin=np.argmin(np.linalg.norm(XR-(PR.mean(0)+[0,-.035,.0]),axis=1)); jd=MORPH[:,chin]
-w1=WS[lp]; hd=np.eye(49)[BI['head']]; jw=np.eye(49)[BI['jaw']]; jaw_w=WS[chin]; low=(isup<.5)[:,None]
+w1=WS[lp]; hd=np.eye(NB)[BI['head']]; jw=np.eye(NB)[BI['jaw']]; jaw_w=WS[chin]; low=(isup<.5)[:,None]
 mm=np.concatenate([MORPH[:,lp],MORPH[:,lp]*.9,np.where(low[None],jd[:,None],0)*.8,jd[:,None]*.4],1)
 an=np.arctan2(PR[:,1]-PR[:,1].mean(),PR[:,0]) ; cuv=lambda r:np.stack([R1[0]+R1[2]*(.5+r*np.cos(k/n*2*np.pi)),R1[1]+R1[3]*(.5+r*np.sin(k/n*2*np.pi))],1)
 part('mouth','mouth','gear',Fm,np.concatenate([cuv(.47),cuv(.40),cuv(.2),[[R1[0]+R1[2]*.5,R1[1]+R1[3]*.5]]]),mp,np.concatenate([w1,w1,np.where(low,jaw_w,hd),[jaw_w*.5+hd*.5]]),morph=mm)
@@ -116,24 +116,26 @@ part('teeth','mouth','gear',np.concatenate([q(0),q(30)]),tuv,tp,np.concatenate([
 leg=lambda q:WS[:,[BI[n+q] for n in('thigh','calf','foot')]].sum(1)
 own=np.where(leg('L')+leg('R')>.02,leg('L')-leg('R'),XR[:,0]) # touching thighs overlap at the middle, so a side is told by the bones
 src=[]
-def under(Q,ok):
+def under(Q,ok,body=None):
     """weights of the body right under each point, since smoothing a rim slides it along the limb"""
     from scipy.spatial import cKDTree
-    I=np.nonzero(ok)[0]; d,i=cKDTree(B[REF]['X'][I]).query(Q,k=4); w=1/(d+1e-4)**2; w/=w.sum(1,keepdims=True); return (WS[I[i]]*w[...,None]).sum(1)
+    I=np.nonzero(ok)[0]; d,i=cKDTree((B[REF]['X'] if body is None else body)[I]).query(Q,k=4); w=1/(d+1e-4)**2; w/=w.sum(1,keepdims=True); return (WS[I[i]]*w[...,None]).sum(1)
 for nme,f_,side,it,sub in(('jersey',f_jersey,side_j,10,1),('shorts',f_shorts,side_s,12,1)):
     m=pattern(f_,side,it,sub); A=lap(m.F,m.C.shape[0]); Wg=np.asarray(m.C@WS)
     free=.5*(1 if nme=='jersey' else ss(j('thighL')[1]-.150,j('thighL')[1]-.090,(m.C@XR)[:,1])[:,None])
     ge={b:garment(nme,m,b) for b in BUILDN}
     if nme=='shorts':
         x=(m.C@XR)[:,0]
-        for sg in(1,-1): h=x*sg>0; t=(1-2*free[h])*ss(.030,.055,np.abs(x[h]))[:,None]; Wg[h]=under(ge[REF][h],own*sg>0)*t+Wg[h]*(1-t)
-    for _ in range(8): Wg=(1-free)*Wg+free*(A@Wg)
-    ix=np.argsort(-Wg,1)[:,4:]; np.put_along_axis(Wg,ix,0,1); Wg/=Wg.sum(1,keepdims=True); src.append((nme,m.F,ge,Wg,m.lab))
+        for sg in(1,-1): h=x*sg>0; t=(1-2*free[h])*ss(.030,.055,np.abs(x[h]))[:,None]; Wg[h]=under(ge[REF][h],own*sg>0,stand(XR,WS,REF))*t+Wg[h]*(1-t)
+    for _ in range(4): # four bones a point, with none dropping out all at once between neighbours
+        for _ in range(8): Wg=(1-free)*Wg+free*(A@Wg)
+        Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
+    ge={b:iron(stand(ge[b],Wg,b,True),m.F) for b in BUILDN}; src.append((nme,m.F,ge,Wg,m.lab))
 Fa=np.concatenate([src[0][1],src[1][1]+len(src[0][3])]); Xa=np.concatenate([q[2][REF] for q in src]); la=np.concatenate([src[0][4],src[1][4]+2])
 uvc=unwrap(Xa,Fa,la); np.save(O+'uvkit.npy',uvc)
 nj=len(src[0][1])
 for (nme,F,pos,Wg,lab),u in zip(src,(uvc[:nj],uvc[nj:])):
-    Fs,U,s=split_uv(F,u,None); y=pos[REF][:,1]; hem=j('hips')[1]+.066
+    Fs,U,s=split_uv(F,u,None); y=pos[REF][:,1]; hem=j('hips')[1]+WAIST-.046
     fl=.35*ss(hem+.045,hem+.11,y)*ss(j('neck')[1]-.12,hem+.14,y) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,j('thighL')[1]-.18,y)
     part(nme,'cloth','kit',Fs,U,{b:p[s] for b,p in pos.items()},Wg[s],flex=fl[s])
 # ---------------------------------------------------------------- pads, socks, shoes, bands (left built, right mirrored)
@@ -171,7 +173,7 @@ for name,f,it,sub,cut,onL,onR in GEAR:
             be=np.unique(bedges(m.F)); Q=smooth_rim(Q,m.F,40,2); N=vnorm(Q,m.F); refY=m.C@relax(XR,it); Q=Q+N*foff(name,refY,N)[:,None]
             Xq=Xb if sd=='L' else Xb*[-1,1,1]; Fq=F0 if sd=='L' else F0[:,::-1]
             Q=smooth_rim(pushout(Q,m.F,Xq,Fq,.0034 if name=='tights' else .0026,it=5),m.F,8,1); N=vnorm(Q,m.F)
-            if name=='sock': lo=.30*ss(.100,.072,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
+            if name=='sock': lo=.42*ss(.116,.086,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
             q=Q.copy(); bb=np.zeros(len(Q),bool); bb[be]=True; Q=np.where(bb[:,None],Q-N*.0014,Q)
             pos[sd,b]=Q if sd=='L' else Q*[-1,1,1]
     glist.append((name,m,pos,dict(L=onL,R=onR)))
@@ -187,8 +189,8 @@ for (name,m,pos,only) in glist:
         if not only[sd]: continue
         Pb={b:pos[sd,b][s] for b in BUILDN}
         if name=='shoe':
-            zz=pos['L',REF][:,2]; t=ss(.095,.135,zz); w=np.zeros((len(zz),49)); w[:,BI['foot'+sd]]=1-t; w[:,BI['toe'+sd]]=t; W_=w[s]
-        else: W_=under(pos[sd,REF],own*(1 if sd=='L' else -1)>0); ix=np.argsort(-W_,1)[:,4:]; np.put_along_axis(W_,ix,0,1); W_=(W_/W_.sum(1,keepdims=True))[s]
+            zz=pos['L',REF][:,2]; t=ss(.095,.135,zz); w=np.zeros((len(zz),NB)); w[:,BI['foot'+sd]]=1-t; w[:,BI['toe'+sd]]=t; W_=w[s]
+        else: W_=under(pos[sd,REF],own*(1 if sd=='L' else -1)>0); W_=np.maximum(W_-np.sort(W_,1)[:,-5:-4],0); W_=(W_/W_.sum(1,keepdims=True))[s]
         part(name+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_,only=only[sd] if only[sd]!=ALL else None)
         if name=='shoe': parts[-1]['par']=Cz[s]
 pickle.dump(dict(parts=parts,eyeC=eyeC,rects=gear_rect,H={k:v[1] for k,v in H.items()},expr=list(EXPR)),open(O+'parts.pkl','wb'))

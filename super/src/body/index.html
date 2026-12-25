@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Body workbench</title>
+<meta name="claude:search" content="Workbench for the human models of a kabaddi game. Stand every version of a player side by side, make all of them dance, run, tackle or cartwheel in step, turn any joint by hand, strip them to grey, shadow or bones, and check their proportions against measured men. A 3D character viewer.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./three.js","three/addons/controls/OrbitControls.js":"./orbit.js"}}</script>
+</head>
+<body data-state="load" data-panel="move">
+<main><canvas id="stage"></canvas><div id="labels"></div><p id="wait">Loading the players</p><div id="angles" class="chips"></div></main>
+<section id="desk">
+  <div id="transport"><button id="play">Pause</button><input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Moment"><select id="speed" aria-label="Speed"><option value="0.25">Quarter speed</option><option value="0.5">Half speed</option><option value="1" selected>Full speed</option></select></div>
+  <nav aria-label="Panels"><button data-panel="move" aria-pressed="true">Moves</button><button data-panel="player" aria-pressed="false">Players</button><button data-panel="version" aria-pressed="false">Versions</button><button data-panel="pose" aria-pressed="false">Joints</button><button data-panel="ruler" aria-pressed="false">Sizes</button></nav>
+  <div class="panel" data-is="move"><div id="moves" class="chips"></div></div>
+  <div class="panel" data-is="player"><div id="players" class="chips"></div></div>
+  <div class="panel" data-is="version"><div id="versions" class="chips"></div><h2>Look</h2><div id="views" class="chips"></div></div>
+  <div class="panel" data-is="pose"><div id="joints" class="chips"></div><label>Bend<input id="turn0" type="range" min="-150" max="150" value="0"></label><label>Turn<input id="turn1" type="range" min="-150" max="150" value="0"></label><label>Tilt<input id="turn2" type="range" min="-150" max="150" value="0"></label><button id="straight">Clear my changes</button></div>
+  <div class="panel" data-is="ruler"><div class="scroll"><table><thead><tr id="rulerHead"></tr></thead><tbody id="ruler"></tbody></table></div></div>
+</section>
+<script type="module" src="main.js"></script>
+</body>
+</html>

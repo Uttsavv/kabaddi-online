@@ -1,5 +1,6 @@
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from mh import *; from bones import *
+HUNG=(.880,.078,-.468) # collar bones as they lie with the arms down, which is where a player's arms are nearly all the time
 def skel(P,I=None):
     m=model(3,False); _,s=m(torch.zeros(1,45) if I is None else I,P,None); return s[:,:,:3]/100
 def solve(P0,iters=500,keep=()):
@@ -24,10 +25,10 @@ def solve(P0,iters=500,keep=()):
             k=dirn(s[:1],sd+'pinky1',sd+'index1')[0]; L=L+(k[1]**2+(k[2]-1)**2)
             i=1 if sd=='l_' else 2; d=s[i,J[sd+'wrist']]-s[0,J[sd+'wrist']]; d=d/(d.norm()+1e-6); L=L+.5*d[1]**2
             d=s[i+2,J[sd+'foot']]-s[0,J[sd+'foot']]; d=d/(d.norm()+1e-6); L=L+.5*d[0]**2
-            c=dirn(s[:1],sd+'clavicle',sd+'uparm')[0]; L=L+.3*(c[1]-.12)**2
+            c=dirn(s[:1],sd+'clavicle',sd+'uparm')[0]; L=L+3*((c-torch.tensor([sg*HUNG[0],HUNG[1],HUNG[2]]))**2).sum()
         t=dirn(s[:1],'root','c_spine3')[0]; L=L+t[2]**2*2; pass
         L=L+.002*(x**2).sum(); opt.zero_grad(); L.backward(); opt.step()
-    p=base.clone(); p[0,free]=x.detach(); print('tpose loss',float(L)); return p,s.detach()
+    p=base.clone(); p[0,free]=x.detach(); print('tpose loss',float(L.detach())); return p,s.detach()
 if __name__=='__main__':
     p,s=solve(torch.zeros(1,204)); print({PN[i]:round(float(p[0,i]),2) for i in range(130) if abs(p[0,i])>.03})
     for b in BN: print(b,(s[0,JI[SRC[b]]]).numpy().round(3))

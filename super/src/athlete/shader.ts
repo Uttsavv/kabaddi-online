@@ -200,9 +200,9 @@ vec3 teamKit(vec3 dyed) {
   }
   vec3 cloth = volt ? mix(vec3(0.0, 0.40, 0.62) * (0.95 + 1.1 * light), dyed, pale) : dyed * mix(mix(1.0, 0.33 / max(light, 0.08), 0.6), 1.0, pale);
   if (abs(vRest.x) > 0.235) return cloth;
-  if (vRest.y < top + 0.06) return volt ? dark * (0.35 + light) : cloth;
+  if (vRest.y < top + 0.03) return volt ? dark * (0.35 + light) : cloth;
   float a = atan(vRest.x, vRest.z), flank = smoothstep(0.80, 0.97, abs(sin(a)));
-  float cut = top + 0.105 + 0.055 * teeth(a * 1.5915) + 0.022 * teeth(a * 4.7746 + 0.3) + 0.27 * flank - vRest.y;
+  float cut = top + 0.068 + 0.055 * teeth(a * 1.5915) + 0.022 * teeth(a * 4.7746 + 0.3) + 0.27 * flank - vRest.y;
   soft = clamp(fwidth(cut), soft, 0.01);
   cloth = mix(cloth, lit, smoothstep(-soft, soft, cut + 0.0065));
   return mix(cloth, dark * (0.6 + 0.7 * athleteAo), smoothstep(-soft, soft, cut));
@@ -257,11 +257,7 @@ if (isSkin && page == 0 && uNape > 0.0) {
   float fade = smoothstep(uNape - 0.032, uNape + 0.006, vRest.y + 0.010 * (noise31(vRest * 60.0) - 0.5)) * smoothstep(0.052, 0.034, vRest.z);
   diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * 2.5, fade * (0.62 + 0.3 * noise31(vRest * vec3(900.0, 420.0, 900.0))));
 }
-if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, (vRest.y < 0.2 ? uShoe : uAccent) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);
-if (page == 3 && vRest.y > 0.105 && vRest.y < 0.4 && athleteMask < 0.3) {
-  float ring = smoothstep(0.010, 0.007, abs(vRest.y - 0.235)) + smoothstep(0.005, 0.003, abs(vRest.y - 0.212));
-  diffuseColor.rgb = mix(vec3(0.016, 0.018, 0.026) + 0.012 * diffuseColor.rgb, uAccent, min(ring, 1.0));
-}
+if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, (vRest.y < 0.14 ? uShoe : uAccent) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);
 if (page == 2) { athleteAo = mix(0.55, 1.0, athleteAo); diffuseColor.rgb = teamKit(diffuseColor.rgb); }
 if (page == 2) {
   bool back = vRest.z < -0.015, leg = vRest.y < uShorts.y + uShorts.z;

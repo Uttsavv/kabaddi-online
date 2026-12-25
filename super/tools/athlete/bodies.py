@@ -1,7 +1,7 @@
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from mh import *; from bones import *; from tpose import solve; from reg import fam,vnorm; import os
 from scipy.spatial import ConvexHull
-from roster import P as ROSTER,girths
+from roster import P as ROSTER,girths,frame
 O=LAB+'/out/'
 L=lod(1); F=L['faces'].astype(int); W,hand,head,foot=fam(L); m=model(1,True); SV=L['shape_vectors'][:45]
 E=np.unique(np.sort(np.concatenate([F[:,:2],F[:,1:],F[:,[2,0]]]),1),axis=0)
@@ -26,44 +26,42 @@ def measure(X,J):
     g['waist']=min(hull(ring(X,1,y,body)) for y in ys(j('hips')[1]+.07,j('hips')[1]+.24)); g['hip']=max(hull(ring(X,1,y,body)) for y in ys(j('thighL')[1]-.09,j('thighL')[1]+.03))
     c=j('thighL')[1]-.10; g['thigh']=max(hull(ring(X,1,y,left&body)) for y in ys(c-.05,c-.01,4)); a,b=j('calfL')[1],j('footL')[1]; g['calf']=max(hull(ring(X,1,y,left&body)) for y in ys(a+(b-a)*.12,a+(b-a)*.5))
     a,b,c=j('upperArmL')[0],j('foreArmL')[0],j('handL')[0]; g['arm']=max(hull(ring(X,0,x,left)) for x in ys(a+(b-a)*.42,a+(b-a)*.72)); g['forearm']=max(hull(ring(X,0,x,left)) for x in ys(b+(c-b)*.08,b+(c-b)*.4)); g['shoulder']=200*j('upperArmL')[0]; return g
-def athletic():
-    """the MHR rest shape that lies on the MakeHuman athlete, and its proportions"""
-    z=np.load(O+'r_mh.npz'); P=torch.tensor(z['P'])[None].float(); I=torch.tensor(z['I'])[None].float(); s=float(z['s']); a=float(z['R'])
-    R0=np.array([[1,0,0],[0,np.cos(a),-np.sin(a)],[0,np.sin(a),np.cos(a)]]); x=((z['x']-z['T'])@R0)/s*100
-    _,sk=m(I,P,None); R,t=lbsmats(sk); A,b=blend(R,t); c,_=corr(P); rest=np.linalg.solve(A,(x-b)[...,None])[...,0]-c
-    d=rest-L['base_shape']; d*=(1-np.clip(1.6*head+1.6*hand+1.1*foot,0,1))[:,None]
-    bc=L['base_shape']/100; d*=(1-np.exp(-((bc[:,0]/.05)**2+((bc[:,1]-.86)/.07)**2)**2)*(bc[:,2]>.02))[:,None]
-    from scipy.spatial import cKDTree
-    mir=cKDTree(L['base_shape']).query(L['base_shape']*[-1,1,1])[1]; d=.5*(d+d[mir]*[-1,1,1]); return d,P
+def scanned():
+    """the rest shape of a scanned athlete on the MHR rig: identity and what identity cannot say"""
+    z=np.load(O+'fit.npz'); from scipy.spatial import cKDTree
+    d=z['off'].astype(float)*(1-np.clip(1.6*head+1.6*hand+1.1*foot,0,1))[:,None]; bc=L['base_shape']/100
+    d*=(1-np.exp(-((bc[:,0]/.05)**2+((bc[:,1]-.86)/.07)**2)**2)*(bc[:,2]>.02))[:,None]
+    mir=cKDTree(L['base_shape']).query(L['base_shape']*[-1,1,1])[1]; return .5*(d+d[mir]*[-1,1,1]),z['idn'].astype(float),torch.tensor(z['par'])[None].float()
 def posed(rest,P2,lin=None):
     _,sk=m(torch.zeros(1,45),P2,None); R,t=lbsmats(sk); A,b=blend(R,t); c,_=corr(P2); X=(np.einsum('nij,nj->ni',A,rest+c)+b)/100; J=sk[0,:,:3].numpy()/100; y=X[:,1].min(); return X-[0,y,0],J-[0,y,0]
-def swell(X,ax,o,lo,hi,amt,keep):
-    """scales a stretch of a limb about its axis; amt(t) is the gain along it"""
-    t=((X-o)@ax-lo)/(hi-lo); w=np.interp(t,*amt)*keep; r=(X-o)-((X-o)@ax)[:,None]*ax; return X+r*w[:,None]
+BONE_SCALES=dict(shoulder='scale_shoulder_width',uparm='scale_uparms',forearm='scale_lowarms',hips='scale_hip_width',thigh='scale_uplegs',shank='scale_lowlegs',spine='scale_spine_length')
+def bones(X,J):
+    """joint spacings as hundredths of the height"""
+    j=lambda n:J[JI[SRC[n]]]; d=lambda a,b:np.linalg.norm(j(a)-j(b)); k=100/X[:,1].max()
+    return dict(shoulder=200*j('upperArmL')[0]/X[:,1].max(),uparm=k*d('upperArmL','foreArmL'),forearm=k*d('foreArmL','handL'),hips=200*j('thighL')[0]/X[:,1].max(),thigh=k*d('thighL','calfL'),shank=k*d('calfL','footL'),spine=k*(j('upperArmL')[1]-j('thighL')[1]))
+RIDGE=4.
+TAPE=('neck','chest','waist','hip','arm','forearm','thigh','calf')
 if __name__=='__main__':
-    D,P0=athletic(); cache=O+'t_mh.npy'
-    if not os.path.exists(cache): np.save(cache,solve(P0,keep=[n for n in PN[6:30] if ('bend' in n or 'rz_flex' in n) and 'head' not in n])[0].numpy())
-    P2=torch.tensor(np.load(cache)); pass
-    import scipy.sparse as sp
-    n=len(D); A=sp.coo_matrix((np.ones(2*len(E)),(np.r_[E[:,0],E[:,1]],np.r_[E[:,1],E[:,0]])),shape=(n,n)).tocsr(); LP=sp.diags(1/np.asarray(A.sum(1)).ravel())@A; skin=(1-np.clip(2*head+2*hand+2*foot,0,1))[:,None]
+    D,I0,P0=scanned(); cache=O+'t_scan.npy'
+    if not os.path.exists(cache): np.save(cache,solve(P0)[0].numpy())
+    P2=torch.tensor(np.load(cache)); basis=SV[:20].transpose(1,2,0); soft=(1-np.clip(1.6*head+1.6*hand+1.6*foot,0,1))[:,None]
+    neck=L['skin_weights']*np.isin(L['skin_indices'],[i for i,n in enumerate(JN) if 'neck' in n]); neck=ss(.05,.75,neck.sum(1)); a_,b_=(m(torch.zeros(1,45),torch.zeros_like(P2),None)[1][0,JI[n],:3].double().numpy() for n in('c_neck','c_head')); up=(b_-a_)/np.linalg.norm(b_-a_)
+    slim={}
+    def shape(p,c):
+        """identity, what identity cannot say, the face, and a neck drawn in to its tape"""
+        S=L['base_shape']+(basis@c)*soft+D+np.load(O+f"face_{p['id']}.npz")['d']; r=S-a_; r=r-(r@up)[:,None]*up; return S-r*(slim.get(p['id'],0)*neck)[:,None]
+    def man(p,c,s):
+        P3=P2.clone()
+        for i,n in enumerate(BONE_SCALES.values()): P3[0,PI[n]]=float(s[i])
+        X,J=posed(shape(p,c),P3); k=p['height']/X[:,1].max(); return X*k,J*k,P3,k
     for p in [q for q in ROSTER if len(sys.argv)<2 or q['id'] in sys.argv[1:]]:
-        T=girths(p); T['shoulder']-=11.8; P3=P2.clone(); H=p['height'];
-        for _ in range(4):
-            X0,J0=posed(L['base_shape']+D+np.load(O+f"face_{p['id']}.npz")['d'],P3); g=measure(X0*H/X0[:,1].max(),J0*H/X0[:,1].max()); P3[0,PI['scale_shoulder_width']]+=1.4*(T['shoulder']-g['shoulder'])/g['shoulder']
-        k=H/X0[:,1].max(); X,J=X0*k,J0*k; low=X.copy()
-        for _ in range(60): low=.5*low+.5*(LP@low)
-        N=vnorm(X,F); d=((X-low)*N).sum(1); wide=d.copy()
-        for _ in range(160): wide=.5*wide+.5*(LP@wide)
-        X=X+N*(d-wide)[:,None]*skin*(.75-.2*p['power']); j=lambda b:J[JI[SRC[b]]]
-        for _ in range(40): w=np.exp(-((X[:,0]/.055)**2+((X[:,1]-j('thighL')[1]+.03)/.075)**2)**2)*(X[:,2]>.0); X=X+(.5*w)[:,None]*(LP@X-X)
-        for it in range(7):
-            g=measure(X,J); e=lambda a:float(np.clip(T[a]/g[a]-1,-.25,.25)); y0,y1,y2,y3=j('thighL')[1]-.05,j('hips')[1]+.15,j('upperArmL')[1]-.11,j('neck')[1]
-            y=X[:,1]; tr=np.interp(y,[y0-.10,y0,y1-.05,y1+.03,y2,y2+.10,y3],[0,e('hip'),.25*e('hip')+.75*e('waist'),e('waist'),e('chest'),.6*e('chest'),0])*ss(j('upperArmL')[0]+.05,j('upperArmL')[0]-.02,np.abs(X[:,0]))
-            c=np.interp(y,[y0,y1,y2],[-.01,.0,.0]); X=np.stack([X[:,0]*(1+tr),y,c+(X[:,2]-c)*(1+tr)],1)
-            nk,hd=j('neck'),j('head'); o=.5*(nk+hd); X=swell(X,np.array([0,1.,0]),o,-.07,.05,([-.1,.2,.5,.8,1.1],[0,e('neck'),e('neck'),.8*e('neck'),0]),ss(.115,.07,np.hypot(X[:,0],X[:,2]-o[2])))
-            for sg,S_ in((1,'L'),(-1,'R')):
-                side=X[:,0]*sg>0; ex,ey=np.array([sg,0,0.]),np.array([0,-1.,0]); a,b,w=j('upperArm'+S_),j('foreArm'+S_),j('hand'+S_); la,lf=abs(b[0]-a[0]),abs(w[0]-b[0]); arm=side&(np.abs(X[:,0])>abs(a[0])*.8)
-                X=swell(X,ex,a,0,la,([.05,.3,.55,.8,1.05],[0,.7*e('arm'),e('arm'),.8*e('arm'),0]),arm); X=swell(X,ex,b,0,lf,([-.12,.05,.22,.45,.8,1.],[0,.75*e('forearm'),e('forearm'),.9*e('forearm'),.35*e('forearm'),0]),arm*(1-hand))
-                h,q,f=j('thigh'+S_),j('calf'+S_),j('foot'+S_); lt,lc=h[1]-q[1],q[1]-f[1]; leg=side&(X[:,1]<h[1]+.03); X=swell(X,ey,h,0,lt,([-.02,.22,.45,.75,.97],[0,e('thigh'),e('thigh'),.62*e('thigh'),0]),leg); X=swell(X,ey,q,0,lc,([-.05,.15,.32,.55,.85,1.],[0,.7*e('calf'),e('calf'),.85*e('calf'),.3*e('calf'),0]),leg*(1-foot))
-        g=measure(X,J); print(p['id'],'k %.3f'%k,{a:(round(float(g[a]),1),round(float(T[a]),1)) for a in T},flush=True)
-        np.savez(O+f"body_{p['id']}.npz",x=X,J=J,P2=P3.numpy(),k=k,g=np.array([g[a] for a in sorted(g)]))
+        T,B_=girths(p),frame(p); c=I0[:20].copy(); s=np.array([float(P2[0,PI[n]]) for n in BONE_SCALES.values()])
+        read=lambda c,s:(lambda X,J,*_:(np.array([bones(X,J)[n] for n in BONE_SCALES]),(lambda g:np.array([g[a] for a in TAPE]))(measure(X,J))))(*man(p,c,s))
+        want,tape=np.array([B_[n] for n in BONE_SCALES]),np.array([T[a] for a in TAPE])
+        for it in range(6):
+            b0,g0=read(c,s); Js=np.stack([(read(c,s+.05*e)[0]-b0)/.05 for e in np.eye(len(s))],1); s=s+np.linalg.solve(Js.T@Js+.02*np.eye(len(s)),Js.T@(want-b0))
+            b0,g0=read(c,s); Jc=np.stack([(read(c+.1*e,s)[1]-g0)/.1 for e in np.eye(20)],1)/tape[:,None]*100; e=100*(tape-g0)/tape; Wt=np.diag([.3,1,1,1,1,1,1.5,1.5]); A=Jc.T@Wt@Jc+RIDGE*np.eye(20); c=c+.9*np.linalg.solve(A,Jc.T@Wt@e-RIDGE*(c-I0[:20]))
+        for _ in range(4): slim[p['id']]=slim.get(p['id'],0)+.9*(1-tape[0]/read(c,s)[1][0])
+        b0,g0=read(c,s); X,J,P3,k=man(p,c,s)
+        print(p['id'],'k %.3f'%k,'bones',dict(zip(BONE_SCALES,zip(b0.round(1),want.round(1)))),'tape',dict(zip(TAPE,zip(g0.round(1),tape.round(1)))),'coef',c.round(1),'scales',s.round(2),flush=True)
+        np.savez(O+f"body_{p['id']}.npz",x=X,J=J,P2=P3.numpy(),k=k,c=c,shape=shape(p,c))

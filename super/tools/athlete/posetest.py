@@ -1,10 +1,5 @@
 from sheet import *; from weights import *
 Z=np.load('out/weights.npz'); W=Z['W']; F=lod(1)['faces']
-import scipy.sparse as sp
-def smoothW(W,F,it=6,l=.5):
-    n=len(W); e=np.concatenate([F[:,:2],F[:,1:],F[:,[2,0]]]); A=sp.coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),shape=(n,n)).tocsr(); A=((A+A.T)>0).astype(float); A=sp.diags(1/np.asarray(A.sum(1)).ravel())@A
-    for _ in range(it): W=(1-l)*W+l*(A@W)
-    idx=np.argsort(-W,1)[:,4:]; W=W.copy(); np.put_along_axis(W,idx,0,1); return W/W.sum(1,keepdims=True)
 E_=lambda **k:k
 POSES={
  'squat':E_(hips=(50,0,0),spine1=(-5,0,0),chest=(-8,0,0),neck=(-20,0,0),head=(-15,0,0),thighL=(-125,-20,28),thighR=(-125,20,-28),calfL=(115,0,0),calfR=(115,0,0),footL=(-35,0,0),footR=(-35,0,0),upperArmL=(0,-55,-35),upperArmR=(0,55,35),foreArmL=(0,-45,0),foreArmR=(0,45,0)),
@@ -20,6 +15,7 @@ def solvepose(d,J):
         if par is None: G[b]=l; p[b]=J[BI[b]].copy()
         else: G[b]=G[par]*l; p[b]=p[par]+G[par].apply(J[BI[b]]-J[BI[par]])
     return {b:Rt.from_quat(G[b].as_quat()[None]) for b in G},{b:p[b][None] for b in p}
-def lbs(X,W,J,d):
-    G,p=solvepose(d,J); R,t=skinbones(G,p); JS=np.concatenate([J,np.stack([J[BI[h[3]]] for h in HELP])]); A=R[0]; b=t[0]-np.einsum('bij,bj->bi',A,JS)
+MC=Z['C']
+def lbs(X,W,J,d,k=1.):
+    R,t=flexed(*skinbones(*solvepose(d,J)),MC,None,k); A=R[0]; b=t[0]-np.einsum('bij,bj->bi',A,roots(J))
     return np.einsum('nb,bij,nj->ni',W,A,X)+W@b

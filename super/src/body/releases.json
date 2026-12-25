@@ -1,0 +1,5 @@
+[
+  { "id": "sculpted", "name": "First sculpted, 15 Dec", "ref": "066627b", "girdle": false },
+  { "id": "a", "name": "Body A, 24 Dec", "ref": "66cccaa", "girdle": false },
+  { "id": "scan1", "name": "New body, 25 Dec", "girdle": true }
+]

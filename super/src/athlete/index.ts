@@ -3,6 +3,7 @@ import type { PlayerView, Pose, Side, Skeleton } from '../contract.ts';
 import { Life } from './life.ts';
 import type { AthleteKit, Build } from './kit.ts';
 import { solvePalette, HEAD } from './palette.ts';
+import type { Muscles } from './palette.ts';
 import { athleteDepthMaterial, athleteMaterial, athleteUniforms } from './shader.ts';
 import type { AthleteUniforms } from './shader.ts';
 import { Steam } from './steam.ts';
@@ -100,10 +101,14 @@ export class Athlete {
   private frames = 0;
   private readonly reach: readonly [number, number];
   private level = -1;
+  private readonly muscles: Muscles;
+  private readonly size: number;
 
   constructor(kit: AthleteKit, spec: AthleteSpec) {
     this.build = kit.builds[spec.man];
     const { info } = this.build;
+    this.muscles = kit.muscles;
+    this.size = info.height / kit.manifest.muscles.size;
     this.skeleton = { rest: this.build.rest, height: info.height };
     this.label = drawLabel(kit, spec);
     this.uniforms = athleteUniforms(kit.maps, this.label, spec.man, spec.team, info);
@@ -136,7 +141,7 @@ export class Athlete {
   /** `dt` is the time that passed for this athlete, so slow motion slows cloth and blinking too. */
   apply(pose: Pose, view: PlayerView, dt: number, camera: THREE.Camera): void {
     const u = this.uniforms, l = this.life;
-    solvePalette(pose, this.build.rest, u.uBones.value);
+    solvePalette(pose, this.build.rest, this.muscles, this.size, u.uBones.value);
     l.step(pose, view, dt);
     u.uLife.value.x = l.speed;
     u.uLife.value.y = l.clock;
