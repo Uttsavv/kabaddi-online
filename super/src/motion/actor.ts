@@ -64,6 +64,8 @@ const PASSING = 0.12;
 const PEEL = 0.013;
 /** The least an ankle keeps from the hip, in leg lengths. */
 const FOLDS = 0.27;
+/** Radians toes point up off a flat foot at most. */
+const CURLS = 0.12;
 /** How high a running foot comes up behind, in leg lengths. */
 const KICK = 0.5;
 /** How firmly a body follows the simulation, the most it can speed up in metres a second squared, and the furthest it may trail. */
@@ -1550,6 +1552,10 @@ export class Actor {
       qmul(b.g, k * 4, b.g, a * 4, this.now, k * 4);
       if (raise > 0.01) { qrot(v0, 0, b.g, a * 4, 1, 0, 0); qaxis(q0, 0, v0[0], v0[1], v0[2], -raise * 0.85); qmul(b.g, k * 4, q0, 0, b.g, k * 4); }
       qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
+      const heel = Math.max(0, Math.atan2(-v0[1], Math.hypot(v0[0], v0[2])) - Math.atan2(-b.off[k * 3 + 1], Math.hypot(b.off[k * 3], b.off[k * 3 + 2])));
+      qdiv(q1, 0, b.g, a * 4, b.g, k * 4);
+      const curl = -2 * Math.atan2(q1[0], q1[3]) - heel - CURLS;
+      if (curl > 0) { qaxis(q1, 0, 1, 0, 0, curl); qmul(b.g, k * 4, b.g, k * 4, q1, 0); }
       b.p[k * 3] = b.p[a * 3] + v0[0]; b.p[k * 3 + 1] = b.p[a * 3 + 1] + v0[1]; b.p[k * 3 + 2] = b.p[a * 3 + 2] + v0[2];
     }
   }

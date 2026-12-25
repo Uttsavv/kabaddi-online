@@ -159,7 +159,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
       const k = raw / (Math.hypot(dx, dy, dz) || 1e-6);
       dx *= k; dy *= k; dz *= k;
     }
-    let d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.27, (l1 + l2) * reach);
+    let d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.273, (l1 + l2) * reach);
     if (a >= J.thighL) { const L = (l1 + l2) * reach, s = L * 0.03; if (raw > L - s) d = L - s * Math.exp(-(raw - (L - s)) / s); }
     dx /= raw; dy /= raw; dz /= raw;
     let bx = p[b * 3] - ax, by = p[b * 3 + 1] - ay, bz = p[b * 3 + 2] - az;
