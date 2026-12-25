@@ -125,7 +125,7 @@ part('teeth','mouth','gear',np.concatenate([q(0),q(30)]),tuv,tp,np.concatenate([
 leg=lambda q:WS[:,[BI[n+q] for n in('thigh','calf','foot')]].sum(1)
 own=np.where(leg('L')+leg('R')>.02,leg('L')-leg('R'),XR[:,0]) # touching thighs overlap at the middle, so a side is told by the bones
 src=[]
-LONG,SLIM,INNER,NIP,WAIST=.022,.10,.12,.085,j('thighL')[1]+.135 # how much longer the legs of the shorts are than they fell, how much closer, and closer still where the thighs meet, and how far and where the shirt is taken in
+LONG,SLIM,INNER,FOLDS,LOOSE,NIP,WAIST=.022,.10,.12,.45,.003,.07,j('thighL')[1]+.135 # how much longer the legs of the shorts are than they fell, how much closer, and closer still where the thighs meet, and how far and where the shirt is taken in
 def under(Q,ok,body=None):
     """weights of the body right under each point, since smoothing a rim slides it along the limb"""
     from scipy.spatial import cKDTree
@@ -159,13 +159,18 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
         for sg in(1,-1): h=x*sg>0; t=(down[h]*ss(.02,.05,np.abs(x[h])))[:,None]; Wg[h]=under(ge[REF][h],own*sg>0,stand(XR,WS,REF))*t+Wg[h]*(1-t)
         for _ in range(12): Wg=.5*Wg+.5*(A@Wg)
         Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
-    else: # cut to the waist
+    else: # the folds it fell in stand proud of the smooth cloth, and it is cut to the waist
+        low=ss(j('upperArmL')[1]-.02,j('upperArmL')[1]-.16,y)*ss(.24,.20,np.abs(x))
+        for b in BUILDN:
+            flat=ge[b]
+            for _ in range(60): flat=.5*flat+.5*(A@flat)
+            ge[b]=ge[b]+((ge[b]-flat)*FOLDS+vnorm(flat,m.F)*LOOSE)*low[:,None]
         nip=1-NIP*np.exp(-((y-WAIST)/.075)**2)*ss(.24,.20,np.abs(x)); ge={b:q*np.column_stack([nip,np.ones_like(nip),np.ones_like(nip)]) for b,q in ge.items()}
     for b in BUILDN:
         ge[b]=smooth_rim(pushout(ge[b],m.F,stand(B[b]['X'],WS,b),F0,.0085 if nme=='shorts' else .003,sm=1),m.F,25,2)
         if nme=='jersey': low=ss(TOP+.04,TOP,y)[:,None]; ge[b]=ge[b]+(pushout(ge[b],m.F,*worn[b],.006,sm=1)-ge[b])*low
     if nme=='shorts': worn={b:(ge[b],m.F) for b in BUILDN}
-    if nme=='shorts': tuck=ss(HEM+.012,HEM+.045,y); ge={b:q-vnorm(q,m.F)*(.007*tuck)[:,None] for b,q in ge.items()}; shapes=shapes*(1-tuck)[None,:,None] # what the shirt hides stays clear of it
+    if nme=='shorts': tuck=ss(HEM+.012,HEM+.045,y); ge={b:q-vnorm(q,m.F)*(.014*tuck)[:,None] for b,q in ge.items()}; shapes=shapes*(1-tuck)[None,:,None] # what the shirt hides stays clear of it
     ge={b:stand(ge[b],Wg,b,True) for b in BUILDN}
     if nme=='jersey': near=ss(.13,.17,np.abs(x))[:,None]; ge={b:q+(iron(q,m.F)-q)*near for b,q in ge.items()}
     ge={b:smooth_rim(q,m.F,12,1) for b,q in ge.items()}
