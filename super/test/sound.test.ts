@@ -57,7 +57,7 @@ const raidView = (over: Partial<RaidView> = {}): Loose => ({
 const at = { actor: 0, target: 8, x: 3, y: 1, z: 1, dirX: 1, dirZ: 0 };
 const EVENTS: { [K in GameEvent['kind']]: Extract<GameEvent, { kind: K }> | GameEvent } = {
   feint: { kind: 'feint', ...at }, bite: { kind: 'bite', target: 9, ...at }, awaken: { kind: 'awaken', ...at }, dodge: { kind: 'dodge', ...at }, leapOver: { kind: 'leapOver', ...at },
-  crossedMidline: { kind: 'crossedMidline', ...at }, baulk: { kind: 'baulk', ...at }, bonus: { kind: 'bonus', ...at }, burst: { kind: 'burst', ...at }, strike: { kind: 'strike', ...at, limb: 'handR', power: 1 },
+  crossedMidline: { kind: 'crossedMidline', ...at }, baulk: { kind: 'baulk', ...at }, bonus: { kind: 'bonus', ...at }, stray: { kind: 'stray', ...at }, burst: { kind: 'burst', ...at }, strike: { kind: 'strike', ...at, limb: 'handR', power: 1 },
   tag: { kind: 'tag', ...at, limb: 'handR', power: 1, combo: 2 }, phantom: { kind: 'phantom', ...at }, zone: { kind: 'zone', actor: 0, x: 0, z: 0 }, broke: { kind: 'broke', ...at }, telegraph: { kind: 'telegraph', ...at, actor: 9, target: 0, tackle: 'waist' },
   tackleMiss: { kind: 'tackleMiss', ...at, actor: 9, target: 0, tackle: 'waist' }, grab: { kind: 'grab', ...at, actor: 9, target: 0, tackle: 'waist', holders: 2 }, breakFree: { kind: 'breakFree', ...at, holders: 1 },
   land: { kind: 'land', ...at, force: 1 }, raidEnd: { kind: 'raidEnd', result: 'escape', points: 2, side: 0, superRaid: false, superTackle: false },

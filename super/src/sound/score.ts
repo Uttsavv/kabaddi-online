@@ -200,6 +200,10 @@ export class Score {
       this.m.play('bonus', 'desk', 0.7);
       this.cheer(this.one(ROAR), 0.45, 0.2);
     },
+    stray: () => {
+      this.m.play('bonus', 'desk', 0.7);
+      this.ohh(0.7);
+    },
     awaken: () => {
       this.punch(1);
       this.m.play('surge', 'hits', 0.65);

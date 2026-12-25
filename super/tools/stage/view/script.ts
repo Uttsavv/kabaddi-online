@@ -1,4 +1,4 @@
-import type { GameEvent, PlayerView, RaidView } from '../../../src/contract';
+import { COURT, type GameEvent, type PlayerView, type RaidView } from '../../../src/contract';
 
 type Mut<T> = { -readonly [K in keyof T]: T[K] };
 export type Raid = Omit<Mut<RaidView>, 'players'> & { players: PlayerView[] };
@@ -64,7 +64,7 @@ export class Script {
       E.push({ kind: 'strike', actor: 0, target: 3, limb: 'handR', power: 1, x: r.x, z: r.z });
     });
     if (r.act === 'strike' && t < 4) { r.vx = r.dirX * 13; r.vz = r.dirZ * 13; }
-    this.at(3.92, 'tag', () => { this.tag(3, 1, 'handR', 1); E.push({ kind: 'baulk', actor: 0, x: 3.75, z: r.z }); });
+    this.at(3.92, 'tag', () => { this.tag(3, 1, 'handR', 1); E.push({ kind: 'baulk', actor: 0, x: COURT.baulk, z: r.z }); });
     if (t > 3.92 && t < 4.02) flow = 0.03;
     else if (t >= 4.02 && t < 4.3) flow = 0.35;
     if (t > 4.3 && r.act === 'strike' && t < 5) { this.act(r, 'move'); r.charge = 0; }

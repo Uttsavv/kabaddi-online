@@ -125,7 +125,7 @@ export const EFFECTS: readonly Effect[] = [
     const v = view(s), passed = new Set<string>();
     s.add(0, 0, 0, true, (m) => {
       m.face = null;
-      m.stickX = m.x < 6.9 ? 0.75 : 0;
+      m.stickX = m.x < 1.9 + COURT.bonus ? 0.75 : 0;
       for (const [kind, x] of [['crossedMidline', 1.6], ['baulk', 1.6 + COURT.baulk], ['bonus', 1.6 + COURT.bonus]] as const) if (m.x >= x && !passed.has(kind)) {
         passed.add(kind);
         say({ kind, actor: 0, x: m.x, z: m.z });
@@ -133,7 +133,19 @@ export const EFFECTS: readonly Effect[] = [
         if (kind === 'bonus') v.bonusTaken = true;
       }
     });
-    return { focus: 0, length: 2.4 };
+    return { focus: 0, length: 2.9 };
+  }) },
+  { id: 'stray', name: 'Defender steps out', group: 'Raid', note: 'A ripple where he crosses the side line.', at: 1, script: make((s, say) => {
+    view(s);
+    const side = COURT.halfWidth - COURT.lobby;
+    let out = false;
+    s.add(-2, side - 1.5, 0, true);
+    s.add(0, side - 1.2, Math.PI, false, (m) => {
+      m.stickX = 0;
+      m.stickZ = out ? 0 : 0.6;
+      if (!out && m.z >= side) { out = true; say({ kind: 'stray', actor: 1, x: m.x, z: m.z }); }
+    });
+    return { focus: 1, length: 2.4 };
   }) },
   { id: 'home', name: 'Gets home', group: 'Raid', note: 'Two points: roar, confetti, close-up.', at: 0, script: finish({}, true, 2) },
   { id: 'super-raid', name: 'Super raid', group: 'Raid', note: 'Home with three or more.', at: 0, script: finish({ superRaid: true }, true, 4) },
@@ -142,7 +154,7 @@ export const EFFECTS: readonly Effect[] = [
 
 /** Which effect shows each game event. A new event does not compile until it is listed. */
 export const SHOWS: Record<Kind, string> = {
-  feint: 'feint', bite: 'bite', awaken: 'awaken', dodge: 'dodge', leapOver: 'leap', crossedMidline: 'lines', baulk: 'lines', bonus: 'lines', burst: 'burst', strike: 'touch', tag: 'touch',
+  feint: 'feint', bite: 'bite', awaken: 'awaken', dodge: 'dodge', leapOver: 'leap', crossedMidline: 'lines', baulk: 'lines', bonus: 'lines', stray: 'stray', burst: 'burst', strike: 'touch', tag: 'touch',
   phantom: 'phantom',
   zone: 'zone', broke: 'broke', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
 };

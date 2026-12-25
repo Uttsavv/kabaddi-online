@@ -239,6 +239,11 @@ export class Effects {
         this.excite = Math.min(1.1, this.excite + 0.4);
         break;
       }
+      case 'stray': {
+        const over = Math.abs(e.x) > COURT.halfLength - 0.3;
+        this.lineRipple(over ? Math.sign(e.x) * COURT.halfLength : e.x, e.z, c.hot, c.hot, 2.4);
+        break;
+      }
       case 'telegraph': {
         const t = P.find((q) => q.id === e.target);
         if (!t || !actor) break;
