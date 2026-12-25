@@ -1,5 +1,5 @@
 import { Vector2, Vector3 } from 'three';
-import type { GameEvent, Input, Quality } from '../contract.ts';
+import type { GameEvent, Quality } from '../contract.ts';
 import { Athlete, loadAthletes } from '../athlete/index.ts';
 import { HERO, ROSTER } from '../athlete/roster.ts';
 import { Choreographer, loadMotion } from '../motion/index.ts';
@@ -12,15 +12,18 @@ import { JOINT } from '../stage/shades.ts';
 import { Controls } from './input.ts';
 import { Hud } from './hud.ts';
 import { openPack } from './pack.ts';
+import { Reel } from './reel.ts';
+import type { Clip } from './reel.ts';
 import { Report } from './report.ts';
 
 declare const PACK_SIZE: number;
 
 const TICK = 1 / 60;
-const REST: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
 /** Everyone starts at the bottom. A won match goes up a step and a lost one comes down, but never back to the first. */
 const LADDER: readonly (readonly [Difficulty, Required<RaidOptions>['raiderSkill']])[] = [['first', 'basher'], ['easy', 'basher'], ['easy', 'competent'], ['normal', 'basher'], ['normal', 'competent'], ['hard', 'expert']];
 const RAIDS = 6;
+/** Ticks of unseen play searched for highlights at a time while loading. */
+const SCOUT = 2000;
 const RANK = 'super.rank';
 
 const query = new URLSearchParams(location.search);
@@ -52,6 +55,9 @@ class Game {
   raid!: Raid;
   private sim!: SimModule;
   private motion!: MotionDb;
+  private reel!: Reel;
+  private clip: Clip | null = null;
+  private clipTick = 0;
   private troupe!: Choreographer;
   private athletes: Athlete[] = [];
   private flash = new Float32Array(14);
@@ -92,7 +98,12 @@ class Game {
       const fresh = await loadAthletes('assets/athletes', q);
       for (const a of this.athletes) a.restore(fresh);
     };
-    this.start('demo');
+    this.reel = new Reel(this.sim);
+    while (!this.reel.done) {
+      this.reel.scout(SCOUT);
+      await new Promise((next) => { setTimeout(next); });
+    }
+    this.showreel();
     this.resize();
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { this.last = 0; if (document.hidden) this.sound.sleep(); });
@@ -104,30 +115,49 @@ class Game {
   private play(): void {
     this.sound.wake();
     this.sound.cue(this.mode === 'after' ? 'again' : 'start');
-    this.start('play');
+    this.start();
   }
 
   private get rank(): number {
     return Math.min(LADDER.length - 1, Math.max(0, Number(localStorage.getItem(RANK)) || 0));
   }
 
-  start(mode: 'demo' | 'play'): void {
-    this.mode = mode;
+  /** Cuts to the next highlight. */
+  private showreel(): void {
+    const clip = this.reel.next(), { director } = this.stage;
+    this.clip = clip;
+    this.open(clip.options);
+    this.raid.restore(clip.snapshot);
+    for (this.clipTick = 0; this.clipTick < clip.from; this.clipTick++) {
+      this.raid.step(clip.inputs[this.clipTick]!);
+      this.troupe.update(this.raid.view, this.raid.view.flow * TICK);
+    }
+    director.film = clip.film;
+    this.stage.reset();
+    this.hud.show(false);
+    document.body.dataset.mode = this.mode = 'demo';
+  }
+
+  private open(options: RaidOptions): void {
     this.touched = -1;
-    const human = mode === 'play' && !query.has('auto');
-    const [difficulty, raiderSkill] = LADDER[mode === 'demo' ? LADDER.length - 1 : this.rank]!;
     this.raid?.dispose();
-    this.raid = new Raid(this.sim, {
-      seed: this.seed++, difficulty, raiderSkill,
-      humanSide: human ? 0 : -1, humanSlot: HERO, mode: mode === 'demo' ? 'lineUp' : 'match', raids: RAIDS, defenders: 7,
-    });
-    this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), this.seed);
-    this.stage.director.menuLeft = mode === 'demo';
+    this.raid = new Raid(this.sim, options);
+    this.troupe = new Choreographer(this.motion, this.athletes.map((a) => a.skeleton), options.seed);
     this.flash.fill(0);
+  }
+
+  start(): void {
+    this.clip = this.stage.director.film = null;
+    this.stage.reset();
+    const [difficulty, raiderSkill] = LADDER[this.rank]!;
+    this.open({
+      seed: this.seed++, difficulty, raiderSkill,
+      humanSide: query.has('auto') ? -1 : 0, humanSlot: HERO, mode: 'match', raids: RAIDS, defenders: 7,
+    });
     this.report.begin();
     this.controls.clear();
-    this.hud.show(mode === 'play');
-    document.body.dataset.mode = mode;
+    this.hud.show(true);
+    document.body.dataset.mode = this.mode = 'play';
   }
 
   /** On a phone held upright the whole layout is turned, so the player turns the phone and nothing has to be unlocked. */
@@ -145,17 +175,19 @@ class Game {
 
   /** Advances whole ticks, then poses and draws once. */
   advance(ticks: number, draw = true): void {
-    const { raid, stage } = this, v = raid.view;
+    if (this.clip && this.clipTick + ticks > this.clip.to) this.showreel();
+    const { raid, stage, clip } = this, v = raid.view;
     this.happened.length = 0;
     let dilated = 0;
     const before = v.raidNumber;
     for (let i = 0; i < ticks; i++) {
-      raid.step(this.mode === 'demo' ? REST : this.controls.read(stage.cameraYaw));
+      raid.step(clip ? clip.inputs[this.clipTick++]! : this.controls.read(stage.cameraYaw));
       for (const e of raid.events) this.happened.push(ticks > 1 ? { ...e } : e);
       dilated += v.flow * TICK;
     }
     if (v.raidNumber !== before) this.flash.fill(0);
-    stage.follow = raid.controlled;
+    stage.follow = clip ? -1 : raid.controlled;
+    if (clip) stage.director.filmTick = clip.film.take.from + this.clipTick - clip.from;
     const real = ticks * TICK, poses = this.troupe.update(v, dilated);
     stage.update(v, this.happened, poses, real);
     for (const e of this.happened) if (e.kind === 'tag') this.flash[e.target] = 0.35;

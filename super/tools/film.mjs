@@ -46,7 +46,7 @@ try {
       return i;
     };
     window.run = (to) => { while (window.now < to) { window.now++; g.advance(1, false); for (const e of g.raid.events) window.log.push(`${window.now} ${e.kind}${e.target >= 0 ? ` ${e.actor}>${e.target}` : ''}${e.result ? ` ${e.result} ${e.points}` : ''}`); } };
-    if (!location.search.includes('demo')) g.start('play');
+    if (!location.search.includes('demo')) g.start();
   }, pilot);
   await mkdir(out, { recursive: true });
   for (const span of spans) {

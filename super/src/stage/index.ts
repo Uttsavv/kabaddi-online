@@ -317,15 +317,18 @@ export class Stage {
   /** The player a touch or grab would land on now, or -1. */
   target = -1;
 
+  /** Forgets the last raid, so the next frame is a clean cut. */
+  reset(): void {
+    this.director.reset();
+    this.parts?.effects.reset();
+    this.parts?.floor.clear();
+  }
+
   update(raid: RaidView, events: readonly GameEvent[], poses: readonly Pose[], realDt: number): void {
     const p = this.parts;
     if (!p) return;
     const dt = clamp(realDt, 0, 0.1), s = this.shared;
-    if (raid.tick < this.tick || (raid.phase === 'intro' && this.phase !== 'intro')) {
-      this.director.reset();
-      p.effects.reset();
-      p.floor.clear();
-    }
+    if (raid.tick < this.tick || (raid.phase === 'intro' && this.phase !== 'intro')) this.reset();
     this.phase = raid.phase;
     this.tick = raid.tick;
     s.time.value += dt;
@@ -430,7 +433,7 @@ export class Stage {
     this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(fx, 0.55, fz), 1.15);
     this.energy.color.copy(s.energyColor.value).lerp(MIX.setRGB(1, 0.85, 0.7), 0.25);
     this.energy.intensity = s.energy.value * 6;
-    const d = this.director, team = d.staged === 'finale', fill = team ? 1 : d.staged === 'hero' ? d.focus : d.staged === 'clinch' && !raid.still ? 0.8 : 0;
+    const d = this.director, team = d.staged === 'finale', fill = team ? 1 : d.staged === 'hero' || d.staged === 'film' ? d.focus : d.staged === 'clinch' && !raid.still ? 0.8 : 0;
     if (fill > 0.01) {
       this.energy.position.lerpVectors(d.look, d.position, 0.55).setY(2.1);
       this.energy.color.setRGB(1, 0.86, 0.72);
@@ -480,7 +483,7 @@ export class Stage {
       L.lineAt.value.set(clamp(q.x, 0.2, 0.8), clamp(q.y, 0.3, 0.75));
       L.lineColor.value.copy(ramp(r.side).main);
     }
-    const dim = still && (!d.staged || d.staged === 'clinch') ? (r?.act === 'struggle' ? 0.6 : 1) : 0;
+    const dim = still && (!d.staged || d.staged === 'clinch' || d.staged === 'film') ? (r?.act === 'struggle' ? 0.6 : 1) : 0;
     L.still.value = damp(L.still.value, dim, dim > L.still.value ? 18 : 3.5, dt);
     if (r && s.phantom.value > 0.01 && pose) {
       MASKED.forEach(([a, b], i) => {
