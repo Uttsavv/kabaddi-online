@@ -266,7 +266,7 @@ export class Director {
       if (along > 0.3 && along < d) cost += tall * clamp(1.25 - across / (0.62 + 0.25 * (along / d)), 0, 1) * (0.8 + 0.5 * (along / d));
       cost += tall * 0.9 * clamp(room - Math.hypot(px - lx, pz - lz), 0, 1);
     }
-    return cost + Math.max(0, Math.abs(lx) - RULES.boundX) * 2 + Math.max(0, Math.abs(lz) - 6.9) * 3;
+    return cost + Math.max(0, Math.abs(lx) - RULES.boundX) * 2 + Math.max(0, Math.abs(lz) - RULES.boundZ + 0.5) * 3;
   }
 
   /** How much of a hold a lens at a bearing misses: the held man behind a back, or the holder's face behind the held man. */
@@ -357,7 +357,7 @@ export class Director {
     this.clinch(raid, r, me, dt);
     if (raid.phase === 'over' && !this.finale) {
       this.finale = true;
-      if (raid.players.every((p) => p.onMat)) this.play('finale', r, raid);
+      if (raid.players.every((p) => p.onMat && p.x < 4)) this.play('finale', r, raid);
     }
     if (!this.finale && this.endAt >= 0 && this.age - this.endAt > (this.escaped ? 0.22 : raid.players.some((p) => p.act === 'rise' && p.side !== r.side) ? 0.8 : 1.7) && raid.phase !== 'raid') {
       let star: PlayerView = r, close = Infinity;

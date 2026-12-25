@@ -5,6 +5,7 @@ import { ALPHA, OVERLAY, type Shared, type StageTextures, uniform } from './shar
 const BOARD_X = 10.8;
 const BOARD_Z = 9.4;
 const BOARD_H = 0.86;
+const MAT_X = 20, MAT_Z = 17;
 const RIBBON_OFFSET = 14 * 0.84 + 0.05;
 const RIBBON_Y = 1.05 + 14 * 0.43 + 2.24;
 
@@ -178,7 +179,7 @@ export class Arena {
   }
 
   private buildMat(tex: StageTextures): THREE.Mesh {
-    const g = new THREE.PlaneGeometry(17, 14, 17, 14).rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(MAT_X, MAT_Z, MAT_X, MAT_Z).rotateX(-Math.PI / 2);
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0 });
     m.envMapIntensity = 0.7;
     m.onBeforeCompile = (s) => {
@@ -200,7 +201,7 @@ export class Arena {
         .replace('#include <map_fragment>', /* glsl */ `
           vec2 mp = vMat.xz;
           gTile = texture2D(tMat, mp * 0.5).rgb;
-          gWear = texture2D(tWear, mp / vec2(18.0, 15.0) + 0.5).rgb;
+          gWear = texture2D(tWear, mp / vec2(${(MAT_X + 1).toFixed(1)}, ${(MAT_Z + 1).toFixed(1)}) + 0.5).rgb;
           vec2 am = abs(mp);
           float L = ${COURT.halfLength.toFixed(2)}, W = ${COURT.halfWidth.toFixed(2)}, I = ${(COURT.halfWidth - COURT.lobby).toFixed(2)};
           float inPlay = step(am.x, L) * step(am.y, W);
@@ -226,7 +227,7 @@ export class Arena {
           gPaint = l;
           c = mix(c, vec3(0.86, 0.85, 0.80), l);
           float ahead = viewMatrix[2][0] < 0.0 ? -1.0 : 1.0, run = mp.x * ahead;
-          vec2 muv = vec2(mp.y * ahead / 6.6, (run - 2.1 * sign(run)) / 1.24) + 0.5;
+          vec2 muv = vec2(mp.y * ahead / 6.6, (run - 2.6 * sign(run)) / 1.24) + 0.5;
           if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
             vec3 s = texture2D(tSigns, vec2(muv.x * 0.5, 1.0 - (4.0 + 1.0 - muv.y) / 16.0)).rgb;
             float k = smoothstep(0.12, 0.45, max(s.r, max(s.g, s.b)));

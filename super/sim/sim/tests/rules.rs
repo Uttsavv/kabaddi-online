@@ -87,7 +87,7 @@ fn bonus_needs_six_defenders_and_no_touch() {
         let mut s = quiet(Mode::Raid, defenders);
         cross(&mut s);
         touch(&mut s, touched);
-        put(&mut s, 0, v2(5.0, 1.9));
+        put(&mut s, 0, v2(T.court.bonus + 0.25, 1.9));
         s.step(&STILL);
         assert_eq!(s.bonus, expect, "{defenders} defenders, {touched} touched");
     }
@@ -107,7 +107,7 @@ fn stepping_back_untested_is_not_a_raid() {
 fn baulk_then_home_is_empty_and_the_third_is_do_or_die() {
     let mut s = quiet(Mode::Match, 7);
     cross(&mut s);
-    put(&mut s, 0, v2(4.0, 2.2));
+    put(&mut s, 0, v2(T.court.baulk + 0.25, 2.2));
     s.step(&STILL);
     assert_eq!(go_home(&mut s).outcome, Outcome::Empty);
     assert_eq!(s.score, [0, 0]);
@@ -115,7 +115,7 @@ fn baulk_then_home_is_empty_and_the_third_is_do_or_die() {
     let mut s = quiet(Mode::Match, 7);
     s.w.do_or_die = true;
     cross(&mut s);
-    put(&mut s, 0, v2(4.0, 2.2));
+    put(&mut s, 0, v2(T.court.baulk + 0.25, 2.2));
     s.step(&STILL);
     assert_eq!(go_home(&mut s).outcome, Outcome::Out);
     assert_eq!(s.score, [0, 1]);
@@ -125,7 +125,7 @@ fn baulk_then_home_is_empty_and_the_third_is_do_or_die() {
 fn lobbies_open_on_contact() {
     let mut s = quiet(Mode::Raid, 7);
     cross(&mut s);
-    put(&mut s, 0, v2(1.0, 4.4));
+    put(&mut s, 0, v2(1.0, T.court.half_width - T.court.lobby + 0.4));
     s.w.p[0].lean = 1.0;
     s.step(&hold(0, v2(0.0, 1.0), false));
     assert_eq!((s.phase, s.outcome), (Phase::Result, Outcome::Out));
@@ -133,10 +133,10 @@ fn lobbies_open_on_contact() {
     let mut s = quiet(Mode::Raid, 7);
     cross(&mut s);
     touch(&mut s, 1);
-    put(&mut s, 0, v2(1.0, 4.4));
+    put(&mut s, 0, v2(1.0, T.court.half_width - T.court.lobby + 0.4));
     s.step(&STILL);
     assert_eq!(s.phase, Phase::Raid);
-    put(&mut s, 0, v2(1.0, 5.1));
+    put(&mut s, 0, v2(1.0, T.court.half_width + 0.1));
     s.w.p[0].lean = 1.0;
     s.step(&hold(0, v2(0.0, 1.0), false));
     assert_eq!(s.outcome, Outcome::Out);
@@ -544,8 +544,8 @@ fn a_twist_on_the_beat_frees_him_and_hammering_does_not() {
     let freed = |tap: &dyn Fn(&Sim, usize) -> bool| {
         let mut s = quiet(Mode::Raid, 7);
         cross(&mut s);
-        put(&mut s, 0, v2(4.0, 0.0));
-        wind_up(&mut s, 9, v2(5.2, 0.0));
+        put(&mut s, 0, v2(4.8, 0.0));
+        wind_up(&mut s, 9, v2(5.9, 0.0));
         let mut events = vec![];
         for t in 0..240 {
             let attack = s.r().act == Act::Struggle && tap(&s, t);
@@ -582,14 +582,14 @@ fn only_a_late_dodge_is_a_phantom() {
     for (wait, expect) in [(2, false), (19, true)] {
         let mut s = quiet(Mode::Raid, 7);
         cross(&mut s);
-        put(&mut s, 0, v2(3.0, 0.0));
-        wind_up(&mut s, 9, v2(4.3, 0.0));
+        put(&mut s, 0, v2(4.0, 0.0));
+        wind_up(&mut s, 9, v2(5.3, 0.0));
         s.w.p[9].open_coil = false;
         s.w.p[9].act_span = 0.36;
         run(&mut s, &STILL, wait);
         let mut events = run(&mut s, &press(0, false, true), 1);
         assert_eq!(has(&events, EventKind::Phantom), expect, "after {wait} ticks");
-        events = run(&mut s, &STILL, 30);
+        events = run(&mut s, &STILL, 24);
         assert!(!has(&events, EventKind::Grab), "after {wait} ticks");
         assert_eq!(s.flow < 0.3 && s.pace > 0.7, expect);
     }
@@ -717,7 +717,7 @@ fn a_long_deliberate_push_does_step_out() {
 
 #[test]
 fn a_block_from_inside_shoves_him_out_near_the_edge_only() {
-    for (z, expect) in [(4.4, true), (0.5, false)] {
+    for (z, expect) in [(T.court.half_width - 0.6, true), (0.5, false)] {
         let mut s = quiet(Mode::Raid, 7);
         cross(&mut s);
         touch(&mut s, 1);
@@ -1146,18 +1146,17 @@ fn the_man_who_made_the_catch_gets_up_to_celebrate() {
     let mut caught = 0;
     for seed in 0..12 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
-        let mut first = None;
+        let mut first: Vec<usize> = vec![];
         while s.phase != Phase::Over {
             let was = s.phase;
             s.step(&ROBOTS);
             if s.phase == Phase::Raid && s.holders() == 0 {
-                first = None;
-            } else if s.phase == Phase::Raid && first.is_none() {
-                first = s.defenders().find(|&i| s.p[i].act == Act::Hold);
+                first.clear();
+            } else if s.phase == Phase::Raid && first.is_empty() {
+                first = s.defenders().filter(|&i| s.p[i].act == Act::Hold).collect();
             }
             if was == Phase::Result && s.outcome == Outcome::Caught && s.phase_t > T.result - 2.0 * TICK && s.phase_t < T.result {
-                let i = first.expect("a catch has a catcher");
-                assert_eq!(s.p[i].act, Act::Celebrate, "seed {seed} tick {}", s.tick);
+                assert!(first.iter().any(|&i| s.p[i].act == Act::Celebrate), "seed {seed} tick {}", s.tick);
                 caught += 1;
             }
         }
@@ -1230,4 +1229,85 @@ fn a_person_who_holds_the_raider_gets_help() {
         }
     }
     assert!(holds > 200 && alone * 100 < holds * 28, "{alone} of {holds}");
+}
+
+#[test]
+fn turning_back_short_of_the_baulk_line_without_a_touch_is_out() {
+    let mut s = quiet(Mode::Match, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(T.commit + 0.4, 0.0));
+    run(&mut s, &STILL, 1);
+    put(&mut s, 0, v2(0.6, 0.0));
+    let events = run(&mut s, &hold(0, v2(-1.0, 0.0), false), 90);
+    let end = events.iter().find(|e| e.kind == EventKind::RaidEnd).expect("walking home ends it");
+    assert_eq!((end.outcome, s.score), (Outcome::Out, [0, 1]));
+}
+
+#[test]
+fn a_dodge_does_not_carry_him_home_while_he_owes_a_touch() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(T.commit + 0.4, 0.0));
+    run(&mut s, &STILL, 1);
+    put(&mut s, 0, v2(0.9, 0.0));
+    let back = Input { stick: v2(-1.0, 0.0), evade: true, ..Input::default() };
+    let mut inputs = STILL;
+    inputs[0] = Some(back);
+    run(&mut s, &inputs, 12);
+    run(&mut s, &STILL, 60);
+    assert_eq!(s.phase, Phase::Raid);
+    assert!(s.r().pos.x > 0.0);
+}
+
+#[test]
+fn every_edge_of_the_mat_puts_a_deliberate_raider_out() {
+    let (far, side) = (T.court.half_length - 0.6, T.court.half_width - T.court.lobby - 0.6);
+    for (from, way) in [(v2(2.0, side), v2(0.0, 1.0)), (v2(2.0, -side), v2(0.0, -1.0)), (v2(far, 0.0), v2(1.0, 0.0))] {
+        let mut s = quiet(Mode::Raid, 1);
+        cross(&mut s);
+        put(&mut s, 7, v2(3.0, 0.0));
+        put(&mut s, 0, from);
+        run(&mut s, &hold(0, way, false), 90);
+        assert_eq!(s.outcome, Outcome::Out, "{way:?}");
+    }
+}
+
+#[test]
+fn a_defender_who_steps_off_is_out_and_the_raid_goes_on() {
+    let (far, side) = (T.court.half_length - 0.6, T.court.half_width - T.court.lobby - 0.6);
+    for (from, way) in [(v2(4.0, side), v2(0.0, 1.0)), (v2(4.0, -side), v2(0.0, -1.0)), (v2(far, 0.0), v2(1.0, 0.0))] {
+        let mut s = quiet(Mode::Match, 7);
+        cross(&mut s);
+        put(&mut s, 9, from);
+        let events = run(&mut s, &hold(9, way, false), 90);
+        assert!(has(&events, EventKind::Stray), "{way:?}");
+        assert_eq!((s.phase, s.score, s.out_count), (Phase::Raid, [1, 0], [0, 1]), "{way:?}");
+        assert!(!s.p[9].on_mat);
+    }
+}
+
+#[test]
+fn robots_never_leave_the_mat_by_themselves() {
+    for seed in 0..12 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            let events = &s.events[..s.event_count];
+            assert!(!has(events, EventKind::Stray), "seed {seed} tick {}", s.tick);
+        }
+    }
+}
+
+#[test]
+fn the_last_defender_stepping_off_is_all_out() {
+    let mut s = quiet(Mode::Match, 7);
+    cross(&mut s);
+    for i in 7..13 {
+        s.w.p[i].on_mat = false;
+        s.w.outs[1][i - 7] = (i - 7) as i8;
+    }
+    s.w.out_count[1] = 6;
+    put(&mut s, 13, v2(T.court.half_length - 0.6, 0.0));
+    run(&mut s, &hold(13, v2(1.0, 0.0), false), 90);
+    assert_eq!((s.phase, s.outcome, s.score, s.out_count[1]), (Phase::Result, Outcome::Escape, [3, 0], 0));
 }

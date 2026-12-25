@@ -91,8 +91,14 @@ pub struct Tune {
     pub brush_speed: f32,
     pub edge: f32,
     pub edge_speed: f32,
+    /// How far inside the side line a robot defender keeps his middle, so that his feet stay in too.
+    pub footing: f32,
     pub lean_push: f32,
     pub lean_time: f32,
+    /// How deep a raider may go and still turn back for nothing. Beyond it he owes a touch or the baulk line.
+    pub commit: f32,
+    /// Metres a second a robot raider counts on when he works out whether he can still reach that line.
+    pub owed_pace: f32,
     pub lean_grace: f32,
     pub trap_room: f32,
     pub trap_shove: f32,
@@ -371,13 +377,16 @@ pub fn shared() -> &'static Tune {
 }
 
 pub const GAME: Tune = Tune {
-    court: Court { half_length: 6.5, half_width: 5.0, lobby: 1.0, baulk: 3.75, bonus: 4.75 },
+    court: Court { half_length: 8.0, half_width: 6.2, lobby: 1.0, baulk: 4.6, bonus: 5.8 },
     body: 0.34,
     brush_speed: 1.6,
     edge: 0.5,
     edge_speed: 0.6,
+    footing: 0.45,
     lean_push: 0.8,
-    lean_time: 0.75,
+    lean_time: 0.3,
+    commit: 1.8,
+    owed_pace: 2.4,
     lean_grace: 0.6,
     trap_room: 1.5,
     trap_shove: 7.5,
@@ -406,7 +415,7 @@ pub const GAME: Tune = Tune {
 
     press_speed: 0.85,
     wary: 0.55,
-    hold_back: 3.6,
+    hold_back: 4.2,
     untested: 0.5,
     feint_time: 0.5,
     feint_sell: 0.6,
@@ -454,7 +463,7 @@ pub const GAME: Tune = Tune {
     stand_ticks: 26,
     stand_flow: 0.45,
 
-    breath: 12.0,
+    breath: 13.0,
     count_from: 4.0,
     feint_burn: 1.4,
     held_burn: 1.3,
@@ -515,7 +524,7 @@ pub const GAME: Tune = Tune {
     net_from: [3.4, 2.2],
     own_drive: 1.8,
     own_fall: 0.55,
-    grip_rate: 0.31,
+    grip_rate: 0.285,
     grip_ramp: 0.3,
     pull: 0.24,
     heave: 0.34,
@@ -524,7 +533,7 @@ pub const GAME: Tune = Tune {
     heave_width: 0.13,
     heave_kick: 1.2,
     fumble: 0.05,
-    drag_speed: 1.2,
+    drag_speed: 1.4,
     drag_share: 0.75,
     drag_keep: 0.6,
     haul: 0.3,
