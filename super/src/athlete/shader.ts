@@ -246,7 +246,7 @@ if (isHair) {
     strandShade = h.x;
     diffuseColor.a = clamp((h.y - cut) / max(fwidth(h.y), 0.06) + 0.5, 0.0, 1.0);
     float beard = smoothstep(0.045, 0.06, vRest.z) * smoothstep(uNape + 0.055, uNape + 0.035, vRest.y);
-    tex = vec4(uHairColor * (0.45 + 1.3 * h.x) * (0.55 + 0.65 * cut) * (1.0 + 2.4 * beard), 0.45 + 0.55 * cut);
+    tex = vec4(uHairColor * (0.72 + 0.70 * h.x) * (0.55 + 0.65 * cut) * (1.0 + 2.4 * beard), 0.45 + 0.55 * cut);
   }
   #ifdef SOLID
   if (diffuseColor.a < 0.5) discard;
@@ -272,6 +272,10 @@ athleteAo = isHair ? tex.a : tex.a * (1.0 - (isSkin || isEye ? 0.75 : isCloth ? 
 furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4, 0.2))) : 0.0;
 if (isSkin) diffuseColor.rgb *= mix(uSkinTint * (1.0 - uFlush * (page == 0 ? 1.0 : 0.4) * vec3(-0.10, 0.13, 0.08)), vec3(1.0), furry);
 if (isSkin) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.36, 0.52, 0.12))) * vec3(1.05, 0.98, 1.02), diffuseColor.rgb, mix(0.70, 1.0, furry));
+if (isSkin && page == 1) {
+  float blotch = noise31(vRest * 11.0) * 0.6 + noise31(vRest * 31.0) * 0.4;
+  diffuseColor.rgb *= mix(vec3(0.80, 0.74, 0.76), vec3(1.12, 1.13, 1.12), smoothstep(0.25, 0.75, blotch));
+}
 if (isSkin && page == 0) {
   float jaw = furry * smoothstep(0.040, 0.056, vRest.z) * smoothstep(1.610, 1.590, vRest.y);
   diffuseColor.rgb = mix(diffuseColor.rgb, uSkinTint * vec3(0.26, 0.145, 0.105), jaw * 0.36);
@@ -330,7 +334,7 @@ vec3 Bt = cross(softNormal, T) * vTan.w * facing;
 strand = normalize(vTan.xyz);
 float wet = 0.0;
 if (!isHair && !isEye) {
-  vec2 n = (surf.rg * 2.0 - 1.0) * (isSkin ? (page == 0 ? 1.15 : 1.35) : page == 2 ? 2.0 : 1.0);
+  vec2 n = (surf.rg * 2.0 - 1.0) * (isSkin ? (page == 0 ? 1.15 : 0.95) : page == 2 ? 2.0 : 1.0);
   if (page == 2) {
     vec4 fa = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds}.0), stx, sty) * 2.0 - 1.0, fb = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds + 1}.0), stx, sty) * 2.0 - 1.0;
     if (vInner > 0.01) n *= smoothstep(0.03, 0.11, abs(vRest.x));
@@ -403,7 +407,7 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
     float s1 = pow(max(0.0, 1.0 - th * th), 70.0), s2 = pow(max(0.0, 1.0 - th2 * th2), 14.0);
     float back = pow(saturate(dot(-V, L)), 3.0);
     o.directDiffuse += light.color * wrap * BRDF_Lambert(material.diffuseContribution);
-    o.directSpecular += light.color * wrap * wrap * athleteAo * (0.35 + strandShade) * (vec3(0.030, 0.028, 0.028) * s1 + material.diffuseContribution * (1.2 * s2 + 0.8 * back));
+    o.directSpecular += light.color * wrap * wrap * athleteAo * (0.35 + strandShade) * (vec3(0.030, 0.028, 0.028) * s1 + material.diffuseContribution * (0.7 * s2 + 0.6 * back));
     return;
   }
   float nl = dot(N, L);

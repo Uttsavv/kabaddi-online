@@ -4,20 +4,20 @@ import numpy as np
 REPO=os.path.abspath(__file__).split('/super/')[0]
 # stature m, strength 0 raider to 1 corner, extra waist cm, skin tone in linear light
 _=lambda *a:dict(zip(('id','number','role','height','power','belly','tone'),a))
-P=[_('arjun',7,'raider',1.83,.30,0,(.499,.273,.168)),
- _('kiran',10,'raider',1.69,.02,0,(.505,.288,.184)),
+P=[_('arjun',7,'raider',1.83,.30,0,(.429,.231,.141)),
+ _('kiran',10,'raider',1.69,.02,0,(.404,.225,.142)),
  _('dev',3,'leftCorner',1.86,.92,1.0,(.380,.194,.111)),
  _('manoj',11,'leftCover',1.78,.48,.5,(.422,.220,.132)),
- _('rohit',4,'rightCover',1.87,.36,0,(.505,.293,.193)),
+ _('rohit',4,'rightCover',1.87,.36,0,(.424,.242,.158)),
  _('vivek',9,'allRounder',1.79,.80,1.5,(.316,.156,.088)),
- _('sanjay',5,'rightCorner',1.73,.78,0,(.457,.243,.146)),
+ _('sanjay',5,'rightCorner',1.73,.78,0,(.384,.201,.119)),
  _('imran',2,'leftCorner',1.91,.92,4.0,(.339,.167,.092)),
  _('yash',8,'raider',1.68,.05,0,(.288,.139,.077)),
  _('omkar',12,'leftCover',1.74,.42,0,(.266,.128,.072)),
  _('lakshay',15,'rightCover',1.92,.52,0,(.280,.129,.069)),
  _('tej',6,'rightCorner',1.84,.86,2.0,(.426,.220,.128)),
- _('harsh',1,'allRounder',1.76,.74,1.0,(.482,.265,.164)),
- _('aman',22,'raider',1.89,.22,0,(.495,.265,.160))]
+ _('harsh',1,'allRounder',1.76,.74,1.0,(.405,.219,.134)),
+ _('aman',22,'raider',1.89,.22,0,(.376,.196,.117))]
 BY={p['id']:p for p in P}
 for r in json.load(open(REPO+'/studio/athlete/roster.json')): BY[r['name'].split()[0].lower()].update(name=r['name'],cut=r['cut'],beard=r['beard'],**{k:tuple(int(r[k][i:i+2],16)/255 for i in(0,2,4)) for k in('shoe','band')})
 for k,v in dict(kiran=.65,yash=.65,manoj=.75).items(): BY[k]['gaunt']=v # cm off the cheek
