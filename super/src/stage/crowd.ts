@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ENDS } from './arena';
 import { ALPHA, TEAM, hash, type Shared, type StageTextures, uniform } from './shared';
 
 export class Crowd {
@@ -43,6 +44,7 @@ export class Crowd {
       vertexShader: /* glsl */ `
         attribute vec4 aAt, aRnd, aShirt;
         uniform float uTime, uWorld, uExcite; uniform vec3 uWash;
+        ${ENDS}
         varying vec2 vUv; varying vec3 vShirt, vSkin, vLight, vHaze; varying float vPhone, vHazeK;
         void main() {
           float ang = atan(aAt.z, aAt.x), tier = aAt.w, t = uWorld + aRnd.w * 5.0;
@@ -69,11 +71,11 @@ export class Crowd {
           float depth = max(abs(aAt.x) - 12.6, abs(aAt.z) - 11.4);
           float front = tier > 0.5 && tier < 1.5 ? 0.075 : mix(0.75, 0.12, smoothstep(-1.0, 12.0, depth));
           float sweep = pow(0.5 + 0.5 * sin(ang * 3.0 + aAt.y * 0.3 - uTime * 0.7), 3.0);
-          vLight = vec3(1.0, 0.93, 0.86) * front + uWash * (0.10 + 0.42 * sweep * (0.5 + uExcite)) * (tier > 0.5 ? 0.45 : 0.8);
+          vLight = mix(vec3(0.80, 0.82, 1.0), endLight(aAt.x * 0.7), 0.45) * front + mix(uWash, endLight(aAt.x * 0.7), 0.7) * (0.25 + 1.1 * sweep * (0.5 + uExcite)) * (tier > 0.5 ? 0.45 : 0.8);
           vPhone = (row > 7.5 && row < 8.5) ? (3.0 + 3.0 * step(0.985, fract(sin(floor(uTime * 9.0) * 3.7 + aRnd.x * 91.0) * 437.5))) : 0.0;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           vHazeK = 1.0 - exp(-max(0.0, -mv.z - 8.0) * 0.022);
-          vHaze = mix(vec3(0.010, 0.014, 0.034), uWash * 0.05, 0.35 + 0.3 * sweep) * (0.7 + 0.6 * uExcite);
+          vHaze = mix(vec3(0.010, 0.014, 0.040), mix(uWash, endLight(aAt.x * 0.7), 0.7) * 0.11, 0.35 + 0.3 * sweep) * (0.7 + 0.6 * uExcite);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `

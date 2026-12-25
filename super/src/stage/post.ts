@@ -251,7 +251,7 @@ export class Post {
 
         if (uStill > 0.001) {
           float own = smoothstep(0.74, 0.92, mask), l = dot(c, vec3(0.25, 0.65, 0.10));
-          vec3 dark = mix(mix(vec3(l), c, 0.45), c, fig) * mix(mix(0.40, 0.10, smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask)), 0.9, fig);
+          vec3 dark = mix(mix(vec3(l), c, 0.92), c, fig) * mix(mix(0.46, 0.14, smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask)), 0.9, fig);
           c = mix(c, dark, uStill * (1.0 - own) * (1.0 - uPhantom));
         }
 
@@ -264,8 +264,8 @@ export class Post {
 
         c = film(c * uExposure);
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(c * vec3(0.90, 0.98, 1.12), c * vec3(1.05, 1.0, 0.94), smoothstep(0.05, 0.6, lum));
-        c = mix(vec3(lum), c, 1.14);
+        c = mix(c * vec3(0.90, 0.94, 1.22), c * vec3(1.06, 1.0, 0.94), smoothstep(0.03, 0.5, lum));
+        c = mix(vec3(lum), c, 1.26);
         c = c * c * (3.0 - 2.0 * c) * 0.42 + c * 0.58;
 
         vec2 e = (vUv - 0.5) * vec2(1.0, 0.92);

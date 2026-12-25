@@ -4,7 +4,7 @@ import type { Ghosts } from './ghosts';
 import { CELL, FACE, FADE, SLOT, look, type Look, type Particles } from './particles';
 import type { Ribbon, Ribbons } from './ribbons';
 import { JOINT, type Shades } from './shades';
-import { PHANTOM, clamp, damp, hash, ramp, type Ramp, type Shared } from './shared';
+import { WAVES, PHANTOM, clamp, damp, hash, ramp, type Ramp, type Shared } from './shared';
 
 export interface Shock {
   x: number; y: number; z: number;
@@ -92,6 +92,7 @@ export class Effects {
   private inkStill = false;
   private wasOpening = false;
   private seed = 1;
+  private turn = 0;
   private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) {}
@@ -103,6 +104,7 @@ export class Effects {
     this.flash = this.rip = 0;
     this.excite = 0.4;
     this.ghosts.clear();
+    for (const w of this.shared.waves.value) w.w = 0;
   }
 
   private r(lo = 0, hi = 1): number {
@@ -114,6 +116,14 @@ export class Effects {
     let s = this.shocks[0]!;
     for (const q of this.shocks) if (q.age / q.span > s.age / s.span) s = q;
     s.x = x; s.y = y; s.z = z; s.age = 0; s.span = span; s.reach = reach; s.amp = amp;
+  }
+
+  /** Sends a ring of light out through the seams of the mat. */
+  private wave(x: number, z: number, c: THREE.Color, strength: number): void {
+    const { waves, waveColors } = this.shared;
+    this.turn = (this.turn + 1) % WAVES;
+    waves.value[this.turn]!.set(x, z, 0, strength);
+    waveColors.value[this.turn]!.copy(c);
   }
 
   private ring(x: number, z: number, c: THREE.Color, size: number, grow: number, life: number, bright: number, delay = 0): void {
@@ -200,6 +210,7 @@ export class Effects {
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.11, 0.65);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.light(c.hot, 0.35 * k, x, y, z);
+        this.wave(x, z, c.main, 0.6 + 0.6 * k);
         this.flash = Math.max(this.flash, 0.15 * k);
         this.rip = Math.max(this.rip, 0.3);
         this.excite = Math.min(1.1, this.excite + 0.3 + 0.1 * e.combo);
@@ -212,6 +223,7 @@ export class Effects {
         this.ring(e.x, e.z, PHANTOM.main, 0.35, 7, 0.9, 0.7);
         p.emit(K.arcUp, PHANTOM.main, e.x, 1.4, e.z, 0.5, 0.42, 0, 0, 0, this.r(0, 6), 4);
         this.shock(e.x, 1, e.z, 0.7, 1.1, 1.1);
+        this.wave(e.x, e.z, PHANTOM.main, 1);
         this.flash = Math.max(this.flash, 0.25);
         for (let i = 0; i < 14; i++) p.emit(K.mote, PHANTOM.hot, e.x + this.r(-0.8, 0.8), this.r(0.2, 1.8), e.z + this.r(-0.8, 0.8), this.r(0.015, 0.04), 1.3, this.r(-0.3, 0.3), this.r(0.1, 0.5), this.r(-0.3, 0.3), 0, this.r(-2, 2));
         this.excite = Math.min(1.1, this.excite + 0.3);
@@ -260,6 +272,7 @@ export class Effects {
         this.spray(K.sweat, SWEAT, x, y, z, ax, az, 6, 3.5, 0.1, 0.5);
         this.dust(x, z, 12, 2.6, 0.36);
         this.shock(x, y, z, 0.3, 0.4, 0.4);
+        this.wave(x, z, c.main, 1);
         p.emit(K.star, WHITE, x, y, z, 0.4, 0.14, 0, 0, 0, this.r(0, 6), 0, 2);
         this.excite = Math.min(1.1, this.excite + 0.25);
         break;
@@ -275,6 +288,7 @@ export class Effects {
           p.emit(K.brushBack, i % 3 ? c.main : c.hot, x + dx * 0.5, this.r(0.4, 1.4), z + dz * 0.5, this.r(0.12, 0.2), 0.42, dx * 6, 0.12, dz * 6, 0, 0, 1.6);
         }
         this.shock(x, 0.9, z, 0.55, 1, 1.1);
+        this.wave(x, z, c.main, 1.4);
         for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.1, 0.6);
         this.dust(x, z, 13, 5, 0.42);
         this.light(c.hot, 0.6, x, 0.9, z);
@@ -303,6 +317,7 @@ export class Effects {
         }
         this.dust(x, z, 11, 4.2, 0.4);
         this.shock(x, 1, z, 0.7, 1.3, 1.4);
+        this.wave(x, z, c.hot, 1.6);
         this.light(c.hot, 0.8, x, 0.6, z);
         this.flash = 0.8;
         this.rip = 0.7;
@@ -321,6 +336,7 @@ export class Effects {
           const team = ramp(won ? e.side : ((1 - e.side) as Side));
           let cx = 0, cz = 0;
           for (const q of P) if (q.raider) { cx = q.x; cz = q.z; }
+          this.wave(cx, cz, team.main, 1.6);
           for (let i = 0; i < 190; i++) p.emit(K.confetti, i % 3 ? team.main : i % 2 ? team.hot : WHITE, cx + this.r(-4.5, 4.5), this.r(2.6, 9), cz + this.r(-4.5, 4.5), this.r(0.05, 0.09), this.r(4.5, 7.5), this.r(-0.6, 0.6), -this.r(0.6, 1.2), this.r(-0.6, 0.6), this.r(0, 6), this.r(-7, 7));
         }
         break;
@@ -467,6 +483,7 @@ export class Effects {
       }
       if (p.act === 'blown' && p.actTime < 0.25) this.rip = Math.max(this.rip, 0.35);
     }
+    for (const w of s.waves.value) { w.z += dt * 9; w.w = damp(w.w, 0, 2.4, dt); }
     this.wasOpening = raid.opening > 0;
     const flicker = 0.82 + 0.12 * Math.sin(s.time.value * 31) + 0.08 * Math.sin(s.time.value * 53);
     let want = energy * flicker;

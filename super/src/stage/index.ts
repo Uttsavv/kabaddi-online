@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GameEvent, PlayerView, Pose, Quality, RaidView, Side } from '../contract';
+import { athleteGlobals } from '../athlete/shader';
 import { Arena, parseArena } from './arena';
 import { Crowd } from './crowd';
 import { Director } from './director';
@@ -69,8 +70,8 @@ export class Stage {
   adaptive = true;
   private readonly tier: Tier;
   private readonly key = new THREE.DirectionalLight(0xfff0dc, 3.1);
-  private readonly rimWarm = new THREE.DirectionalLight(0xffb27a, 1.0);
-  private readonly rimCool = new THREE.DirectionalLight(0x7ab4ff, 1.5);
+  private readonly rimWarm = new THREE.DirectionalLight(0xff8a48, 1.5);
+  private readonly rimCool = new THREE.DirectionalLight(0x4aa2ff, 1.9);
   private readonly sky = new THREE.HemisphereLight(0xaec4ff, 0x2a2436, 0.18);
   private readonly energy = new THREE.PointLight(0xff8030, 0, 7, 1.6);
   private readonly athletes: Body[] = [];
@@ -81,6 +82,8 @@ export class Stage {
   private lost = false;
   private frames = 0;
   private readonly mirrorCam = new THREE.PerspectiveCamera();
+  /** Which way the orange end lies on screen: 1 left, -1 right. */
+  private split = 1;
   private parts: Loaded | null = null;
   private width = 844;
   private height = 390;
@@ -115,9 +118,10 @@ export class Stage {
     s.camera.far = 24;
     s.bias = -0.0006;
     s.normalBias = 0.02;
+    s.intensity = 0.85;
     s.radius = 3;
-    this.rimWarm.position.set(-7, 5.5, 8);
-    this.rimCool.position.set(8, 6, -7);
+    this.rimWarm.position.set(-9, 4, 2);
+    this.rimCool.position.set(9, 4, -2);
     this.mirrorCam.layers.set(1);
     this.mirrorCam.matrixAutoUpdate = this.mirrorCam.matrixWorldAutoUpdate = false;
     for (const l of [this.key, this.rimWarm, this.rimCool, this.sky, this.energy]) l.layers.enable(1);
@@ -430,6 +434,10 @@ export class Stage {
     this.key.position.copy(s.keyLight.value).multiplyScalar(12).add(this.key.target.position);
     const ph = s.phantom.value;
     this.key.intensity = 3.1 * (1 - 0.25 * ph);
+    const spot = s.spot.value, on = raider && raid.phase === 'raid' ? 1 - ph : 0;
+    spot.set(spot.z < 0.05 ? x : damp(spot.x, x, 9, dt), spot.z < 0.05 ? z : damp(spot.y, z, 9, dt), damp(spot.z, on, 3, dt));
+    s.spotColor.value.setRGB(1, 0.92, 0.8).lerp(ramp(raid.raidingSide).hot, 0.35);
+    this.edges(dt);
     this.energy.position.copy(s.energyPoint.value).addScaledVector(V.set(fx, 0.55, fz), 1.15);
     this.energy.color.copy(s.energyColor.value).lerp(MIX.setRGB(1, 0.85, 0.7), 0.25);
     this.energy.intensity = s.energy.value * 6;
@@ -437,7 +445,7 @@ export class Stage {
     if (fill > 0.01) {
       this.energy.position.lerpVectors(d.look, d.position, 0.55).setY(2.1);
       this.energy.color.setRGB(1, 0.86, 0.72);
-      this.energy.intensity = (team ? 22 : 9) * fill;
+      this.energy.intensity = (team ? 15 : 7) * fill;
       if (team) this.energy.position.z += 3.2;
     }
     this.energy.distance = team ? 14 : 7;
@@ -445,6 +453,20 @@ export class Stage {
     s.show.value = damp(s.show.value, raid.phase === 'raid' ? 0 : 1, 3, dt);
     p.arena.update(MIX, 1);
     p.crowd.wash.value.lerp(MIX, Math.min(1, dt * 4));
+  }
+
+  /** The orange end lights one edge of every man and the blue end the other, wherever the camera stands. */
+  private edges(dt: number): void {
+    const { uRimDirA, uRimDirB, uRimA, uRimB, uRimStrength, uBounce, uFill } = athleteGlobals;
+    const right = this.camera.matrixWorld.elements[0]!;
+    this.split = this.director.cut ? Math.sign(right) || 1 : damp(this.split, clamp(right * 4, -1, 1), 4, dt);
+    uRimDirA.value.set(-0.85 * this.split, 0.4, -0.42).normalize();
+    uRimDirB.value.set(0.85 * this.split, 0.4, -0.42).normalize();
+    uRimA.value.setRGB(1.5, 0.52, 0.12);
+    uRimB.value.setRGB(0.16, 0.72, 1.6);
+    uRimStrength.value = 5;
+    uBounce.value.setRGB(0.30, 0.46, 1.05);
+    uFill.value.setRGB(0.26, 0.29, 0.44);
   }
 
   project(x: number, y: number, z: number, out: THREE.Vector2): boolean {

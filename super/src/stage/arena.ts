@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COURT } from '../contract';
-import { ALPHA, OVERLAY, type Shared, type StageTextures, uniform } from './shared';
+import { ALPHA, WAVES, OVERLAY, type Shared, type StageTextures, uniform } from './shared';
 
 const BOARD_X = 10.8;
 const BOARD_Z = 9.4;
@@ -8,6 +8,9 @@ const BOARD_H = 0.86;
 const MAT_X = 20, MAT_Z = 17;
 const RIBBON_OFFSET = 14 * 0.84 + 0.05;
 const RIBBON_Y = 1.05 + 14 * 0.43 + 2.24;
+
+/** Where the follow spots hang, 13 m up. */
+const FOLLOW = [[-10, -9], [10, 9]] as const;
 
 export interface ArenaData {
   position: Int16Array;
@@ -32,6 +35,11 @@ export function parseArena(buffer: ArrayBuffer): ArenaData {
   return { position, light, index, seats: seatData, heads: new Float32Array(buffer, at, heads * 3) };
 }
 
+/** Each end of the hall is lit in its own team's colour. */
+export const ENDS = /* glsl */ `
+const vec3 WARM = vec3(1.0, 0.30, 0.05), COOL = vec3(0.04, 0.50, 1.0);
+vec3 endLight(float x) { return mix(WARM, COOL, smoothstep(-9.0, 9.0, x)); }`;
+
 const SIGNS = /* glsl */ `
 uniform sampler2D tSigns;
 uniform float uTime, uExcite;
@@ -40,10 +48,7 @@ vec2 slashes(float x, float y, float cold) {
   return vec2(mix(0.012, 0.176, cold) + fract(x) * 0.054, 1.0 - (cold * 7.0 + clamp(1.0 - y, 0.03, 0.97)) / 16.0);
 }
 vec3 boardAd(float s, float h, float side, float lod) {
-  float slot = floor(uTime / 7.0 + side * 1.7);
-  float wipe = smoothstep(0.0, 0.09, fract(uTime / 7.0 + side * 1.7) - fract(s * 0.03) * 0.05);
-  float now = mod(slot * 5.0 + side * 2.0, 6.0), was = mod((slot - 1.0) * 5.0 + side * 2.0, 6.0);
-  float row = mix(was, now, step(0.5, wipe));
+  float row = mod(floor(uTime / 7.0 + side * 1.7) * 5.0 + side * 2.0, 6.0);
   row = mix(row, 6.0 + mod(side, 2.0), step(0.72, uExcite));
   float speed = mix(0.35, 3.5, step(0.72, uExcite));
   vec2 uv = vec2(fract((s + uTime * speed) / 13.6), 1.0 - (row + clamp(1.0 - h, 0.03, 0.97)) / 16.0);
@@ -72,7 +77,7 @@ export class Arena {
   }
 
   private base() {
-    return { uTime: this.shared.time, uExcite: this.shared.excitement, uWash: this.wash, uHouse: this.house, uShow: this.shared.show };
+    return { uTime: this.shared.time, uExcite: this.shared.excitement, uWash: this.wash, uHouse: this.house, uShow: this.shared.show, uSpot: this.shared.spot, uSpotColor: this.shared.spotColor };
   }
 
   private buildShell(data: ArenaData): THREE.Mesh {
@@ -85,16 +90,17 @@ export class Arena {
       vertexShader: /* glsl */ `
         attribute vec4 aBaked;
         uniform vec3 uWash; uniform float uTime, uExcite, uHouse;
+        ${ENDS}
         varying vec3 vC;
         void main() {
           vec3 p = position / 500.0;
           float a = atan(p.z, p.x);
           float sweep = pow(0.5 + 0.5 * sin(a * 3.0 + p.y * 0.3 - uTime * 0.7), 3.0);
-          vec3 led = mix(vec3(0.75, 0.85, 1.0), uWash, 0.35 + 0.65 * sweep);
+          vec3 led = mix(vec3(0.75, 0.85, 1.0), mix(uWash, endLight(p.x * 0.7), 0.7), 0.35 + 0.65 * sweep);
           vC = aBaked.rgb * aBaked.rgb * 0.25 * uHouse * 2.6 + aBaked.a * aBaked.a * 0.35 * led * (1.1 + uExcite * 1.4);
           vec4 mv = viewMatrix * vec4(p, 1.0);
           float haze = 1.0 - exp(-max(0.0, -mv.z - 8.0) * 0.022);
-          vC = mix(vC, mix(vec3(0.010, 0.014, 0.034), uWash * 0.05, 0.35 + 0.3 * sweep) * (0.7 + 0.6 * uExcite), haze);
+          vC = mix(vC, mix(vec3(0.010, 0.014, 0.040), mix(uWash, endLight(p.x * 0.7), 0.7) * 0.11, 0.35 + 0.3 * sweep) * (0.7 + 0.6 * uExcite), haze);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `varying vec3 vC; void main() { gl_FragColor = vec4(vC, ${ALPHA.stands.toFixed(2)}); }`,
@@ -156,7 +162,7 @@ export class Arena {
           vec3 c;
           vec2 dots;
           if (vKind.x < 0.5) {
-            c = boardAd(vUv.x, vUv.y, vKind.y, 1.0);
+            c = boardAd(vUv.x, vUv.y, floor(vKind.y + 0.5), 1.0);
             dots = vec2(vUv.x * 80.0, vUv.y * 66.0);
           } else {
             float beat = floor(uTime / 2.6), cold = mod(beat + step(0.0, vKind.y), 2.0);
@@ -185,6 +191,7 @@ export class Arena {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.base(), {
         tSigns: uniform(tex.signs), tMat: uniform(tex.mat), tWear: uniform(tex.wear), tNoise: uniform(tex.noise),
+        uWaves: this.shared.waves, uWaveColors: this.shared.waveColors,
         uEnergy: this.shared.energy, uEnergyColor: this.shared.energyColor, uEnergyPoint: this.shared.energyPoint,
         tMirror: this.mirror, uMirrorSize: this.mirrorSize, uMirrorOn: this.mirrorOn,
       });
@@ -194,7 +201,8 @@ export class Arena {
           varying vec3 vMat;
           uniform sampler2D tMat, tWear, tNoise;
           uniform sampler2D tMirror; uniform vec2 uMirrorSize; uniform float uMirrorOn;
-          uniform float uEnergy, uHouse; uniform vec3 uEnergyColor, uEnergyPoint;
+          uniform float uEnergy, uHouse; uniform vec3 uEnergyColor, uEnergyPoint, uSpot, uSpotColor, uWaveColors[${WAVES}]; uniform vec4 uWaves[${WAVES}];
+          ${ENDS}
           ${SIGNS}
           float band(float d, float half_) { float w = fwidth(d) * 0.75 + 0.002; return smoothstep(half_ + w, half_ - w, abs(d)); }
           vec3 gWear; vec3 gTile; float gPaint;`)
@@ -235,7 +243,8 @@ export class Arena {
           }
           c *= mix(0.35, 1.0, gTile.b);
           float pool = smoothstep(1.7, 0.0, max(am.x - L, am.y - W));
-          diffuseColor.rgb = c * mix(0.35, 1.0, pool);`)
+          float lit = smoothstep(2.9, 1.5, length(mp - uSpot.xy)) * uSpot.z;
+          diffuseColor.rgb = c * mix(0.35, 1.0, pool) * (1.0 - 0.34 * uSpot.z + 1.15 * lit);`)
         .replace('#include <roughnessmap_fragment>', /* glsl */ `
           float roughnessFactor = mix(0.56, 0.36, gWear.r) + gWear.g * 0.16 + gWear.b * 0.12 - gPaint * 0.08;`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
@@ -272,6 +281,14 @@ export class Arena {
             totalEmissiveRadiance += body.rgb * (0.34 + fres) * 0.9 * polish;
           }
           totalEmissiveRadiance += refl * fres * polish;
+          float seam = 1.0 - smoothstep(0.55, 0.92, gTile.b), reach = max(abs(vMat.x) - 1.5, 0.0) / 8.0;
+          totalEmissiveRadiance += endLight(vMat.x) * (0.13 * reach * reach + 0.55 * reach * seam) * (0.55 + 0.9 * uExcite) * inPlay;
+          totalEmissiveRadiance += uSpotColor * lit * 0.022;
+          for (int i = 0; i < ${WAVES}; i++) {
+            float k = length(vMat.xz - uWaves[i].xy) - uWaves[i].z;
+            float front = exp(-k * k * 5.0) + (k < 0.0 ? 0.35 * exp(k * 0.9) : 0.0);
+            totalEmissiveRadiance += uWaveColors[i] * uWaves[i].w * front * (0.14 + 4.0 * seam + 0.8 * gPaint);
+          }
           float ed = length(vMat - vec3(uEnergyPoint.x, 0.0, uEnergyPoint.z));
           totalEmissiveRadiance += uEnergyColor * uEnergy * (0.55 * exp(-ed * ed * 0.9) + 0.10 * exp(-ed * 0.8)) * (0.35 + 0.65 * gTile.b);`)
         .replace('#include <opaque_fragment>', /* glsl */ `outgoingLight *= uHouse; gl_FragColor = vec4(outgoingLight, 0.0);`);
@@ -291,25 +308,37 @@ export class Arena {
     g.setIndex(cone.getIndex());
     const heads: number[] = [];
     for (let i = 0; i < data.heads.length / 3; i++) heads.push(data.heads[i * 3]!, data.heads[i * 3 + 1]! - 0.2, data.heads[i * 3 + 2]!, i);
+    for (const [x, z] of FOLLOW) heads.push(x, 13, z, -1);
     g.setAttribute('aHead', new THREE.InstancedBufferAttribute(new Float32Array(heads), 4));
     g.instanceCount = heads.length / 4;
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       ...OVERLAY,
       uniforms: { ...this.base(), tNoise: uniform(tex.noise), uWorld: this.shared.worldTime },
       vertexShader: /* glsl */ `
-        attribute vec4 aHead; uniform float uTime, uExcite, uWorld; uniform vec3 uWash;
+        attribute vec4 aHead; uniform float uTime, uExcite, uWorld; uniform vec3 uWash, uSpot, uSpotColor;
+        ${ENDS}
         varying vec3 vC; varying float vA; varying vec3 vP;
         void main() {
           float i = aHead.w, t = uWorld * (0.35 + 0.5 * uExcite);
           vec3 outw = normalize(vec3(aHead.x, 0.0, aHead.z));
           vec3 dir = normalize(vec3(0.0, -1.0, 0.0) + outw * (0.55 + 0.5 * sin(t + i * 0.8)) + cross(outw, vec3(0.0, 1.0, 0.0)) * 0.8 * sin(t * 0.8 + i * 1.7));
+          bool follow = i < 0.0;
+          float len = 17.0, wide = 1.5;
+          if (follow) {
+            vec3 to = vec3(uSpot.x, 0.0, uSpot.y) - aHead.xyz;
+            len = length(to); dir = to / len; wide = 1.9;
+          }
           vec3 u = normalize(cross(dir, vec3(0.0, 0.0, 1.0))), v = cross(dir, u);
-          float len = 17.0;
-          vec3 p = aHead.xyz + dir * (-position.y) * len + (u * position.x + v * position.z) * 1.5;
+          vec3 p = aHead.xyz + dir * (-position.y) * len + (u * position.x + v * position.z) * wide;
           vec3 n = normalize(u * normal.x + v * normal.z);
           float facing = abs(dot(n, normalize(cameraPosition - p)));
           vA = pow(facing, 2.2) * pow(1.0 + position.y, 1.6) * smoothstep(0.0, 0.05, -position.y);
-          vC = mix(vec3(0.75, 0.86, 1.0), uWash, step(0.5, fract(i * 0.5)) * 0.85);
+          vC = mix(vec3(0.75, 0.86, 1.0), mix(uWash, endLight(aHead.x), 0.7), step(0.5, fract(i * 0.5)) * 0.85) * 1.5;
+          if (follow) {
+            vA = pow(facing, 1.6) * mix(1.0, 0.30, -position.y) * smoothstep(0.0, 0.05, -position.y) * smoothstep(1.0, 0.85, -position.y) * uSpot.z;
+            vC = uSpotColor * 1.6;
+          }
+          vA *= smoothstep(1.5, 5.0, length(cameraPosition - p));
           vP = p;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,

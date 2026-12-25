@@ -39,6 +39,8 @@ export const ALPHA = { floor: 0, boards: 0.15, stands: 0.3, body: 0.6, raider: 1
 
 export const uniform = <T>(value: T): THREE.IUniform<T> => ({ value });
 
+export const WAVES = 4;
+
 export function makeShared() {
   return {
     /** Real seconds. */
@@ -63,6 +65,12 @@ export function makeShared() {
     energy: uniform(0),
     energyColor: uniform(new THREE.Color(1, 0.4, 0.06)),
     energyPoint: uniform(new THREE.Vector3()),
+    /** The follow spot on the raider: where it lands on the mat, and how bright it is. */
+    spot: uniform(new THREE.Vector3()),
+    spotColor: uniform(new THREE.Color(1, 0.9, 0.75)),
+    /** Rings of light running out through the seams of the mat: x, z, radius and strength. */
+    waves: uniform(Array.from({ length: WAVES }, () => new THREE.Vector4())),
+    waveColors: uniform(Array.from({ length: WAVES }, () => new THREE.Color())),
   };
 }
 export type Shared = ReturnType<typeof makeShared>;
