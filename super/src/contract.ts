@@ -86,6 +86,10 @@ export interface RaidView {
   struggle: number;
   /** How much of the Zone is left, 1 as it opens and 0 outside it. */
   zone: number;
+  /** The dark before the Zone: 1 as it falls, 0 once the hall is back. */
+  opening: number;
+  /** A man dived at a feint: 1 as the picture stops, 0 once play is back at full speed. */
+  broke: number;
   /** The moment is hanging: a first reach, a first touch or grip, the last metre. */
   still: boolean;
   /** 0 while a held raider is on his feet, 1 once he is down on the mat. */
@@ -98,7 +102,7 @@ export type GameEvent =
   | { kind: 'feint' | 'awaken' | 'dodge' | 'leapOver' | 'crossedMidline' | 'baulk' | 'bonus' | 'burst' | 'zone' | 'stray'; actor: number; x: number; z: number }
   | { kind: 'strike'; actor: number; target: number; limb: Limb; power: number; x: number; z: number }
   | { kind: 'tag'; actor: number; target: number; limb: Limb; power: number; combo: number; x: number; y: number; z: number; dirX: number; dirZ: number }
-  | { kind: 'phantom' | 'bite'; actor: number; target: number; x: number; z: number }
+  | { kind: 'phantom' | 'bite' | 'broke'; actor: number; target: number; x: number; z: number }
   | { kind: 'telegraph' | 'tackleMiss'; actor: number; target: number; tackle: Tackle; x: number; z: number }
   | { kind: 'grab'; actor: number; target: number; tackle: Tackle; holders: number; x: number; y: number; z: number }
   | { kind: 'breakFree'; actor: number; holders: number; x: number; z: number }

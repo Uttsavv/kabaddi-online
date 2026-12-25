@@ -47,6 +47,7 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 #breath.low b.beat { animation: count .45s cubic-bezier(.1, .9, .2, 1); }
 #breath.low #breath-fill { background: var(--alarm); }
 @keyframes count { from { scale: 2.3; } }
+#hud.dark { opacity: 0; }
 #hud.zone #breath { color: #c4f6ff; --white: #c4f6ff; }
 #hud.guard #breath { color: var(--them); --white: var(--them); --alarm: var(--them); }
 #hud.guard #breath.low b { -webkit-text-stroke-width: 0; }

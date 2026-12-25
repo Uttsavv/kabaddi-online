@@ -123,6 +123,7 @@ export class Hud {
     this.air(v.breath, live, raiding);
     toggle(this.root, 'idle', !live);
     toggle(this.root, 'hush', live && v.still);
+    toggle(this.root, 'dark', v.opening > 0);
     toggle(this.root, 'held', held);
     toggle(this.root, 'guard', !raiding);
     toggle(this.root, 'zone', live && raiding && v.zone > 0);
