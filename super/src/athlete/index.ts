@@ -23,7 +23,9 @@ export interface AthleteSpec {
 
 const LABEL = { width: 576, height: 384 };
 
-/** Name over number for the back on the left two thirds, chest number on the right: red is the print, green its outline. */
+const BACKERS = ['Vayuka', 'Dhruva'] as const;
+
+/** Backer, number and name for the back on the left two thirds, chest number on the right: red is the print, green its outline. */
 function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
   const { width, height } = LABEL, canvas = document.createElement('canvas');
   canvas.width = width;
@@ -65,8 +67,9 @@ function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
   };
   g.fillStyle = '#000';
   g.fillRect(0, 0, width, height);
-  line(spec.name, 192, 64, 58, 250, 0);
-  line(String(spec.number), 192, 352, 330, 330, 9);
+  line(BACKERS[spec.team], 192, 58, 50, 250, 0);
+  line(String(spec.number), 192, 292, 245, 300, 7);
+  line(spec.name, 192, 362, 54, 250, 0);
   line(String(spec.number), 480, 330, 300, 184, 0);
   const from = g.getImageData(0, 0, width, height).data, data = new Uint8Array(width * height * 2);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
