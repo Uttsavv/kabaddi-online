@@ -297,7 +297,8 @@ impl Human {
         let h = self.style.hands();
         let r = *s.r();
         let skilled = h.skilled;
-        if s.meter[s.raiding as usize] >= 1.0 && self.awaken_for < -30 {
+        if (s.meter[s.raiding as usize] >= 1.0 || s.reads >= T.zone_reads) && self.awaken_for < -30
+        {
             let ask = match self.style {
                 Style::First => self.rng.chance(0.01),
                 Style::Casual => self.rng.chance(0.03),
@@ -490,7 +491,7 @@ impl Human {
         let gap = r.pos - me.pos;
         let dist = gap.len() * self.eye;
         let way = gap.norm_or(HOME);
-        if s.meter[me.side as usize] >= 1.0
+        if (s.meter[me.side as usize] >= 1.0 || s.reads >= T.zone_reads)
             && self.awaken_for < -30
             && r.pos.x > 1.5
             && self.rng.chance(0.03)

@@ -48,7 +48,7 @@ impl World {
         let d = &self.p[i];
         match d.act {
             Act::Tackle => d.live,
-            Act::Windup => !d.sham && d.brain.cancel_at == 0.0,
+            Act::Windup => d.brain.cancel_at == 0.0,
             _ => d.brain.plan == Plan::Close && d.brain.delay <= 0.0 && !d.human && (d.pos - self.r().pos).len() < 2.3,
         }
     }

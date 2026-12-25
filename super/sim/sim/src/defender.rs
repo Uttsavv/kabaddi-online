@@ -69,6 +69,11 @@ impl Sim {
             self.rally(i);
             return;
         }
+        if self.charged(i) && matches!(self.p[i].act, Act::Move | Act::Windup) {
+            self.reads = 0;
+            self.rally(i);
+            return;
+        }
         let p = &mut self.p[i];
         if p.act == Act::Bench {
             return;
@@ -85,11 +90,10 @@ impl Sim {
                     return;
                 }
                 if raid && p.buf_evade > 0 {
-                    if p.human && p.wish.len() < 0.3 && p.stamina > 0.3 {
-                        p.sham = true;
-                        self.start_windup(i);
-                    } else {
-                        hop(p, rpos);
+                    let clean = p.human && self.warning().is_some_and(|w| w.clean);
+                    hop(&mut self.p[i], rpos);
+                    if clean {
+                        self.slip_past(i);
                     }
                     return;
                 }
@@ -127,7 +131,7 @@ impl Sim {
                 }
             }
             Act::Windup => {
-                if p.buf_evade > 0 || p.sham && p.act_t > T.sham {
+                if p.buf_evade > 0 {
                     hop(p, rpos);
                     p.intent = 0.3;
                     return;
@@ -147,7 +151,7 @@ impl Sim {
                 };
                 locomote(p, aim.norm_or(V2::ZERO) * 0.3, aim.yaw(), &T.defender, 1.0, dt);
                 p.pos += p.vel * dt;
-                if p.act_t >= p.act_span && !p.sham {
+                if p.act_t >= p.act_span {
                     self.commit(i, aim);
                 }
             }
@@ -202,11 +206,14 @@ impl Sim {
         // Nobody warns a man who is already held.
         let rush = if self.r().act == Act::Struggle { T.pile_windup } else { 1.0 };
         let p = &mut self.p[i];
+        if p.human && rush == 1.0 {
+            p.stamina = (p.stamina - T.grab_stamina).max(0.0);
+        }
         p.buf_attack = 0;
         p.buf_evade = 0;
         p.charge = 0.0;
         p.bit = false;
-        p.open_coil = p.human && !p.sham;
+        p.open_coil = p.human;
         p.tackle = kind;
         p.target = r;
         p.intent = p.intent.max(0.8);
@@ -267,7 +274,6 @@ impl Sim {
         p.buf_awaken = 0;
         p.awake_t = T.rally_time;
         p.open_coil = false;
-        p.sham = false;
         p.start(Act::Awaken, 0.4, 0.2);
         let e = Event { kind: EventKind::Awaken, actor: i as i8, target: NOBODY, pos: p.pos, ..Event::default() };
         self.emit(e);
@@ -279,11 +285,11 @@ impl Sim {
         let hold = T.hold(p.tackle);
         p.dir = aim.norm_or(p.facing());
         p.yaw = p.dir.yaw();
-        p.vel = p.dir * (hold.speed * reach);
+        let spent = if p.human && p.stamina <= 0.0 { T.spent } else { 1.0 };
+        p.vel = p.dir * (hold.speed * reach * spent);
         p.intent = 1.0;
         p.live = true;
         p.clasp = 0;
-        p.sham = false;
         p.start(Act::Tackle, hold.active + 0.06, 0.0);
     }
 
@@ -392,15 +398,20 @@ impl Sim {
 }
 
 pub(crate) fn hop(p: &mut Player, from: V2) {
-    let fresh = p.stamina > 0.3;
+    let fresh = p.stamina > T.slip_fresh;
     p.buf_evade = 0;
     p.stamina = (p.stamina - 0.4).max(0.0);
     let away = (p.pos - from).norm_or(v2(1.0, 0.0));
     p.dir = if p.wish.len() > 0.3 { p.wish.norm_or(away) } else { away };
-    p.safe_t = if fresh { 0.16 } else { 0.0 };
+    p.safe_t = if !fresh {
+        0.0
+    } else if p.human {
+        T.slip_safe
+    } else {
+        0.16
+    };
     p.evade = EvadeKind::Step;
     p.live = false;
-    p.sham = false;
     p.charge = 0.0;
     p.start(Act::Dodge, 0.3, 0.0);
 }

@@ -43,6 +43,8 @@ export class Score {
   private song = 0;
   private counted = 0;
   private phantom = 0;
+  /** The moment to dodge has been called. */
+  private cued = false;
   private slow = false;
   private leading = false;
   private strainAt = 0;
@@ -304,6 +306,9 @@ export class Score {
       looming = Math.max(looming, done ** 0.9 * ramp(5, 2.2, far));
     }
     this.dread = near(this.dread, looming, looming > this.dread ? 14 : 7, dt);
+    const clean = live && raid.warning?.clean === true;
+    if (clean && !this.cued) m.play('tick', 'desk', 1.1, 1.8);
+    this.cued = clean;
     const held = r.act === 'struggle', slow = this.phantom > 0.14 && live, last = live ? ramp(0.35, 0.08, raid.breath) : 0;
     const press = live ? Math.max(ramp(0.32, 0.92, raid.danger) * (1 - last), slow ? 0.75 : 0) : 0, open = 1 - this.dread * (1 - this.hit);
     m.veil.to(Math.max(170, 17000 * (420 / 17000) ** press * (0.16 + 0.84 * open)), now, press > 0.5 || open < 0.7 ? 0.05 : 0.12);

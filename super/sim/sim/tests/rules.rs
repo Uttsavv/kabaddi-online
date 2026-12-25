@@ -847,18 +847,6 @@ fn a_persons_tackle_is_a_snatch_or_a_dive() {
 }
 
 #[test]
-fn a_feint_shows_a_tackle_that_never_comes() {
-    let mut s = quiet(Mode::Raid, 7);
-    cross(&mut s);
-    put(&mut s, 0, v2(2.0, 0.0));
-    put(&mut s, 9, v2(3.6, 0.0));
-    let mut events = run(&mut s, &press(9, false, true), 1);
-    events.extend(run(&mut s, &STILL, 40));
-    assert!(has(&events, EventKind::Telegraph));
-    assert!(!has(&events, EventKind::Grab) && !has(&events, EventKind::TackleMiss));
-}
-
-#[test]
 fn a_full_team_meter_rallies_the_defence() {
     let mut s = quiet(Mode::Match, 7);
     cross(&mut s);
@@ -1348,35 +1336,139 @@ fn the_score_and_the_empties_choose_the_set_up() {
     assert_eq!(guard(10, 30, 0, 26), Guard::High);
 }
 
-#[test]
-fn the_zone_opens_in_the_dark_once_a_raid() {
-    let mut s = quiet(Mode::Raid, 7);
-    cross(&mut s);
-    let mut opened = Vec::new();
-    for who in [8, 9, 10, 11] {
-        put(&mut s, 0, v2(3.0, 0.0));
+/// Two clean dodges in a row, each at the last instant.
+fn charge(s: &mut Sim) {
+    for who in [8, 9] {
+        put(s, 0, v2(3.0, 0.0));
         s.w.p[0].stamina = 1.0;
         s.w.breath = 9.0;
-        wind_up(&mut s, who, v2(4.3, 0.0));
+        wind_up(s, who, v2(4.3, 0.0));
         s.w.p[who].open_coil = false;
         s.w.p[who].act_span = 0.36;
-        run(&mut s, &STILL, 19);
-        if has(&run(&mut s, &press(0, false, true), 1), EventKind::Zone) {
-            let mut dark = 0;
-            while s.opening > 0 {
-                run(&mut s, &STILL, 1);
-                assert!(s.flow < 0.1);
-                dark += 1;
-            }
-            opened.push(dark);
-        }
+        run(s, &STILL, 19);
+        assert!(s.view_warning().is_some_and(|(clean, _)| clean));
+        let events = run(s, &press(0, false, true), 1);
+        assert!(has(&events, EventKind::Phantom) && !has(&events, EventKind::Zone));
         s.w.phantom = 0;
-        s.w.zone = 0;
-        run(&mut s, &STILL, 60);
-        put(&mut s, who, v2(6.0, who as f32 - 9.5));
+        run(s, &STILL, 60);
+        put(s, who, v2(6.0, who as f32 - 9.5));
         s.w.p[who].start(Act::Move, 0.0, 0.0);
     }
-    assert!(opened.len() == 2 && (20..50).contains(&opened[0]) && opened[1] == 0, "{opened:?}");
+}
+
+fn power(who: usize) -> [Option<Input>; PLAYERS] {
+    let mut inputs = STILL;
+    inputs[who] = Some(Input { awaken: true, ..Input::default() });
+    inputs
+}
+
+#[test]
+fn two_clean_dodges_charge_the_zone_and_he_opens_it_himself() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    assert!(!has(&run(&mut s, &power(0), 2), EventKind::Zone));
+    run(&mut s, &STILL, 12);
+    let mut opened = Vec::new();
+    for _ in 0..2 {
+        charge(&mut s);
+        assert_eq!((s.reads, s.zone), (T.zone_reads, 0));
+        assert!(has(&run(&mut s, &power(0), 1), EventKind::Zone));
+        let mut dark = 0;
+        while s.opening > 0 {
+            run(&mut s, &STILL, 1);
+            assert!(s.flow < 0.1);
+            dark += 1;
+        }
+        opened.push(dark);
+        assert_eq!(s.reads, 0);
+        s.w.zone = 0;
+        run(&mut s, &STILL, 60);
+    }
+    assert!((20..50).contains(&opened[0]) && opened[1] == 0, "{opened:?}");
+}
+
+#[test]
+fn the_zone_breaks_a_hold() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    s.w.reads = T.zone_reads;
+    put(&mut s, 0, v2(4.0, 0.0));
+    wind_up(&mut s, 9, v2(5.0, 0.0));
+    while s.r().act != Act::Struggle {
+        s.step(&STILL);
+    }
+    let events = run(&mut s, &power(0), 12);
+    assert!(has(&events, EventKind::BreakFree) && has(&events, EventKind::Zone));
+    assert_ne!(s.r().act, Act::Struggle);
+}
+
+#[test]
+fn the_power_rallies_the_defence_when_he_defends() {
+    let mut s = quiet(Mode::Match, 7);
+    cross(&mut s);
+    put(&mut s, 0, v2(3.0, 0.0));
+    s.w.reads = T.zone_reads;
+    assert!(has(&run(&mut s, &power(9), 2), EventKind::Awaken));
+    assert!(s.reads == 0 && s.fired_up());
+}
+
+#[test]
+fn a_spent_raider_dodges_without_being_safe() {
+    let safe = |stamina: f32| {
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(3.0, 0.0));
+        s.w.p[0].stamina = stamina;
+        run(&mut s, &press(0, false, true), 1);
+        assert!(s.r().stamina < stamina.max(0.01));
+        s.r().safe_t > 0.0
+    };
+    assert!(safe(1.0) && !safe(0.05));
+}
+
+/// A robot raider in reach of a person: how long the touch is shown, and what a dodge at `at` seconds before it does.
+fn reached_for(seed: u32, at: f32) -> Option<(usize, bool, bool)> {
+    let mut s = Sim::new(config(seed, Mode::Raid, 1));
+    let mut inputs = ROBOTS;
+    inputs[10] = Some(Input::default());
+    let (mut shown, mut pressed) = (0, false);
+    for _ in 0..1500 {
+        inputs[10] = Some(Input::default());
+        if let Some((_, eta)) = s.view_warning() {
+            shown += 1;
+            if eta <= at && !pressed {
+                pressed = true;
+                inputs[10] = Some(Input { evade: true, ..Input::default() });
+            }
+        }
+        s.step(&inputs);
+        let events = &s.events[..s.event_count];
+        if events.iter().any(|e| e.kind == EventKind::Phantom && e.actor == 10) {
+            return Some((shown, true, false));
+        }
+        if events.iter().any(|e| e.kind == EventKind::Tag && e.target == 10) {
+            return Some((shown, false, true));
+        }
+        if s.phase != Phase::Raid && shown > 0 {
+            return None;
+        }
+    }
+    None
+}
+
+#[test]
+fn a_person_sees_a_touch_coming_and_can_let_it_go_past() {
+    let (mut slipped, mut tagged, mut late) = (0, 0, 0);
+    for seed in 0..160 {
+        if let Some((shown, clean, hit)) = reached_for(seed, 0.12) {
+            assert!(!clean || shown >= 10, "seed {seed}: {shown} ticks of warning");
+            slipped += clean as u32;
+            tagged += hit as u32;
+        }
+        late += reached_for(seed, -1.0).is_some_and(|(_, _, hit)| hit) as u32;
+    }
+    assert!(slipped > 3 * tagged && slipped > 10, "slipped {slipped}, tagged {tagged}");
+    assert!(late > 10, "{late} touches land on a man who does nothing");
 }
 
 #[test]

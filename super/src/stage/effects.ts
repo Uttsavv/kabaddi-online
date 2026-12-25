@@ -206,7 +206,7 @@ export class Effects {
         break;
       }
       case 'phantom':
-        this.phantomOn = true;
+        this.phantomOn = actor?.raider === true;
         this.phantomFor = 0;
         this.ghosts.spawn(at, PHANTOM, 1.0, 1, true);
         this.ring(e.x, e.z, PHANTOM.main, 0.35, 7, 0.9, 0.7);
