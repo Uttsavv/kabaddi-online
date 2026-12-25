@@ -100,10 +100,14 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
     { id: 'hands-on-hips', name: 'Hands on hips', note: 'Waits off the mat.', scene: solo('bench', 5), clip: 'Akimbo_ID' },
     { id: 'hands-behind', name: 'Hands behind back', note: 'Waits off the mat.', scene: solo('bench', 5), clip: 'ArmsBehindBack_ID' },
   ],
+  watch: [
+    { id: 'watch', name: 'Watches', note: 'Stands easy while a team mate raids.', scene: solo('watch', 6) },
+    { id: 'stroll', name: 'Strolls', note: 'Follows the play across his own half.', scene: solo('watch', 5, true) },
+  ],
 };
 
 export const ACT_NAMES: Record<Act, string> = {
   move: 'Running', feint: 'Feint', strike: 'Touch and strike', dodge: 'Dodge', leap: 'Leap', struggle: 'Struggle', burst: 'Burst', windup: 'Tackle wind-up',
   tackle: 'Tackle', whiff: 'Missed tackle', hold: 'Hold', blown: 'Knocked off his feet', stagger: 'Stagger', down: 'On the mat', rise: 'Getting up', pinned: 'Pinned', awaken: 'Awaken',
-  celebrate: 'Celebrations', dejected: 'Defeat', ready: 'Ready', bench: 'Bench',
+  celebrate: 'Celebrations', dejected: 'Defeat', ready: 'Ready', bench: 'Bench', watch: 'Watching a team mate raid',
 };

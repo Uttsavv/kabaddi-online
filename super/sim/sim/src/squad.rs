@@ -16,7 +16,7 @@ fn after_miss(p: &Player) -> Plan {
 }
 
 impl World {
-    fn level(&self) -> &'static Level {
+    pub(crate) fn level(&self) -> &'static Level {
         shared().level(self.difficulty())
     }
 
@@ -61,7 +61,7 @@ impl World {
     }
 
     /// How good a moment this is for defender `i` to go.
-    fn chance_for(&self, i: usize, g: &Glimpse) -> f32 {
+    pub(crate) fn chance_for(&self, i: usize, g: &Glimpse) -> f32 {
         let p = &self.p[i];
         let person = T.person(p.temper);
         let gap = p.pos - g.pos;
@@ -79,15 +79,29 @@ impl World {
 }
 
 impl World {
+    /// The set-up the state of the match asks for. A raider who must score is made to come in deep; a side that
+    /// is behind near the end goes out to win the ball back early, and one that is ahead gives him nothing.
+    fn called_for(&self, side: usize) -> Option<Guard> {
+        let lead = self.score[side] as i32 - self.score[1 - side] as i32;
+        let late = self.config.mode == Mode::Match && self.raid_no + T.late_raids > self.raids();
+        match (self.do_or_die, late, lead) {
+            (true, ..) | (_, true, 4..) => Some(Guard::Deep),
+            (_, true, ..=-4) => Some(Guard::High),
+            _ => None,
+        }
+    }
+
     /// A different set-up from this side's last, once there are enough men to make one.
     pub(crate) fn next_guard(&mut self, side: usize) -> Squad {
+        let called = self.called_for(side);
         let last = self.guards[side];
         let full = TEAM - self.out_count[side] as usize >= 5 && self.raid_no > 2;
         let pick = (self.rng.unit() * 3.0) as usize;
         let guard = [Guard::Even, Guard::High, Guard::Deep, Guard::Loaded].into_iter().filter(|&g| g != last).nth(pick).filter(|_| full).unwrap_or_default();
+        let guard = called.unwrap_or(guard);
         self.guards[side] = guard;
         let thin = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
-        Squad { trigger: 0.35, guard, thin, ..Squad::default() }
+        Squad { trigger: 0.35, guard, thin, pairs: [NOBODY; TEAM], ..Squad::default() }
     }
 }
 
@@ -117,10 +131,14 @@ impl Squad {
 impl Sim {
     /// The bench's shared mind: spacing, and who goes when.
     pub(crate) fn squad_think(&mut self, dt: f32) {
-        if self.phase != Phase::Raid {
+        self.keep_hands(dt);
+        if !matches!(self.phase, Phase::Intro | Phase::Raid) {
             return;
         }
         self.assign_arc(dt);
+        if self.phase == Phase::Intro {
+            return;
+        }
         let level = self.level();
         let g = self.reckon(level.reaction_ticks, level);
         let hard = match self.difficulty() {
@@ -180,6 +198,16 @@ impl Sim {
     }
 
     fn call_play(&mut self, g: &Glimpse, level: &Level) {
+        let shut = (level.coordination + T.trap_chain * self.trapped(g)) * T.chain_play;
+        if (self.tags > 0 || g.pos.x > T.shallow)
+            && self.rng.chance(shut)
+            && let Some((i, j)) = self.best_pair(g)
+        {
+            self.send(i, Plan::Close, 0.0);
+            self.send(j, Plan::Close, 0.0);
+            self.rest_after_call(level);
+            return;
+        }
         let mut lead = None;
         let mut top = -1.0;
         for i in self.defenders() {
@@ -232,6 +260,10 @@ impl Sim {
                 }
             }
         }
+        self.rest_after_call(level);
+    }
+
+    fn rest_after_call(&mut self, level: &Level) {
         let gap = self.w.rng.range(level.gap[0], level.gap[1]) / (1.0 + T.anger * self.tags as f32);
         let squad = &mut self.w.squad;
         squad.heat = 0.0;
@@ -360,6 +392,7 @@ impl Sim {
             }
         }
         order[..n].sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        self.take_hands(&order[..n]);
         // Once he has touched someone the bag closes behind him, wherever he stands.
         let depth = ramp(at.x, 0.7, if self.tags > 0 { 1.8 } else { 2.9 });
         let half = lerp(1.05, 2.7, depth) * if n < 4 { 0.8 } else { 1.0 };
@@ -369,13 +402,23 @@ impl Sim {
         let hi = (up + (half - down) * 0.5).min(if up < half { up } else { 3.0 });
         let lo = -(down + (half - up) * 0.5).min(if down < half { down } else { 3.0 });
         let crowded = n > 3 && (hi - lo) / (n as f32 - 1.0) < 0.42;
+        // Partners stay within a hand of each other, and the space that saves goes between the pairs.
+        let pairs = (1..n).filter(|&k| self.partner(order[k].1) == Some(order[k - 1].1)).count();
+        let step = 2.0 / (n as f32 - 1.0).max(1.0);
+        let hand = (2.0 * T.chain_len / T.near_radius / (hi - lo).max(0.1)).min(step);
+        let loose = (2.0 - hand * pairs as f32) / (n as f32 - 1.0 - pairs as f32).max(1.0);
+        let (mut even, mut group) = (-1.0, 0);
         for (k, &(_, i)) in order[..n].iter().enumerate() {
-            self.p[i].brain.row = if crowded && k % 2 == 1 { T.row_gap } else { 0.0 };
+            if k > 0 {
+                let paired = self.partner(i) == Some(order[k - 1].1);
+                even += if paired { hand } else { loose };
+                group += !paired as usize;
+            }
+            self.p[i].brain.row = if crowded && group % 2 == 1 { T.row_gap } else { 0.0 };
             self.p[i].brain.post = self.squad.stance(START[spread(k, n)], k);
             self.p[i].brain.angle = if n == 1 {
                 (lo + hi) * 0.5
             } else {
-                let even = lerp(-1.0, 1.0, k as f32 / (n - 1) as f32);
                 let (guard, thin) = (self.squad.guard, self.squad.thin);
                 let share = if guard == Guard::Loaded { self.squad.load(even * thin) * thin } else { even };
                 lerp(lo, hi, (share + 1.0) * 0.5)
@@ -518,11 +561,17 @@ impl Sim {
         to = to.lerp(b.post + v2(0.0, g.pos.z * T.guard_slide) + sway, set);
         // Bunched men fall to one strike, so they keep an arm's length and a half between them.
         let spacing = T.spacing - 0.45 * set;
+        let partner = self.partner(i);
         for j in self.defenders() {
             let apart = me.pos - self.p[j].pos;
+            let spacing = if partner == Some(j) { T.chain_len - 0.1 } else { spacing };
             if j != i && self.p[j].active() && apart.len() < spacing {
                 to += apart.norm_or(v2(0.0, if i < j { -1.0 } else { 1.0 })) * ((spacing - apart.len()) * T.spacing_push);
             }
+        }
+        self.p[i].brain.place = to;
+        if let Some(j) = partner {
+            to = self.beside(i, j);
         }
         let line = self.side_line() - 0.45;
         to = v2(to.x.clamp(0.6, T.court.half_length - 0.45), to.z.clamp(-line, line));
@@ -531,7 +580,15 @@ impl Sim {
         let err = spot - me.pos;
         let creeping = hidden && !fleeing && dist > radius;
         let pace = if creeping { 0.6 } else { 1.0 };
-        let settled = !fleeing && err.len() < if b.settled { T.leave_spot } else { T.reach_spot };
+        let settled = !fleeing
+            && err.len()
+                < if !b.settled {
+                    T.reach_spot
+                } else if partner.is_some() {
+                    T.chain_leave
+                } else {
+                    T.leave_spot
+                };
         let want = if settled { V2::ZERO } else { (err * 1.5).clamp_len(pace) };
         let stick = b.stick + (want - b.stick).clamp_len(if fleeing || hunted { T.chase_shift } else { T.stalk_shift } * dt);
         let mood = 0.1 + 0.3 * b.nerve * ramp(dist, 4.2, 2.2) + if hidden { 0.18 * person.creep } else { 0.0 };
@@ -562,6 +619,15 @@ impl Sim {
             b.aim = v2(error, 0.0);
             b.cancel_at = if feint { me.act_span * spoil } else { 0.0 };
             return self.see_it_through(i, g, level);
+        }
+        if let Some(stick) = self.wall(i, g) {
+            let p = &mut self.p[i];
+            p.intent = toward(p.intent, 0.8, 2.6 * dt);
+            if p.brain.plan_t > T.close_time {
+                p.brain.plan = after_miss(&me);
+                p.brain.plan_t = 0.0;
+            }
+            return Input { stick, ..Input::default() };
         }
         let gap = g.pos - me.pos;
         let dist = gap.len();

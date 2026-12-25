@@ -177,18 +177,9 @@ impl Sim {
         w.seen[w.seen_at as usize] = g;
     }
 
-    fn teammate_act(&mut self, i: usize, dt: f32) {
-        let p = &mut self.p[i];
-        if p.act == Act::Bench {
-            return;
-        }
-        p.act_t += dt;
-        slide_to_rest(p, 20.0, dt);
-        p.pos += p.vel * dt;
-    }
-
     fn bodies(&mut self) {
         self.shove_apart();
+        self.chain_catch();
         self.stand_clear();
         self.stand_beside();
         self.make_room();
@@ -330,27 +321,32 @@ impl Sim {
         if let Some(i) = caught
             && self.phase == Phase::Raid
         {
-            let kind = self.choose_tackle(i);
-            let p = &mut self.p[i];
-            let waiting = p.act == Act::Move;
-            if waiting {
-                p.tackle = kind;
-            }
-            p.dir = p.facing();
-            p.vel = V2::ZERO;
-            p.live = true;
-            p.sham = false;
-            p.start(Act::Tackle, T.hold(kind).active, 0.0);
-            p.clasp = if waiting { T.walk_in_ticks } else { T.clasp_ticks };
-            if waiting {
-                let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: self.raider as i8, tackle: kind, pos: self.p[i].pos, ..Event::default() };
-                self.emit(e);
-            }
+            self.walk_into(i);
         } else if let Some(i) = brushed
             && self.phase == Phase::Raid
         {
             let limb = self.limb_for(i);
             self.tag(i, 0.15, limb);
+        }
+    }
+
+    /// The raider runs into defender `i`, who closes his arms on him.
+    pub(crate) fn walk_into(&mut self, i: usize) {
+        let kind = self.choose_tackle(i);
+        let p = &mut self.p[i];
+        let waiting = p.act == Act::Move;
+        if waiting {
+            p.tackle = kind;
+        }
+        p.dir = p.facing();
+        p.vel = V2::ZERO;
+        p.live = true;
+        p.sham = false;
+        p.start(Act::Tackle, T.hold(kind).active, 0.0);
+        p.clasp = if waiting { T.walk_in_ticks } else { T.clasp_ticks };
+        if waiting {
+            let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: self.raider as i8, tackle: kind, pos: self.p[i].pos, ..Event::default() };
+            self.emit(e);
         }
     }
 
@@ -372,6 +368,9 @@ fn latch(p: &mut Player, input: &Input, frozen: bool) {
     p.was_awaken = input.awaken;
 }
 
+/// The most two men move apart in one tick: a man who comes down from a leap on top of another eases him aside.
+const GIVE: f32 = 0.2;
+
 fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32) -> bool {
     let d = p[b].pos - p[a].pos;
     let l = d.len();
@@ -380,7 +379,7 @@ fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32) -> bool
         return false;
     }
     let n = d.norm_or(v2(1.0, 0.0));
-    let over = gap - l;
+    let over = (gap - l).min(GIVE);
     p[a].pos += n * (-over * share);
     p[b].pos += n * (over * (1.0 - share));
     let closing = (p[a].vel - p[b].vel).dot(n);

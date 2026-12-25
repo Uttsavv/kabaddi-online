@@ -362,5 +362,6 @@ function readPlayer(p: SimPlayer, d: Float32Array, at: number): void {
   p.evade = EVADE[d[at + P.evade]];
   p.temper = TEMPER[d[at + P.temper]];
   p.touched = d[at + P.touched] !== 0;
+  p.mate = d[at + P.mate];
   p.bit = d[at + P.bit] !== 0;
 }
