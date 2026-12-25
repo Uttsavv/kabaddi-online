@@ -23,7 +23,7 @@ def cover(b):
     X=sk['pos'][b]; N=sk['nrm'][b]; hit=np.full(len(X),9.); allw=np.zeros(len(X),bool)
     for p in PT:
         if not p['name'].startswith(('jersey','shorts','tights','knee','elbowp','wrist','sock','shoe')) or p['only'] and b not in p['only']: continue
-        c=p['pos'][b]; t=BVHTree.FromPolygons([Vector(v) for v in c],p['F'].tolist()); q=((X>c.min(0)-.01)&(X<c.max(0)+.01)).all(1); lim=.03 if p['name'] in('jersey','shorts') else .02
+        c=p['pos'][b]; t=BVHTree.FromPolygons([Vector(v) for v in c],p['F'].tolist()); q=((X>c.min(0)-.01)&(X<c.max(0)+.01)).all(1); lim=dict(jersey=.03,shorts=.06).get(p['name'],.02)
         for i in np.where(q)[0]:
             h=t.ray_cast(Vector(X[i]-N[i]*.012),Vector(N[i]),.012+lim)
             if h[0] is not None: hit[i]=min(hit[i],h[3]-.012); allw[i]|=not p['only']
@@ -35,7 +35,9 @@ def skinweights():
     """skin beneath the kit moves with the kit"""
     X=sk['pos'][REF]; c=[NAME[n] for n in('jersey','shorts','tightsL','tightsR')]; TP=np.concatenate([p['pos'][REF] for p in c]); TW=np.concatenate([p['W'] for p in c]); r=COV.astype(float)
     for _ in range(4): r=np.where(COV,.5*r+.5*spread(r),0)
-    W=sk['W'].copy(); t=ss(.35,.9,r[KS]); d,i=cKDTree(TP).query(X,k=6); t=t*(d[:,0]<.03); w=1/(d+.002); w/=w.sum(1,keepdims=True); W=W*(1-t[:,None])+(TW[i]*w[:,:,None]).sum(1)*t[:,None]; return W/W.sum(1,keepdims=True)
+    W=sk['W'].copy(); t=ss(.35,.9,r[KS]); side=lambda W:(lambda q:np.sign(q)*(np.abs(q)>.1))(sum(W[:,BI[n+'L']]-W[:,BI[n+'R']] for n in('thigh','thighTwist','calf'))); own,near=side(W),side(TW); d=np.zeros((len(X),6)); i=np.zeros((len(X),6),int)
+    for sg in(-1,0,1): I,J=own==sg,np.nonzero(near*sg>=0)[0]; d[I],q=cKDTree(TP[J]).query(X[I],k=6); i[I]=J[q] # thighs that touch keep to their own leg of the cloth
+    t=t*(d[:,0]<.03); w=1/(d+.002); w/=w.sum(1,keepdims=True); W=W*(1-t[:,None])+(TW[i]*w[:,:,None]).sum(1)*t[:,None]; return W/W.sum(1,keepdims=True)
 WSK=skinweights()
 def rim(p,f,use):
     """the edge of the cloth turned inward, so hems show thickness"""
@@ -78,7 +80,7 @@ for b in BUILDN:
     lp=D['H']['eyeL']; P=B[b]['X'][lp]; mv=D['parts'][[p['name'] for p in PT].index('lidL')]['morph'][0][:len(lp)]*B[b]['k']; mid=np.abs(P[:,0]-P[:,0].mean())<.006; up=P[:,1]>P[:,1].mean(); gap=P[mid&up,1].mean()-P[mid&~up,1].mean(); close=mv[mid&~up,1].mean()-mv[mid&up,1].mean()
     g=lambda n:float(J[BI[n],1]); T=g('neck')-g('hips'); s=r['height']/1.83
     h=HR[b,0]['V']; Z=B[b]['J'][BI['head'],2]-.06*r['height']/1.83; h=h[(h[:,2]<Z)&(np.abs(h[:,0])<.05)] if len(h) else h
-    meta['builds'].append(dict(name=b,nape=round(float(h[:,1].min()),4) if len(h) else 0,height=r['height'],scale=round(float(B[b]['k']),5),blink=round(float(np.clip(gap/close*1.16,.7,1.7)),3),rest=[round(float(x),5) for x in J.ravel()],label=[round(v,4) for v in(g('hips')+T*.600,.400*s,g('upperArmL')-.123*s,.290*s)],shorts=[round(v,4) for v in(-.112*s,g('thighL')-.103*s,.087*s)],curl=float(r['cut'] in('curls','wave')),eyes=[[round(float(v),5) for v in D['eyeC'][b][q][0]] for q in 'LR'],tint=[round(float(v),4) for v in np.array(r['tone'])/TONE],hair=[.0245,.0177,.0138],iris=EYE.get(b,[.050,.026,.016]),shoe=[round(float(((v+.055)/1.055)**2.4 if v>.04 else v/12.92),4) for v in r['shoe']],lids=.04,lods=POS[b])); print(b,'blink',meta['builds'][-1]['blink'],'gap mm',round(1000*gap,1),'close',round(1000*close,1))
+    meta['builds'].append(dict(name=b,nape=round(float(h[:,1].min()),4) if len(h) else 0,height=r['height'],scale=round(float(B[b]['k']),5),blink=round(float(np.clip(gap/close*1.16,.7,1.7)),3),rest=[round(float(x),5) for x in J.ravel()],label=[round(v,4) for v in(g('hips')+T*.600,.400*s,g('upperArmL')-.098*s,.190*s)],shorts=[round(v,4) for v in(-.112*s,g('thighL')-.103*s,.087*s)],curl=float(r['cut'] in('curls','wave')),eyes=[[round(float(v),5) for v in D['eyeC'][b][q][0]] for q in 'LR'],tint=[round(float(v),4) for v in np.array(r['tone'])/TONE],hair=[.036,.029,.026],iris=EYE.get(b,[.050,.026,.016]),shoe=[round(float(((v+.055)/1.055)**2.4 if v>.04 else v/12.92),4) for v in r['shoe']],lids=.04,lods=POS[b])); print(b,'blink',meta['builds'][-1]['blink'],'gap mm',round(1000*gap,1),'close',round(1000*close,1))
 from fontTools.ttLib import TTFont; from PIL import ImageDraw,ImageFont
 FT=O+'archivo.ttf'; f=TTFont(REPO+'/node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'); f.flavor=None; f.save(FT)
 CH='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-. '; cw,ch=96,112; ft=ImageFont.truetype(FT,104); ft.set_variation_by_axes([850,88] if ft.get_variation_axes()[0]['name'] in(b'Weight','Weight') else [88,850])

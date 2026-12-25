@@ -32,7 +32,7 @@ def dens(x,kn,wt):
 # ---------------------------------------------------------------- skin
 fj=f_jersey(relax(XR,10)); fs_=f_shorts(relax(XR,12))
 sockY=j('footL')[1]+.150
-hide=(fj>.030)|(fs_>.030)|((XR[:,1]<j('thighL')[1]-.12)&(XR[:,1]>j('thighL')[1]-.258)&(np.abs(XR[:,0])<.3))|(XR[:,1]<sockY-.02)
+hide=(fj>.030)|(fs_>.030)|((XR[:,1]<j('thighL')[1]-.12)&(XR[:,1]>j('thighL')[1]-.290)&(np.abs(XR[:,0])<.3))|(XR[:,1]<sockY-.02)
 fill=np.zeros(len(TF),bool)
 for k in H: fill[H[k][0]]=True
 keep=~fill&~hide[F0].all(1); keep&=~((XR[F0][:,:,1]<sockY-.02).all(1))
@@ -56,16 +56,16 @@ used=np.unique(Fk); rm=-np.ones(len(T0),int); rm[used]=np.arange(len(used)); sv=
 hs={b:B[b]['k']*B[b]['hs'] for b in BUILDN}
 skN={b:vnorm(B[b]['X'],F0) for b in BUILDN}
 ALL=tuple(BUILDN); pick=lambda t:tuple(t.split())
-PADS=dict(kneepad=(pick('arjun dev sanjay manoj vivek aman imran tej lakshay harsh'),pick('dev sanjay rohit vivek yash imran tej omkar harsh')),elbowpad=(pick('dev imran'),pick('tej')))
+PADS=dict(kneepad=(pick('arjun dev sanjay manoj rohit vivek aman imran tej lakshay harsh omkar'),pick('arjun dev sanjay manoj vivek yash imran tej omkar harsh aman lakshay')),elbowpad=(pick('dev imran'),pick('tej')))
 def padded(b):
     """the joint drawn in toward its own axis under a pad, so it stays inside however far it bends"""
     X=B[b]["X"]; Jb=B[b]["J"]; out=np.zeros((N0,3))
     for side,sg in((0,1),(1,-1)):
         mine=XR[:,0]*sg>0
-        if b in PADS['kneepad'][side]: w=.58*mine*(np.abs(XR[:,0])<.3)*ss(.076,.054,np.abs(XR[:,1]-j('calfL')[1]-.004)); out+=w[:,None]*(Jb[BI['calf'+'LR'[side]]]-X)*[1,0,1]
-        if b in PADS['elbowpad'][side]: w=.68*mine*ss(.072,.050,np.abs(XR[:,0]*sg-j('foreArmL')[0])); out+=w[:,None]*(Jb[BI['foreArm'+'LR'[side]]]-X)*[0,1,1]
+        if b in PADS['kneepad'][side]: w=.45*mine*(np.abs(XR[:,0])<.3)*ss(.120,.096,np.abs(XR[:,1]-j('calfL')[1]+.012)); out+=w[:,None]*(Jb[BI['calf'+'LR'[side]]]-X)*[1,0,1]
+        if b in PADS['elbowpad'][side]: w=.68*mine*ss(.085,.062,np.abs(XR[:,0]*sg-j('foreArmL')[0])); out+=w[:,None]*(Jb[BI['foreArm'+'LR'[side]]]-X)*[0,1,1]
     return out
-tuck=.007*ss(j('thighL')[1]-.282,j('thighL')[1]-.262,XR[:,1])*(XR[:,1]<j('thighL')[1])*(np.abs(XR[:,0])<.3) # the compression layer presses the thigh in, so the thigh stays under it in a deep crouch
+tuck=.007*ss(j('thighL')[1]-.314,j('thighL')[1]-.294,XR[:,1])*(XR[:,1]<j('thighL')[1])*(np.abs(XR[:,0])<.3) # the compression layer presses the thigh in, so the thigh stays under it in a deep crouch
 part('skin','skin','head',rm[Fk],uv[used],{b:(B[b]['X']-skN[b]*tuck[:,None]+padded(b))[sv] for b in BUILDN},WS[sv],morph=MORPH[:,sv],nrm={b:skN[b][sv] for b in BUILDN})
 parts[-1]['vpage']=page[used]; parts[-1]['src']=used
 # ---------------------------------------------------------------- eyes, lids, mouth
@@ -125,6 +125,7 @@ part('teeth','mouth','gear',np.concatenate([q(0),q(30)]),tuv,tp,np.concatenate([
 leg=lambda q:WS[:,[BI[n+q] for n in('thigh','calf','foot')]].sum(1)
 own=np.where(leg('L')+leg('R')>.02,leg('L')-leg('R'),XR[:,0]) # touching thighs overlap at the middle, so a side is told by the bones
 src=[]
+LONG,SLIM,INNER,FOLDS,LOOSE,NIP,WAIST=.022,.10,.12,.45,.003,.07,j('thighL')[1]+.135 # how much longer the legs of the shorts are than they fell, how much closer, and closer still where the thighs meet, and how far and where the shirt is taken in
 def under(Q,ok,body=None):
     """weights of the body right under each point, since smoothing a rim slides it along the limb"""
     from scipy.spatial import cKDTree
@@ -146,20 +147,40 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
         knot=ss(.10,.05,np.linalg.norm(np.abs(m.C@XR)-[j('upperArmL')[0]+.01,j('upperArmL')[1]+.01,j('upperArmL')[2]+.05],axis=1))[:,None]
         for _ in range(60): fell=fell+.5*knot*(A@fell-fell)
     ge={b:ge[b]+fell*BY[b]['height']/BY[REF]['height'] for b in BUILDN}
+    if nme=='shorts': # the legs come down to the hand's breadth over the knee, straight, along the thigh
+        down=ss(HEM,LEG,y); limb=WS[:,[BI[n+S] for n in('thigh','thighTwist','calf','foot') for S in 'LR']].sum(1)
+        for b in BUILDN:
+            X=stand(B[b]['X'],WS,b); k=B[b]['k']/B[REF]['k']; low=ge[b][:,1]-LONG*k*down
+            for sg in(1,-1):
+                h=x*sg>0; y0,y1=ge[b][:,1].min()-LONG*k,ge[b][:,1].min()+.06; L=X[(own*sg>0)&(limb>.5)&(X[:,1]>y0)&(X[:,1]<y1)]; rows=np.linspace(y0+.01,y1-.01,12)
+                mid=np.array([(q.max(0)+q.min(0))/2 for q in(L[np.abs(L[:,1]-r)<.012][:,[0,2]] for r in rows)]); fit=np.polyfit(rows,mid,1); c=lambda q:q[:,None]*fit[0]+fit[1]
+                at=ge[b][h]; o=(at[:,[0,2]]-c(at[:,1])); ge[b]=ge[b].copy(); ge[b][h]=np.column_stack([(c(low[h])+o*np.column_stack([1-down[h]*(SLIM+INNER*ss(0,.10,-o[:,0]*sg)),1-SLIM*down[h]])),low[h]])[:,[0,2,1]]
+        for _ in range(10): ge={b:q+.5*np.outer(down,[1,0,1])*(A@q-q) for b,q in ge.items()}
+        for sg in(1,-1): h=x*sg>0; t=(down[h]*ss(.02,.05,np.abs(x[h])))[:,None]; Wg[h]=under(ge[REF][h],own*sg>0,stand(XR,WS,REF))*t+Wg[h]*(1-t)
+        for _ in range(12): Wg=.5*Wg+.5*(A@Wg)
+        Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
+    else: # the folds it fell in stand proud of the smooth cloth, and it is cut to the waist
+        low=ss(j('upperArmL')[1]-.02,j('upperArmL')[1]-.16,y)*ss(.24,.20,np.abs(x))
+        for b in BUILDN:
+            flat=ge[b]
+            for _ in range(60): flat=.5*flat+.5*(A@flat)
+            ge[b]=ge[b]+((ge[b]-flat)*FOLDS+vnorm(flat,m.F)*LOOSE)*low[:,None]
+        nip=1-NIP*np.exp(-((y-WAIST)/.075)**2)*ss(.24,.20,np.abs(x)); ge={b:q*np.column_stack([nip,np.ones_like(nip),np.ones_like(nip)]) for b,q in ge.items()}
     for b in BUILDN:
         ge[b]=smooth_rim(pushout(ge[b],m.F,stand(B[b]['X'],WS,b),F0,.0085 if nme=='shorts' else .003,sm=1),m.F,25,2)
         if nme=='jersey': low=ss(TOP+.04,TOP,y)[:,None]; ge[b]=ge[b]+(pushout(ge[b],m.F,*worn[b],.006,sm=1)-ge[b])*low
     if nme=='shorts': worn={b:(ge[b],m.F) for b in BUILDN}
-    if nme=='shorts': tuck=ss(HEM+.012,HEM+.045,y); ge={b:q-vnorm(q,m.F)*(.007*tuck)[:,None] for b,q in ge.items()}; shapes=shapes*(1-tuck)[None,:,None] # what the shirt hides stays clear of it
+    if nme=='shorts': tuck=ss(HEM+.012,HEM+.045,y); ge={b:q-vnorm(q,m.F)*(.014*tuck)[:,None] for b,q in ge.items()}; shapes=shapes*(1-tuck)[None,:,None] # what the shirt hides stays clear of it
     ge={b:stand(ge[b],Wg,b,True) for b in BUILDN}
     if nme=='jersey': near=ss(.13,.17,np.abs(x))[:,None]; ge={b:q+(iron(q,m.F)-q)*near for b,q in ge.items()}
-    ge={b:smooth_rim(q,m.F,12,1) for b,q in ge.items()}; src.insert(0,(nme,m.F,ge,Wg,m.lab,shapes))
-Fa=np.concatenate([src[0][1],src[1][1]+len(src[0][3])]); Xa=np.concatenate([q[2][REF] for q in src]); la=np.concatenate([src[0][4],src[1][4]+2])
+    ge={b:smooth_rim(q,m.F,12,1) for b,q in ge.items()}
+    src.insert(0,(nme,m.F,ge,Wg,m.lab,shapes))
+Fa=np.concatenate([src[0][1],src[1][1]+len(src[0][3])]); Xa=np.concatenate([q[2][REF]+np.outer(down,[0,LONG,0]) if q[0]=='shorts' else q[2][REF] for q in src]); la=np.concatenate([src[0][4],src[1][4]+2])
 uvc=unwrap(Xa,Fa,la); np.save(O+'uvkit.npy',uvc)
 nj=len(src[0][1])
 for (nme,F,pos,Wg,lab,shapes),u in zip(src,(uvc[:nj],uvc[nj:])):
     Fs,U,s=split_uv(F,u,None); y=pos[REF][:,1]; up_=y-HEM
-    fl=.3*ss(.20,.0,up_) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,LEG,y)*ss(HEM+.01,HEM-.04,y)
+    fl=.3*ss(.20,.0,up_) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,LEG-LONG,y)*ss(HEM+.01,HEM-.04,y)
     part(nme,'cloth','kit',Fs,U,{b:p[s] for b,p in pos.items()},Wg[s],flex=fl[s]); parts[-1]['drape']=shapes[:,s]; parts[-1]['under']=np.maximum(ss(HEM-.075,HEM-.015,y)[s],.03)*(nme=='shorts')
 # ---------------------------------------------------------------- pads, socks, shoes, bands (left built, right mirrored)
 gF=[];gU=[]
@@ -173,18 +194,18 @@ lim=lambda X:np.minimum(X[:,0]-.0,.25-X[:,0]);
 def seam2(axis,c):
     return (lambda X:X[:,2]-c)
 def foff(name,X,N):
-    if name=='kneepad': f=ss(-.1,.75,N[:,2]); q=np.abs(X[:,1]-kn[1])/.075; return .006+.0070*f*ss(1.02,.72,q)*(1-.35*np.exp(-((X[:,1]-kn[1])/.018)**2*0))
-    if name=='elbowpad': f=ss(-.1,-.75,N[:,2]); q=np.abs(X[:,0]-el[0])/.068; return .0035+.006*f*ss(1.02,.7,q)
+    if name=='kneepad': f=ss(-.1,.75,N[:,2]); q=np.abs(X[:,1]-kn[1])/.075; return .0036+.0055*f*ss(1.0,.5,q)
+    if name=='elbowpad': f=ss(-.1,-.75,N[:,2]); q=np.abs(X[:,0]-el[0])/.068; return .0034+.0045*f*ss(1.0,.5,q)
     if name=='wrist': return .0035+0*X[:,0]
     if name=='sock': return .0028+0*X[:,0]
     if name=='tights': return .0010+.0036*ss(hipY-.155,hipY-.182,X[:,1])
 hipY=j('thighL')[1]
 # name, field, smoothing, subdivision, seam, wearers on the left and on the right
-GEAR=[('kneepad',lambda X:np.minimum(.078-np.abs(X[:,1]-kn[1]-.004),lim(X)+.02),12,1,seam2(0,kn[2]-.005),*PADS['kneepad']),
- ('elbowpad',lambda X:.070-np.abs(X[:,0]-el[0]),10,1,seam2(0,el[2]),*PADS['elbowpad']),
+GEAR=[('kneepad',lambda X:np.minimum(.125-np.abs(X[:,1]-kn[1]+.012),lim(X)+.02),12,1,seam2(0,kn[2]-.005),*PADS['kneepad']),
+ ('elbowpad',lambda X:.088-np.abs(X[:,0]-el[0]),10,1,seam2(0,el[2]),*PADS['elbowpad']),
  ('wrist',lambda X:.034-np.abs(X[:,0]-(wr[0]-.052)),8,1,seam2(0,wr[2]),ALL,ALL),
  ('sock',lambda X:np.minimum(np.minimum(sockY-X[:,1],X[:,1]-(an_[1]-.024)),lim(X)+.02),10,1,seam2(0,an_[2]-.01),ALL,ALL),
- ('tights',lambda X:np.minimum(np.minimum(X[:,1]-(hipY-.268),hipY-.150-X[:,1]),lim(X)+.02),10,1,seam2(0,kn[2]-.01),ALL,ALL)]
+ ('tights',lambda X:np.minimum(np.minimum(X[:,1]-(hipY-.300),hipY-.150-X[:,1]),lim(X)+.02),10,1,seam2(0,kn[2]-.01),ALL,ALL)]
 glist=[]
 for name,f,it,sub,cut,onL,onR in GEAR:
     m=band(f,it,sub,None,cut); pos={}
@@ -214,7 +235,7 @@ for (name,m,pos,only) in glist:
         W_=under(pos[sd,REF],own*(1 if sd=='L' else -1)>0); W_=np.maximum(W_-np.sort(W_,1)[:,-5:-4],0); W_=(W_/W_.sum(1,keepdims=True))[s]
         part(name+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_,only=only[sd] if only[sd]!=ALL else None)
 for p in parts:
-    if p['name'].startswith('tights'): p['under']=.6*ss(LEG-.006,LEG+.012,p['pos'][REF][:,1])
+    if p['name'].startswith('tights'): p['under']=.6*ss(LEG-LONG-.006,LEG-LONG+.012,p['pos'][REF][:,1])
     elif p['name'].startswith(('kneepad','elbowpad')): p['under']=np.ones(len(p['uv']))
 pickle.dump(dict(parts=parts,eyeC=eyeC,rects=gear_rect,H={k:v[1] for k,v in H.items()},expr=list(EXPR)),open(O+'parts.pkl','wb'))
 for p in parts: print(p['name'],'tris',len(p['F']),'verts',len(p['uv']))

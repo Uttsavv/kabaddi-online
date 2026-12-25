@@ -59,7 +59,7 @@ const v1 = new Float64Array(3);
 const out2 = new Float64Array(2);
 const TIPTOE = 0.8;
 /** Metres between two feet that pass each other. */
-const PASSING = 0.12;
+const PASSING = 0.17;
 /** Metres a foot comes up before it moves along. */
 const PEEL = 0.013;
 /** The least an ankle keeps from the hip, in leg lengths. */
@@ -70,6 +70,12 @@ const CURLS = 0.12;
 const KICK = 0.5;
 /** How firmly a body follows the simulation, the most it can speed up in metres a second squared, and the furthest it may trail. */
 const PULL = 17, THRUST = 24, TRAILS = 0.12;
+/** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
+const BRACE = 0.013, WIDEST = 0.24, SINKS = 0.08;
+/** The share of a lean away from where he faces that he allows himself. */
+const TIPS = 0.35;
+/** Hip height, for a man of standard size, below which he could not spring. */
+const SPRUNG = 0.67;
 const warped = new Float64Array(2);
 const match: Match = { frame: -1, mirror: 0, cost: 0 };
 const query = new Float32Array(DIMS);
@@ -903,6 +909,10 @@ export class Actor {
     const run = speed / 7;
     let gx = clamp(this.ax * 0.011, -0.3, 0.3) * free, gz = clamp(this.az * 0.011, -0.3, 0.3) * free;
     if (act === 'move' && speed > 2) { gx += (p.vx / 7) * 0.11 * run; gz += (p.vz / 7) * 0.11 * run; }
+    const back = Math.min(0, gx * Math.sin(this.theta) + gz * Math.cos(this.theta)) * (1 - TIPS);
+    gx -= back * Math.sin(this.theta); gz -= back * Math.cos(this.theta);
+    const push = Math.hypot(this.ax, this.az), braced = STEPS.has(act) ? (Math.min(BRACE * push, WIDEST) / (push || 1)) * free : 0, bk = jumped ? 1 : damp(0.04, dt);
+    this.brace[0] -= (this.ax * braced + this.brace[0]) * bk; this.brace[1] -= (this.az * braced + this.brace[1]) * bk;
     this.leanX += (gx - this.leanX) * lk; this.leanZ += (gz - this.leanZ) * lk;
 
     let hx = this.x + this.nowHips[0], hy = this.nowHips[1], hz = this.z + this.nowHips[2];
@@ -910,7 +920,8 @@ export class Actor {
     b.fk(this.now, hx, hy, hz);
     this.lean(p, dt, jumped);
 
-    const drop = (this.coil * 0.11 * (this.clip.act === 'loco' || act === 'burst' ? 1 : 0.9) + 0.16 * this.stretch) * b.scale;
+    const sinks = this.coil * 0.11 * (this.clip.act === 'loco' || act === 'burst' ? 1 : 0.9) + SINKS * smooth(Math.hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
+    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.stretch) * b.scale;
     if (lean > 1e-4 || drop > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -1349,6 +1360,7 @@ export class Actor {
       const rx = x * c + z * s, rz = z * c - x * s, along = (rx * ux + rz * uz) * (this.stride - 1) * smooth(speed, 0.03, 0.25);
       warped[0] = rx + ux * along; warped[1] = rz + uz * along;
       const wide = this.coil * 0.16 * (this.clip.act === 'loco' ? 1 : 0);
+      warped[0] += this.brace[0]; warped[1] += this.brace[1];
       if (wide > 0.001) { const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), w = (warped[0] * lx + warped[1] * lz) * wide; warped[0] += lx * w; warped[1] += lz * w; }
     };
     let clear = Infinity;
@@ -1463,6 +1475,8 @@ export class Actor {
     if (this.lift > 0) b.shift(0, JOINTS, 0, this.lift, 0);
   }
   private lift = 0;
+  /** Metres the feet go out against a change of speed. */
+  private readonly brace = new Float64Array(2);
   private twist = 0;
   private dip = 0;
   private seenTick = 0;

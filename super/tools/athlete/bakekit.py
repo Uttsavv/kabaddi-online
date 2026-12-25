@@ -33,12 +33,26 @@ if __name__=='__main__':
     def slashes(cx,cy,h,sg=1): u,v=(x-cx)*sg,(y-cy); return np.maximum(*[aa(.0021-np.abs(u-q-.35*v))*aa(h/2-np.abs(v)) for q in(-.0042,.0042)])
     yt,yb=neck[1]+.004,arm[1]-.085; t=np.clip((yt-y)/(yt-yb),0,1); rag=aa(.0015-np.abs(ax-(.072+.086*t**.75))*.85)*(y>yb)*(y<yt-.004)*jer
     INK=np.array([.016,.018,.026]); PALE=np.array([.76,.75,.72])
+    SPONSOR=dict(ember='VAYUKA',volt='DHRUVA'); SLEEVE=dict(ember=np.array([.020,.019,.024]),volt=np.array([.012,.030,.115]))
+    def words(text,cx,cy,cap,sleeve_=False):
+        """printed lettering, `cap` metres tall, across the chest or round the outside of the sleeves"""
+        from fontTools.ttLib import TTFont; from PIL import ImageDraw,ImageFont
+        ft=TTFont(REPO+'/node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'); ft.flavor=None; ft.save(O+'archivo.ttf'); face=ImageFont.truetype(O+'archivo.ttf',256); face.set_variation_by_axes([850,112])
+        l,t_,r_,b_=face.getbbox(text,anchor='ls'); im=Image.new('L',(r_-l+16,b_-t_+16)); ImageDraw.Draw(im).text((8-l,8-t_),text,font=face,fill=255,anchor='ls'); a=np.asarray(im)/255.; k=(b_-t_)/cap
+        u,v=((z-.0)*np.sign(-x),y-arm[1]-.045) if sleeve_ else (x-cx,y-cy); near=(np.abs(ax-cx)<.03) if sleeve_ else True
+        if sleeve_: u,v=(z-j('foreArmL')[2])*-np.sign(x),(cx-ax)
+        from scipy.ndimage import map_coordinates
+        return map_coordinates(gaussian_filter(a,2),[a.shape[0]/2-v*k,a.shape[1]/2+u*k],order=1,cval=0)*near*(1 if not sleeve_ else (N[...,1]>-.2))
     for team,(main,trim,sh,line,ac) in dict(ember=((.86,.215,.030),INK,INK*1.15,INK,(.90,.22,.03)),volt=((.040,.19,.66),PALE,PALE,PALE,(.05,.21,.70))).items():
         main,ac=np.array(main),np.array(ac); ember=team=='ember'
         tone=.028*np.sign(np.sin((y+.55*ax)*2*np.pi/.030))*ss(arm[1]-.02,arm[1]-.12,y)*ss(hem,hem+.05,y); col=main*np.exp(tone)[...,None]*np.ones((S,S,1))
         panel=ss(.0,.03,.055+.10*(y-1.1)-np.abs(z-.03))*ss(.10,.13,ax)*ss(arm[1]-.07,arm[1]-.10,y); col=mix(col,panel*.55,main*.50)
-        col=mix(col,rag,line)
-        for q in(.082,.104): col=mix(col,aa(.0056-np.abs(ax-arm[0]-q))*jer,trim)
+        shard=np.zeros_like(x) # the printed pattern: blades that climb from the hem and thin out toward the chest
+        for q,(sl,st,w_) in enumerate(((.62,.071,.020),(-.55,.083,.017),(1.3,.109,.013))): shard=np.maximum(shard,aa(w_*np.clip((arm[1]-.10-y)/(arm[1]-.10-hem),0,1)-np.abs((x+sl*y+.017*q)%st-st/2),.0012)*(.55+.2*q))
+        col=mix(col,shard*.42*(1-panel),main*.42)
+        sleeve=aa(ax-(.072+.086*t**.75),.0012)*(y>yb-.03)*jer; sleeve=np.maximum(sleeve,(ax>arm[0]+.01)*jer); col=mix(col,sleeve,SLEEVE[team]); col=mix(col,rag,PALE if not ember else np.array([.95,.45,.05]))
+        for q,w_ in((.088,.0045),(.100,.0020)): col=mix(col,aa(w_-np.abs(ax-arm[0]-q))*jer,np.array([.95,.40,.04]) if ember else PALE)
+        col=mix(col,words(SPONSOR[team],0,arm[1]-.232,.032)*jer*fr,PALE); col=mix(col,words(SPONSOR[team],arm[0]+.055,0,.011,sleeve_=True)*jer,PALE)
         cuff=(ax>arm[0]+.05)*jer; col=mix(col,cuff*aa(.0125-hd),trim); col=mix(col,cuff*aa(.0016-np.abs(hd-.0090)),PALE if ember else main); col=mix(col,(ax<arm[0]+.02)*(y<hem+.08)*jer*aa(.0012-np.abs(hd-.016)),main*.55); collar=(ax<.12)*(y>arm[1]-.07)*jer; col=mix(col,collar*aa(.0130-hd),trim); col=mix(col,collar*aa(.0016-np.abs(hd-.0095)),PALE if ember else main)
         cy=arm[1]-.032; r_,i_,c_=shield(.078,cy,.052); col=mix(col,r_*jer,PALE); col=mix(col,i_*jer,INK); col=mix(col,i_*c_*jer,ac*1.05); col=mix(col,slashes(-.078,cy,.022)*jer*fr,INK if ember else PALE)
         # shorts
@@ -61,11 +75,12 @@ if __name__=='__main__':
     # -------------------------------------------------- gear
     names=['kneepadL','elbowpadL','wristL','sockL','shoeL','tightsL']; o=comp(names); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; col=np.full((S,S,3),.02); mask=np.zeros((S,S)); rough=np.full((S,S),.7); bump=np.zeros((S,S)); aa=lambda d,w=.0008:np.clip(.5+d/(2*w),0,1)
     knit=lambda t:.00016*np.sin(t*2*np.pi/.0021)
-    k=idd==0; f=ss(.05,.5,N[...,2])*ss(.066,.052,np.abs(y-kn_y)) if (kn_y:=j('calfL')[1]+.002) else 0; q=np.abs(((y-kn_y)/.026+.5)%1-.5); tubes=.0032*np.sqrt(np.clip(1-(q*2)**2.5,0,1))*f; bump=np.where(k,tubes+knit(y)*(1-f)*1.4,bump); col=np.where(k[...,None],np.array([.022,.023,.027])*(1-.0*f[...,None])+np.array([.012,.012,.015])*f[...,None],col); str_=aa(.0055-np.abs(np.abs(y-kn_y)-.069)); mask=np.where(k,np.maximum(str_,aa((.0045-np.abs(q-.5)*.026))*f*0),mask); rough=np.where(k,.74-.16*f,rough)
-    k=idd==1; ex=j('foreArmL')[0]; f=ss(.05,.5,-N[...,2])*ss(.056,.044,np.abs(x-ex)); q=np.abs(((x-ex)/.024+.5)%1-.5); bump=np.where(k,.0026*np.sqrt(np.clip(1-(q*2)**2.5,0,1))*f+knit(x)*(1-f)*1.4,bump); col=np.where(k[...,None],np.array([.022,.023,.027])+np.array([.012,.012,.015])*f[...,None],col); mask=np.where(k,aa(.005-np.abs(np.abs(x-ex)-.060)),mask); rough=np.where(k,.72-.14*f,rough)
+    SLATE=np.array([.066,.074,.098]); heather=np.exp(.16*fbm(P*[1,.25,1],260,2,12))[...,None]
+    k=idd==0; at_=y-j('calfL')[1]; f=ss(.0,.55,N[...,2])*ss(.074,.058,np.abs(at_)); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0011*f-.0007*ring+knit(y)*1.5,bump); col=np.where(k[...,None],SLATE*heather*(1-.20*f-.18*ring)[...,None],col); rib=aa(.010-hd); col=np.where(k[...,None],col*(1-.25*rib)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
+    k=idd==1; f=ss(.0,.55,-N[...,2])*ss(.058,.044,np.abs(x-j('foreArmL')[0])); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0010*f-.0006*ring+knit(x)*1.5,bump); col=np.where(k[...,None],SLATE*heather*(1-.20*f-.18*ring)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
     k=idd==2; w=(x-(j('handL')[0]-.052)); bump=np.where(k,knit(w)*2.4,bump); col=np.where(k[...,None],np.array([.66,.66,.64]),col); col=mix(col,k*aa(.0030-np.abs(w-.014)),INK); rough=np.where(k,.85,rough)
-    k=idd==3; sk=j('footL')[1]+.150; bump=np.where(k,knit(np.arctan2(x-j('footL')[0],z)*.035)*2.0+.0009*(y>sk-.022),bump); ring=aa(.0085-np.abs(y-sk+.010))+aa(.004-np.abs(y-sk+.033)); col=np.where(k[...,None],INK*1.3+ring[...,None]*.70,col)
-    mask=np.where(k,ring,mask); rough=np.where(k,.86,rough)
+    k=idd==3; sk=j('footL')[1]+.150; bump=np.where(k,knit(np.arctan2(x-j('footL')[0],z)*.035)*2.0+.0009*(y>sk-.022),bump); ring=aa(.0085-np.abs(y-sk+.010))+aa(.004-np.abs(y-sk+.033)); col=np.where(k[...,None],np.array([.66,.66,.65]),col)
+    mask=np.where(k,0*ring,mask); rough=np.where(k,.86,rough)
     k=idd==4; shoe_=np.load(O+'shoe.npz'); at=lambda n:shoe_[n][np.clip(((yy_-TILE[1])/TILE[2]*2048).astype(int),0,2047),np.clip(((xx_-TILE[0])/TILE[2]*2048).astype(int),0,2047)]/255.; yy_,xx_=(np.mgrid[0:S,0:S]+.5)/S; beach,street,orm=at('diffuseBeach')**2.2,at('diffuseStreet')**2.2,at('occlusionRougnessMetalness')
     pink=ss(.03,.09,beach[...,0]-beach[...,2]); dark_=ss(.30,.12,street.mean(2)); red_=ss(.12,.3,street[...,0]-street[...,1]); knit_=np.maximum(np.clip(pink*dark_*(1-red_),0,1),ss(.4,.6,o['par'][...,2])); black=np.clip(dark_*(1-pink)*(1-red_),0,1)*(1-knit_); black=np.maximum(black,ss(.4,.6,o['par'][...,3])); red_=red_*(1-knit_)*(1-black); grain=np.clip(beach[...,0]/.42,.5,1.4)
     c=np.array([.70,.70,.68])*np.clip(street.mean(2)/.75,.4,1.05)[...,None]; c=mix(c,knit_,np.array([.55,.55,.55])*grain[...,None]); c=mix(c,black,np.array([.030,.031,.036])); c=mix(c,red_,np.array([.62,.62,.60]))

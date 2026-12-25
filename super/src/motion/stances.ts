@@ -19,7 +19,7 @@ export interface Stance {
 
 /** How each kind of man waits, his own way and not a neighbour's. */
 export const STANCES: readonly Stance[] = [
-  { temper: 'locked', turns: { hips: [3, 0, 0], spine1: [-2, 0, 0], thighL: [-13, 7, 9], calfL: [16, 0, 0], thighR: [-10, -7, -9], calfR: [13, 0, 0] }, out: [14, 14], hands: ['hang', 'hang'], fist: 0.8 },
+  { temper: 'locked', turns: { hips: [3, 0, 0], spine1: [-2, 0, 0], thighL: [-7, 7, 9], calfL: [8, 0, 0], thighR: [-5, -7, -9], calfR: [6, 0, 0] }, out: [14, 14], hands: ['hang', 'hang'], fist: 0.8 },
   { temper: 'locked', turns: { hips: [34, 0, 0], spine1: [2, 0, 0], chest: [-6, 0, 0], neck: [-16, 0, 0], thighL: [-70, 14, 12], calfL: [56, 0, 0], thighR: [-66, -14, -12], calfR: [52, 0, 0] }, out: [16, 16], hands: ['thigh', 'thigh'], fist: 0.25 },
   { temper: 'serious', turns: { hips: [0, 4, 0], thighL: [-3, 4, 6], calfL: [5, 0, 0], thighR: [-4, -4, -6], calfR: [6, 0, 0] }, out: [12, 12], hands: ['under', 'fold'], fist: 0.3 },
   { temper: 'serious', turns: { hips: [2, -8, 0], chest: [0, 6, 0], thighL: [-12, 6, 7], calfL: [12, 0, 0], thighR: [4, -8, -6], calfR: [4, 0, 0] }, out: [10, 20], hands: ['hip', 'hip'], fist: 0.45 },
@@ -78,7 +78,7 @@ const GRIPS: Readonly<Record<'fold' | 'under', Grip>> = {
 };
 const TOUCHES: Readonly<Record<'thigh' | 'hip' | 'crown', Touch>> = {
   thigh: { on: 'thigh', along: 0.68, round: 0.1, off: 0.016, fingers: [-0.42, -0.9, -0.06], palm: [0, 0, -1], elbow: [0.9, 0.2, -0.3] },
-  hip: { on: 'waist', along: 0.52, round: 1.05, off: 0.002, fingers: [-0.5, -0.2, 0.84], palm: [-0.84, -0.1, -0.5], elbow: [0.85, 0, -0.55] },
+  hip: { on: 'waist', along: 0.52, round: 1.05, off: -0.01, fingers: [-0.28, -0.3, 0.9], palm: [-0.95, -0.1, -0.3], elbow: [0.85, 0, -0.55] },
   crown: { on: 'skull', along: 0, round: 0.4, off: 0.016, fingers: [-0.93, 0.33, 0], palm: [-0.33, -0.93, 0], elbow: [1, 0.1, 0] },
 };
 const FLAT = 0.085, WRIST = 0.045;
