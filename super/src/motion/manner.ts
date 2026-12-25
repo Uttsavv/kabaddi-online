@@ -27,10 +27,10 @@ interface Manner {
 }
 
 export const MANNERS: Record<Temper, Manner> = {
-  locked: { hip: 0, stoop: 0.07, chin: 0.15, cock: 0, square: 0, sway: 0.012, pace: 0.5, nod: 0, roll: 0.02, fist: 0.75, every: 11 },
+  locked: { hip: 0, stoop: -0.03, chin: 0.1, cock: 0, square: 0, sway: 0.012, pace: 0.5, nod: 0, roll: 0.02, fist: 0.75, every: 11 },
   serious: { hip: 0.008, stoop: -0.05, chin: 0.03, cock: 0, square: 0.1, sway: 0.006, pace: 0.25, nod: 0, roll: 0.008, fist: 0.5, every: 16 },
   loose: { hip: 0.045, stoop: -0.04, chin: -0.05, cock: 0.11, square: 0.14, sway: 0.02, pace: 0.22, nod: 0.02, roll: 0.03, fist: 0.12, every: 9 },
-  joker: { hip: 0.03, stoop: 0.02, chin: -0.02, cock: 0.08, square: -0.12, sway: 0.03, pace: 1.7, nod: 0.09, roll: 0.075, fist: 0.2, every: 6 },
+  joker: { hip: 0.03, stoop: -0.03, chin: -0.02, cock: 0.08, square: -0.12, sway: 0.03, pace: 1.7, nod: 0.05, roll: 0.075, fist: 0.2, every: 6 },
 };
 
 /** How a man carries himself between the moments that need all of him. */
