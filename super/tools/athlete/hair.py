@@ -30,12 +30,14 @@ def patch(P,use):
 def grow(p,Y,far):
     cut=p.p['cut']; X=p.rest; rg=p.region(X); d=X-C; out=[]
     if cut!='shaved':
-        _,L,lift,keep=CUT[cut]; side=np.clip(ss(.55,.95,np.abs(d[:,0])/.075)+ss(.0,-.08,d[:,2])*ss(.08,.01,d[:,1]),0,1); low=ss(.075,-.045,d[:,1])*side; length=L/1000*(1-(1-keep)*side)*(1-.55*low)*ss(-3,10,rg); ear=ss(.0725,.0755,np.abs(X[:,0]))*ss(1.640,1.632,X[:,1])*ss(.095,.085,X[:,2]); dens=np.clip(ss(-4.5,6+16*low,rg)*(1-.45*low),0,1)*(1-ear); use=(rg>-3)&(X[:,1]>1.56); u,F=patch(X,use)
+        _,L,lift,keep=CUT[cut]; side=np.clip(ss(.55,.95,np.abs(d[:,0])/.075)+ss(.0,-.08,d[:,2])*ss(.08,.01,d[:,1]),0,1); low=ss(.075,-.045,d[:,1])*side; length=L/1000*(1-(1-keep)*side)*(1-.55*low)*ss(-3,10,rg); ear=ss(.0725,.0755,np.abs(X[:,0]))*ss(1.640,1.632,X[:,1])*ss(.095,.085,X[:,2]); dens=np.clip(ss(-3.5,8+16*low,rg)*(1-.45*low),0,1)*(1-ear)*np.maximum(ss(1.606,1.626,X[:,1]),ss(.03,.01,X[:,2])); use=(rg>-3)&(X[:,1]>1.56)&(dens>.02); u,F=patch(X,use)
         f,uv,Fs=strands_uv(cut,X[u],F); u=u[f]; Fs=thin(Y[u],Fs,np.c_[dens[u],length[u]*100,uv*.1],330 if far else 900); out.append(shells(Y[u],Fs,comb(cut,X[u]),length[u],lift,dens[u],uv,u,(.10,.50) if far else (.04,.20,.38,.56,.74,.92),np.minimum(1,length[u]/.007)*.5))
     k=BEARD.get(p.p['beard'],0)
     if k>.0020:
-        w=p.beard(X); L=np.clip(k*.55,.0010,.0022); dens=ss(.12,.95,w)*.9; u,F=patch(X,(w>.12)&(X[:,2]>.02)); Q=X[u]; flow=np.stack([-Q[:,0]*4,-np.ones(len(Q)),.25+0*Q[:,0]],1); mo=(np.abs(Q[:,1]-1.572)<.012)&(np.abs(Q[:,0])<.035); flow[mo]=np.stack([np.sign(Q[mo,0])*.9,-.7+0*Q[mo,0],.1+0*Q[mo,0]],1)
-        uv=np.stack([np.arctan2(Q[:,0],Q[:,2])*.085/TILE*2.4+6,(1.75-Q[:,1])/TILE*2.2],1); F=thin(Y[u],F,np.c_[dens[u],w[u]],150 if far else 480); out.append(shells(Y[u],F,nz(flow),np.full(len(u),L)*(.4+.6*w[u]),.35,dens[u]*.9,uv,u,(.15,) if far else (.05,.28,.52,.78),np.zeros(len(u))))
+        w=p.beard(X); A=lap(F0,len(X))
+        for _ in range(3): w=.5*w+.5*(A@w)
+        w=w*np.maximum(ss(1.580,1.560,X[:,1]),ss(.052,.040,np.abs(X[:,0]))); L=np.clip(k*.45,.0009,.0018); dens=ss(.30,.85,w)*.88; u,F=patch(X,(w>.42)&(X[:,2]>.02)); Q=X[u]; flow=np.stack([-Q[:,0]*4,-np.ones(len(Q)),.25+0*Q[:,0]],1); mo=(np.abs(Q[:,1]-1.572)<.012)&(np.abs(Q[:,0])<.035); flow[mo]=np.stack([np.sign(Q[mo,0])*.9,-.7+0*Q[mo,0],.1+0*Q[mo,0]],1)
+        uv=np.stack([np.arctan2(Q[:,0],Q[:,2])*.085/TILE*4+8,(1.75-Q[:,1])/TILE*3.6],1); F=thin(Y[u],F,np.c_[dens[u],w[u]],150 if far else 480); out.append(shells(Y[u],F,nz(flow),np.full(len(u),L)*(.1+.9*ss(.4,.95,w[u])),.35,dens[u]*.9,uv,u,(.15,) if far else (.05,.28,.52,.78),np.zeros(len(u))))
     n=0
     for q in out: q['F']=q['F']+n; n+=len(q['V'])
     if not out: return None
@@ -47,6 +49,6 @@ if __name__=='__main__':
         for _ in range(2): w=np.maximum(w,.6*(A@w))
         N=N*w+vnorm(X,F0)*(1-w); N/=np.linalg.norm(N,axis=1,keepdims=True); sk['pos'][b]=sk['pos'][b]+(G-X)[sv]; sk['nrm'][b]=N[sv]
         for l in(0,1):
-            h=grow(p,Y,l==1); h['V']=c*h['V']@R.T+m; h['n']=h['n']@R.T; h['t']=h['t']@R.T; out[b,l]=h
+            h=grow(p,Y,l==1); h['V']=c*h['V']@R.T+m+(X-c*p.rest@R.T-m)[h['src']]; h['n']=h['n']@R.T; h['t']=h['t']@R.T; out[b,l]=h
         print(b,p.p['cut'],p.p['beard'],'hair mm',round(1000*t.max()),'tris',len(out[b,0]['F']),len(out[b,1]['F']),flush=True); np.savez(O+f'shell_{b}.npz',Y=Y,t=t,c=c,R=R,m=m)
     pickle.dump(out,open(O+'hair.pkl','wb')); pickle.dump(D,open(O+'parts.pkl','wb'))

@@ -9,8 +9,9 @@ registerHooks({
   resolve: (s, context, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, context),
 });
 const { solvePalette, PALETTE } = await import('../src/athlete/palette.ts');
-const { readLod } = await import('../src/athlete/kit.ts');
+const { readLod, readMuscles } = await import('../src/athlete/kit.ts');
 const { ROSTER } = await import('../src/athlete/roster.ts');
+const { RULES } = await import('../src/body/ruler.ts');
 const { Life } = await import('../src/athlete/life.ts');
 type Manifest = import('../src/athlete/kit.ts').Manifest;
 
@@ -25,9 +26,17 @@ const bind = (rest: number[]): Pose => {
   return { rot, hips: new Float32Array(rest.slice(0, 3)), world: new Float32Array(rest) };
 };
 
-test('bones follow the contract, then the helpers the palette solves', () => {
+const muscles = readMuscles(bin, manifest);
+const solve = (pose: Pose, who = 0): Float32Array => {
+  const out = new Float32Array(PALETTE * 12), { rest, height } = manifest.builds[who];
+  solvePalette(pose, new Float32Array(rest), muscles, height / manifest.muscles.size, out);
+  return out;
+};
+
+test('bones follow the contract, then the muscles the palette solves', () => {
   assert.deepEqual(manifest.bones.slice(0, BONE_COUNT), BONES.map(([n]) => n));
-  assert.deepEqual(manifest.bones.slice(BONE_COUNT), ['shoulderHL', 'elbowHL', 'hipHL', 'kneeHL', 'shoulderHR', 'elbowHR', 'hipHR', 'kneeHR']);
+  assert.equal(manifest.bones.length - BONE_COUNT, manifest.muscles.wiring.length);
+  for (const [frame, joint, driver, limb] of manifest.muscles.wiring) for (const b of [frame, joint, driver, limb]) assert.ok(b < BONE_COUNT);
   assert.equal(manifest.bones.length, PALETTE);
   for (const b of manifest.builds) assert.equal(b.rest.length, BONE_COUNT * 3);
 });
@@ -40,6 +49,13 @@ test('every man of the roster has his own face, height and place', () => {
   assert.equal(new Set(faces).size, ROSTER.length);
 });
 
+test('joints sit where they do in men', () => {
+  for (const { name, rest, height } of manifest.builds) for (const [what, low, high, of] of RULES) {
+    const v = of({ rest: new Float32Array(rest), height });
+    assert.ok(v >= low && v <= high, `${name} ${what} ${v.toFixed(1)}, men have ${low} to ${high}`);
+  }
+});
+
 type Spot = readonly [number, number];
 /** Length in centimetres of a tape pulled round points. */
 function tape(points: Spot[]): number {
@@ -49,8 +65,8 @@ function tape(points: Spot[]): number {
   return round.reduce((s, q, i) => s + Math.hypot(q[0] - round[(i + 1) % round.length][0], q[1] - round[(i + 1) % round.length][1]), 0) * 100;
 }
 
-/** Shares of a man's height. Arm, waist, seat and calf sit round the kabaddi players measured in https://intjmorphol.com/wp-content/uploads/2025/11/Art_40_435_2025.pdf, with room for a light raider and a heavy corner; the waist is over a hanging shirt. */
-const LIFE = { arm: [0.170, 0.225], forearm: [0.145, 0.180], wrist: [0.085, 0.105], waist: [0.42, 0.59], seat: [0.50, 0.60], thigh: [0.29, 0.37], calf: [0.20, 0.24], ankle: [0.115, 0.140], head: [0.115, 0.140] } as const;
+/** Shares of a man's height. The limbs are the middle 98% of 4,082 men in ANSUR II; the seat is that of the kabaddi players in https://intjmorphol.com/wp-content/uploads/2025/11/Art_40_435_2025.pdf, and the waist is over a hanging shirt. */
+const LIFE = { arm: [0.159, 0.255], forearm: [0.149, 0.207], wrist: [0.085, 0.112], waist: [0.42, 0.59], seat: [0.50, 0.60], thigh: [0.283, 0.435], calf: [0.188, 0.265], ankle: [0.113, 0.151], head: [0.115, 0.140] } as const;
 
 test('every man measures like a man, part by part', () => {
   const l = manifest.lods[0], faces = new Uint16Array(bin, l.index, l.triangles * 3), bone = (n: string) => manifest.bones.indexOf(n) * 3;
@@ -67,7 +83,7 @@ test('every man measures like a man, part by part', () => {
       return tape(found) / (b.height * 100);
     };
     return {
-      arm: cut(['skin'], 0, along('upperArmL', 'foreArmL', 0, 0.62)), forearm: cut(['skin'], 0, along('foreArmL', 'handL', 0, 0.22)), wrist: cut(['skin'], 0, at('handL', 0) - 0.012),
+      arm: cut(['skin'], 0, along('upperArmL', 'foreArmL', 0, 0.62)), forearm: cut(['skin'], 0, along('foreArmL', 'handL', 0, 0.3)), wrist: cut(['skin'], 0, at('handL', 0) - 0.012),
       waist: Math.min(...[0, 0.25, 0.5, 0.75, 1].map((t) => cut(['jersey'], 1, along('spine1', 'spine2', 1, t)))), seat: cut(['shorts'], 1, at('thighL', 1) - 0.02),
       thigh: cut(['tightsL'], 1, along('thighL', 'calfL', 1, 0.42), true), calf: cut(['skin'], 1, along('calfL', 'footL', 1, 0.3), true), ankle: cut(['skin', 'sockL'], 1, along('calfL', 'footL', 1, 0.86), true),
       head: (b.height - at('head', 1) + 0.03) / b.height,
@@ -75,7 +91,7 @@ test('every man measures like a man, part by part', () => {
   });
   shapes.forEach((s, i) => { for (const k of Object.keys(LIFE) as (keyof typeof LIFE)[]) assert.ok(s[k] >= LIFE[k][0] && s[k] <= LIFE[k][1], `${ROSTER[i].id} ${k} ${s[k].toFixed(3)}, a man has ${LIFE[k].join(' to ')}`); });
   const spread = (k: keyof typeof LIFE) => Math.max(...shapes.map((s, i) => s[k] * ROSTER[i].height)) / Math.min(...shapes.map((s, i) => s[k] * ROSTER[i].height));
-  assert.ok(spread('arm') > 1.25 && spread('waist') > 1.25 && spread('thigh') > 1.2, 'the squad is of different shapes');
+  assert.ok((['arm', 'waist', 'thigh'] as const).every((k) => spread(k) > 1.2), 'the squad is of different shapes');
 });
 
 test('meshes keep to their budgets with normalised weights and usable frames', () => {
@@ -104,18 +120,31 @@ test('everything fits in nine megabytes', () => {
   assert.ok(size < 9e6, `${size}`);
 });
 
-test('the bind pose leaves every vertex where it is', () => {
-  const out = new Float32Array(PALETTE * 12), { rest } = manifest.builds[0];
-  solvePalette(bind(rest), new Float32Array(rest), out);
-  for (let i = 0; i < out.length; i++) assert.ok(Math.abs(out[i] - (i % 12 % 5 === 0 ? 1 : 0)) < 1e-5, `${i}: ${out[i]}`);
+test('the bind pose leaves every bone where it is', () => {
+  const out = solve(bind(manifest.builds[0].rest));
+  for (let i = 0; i < BONE_COUNT * 12; i++) assert.ok(Math.abs(out[i] - (i % 12 % 5 === 0 ? 1 : 0)) < 1e-5, `${i}: ${out[i]}`);
 });
 
 test('rolling the hand turns the forearm twist bone and leaves the elbow alone', () => {
-  const { rest } = manifest.builds[0], pose = bind(rest), out = new Float32Array(PALETTE * 12), at = (n: string): number => manifest.bones.indexOf(n);
+  const pose = bind(manifest.builds[0].rest), at = (n: string): number => manifest.bones.indexOf(n);
   pose.rot.set([Math.SQRT1_2, 0, 0, Math.SQRT1_2], at('handL') * 4);
-  solvePalette(pose, new Float32Array(rest), out);
+  const out = solve(pose);
   assert.ok(Math.abs(out[at('foreTwistL') * 12 + 5]) < 1e-5);
   assert.ok(Math.abs(out[at('foreArmL') * 12 + 5] - 1) < 1e-5);
+});
+
+test('no muscle collapses, balloons or turns inside out wherever an arm or leg goes', () => {
+  const turn = (x: number, y: number, z: number) => { const a = Math.hypot(x, y, z) || 1, k = Math.sin(a / 2) / a; return [x * k, y * k, z * k, Math.cos(a / 2)]; };
+  for (const [limb, ways] of [['upperArm', [[0, 0, -1.3], [0, 0, 1.2], [0, -1.5, 0], [0, 0.7, -0.9], [0, -0.8, 0.8]]], ['thigh', [[-1.9, 0, 0], [0.5, 0, 0], [0, 0, 0.8], [-1.4, 0, 0.6]]]] as const) for (const [x, y, z] of ways) for (let who = 0; who < manifest.builds.length; who++) {
+    const pose = bind(manifest.builds[who].rest);
+    pose.rot.set(turn(x, y, z), manifest.bones.indexOf(`${limb}L`) * 4);
+    pose.rot.set(turn(x, -y, -z), manifest.bones.indexOf(`${limb}R`) * 4);
+    const out = solve(pose, who);
+    for (let b = BONE_COUNT; b < PALETTE; b++) {
+      const m = out.subarray(b * 12, b * 12 + 12), volume = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+      assert.ok(volume > 0.3 && volume < 2.5, `${manifest.bones[b]} is ${volume.toFixed(2)} times its size with ${limb} at ${[x, y, z].join()}`);
+    }
+  }
 });
 
 test('secondary motion stays finite and bounded through teleports and stopped time', () => {

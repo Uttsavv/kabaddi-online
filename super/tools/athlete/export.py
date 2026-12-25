@@ -1,12 +1,13 @@
 import os
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
-from geo import *; from raster import tangents; from roster import BY; import pickle,json,bpy; from scipy.spatial import cKDTree; from PIL import Image; from mathutils.bvhtree import BVHTree; from mathutils import Vector
+from geo import *; from muscles import MUSCLES; from weights import ALLB; from raster import tangents; from roster import BY; import pickle,json,bpy; from scipy.spatial import cKDTree; from PIL import Image; from mathutils.bvhtree import BVHTree; from mathutils import Vector
 O=LAB+'/out/'; OUT=REPO+'/super/assets/athletes/'; os.makedirs(OUT,exist_ok=True); TONE=np.array([.335,.158,.083])
 D=pickle.load(open(O+'parts.pkl','rb')); PT=D['parts']; LOD=pickle.load(open(O+'lods.pkl','rb')); HR=pickle.load(open(O+'hair.pkl','rb')); B=load_builds(); NAME={p['name']:p for p in PT}
-blob=bytearray(); meta=dict(version=2,bones=BN+['shoulderHL','elbowHL','hipHL','kneeHL','shoulderHR','elbowHR','hipHR','kneeHR'],expressions=D['expr'],lods=[],builds=[])
+blob=bytearray(); meta=dict(version=2,bones=ALLB,expressions=D['expr'],lods=[],builds=[])
 def put(a):
     while len(blob)%4: blob.append(0)
     o=len(blob); blob.extend(np.ascontiguousarray(a).tobytes()); return o
+CF=np.load(O+'weights.npz')['C']; meta['muscles']=dict(size=BY[REF]['height'],wiring=[[BI[m[1]],BI[m[2]],BI[m[3]],BI[m[4]],0 if m[0][0] in 'se' else 1] for m in MUSCLES],coefficients=put(CF.astype('<f4')))
 unit=lambda v:v/(np.linalg.norm(v,axis=-1,keepdims=True)+1e-12)
 key=lambda P:np.unique(np.round(P*2e5).astype(np.int64),axis=0,return_inverse=True)[1].ravel()
 def octa(v):
@@ -75,7 +76,8 @@ for b in BUILDN:
         for t,a,c in(('upperTwist','upperArm','foreArm'),('foreTwist','foreArm','hand'),('thighTwist','thigh','calf')): J[BI[t+S]]=(J[BI[a+S]]+J[BI[c+S]])/2
     lp=D['H']['eyeL']; P=B[b]['X'][lp]; mv=D['parts'][[p['name'] for p in PT].index('lidL')]['morph'][0][:len(lp)]*B[b]['k']; mid=np.abs(P[:,0]-P[:,0].mean())<.006; up=P[:,1]>P[:,1].mean(); gap=P[mid&up,1].mean()-P[mid&~up,1].mean(); close=mv[mid&~up,1].mean()-mv[mid&up,1].mean()
     g=lambda n:float(J[BI[n],1]); T=g('neck')-g('hips'); s=r['height']/1.83
-    meta['builds'].append(dict(name=b,height=round(float(B[b]['X'][:,1].max()),4),scale=round(float(B[b]['k']),5),blink=round(float(np.clip(gap/close*1.16,.7,1.7)),3),rest=[round(float(x),5) for x in J.ravel()],label=[round(v,4) for v in(g('hips')+T*.600,.400*s,g('upperArmL')-.123*s,.290*s)],shorts=[round(v,4) for v in(-.112*s,g('thighL')-.108*s,.105*s)],curl=float(r['cut'] in('curls','wave')),eyes=[[round(float(v),5) for v in D['eyeC'][b][q][0]] for q in 'LR'],tint=[round(float(v),4) for v in np.array(r['tone'])/TONE],hair=[.0100,.0076,.0064],iris=EYE.get(b,[.050,.026,.016]),shoe=[round(float(((v+.055)/1.055)**2.4 if v>.04 else v/12.92),4) for v in r['shoe']],lids=.04,lods=POS[b])); print(b,'blink',meta['builds'][-1]['blink'],'gap mm',round(1000*gap,1),'close',round(1000*close,1))
+    h=HR[b,0]['V']; Z=B[b]['J'][BI['head'],2]-.06*r['height']/1.83; h=h[(h[:,2]<Z)&(np.abs(h[:,0])<.05)] if len(h) else h
+    meta['builds'].append(dict(name=b,nape=round(float(h[:,1].min()),4) if len(h) else 0,height=r['height'],scale=round(float(B[b]['k']),5),blink=round(float(np.clip(gap/close*1.16,.7,1.7)),3),rest=[round(float(x),5) for x in J.ravel()],label=[round(v,4) for v in(g('hips')+T*.600,.400*s,g('upperArmL')-.123*s,.290*s)],shorts=[round(v,4) for v in(-.112*s,g('thighL')-.103*s,.087*s)],curl=float(r['cut'] in('curls','wave')),eyes=[[round(float(v),5) for v in D['eyeC'][b][q][0]] for q in 'LR'],tint=[round(float(v),4) for v in np.array(r['tone'])/TONE],hair=[.0245,.0177,.0138],iris=EYE.get(b,[.050,.026,.016]),shoe=[round(float(((v+.055)/1.055)**2.4 if v>.04 else v/12.92),4) for v in r['shoe']],lids=.04,lods=POS[b])); print(b,'blink',meta['builds'][-1]['blink'],'gap mm',round(1000*gap,1),'close',round(1000*close,1))
 from fontTools.ttLib import TTFont; from PIL import ImageDraw,ImageFont
 FT=O+'archivo.ttf'; f=TTFont(REPO+'/node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'); f.flavor=None; f.save(FT)
 CH='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-. '; cw,ch=96,112; ft=ImageFont.truetype(FT,104); ft.set_variation_by_axes([850,88] if ft.get_variation_axes()[0]['name'] in(b'Weight','Weight') else [88,850])

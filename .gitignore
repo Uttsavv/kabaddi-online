@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-bench/
+dist-body/
 .DS_Store
 shots/hand/
 shots/lab/

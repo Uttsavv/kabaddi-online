@@ -1,9 +1,11 @@
-import type { Act, Limb, PlayerView, RaidView, Skeleton } from '../contract.ts';
+import type { Act, Limb, PlayerView, RaidView, Skeleton, Temper } from '../contract.ts';
 import { Body } from './body.ts';
 import type { Hand } from './body.ts';
 import { DIMS, GROUPS, J, JOINTS, PARENT } from './db.ts';
 import type { Clip, Match, MotionDb } from './db.ts';
 import { Flesh } from './flesh.ts';
+import { Bearing } from './manner.ts';
+import { Rest } from './stances.ts';
 import { Nerve } from './nerve.ts';
 import { STAND, MAT } from './pile.ts';
 import type { Role } from './pile.ts';
@@ -14,6 +16,8 @@ const FPS = 30;
 const STROLL = 0.35;
 /** How often a man on his toes claps his team mate on. */
 const CLAPS = 0.4;
+/** How often a man keeps to his own way of standing even when it gets tense. */
+const OWN_WAY = 0.4;
 const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
 const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['low', 'flat'], thigh: ['low', 'flat'], waist: ['mid'], block: ['high'], dash: ['flat'] };
@@ -162,6 +166,9 @@ export class Actor {
   private readonly step = new Float64Array(2);
 
   readonly nerve: Nerve;
+  private readonly temper: Temper;
+  private readonly carriage: Bearing;
+  private readonly rest = new Rest();
   readonly flesh: Flesh;
   /** This holder's grip in the pile, and his place round the raider as an angle in the court plane. */
   role: Role | null = null;
@@ -228,6 +235,8 @@ export class Actor {
     this.rng = new Random(index + 11 + seed * 131);
     this.seed = this.rng.next();
     this.nerve = new Nerve(this.rng, this.seed);
+    this.temper = skel.temper ?? 'serious';
+    this.carriage = new Bearing(this.temper, this.seed);
     this.flesh = new Flesh(this.body.scale);
     this.used = new Float32Array(db.clips.length);
     this.clip = db.byAct.get('ready')![0];
@@ -322,10 +331,11 @@ export class Actor {
       this.driftX += (tx - p.x - this.driftX) * k; this.driftZ += (tz - p.z - this.driftZ) * k;
       this.theta = Math.atan2(r.x - p.x - this.driftX, r.z - p.z - this.driftZ);
     } else {
+      const pace = Math.max(Math.hypot(p.vx, p.vz), dt > 1e-4 && this.squeeze > 0 ? Math.min(14, Math.hypot(p.x + this.driftX - this.x, p.z + this.driftZ - this.z) / dt) : 0);
       const w = this.nerve.weight, side = this.nerve.aside * w, on = this.nerve.ahead * w, s = Math.sin(this.theta), c = Math.cos(this.theta);
       const stay = p.act === 'rise' ? 1 : 0, dx = this.press[0] + c * side + s * on - this.driftX * (1 - stay), dz = this.press[1] - s * side + c * on - this.driftZ * (1 - stay), l = Math.hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
       if (l > 1e-6 && (p.act === 'rise' || !(LYING.has(p.act) && this.prop >= 0))) {
-        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * Math.hypot(p.vx, p.vz) + l + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
+        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * pace + l + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
         this.driftX += dx * k; this.driftZ += dz * k;
       }
       if (dt > 1e-4) { const f = damp(0.03, dt); this.strayX += ((this.driftX - fromX) / dt - this.strayX) * f; this.strayZ += ((this.driftZ - fromZ) / dt - this.strayZ) * f; }
@@ -460,7 +470,7 @@ export class Actor {
         break;
       default: {
         if (p.act === 'dejected' && speed > STROLL) { this.searchIn = 0; break; }
-        const c = this.pick(p.act, () => 0);
+        const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : 0));
         this.play(c, c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
       }
     }
@@ -520,7 +530,7 @@ export class Actor {
   private standEasy(keen: number, others: readonly Actor[]) {
     this.tense = keen > (this.tense ? 0.35 : 0.55);
     const same = (k: Clip) => others.reduce((n, o) => n + (o !== this && o.act === 'watch' && o.clip === k ? 1.5 : 0), 0);
-    const c = this.pick(!this.tense ? 'bench' : this.rng.next() < CLAPS ? 'celebrate' : 'ready', (k) => same(k) + (k.act === 'celebrate' && k.style !== 'clap' ? 50 : 0));
+    const c = this.pick(!this.tense || this.rng.next() < OWN_WAY ? 'bench' : this.rng.next() < CLAPS ? 'celebrate' : 'ready', (k) => same(k) + (k.act === 'bench' && k.style !== this.temper ? 50 : 0) + (k.act === 'celebrate' && k.style !== 'clap' ? 50 : 0));
     this.play(c, this.rng.range(0, c.n * 0.6), 0.22);
     this.easeIn = this.rng.range(3.5, 8);
   }
@@ -528,7 +538,7 @@ export class Actor {
   private strollArms(dt: number) {
     if (this.overlayGoal === 0) {
       const stood = this.clip.act === 'bench';
-      this.overlay = stood ? this.clip : this.clips('bench')[this.index % this.clips('bench').length]!;
+      this.overlay = stood ? this.clip : this.clips('bench').find((k) => k.style === this.temper)!;
       this.overlayMirror = this.mirror;
       this.overlayTime = stood ? this.time : this.rng.range(0, this.overlay.n * 0.6);
       this.overlayGoal = 1;
@@ -885,6 +895,8 @@ export class Actor {
     this.crouch += ((act === 'strike' && this.strikeFoot ? this.nerve.tension : 0) - this.crouch) * damp(0.05, dt);
     if (this.crouch > 0.02) b.shift(0, JOINTS, 0, -clamp(b.p[1] - 0.8 * b.scale, 0, 0.2) * this.crouch, 0);
     this.nerve.body(b, p, this.theta, dt);
+    this.carriage.update(p, this.nerve.tension, speed, dt);
+    if (grounded) this.carriage.body(b, this.theta);
     this.breathe(p, dt);
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 - this.low : 0) - this.wrestleWeight) * damp(0.06, dt);
@@ -901,7 +913,7 @@ export class Actor {
     this.legs(grounded, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
-    if (!lying) { this.nerve.head(b); this.nerve.hands(b, p, this.theta); this.link(); }
+    if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' ? this.clip.stance : undefined, this.mirror, dt); this.link(); }
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
@@ -912,7 +924,7 @@ export class Actor {
     this.echo(dt, jumped);
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
-    if (!grounded || lying || act === 'hold') this.floor();
+    if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
@@ -1612,7 +1624,7 @@ export class Actor {
     const reach = b.arm * (prone ? 0.78 : 0.46);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.3 : 0.18;
+    const lim = prone ? 0.3 : 0.23;
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
@@ -1719,11 +1731,8 @@ export class Actor {
   private floor() {
     const b = this.body;
     this.surface(SOLID);
+    this.palms();
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3;
-      const elbow = b.p[(a + 1) * 3 + 1];
-      if (elbow < 0.055) b.limb(a, b.p[h], Math.max(0.035, b.p[h + 1]), b.p[h + 2], 0, 1, 0, clamp((0.055 - elbow) * 14, 0, 0.9));
-      else if (b.p[h + 1] < 0.035) b.limb(a, b.p[h], 0.035, b.p[h + 2], 0, 1, 0, 0.3);
       const t = J.thighL + e * 4, f = (t + 2) * 3;
       if (b.p[f + 1] < 0.05) {
         b.limb(t, b.p[f], 0.05, b.p[f + 2], 0, 1, 0, 0.1);
@@ -1734,12 +1743,25 @@ export class Actor {
     }
   }
 
+  /** Hands and elbows rest on the mat, never under it. */
+  private palms() {
+    const b = this.body;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3;
+      const elbow = b.p[(a + 1) * 3 + 1];
+      if (elbow < 0.055) b.limb(a, b.p[h], Math.max(0.035, b.p[h + 1]), b.p[h + 2], 0, 1, 0, clamp((0.055 - elbow) * 14, 0, 0.9));
+      else if (b.p[h + 1] < 0.035) b.limb(a, b.p[h], 0.035, b.p[h + 2], 0, 1, 0, 0.3);
+    }
+  }
+
   private fingers(p: PlayerView, dt: number) {
     const k = damp(0.05, dt), run = smooth(Math.hypot(p.vx, p.vz), 3, 6);
     for (let e = 0; e < 2; e++) {
       const h = this.hands[e];
-      let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.35, thumb = 0.2;
-      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.2, 0.5, ease), 0.75, run); spread = lerp(lerp(0.7, 0.25, ease), 0.2, run); }
+      let curl = 0.38 + 0.12 * Math.sin(this.clock * 1.3 + e * 2 + this.seed * 7), spread = 0.08, thumb = 0.3;
+      if (p.act === 'move' || p.act === 'feint' || p.act === 'windup' || p.act === 'ready') { const ease = 0.5 + 0.5 * Math.sin(this.clock * 0.9 + e * 2.6 + this.seed * 11); curl = lerp(lerp(0.32, 0.55, ease), 0.8, run); spread = lerp(lerp(0.4, 0.12, ease), 0.05, run); }
+      const calm = this.carriage.weight;
+      curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm);
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }

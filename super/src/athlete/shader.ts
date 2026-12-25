@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MORPH_RANGE, MORPH_WIDTH, POSITION_RANGE, SURFACE } from './kit.ts';
+import { FACES, MORPH_RANGE, MORPH_WIDTH, POSITION_RANGE, SURFACE } from './kit.ts';
 import type { AthleteMaps, BuildInfo } from './kit.ts';
 import { PALETTE } from './palette.ts';
 
@@ -77,7 +77,7 @@ export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: 
   const rgb = (c: readonly number[]): THREE.Color => new THREE.Color(c[0], c[1], c[2]);
   const t = TEAM[team];
   return {
-    uBones: u(new Float32Array(PALETTE * 12)), uMorphs: u(null), uMorphCount: u(0), uFace: u(new Float32Array(5)),
+    uBones: u(new Float32Array(PALETTE * 12)), uMorphs: u(null), uMorphCount: u(0), uFace: u(new Float32Array(FACES)),
     uHairSway: u(new THREE.Vector3()), uHemSway: u(new THREE.Vector3()),
     uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uEnergy: u(new THREE.Vector4()), uEnergyColor: u(rgb(t.energy)), uEnergyCore: u(rgb(t.core)), uFolds: u(new THREE.Vector4()), uFlash: u(new THREE.Vector4(1, 1, 1, 0)), uLead: u(0),
     uHeadMap: u(maps.head), uHeadSurfaceMap: u(maps.headSurface), uColorMap: u(maps.color), uSmallMap: u(maps.small), uSurfaceMap: u(maps.surface), uHairMap: u(maps.hair), uEyeMap: u(maps.eye), uLabelMap: u(label), uLabel: u(new THREE.Vector4().fromArray(frame)),
@@ -90,15 +90,15 @@ attribute vec4 aTangent, aJoint, aWeight, aKind;
 uniform highp vec4 uBones[${PALETTE * 3}];
 uniform highp isampler2D uMorphs;
 uniform int uMorphCount;
-uniform float uFace[5];
+uniform float uFace[${FACES}];
 uniform vec3 uHairSway, uHemSway;
-uniform vec4 uLife, uEnergy;
+uniform vec4 uLife, uEnergy, uFolds;
 vec4 boneX, boneY, boneZ;
 vec3 turn(vec3 v) { return vec3(dot(boneX.xyz, v), dot(boneY.xyz, v), dot(boneZ.xyz, v)); }
 vec3 athleteRest() {
   vec3 p = position * ${POSITION_RANGE.toFixed(4)};
   if (gl_VertexID < uMorphCount) {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < ${FACES}; i++) {
       if (abs(uFace[i]) < 0.004) continue;
       int k = i * uMorphCount + gl_VertexID;
       p += vec3(texelFetch(uMorphs, ivec2(k % ${MORPH_WIDTH}, k / ${MORPH_WIDTH}), 0).xyz) * (uFace[i] * ${(MORPH_RANGE / 32767).toExponential(8)});
@@ -125,6 +125,7 @@ vec3 athletePosition(vec3 rest) {
     }
     else {
       float a = atan(rest.x, rest.z);
+      p += turn(vec3(0.0, 0.034 * uFolds.y * flex, 0.0));
       p += uHemSway * flex + turn(normal) * (flex * min(uLife.x, 6.0) * 0.0032 * (sin(uLife.y * 17.0 + a * 3.0 + rest.y * 24.0) + 0.6));
       if (lift > 0.01) p += (vec3(0.0, 0.034, 0.0) + turn(normal) * 0.03) * flex * lift * (0.75 + 0.55 * sin(uLife.y * 19.0 + a * 4.0 + rest.y * 31.0));
     }
@@ -182,30 +183,26 @@ float noise31(vec3 p) {
 }
 `;
 
-/** The arena's colours on the plain cut: a dark flank and hem that cut into the shirt as teeth, and a lit blade down each side of the shorts. */
+/** The arena's colours on the plain cut: a dark flank that widens to the hem of the shirt behind a lit edge, and a blade down each side of the shorts. */
 const KIT_CODE = /* glsl */`
-float teeth(float x) { return abs(fract(x) * 2.0 - 1.0); }
 vec3 teamKit(vec3 dyed) {
   bool volt = uTeam > 0.5;
-  float light = dot(dyed, vec3(0.3, 0.55, 0.15)), top = uShorts.y + uShorts.z, soft = max(fwidth(vRest.y), 0.0008) * 1.2;
+  float light = dot(dyed, vec3(0.3, 0.55, 0.15)), top = uShorts.y + uShorts.z;
   float pale = smoothstep(0.35, 0.12, max(max(dyed.r, dyed.g), dyed.b) - min(min(dyed.r, dyed.g), dyed.b));
   vec3 dark = volt ? vec3(0.010, 0.022, 0.105) : vec3(0.013, 0.012, 0.016), lit = volt ? vec3(0.62, 0.95, 1.0) : vec3(1.0, 0.62, 0.09);
   if (vRest.y < top) {
-    float up = (vRest.y - uShorts.y) / uShorts.z, round = abs(atan(vRest.z, max(abs(vRest.x) - 0.10, 0.004)));
-    if (volt && round < 0.4 && up > 0.3) pale = 1.0;
+    float up = (top - vRest.y) / 0.15, round = abs(atan(vRest.z, max(abs(vRest.x) - 0.10, 0.004)));
     vec3 cloth = volt ? mix(uAccent * 0.9, dark * (0.35 + light), pale) : dyed;
-    float blade = 0.95 * (1.0 - up * 1.08) + 0.22 * min(fract(up * 1.7), 8.0 * (1.0 - fract(up * 1.7))) - round - 3.0 * smoothstep(0.125, 0.09, abs(vRest.x)), hem = max(fwidth(blade), 0.01);
-    cloth = mix(cloth, lit * 0.8, smoothstep(-hem, hem, blade + 0.09));
-    return mix(cloth, uAccent * (0.8 + 0.3 * athleteAo), smoothstep(-hem, hem, blade));
+    float blade = 0.22 + 0.42 * up - round - 3.0 * smoothstep(0.125, 0.09, abs(vRest.x)), soft = max(fwidth(blade), 0.01);
+    cloth = mix(cloth, lit * 0.8, smoothstep(-soft, soft, blade + 0.07));
+    return mix(cloth, uAccent * (0.8 + 0.3 * athleteAo), smoothstep(-soft, soft, blade));
   }
   vec3 cloth = volt ? mix(vec3(0.0, 0.40, 0.62) * (0.95 + 1.1 * light), dyed, pale) : dyed * mix(mix(1.0, 0.33 / max(light, 0.08), 0.6), 1.0, pale);
   if (abs(vRest.x) > 0.235) return cloth;
-  if (vRest.y < top + 0.06) return volt ? dark * (0.35 + light) : cloth;
-  float a = atan(vRest.x, vRest.z), flank = smoothstep(0.80, 0.97, abs(sin(a)));
-  float cut = top + 0.105 + 0.055 * teeth(a * 1.5915) + 0.022 * teeth(a * 4.7746 + 0.3) + 0.27 * flank - vRest.y;
-  soft = clamp(fwidth(cut), soft, 0.01);
-  cloth = mix(cloth, lit, smoothstep(-soft, soft, cut + 0.0065));
-  return mix(cloth, dark * (0.6 + 0.7 * athleteAo), smoothstep(-soft, soft, cut));
+  float side = abs(atan(vRest.z, abs(vRest.x))), low = clamp((uLabel.z - vRest.y) / (uLabel.z - top), -1.0, 1.0);
+  float panel = 0.30 + 0.34 * low * low - side - 6.0 * max(0.0, 0.08 - low), soft = clamp(fwidth(panel), 0.004, 0.08);
+  cloth = mix(cloth, lit, smoothstep(-soft, soft, panel + 0.055));
+  return mix(cloth, dark * (0.6 + 0.7 * athleteAo), smoothstep(-soft, soft, panel));
 }
 `;
 
@@ -228,7 +225,8 @@ if (isHair) {
     if (uCurl > 0.5) h.xy = h.zw;
     strandShade = h.x;
     diffuseColor.a = clamp((h.y - cut) / max(fwidth(h.y), 0.06) + 0.5, 0.0, 1.0);
-    tex = vec4(uHairColor * (0.45 + 1.3 * h.x) * (0.55 + 0.65 * cut), 0.45 + 0.55 * cut);
+    float beard = smoothstep(0.045, 0.06, vRest.z) * smoothstep(uNape + 0.055, uNape + 0.035, vRest.y);
+    tex = vec4(uHairColor * (0.45 + 1.3 * h.x) * (0.55 + 0.65 * cut) * (1.0 + 0.9 * beard), 0.45 + 0.55 * cut);
   }
   #ifdef SOLID
   if (diffuseColor.a < 0.5) discard;
@@ -254,14 +252,13 @@ athleteAo = isHair ? tex.a : tex.a * (1.0 - 0.75 * vInner); athleteMask = surf.a
 furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4, 0.2))) : 0.0;
 if (isSkin) diffuseColor.rgb *= mix(uSkinTint * (1.0 - uFlush * (page == 0 ? 1.0 : 0.4) * vec3(-0.10, 0.13, 0.08)), vec3(1.0), furry);
 if (isSkin && page == 0 && uNape > 0.0) {
-  float fade = smoothstep(uNape - 0.032, uNape + 0.006, vRest.y + 0.010 * (noise31(vRest * 60.0) - 0.5)) * smoothstep(0.052, 0.034, vRest.z);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * 2.5, fade * (0.62 + 0.3 * noise31(vRest * vec3(900.0, 420.0, 900.0))));
+  float fade = smoothstep(uNape - 0.044, uNape + 0.004, vRest.y + 0.010 * (noise31(vRest * 60.0) - 0.5)) * smoothstep(0.052, 0.034, vRest.z);
+  float behind = smoothstep(0.052, 0.034, vRest.z) * furry, strands = noise31(vRest * vec3(1100.0, 260.0, 1100.0)) * 0.65 + noise31(vRest * vec3(430.0, 90.0, 430.0)) * 0.35;
+  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * (0.35 + 1.7 * strands), behind * 0.85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * (1.5 + 2.0 * strands), behind * smoothstep(uNape + 0.050, uNape, vRest.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * 2.5, fade * (0.62 + 0.3 * strands) * (1.0 - behind));
 }
-if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, (vRest.y < 0.2 ? uShoe : uAccent) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);
-if (page == 3 && vRest.y > 0.105 && vRest.y < 0.4 && athleteMask < 0.3) {
-  float ring = smoothstep(0.010, 0.007, abs(vRest.y - 0.235)) + smoothstep(0.005, 0.003, abs(vRest.y - 0.212));
-  diffuseColor.rgb = mix(vec3(0.016, 0.018, 0.026) + 0.012 * diffuseColor.rgb, uAccent, min(ring, 1.0));
-}
+if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, (vRest.y < 0.14 ? uShoe : uAccent) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);
 if (page == 2) { athleteAo = mix(0.55, 1.0, athleteAo); diffuseColor.rgb = teamKit(diffuseColor.rgb); }
 if (page == 2) {
   bool back = vRest.z < -0.015, leg = vRest.y < uShorts.y + uShorts.z;
@@ -286,7 +283,7 @@ if (page == 2) {
 
 const NORMAL_CODE = /* glsl */`
 vec3 normal = normalize(vNormal);
-float facing = isCloth ? (gl_FrontFacing ? 1.0 : -1.0) : (page == 3 || isHair) && dot(normal, vViewPosition) < 0.0 ? -1.0 : 1.0;
+float facing = isCloth ? (gl_FrontFacing || dot(normal, vViewPosition) > 0.0 ? 1.0 : -1.0) : (page == 3 || isHair) && dot(normal, vViewPosition) < 0.0 ? -1.0 : 1.0;
 normal *= facing;
 softNormal = normal;
 vec3 T = normalize(vTan.xyz - softNormal * dot(softNormal, vTan.xyz));
@@ -298,7 +295,7 @@ if (!isHair && !isEye) {
   if (page == 2) {
     vec4 fa = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds}.0), stx, sty) * 2.0 - 1.0, fb = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds + 1}.0), stx, sty) * 2.0 - 1.0;
     if (vRest.y < uShorts.y + uShorts.z) n *= smoothstep(0.03, 0.11, abs(vRest.x));
-    n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 0.6;
+    n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 1.05;
   }
   #ifdef NEAR
   float distanceFade = 1.0 - smoothstep(1.6, 5.0, vViewPosition.z);
@@ -405,9 +402,9 @@ const FINISH_CODE = /* glsl */`
 float nvSoft = saturate(dot(normalize(mix(softNormal, normal, 0.45)), geometryViewDir));
 float edge = 1.0 - nvSoft;
 vec3 rimN = normalize(mix(softNormal, normal, 0.6));
-float rimShape = (1.0 - vInner) * smoothstep(0.42, 0.95, edge) * mix(0.35, 1.0, athleteAo);
+float rimShape = (1.0 - vInner) * smoothstep(isCloth ? 0.62 : 0.42, 0.97, edge) * mix(0.35, 1.0, athleteAo);
 if (page == 2) rimShape *= vRest.y < uShorts.y + uShorts.z ? smoothstep(0.03, 0.08, abs(vRest.x)) : 1.0;
-if (page == 2 && !gl_FrontFacing) { rimShape = 0.0; outgoingLight *= 0.3; }
+if (page == 2 && !gl_FrontFacing && dot(vNormal, vViewPosition) < 0.0) { rimShape = 0.0; outgoingLight *= 0.3; }
 float gloss = isSkin ? 0.24 - 0.16 * furry : isCloth ? 0.24 : isHair ? 0.10 * strandShade : isEye || kind == 5 ? 0.0 : 0.5;
 outgoingLight *= 1.0 + 0.22 * uLead;
 vec3 rim = rimShape * gloss * uRimStrength * (1.0 + 1.5 * uLead) * (uRimA * smoothstep(0.05, 0.75, dot(rimN, uRimDirA)) + uRimB * smoothstep(0.05, 0.75, dot(rimN, uRimDirB)));

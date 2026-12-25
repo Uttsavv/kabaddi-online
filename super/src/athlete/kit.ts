@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Quality } from '../contract.ts';
+import { FEATURES, PALETTE } from './palette.ts';
+import type { Muscles } from './palette.ts';
 import { ROSTER } from './roster.ts';
 
 /** Byte offsets of one level of detail that every player shares: layout, skinning, faces and expressions. */
@@ -52,6 +54,8 @@ export interface BuildInfo {
 export interface Manifest {
   version: number;
   bones: string[];
+  /** `size` is the height of the man they were fitted on. */
+  muscles: { size: number; wiring: [number, number, number, number, number][]; coefficients: number };
   expressions: string[];
   glyphs: { chars: string; advance: number[]; columns: number; cell: [number, number] };
   lods: [SharedLod, SharedLod];
@@ -86,12 +90,15 @@ export interface AthleteKit {
   readonly maps: AthleteMaps;
   readonly glyphs: ImageBitmap;
   readonly manifest: Manifest;
+  readonly muscles: Muscles;
   dispose(): void;
 }
 
 export const POSITION_RANGE = 2.2;
 export const MORPH_RANGE = 0.12;
 export const MORPH_WIDTH = 256;
+/** Blink, focus, strain, roar, shock, smirk and grin. */
+export const FACES = 7;
 export const SURFACE = { body: 0, kit: 1, gear: 2, detail: 3, folds: 4 } as const;
 
 const HEADS = ROSTER.map((r) => r.id);
@@ -220,6 +227,11 @@ export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, lev
   return { geometry: g, morphs, morphCount: moving, triangles };
 }
 
+export function readMuscles(bin: ArrayBuffer, { muscles, bones }: Manifest): Muscles {
+  if (bones.length !== PALETTE) throw new Error(`${bones.length} bones`);
+  return { wiring: muscles.wiring, coefficients: new Float32Array(bin, muscles.coefficients, muscles.wiring.length * FEATURES * 12) };
+}
+
 export async function loadAthletes(baseUrl: string, quality: Quality): Promise<AthleteKit> {
   const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   const get = async (name: string): Promise<Response> => {
@@ -250,7 +262,7 @@ export async function loadAthletes(baseUrl: string, quality: Quality): Promise<A
   for (const [n, i] of images) if (n !== 'glyphs' && n !== 'eye') i.close();
   const builds = manifest.builds.map((info, i): Build => ({ info, rest: new Float32Array(info.rest), lods: [readLod(bin, manifest, i, 0), readLod(bin, manifest, i, 1)] }));
   return {
-    quality, manifest, builds, maps, glyphs,
+    quality, manifest, muscles: readMuscles(bin, manifest), builds, maps, glyphs,
     dispose() {
       for (const t of Object.values(maps) as THREE.Texture[]) t.dispose();
       glyphs.close();

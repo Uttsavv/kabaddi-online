@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Act, PlayerView, Pose } from '../contract.ts';
+import type { Act, PlayerView, Pose, Temper } from '../contract.ts';
+import { FACES } from './kit.ts';
 import { HEAD, CHEST, HIPS, JOINTS, worldRotations } from './palette.ts';
 
 /** Focus, strain, roar and shock for each act. */
@@ -8,6 +9,21 @@ const FACE: Record<Act, readonly [number, number, number, number]> = {
   struggle: [0.2, 1, 0.2, 0], burst: [0.2, 0.2, 1, 0], windup: [0.7, 0.25, 0, 0], tackle: [0.3, 0.45, 0.6, 0],
   whiff: [0, 0.2, 0, 0.7], hold: [0.35, 0.95, 0, 0], blown: [0, 0.1, 0.1, 1], stagger: [0, 0.35, 0, 0.8], down: [0, 0.7, 0, 0.1], rise: [0.4, 0.45, 0, 0],
   pinned: [0, 0.9, 0.1, 0], awaken: [0.35, 0.2, 1, 0], celebrate: [0.25, 0.3, 0.88, 0], dejected: [0, 0.3, 0, 0], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0], watch: [0.12, 0, 0, 0],
+};
+type Look = readonly [focus: number, strain: number, roar: number, shock: number, smirk: number, grin: number];
+interface Nature {
+  rest: Look;
+  joy: Look;
+  /** How far the lids hang, seconds between blinks, and how far the eyes wander. */
+  lids: number;
+  blink: number;
+  wander: number;
+}
+const NATURE: Record<Temper, Nature> = {
+  locked: { rest: [0.9, 0, 0, 0, 0, 0], joy: [0.3, 0.3, 1, 0, 0, 0], lids: 0.02, blink: 2.2, wander: 0.25 },
+  serious: { rest: [0.5, 0.05, 0, 0, 0, 0], joy: [0.5, 0.35, 0.55, 0, 0, 0], lids: 0.05, blink: 1.4, wander: 0.5 },
+  loose: { rest: [0.05, 0, 0, 0, 0.45, 0], joy: [0, 0, 0.25, 0, 0.3, 0.7], lids: 0.2, blink: 1.6, wander: 0.8 },
+  joker: { rest: [0.4, 0, 0, 0, 0.45, 0.1], joy: [0, 0, 0.35, 0, 0, 1], lids: 0.16, blink: 0.8, wander: 1.5 },
 };
 const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion();
 const V = new THREE.Vector3();
@@ -63,7 +79,7 @@ class Tracker {
 
 /** Everything about an athlete that is not in the pose: face, eyes, cloth, hair, sweat and energy. */
 export class Life {
-  readonly face = new Float32Array(5);
+  readonly face = new Float32Array(FACES);
   /** Sideways and upward turn of the eyes, radians. */
   readonly gaze = new THREE.Vector2();
   readonly hair = new Spring(520, 13, 0.55, 0.05);
@@ -86,10 +102,10 @@ export class Life {
   private seed: number;
   private readonly lids: number;
 
-  private readonly mood: readonly number[];
+  private readonly nature: Nature;
 
-  constructor(seed: number, lids = 0, mood: readonly number[] = [0, 0, 0, 0]) {
-    this.mood = mood;
+  constructor(seed: number, lids = 0, temper: Temper = 'serious') {
+    this.nature = NATURE[temper];
     this.seed = seed;
     this.lids = lids;
     this.clock = (seed * 7) % 50;
@@ -139,26 +155,26 @@ export class Life {
   }
 
   private expression(v: PlayerView, dt: number): void {
-    const f = FACE[v.act], k = ease(v.act === 'move' || v.act === 'ready' ? 5 : 14, dt);
+    const { rest, joy, lids: hang, blink } = this.nature, f: readonly number[] = v.act === 'celebrate' ? joy : FACE[v.act], k = ease(v.act === 'move' || v.act === 'ready' ? 5 : 14, dt);
     const calm = 1 - Math.max(f[1], f[2], f[3], v.intent);
     const tired = 0.35 * (1 - v.stamina);
-    for (let i = 0; i < 4; i++) {
-      let to = f[i];
+    for (let i = 0; i < FACES - 1; i++) {
+      let to = f[i] ?? 0;
       if (i === 0) to = Math.max(to, 0.9 * v.intent);
       if (i === 1) to = Math.min(1, to + tired);
       if (i === 2 && v.act === 'struggle') to += 0.35 * Math.max(0, Math.sin(this.clock * 5));
-      this.face[i + 1] += (Math.min(1, to + this.mood[i] * calm) - this.face[i + 1]) * k;
+      this.face[i + 1] += (Math.min(1, Math.max(to, rest[i] * calm)) - this.face[i + 1]) * k;
     }
     const since = this.clock - this.blinkAt;
-    if (since > 0.24) this.blinkAt = this.clock + (this.random() < 0.15 ? 0.05 : 1.2 + 3.6 * this.random());
+    if (since > 0.24) this.blinkAt = this.clock + (this.random() < 0.15 ? 0.05 : blink * (1 + 2 * this.random()));
     const lids = v.act === 'dejected' ? 0.35 : v.act === 'down' || v.act === 'pinned' ? 0.25 : 0;
-    this.face[0] = Math.max(lids, since > 0 && since < 0.24 ? Math.min(1, Math.min(since / 0.07, (0.24 - since) / 0.12)) : 0) * (1 - 0.8 * this.face[4]) + (since > 0 && since < 0.24 ? 0 : this.lids * (1 + this.face[2]));
+    this.face[0] = Math.max(lids, since > 0 && since < 0.24 ? Math.min(1, Math.min(since / 0.07, (0.24 - since) / 0.12)) : 0) * (1 - 0.8 * this.face[4]) + (since > 0 && since < 0.24 ? 0 : this.lids * (1 + this.face[2]) + hang * calm);
   }
 
   private eyes(pose: Pose, v: PlayerView, dt: number): void {
     if (this.clock > this.darted) {
       this.darted = this.clock + (v.raider ? 0.35 : 0.8) + this.random() * (v.raider ? 0.7 : 1.8);
-      this.dart.set((this.random() - 0.5) * (v.raider ? 0.5 : 0.22), (this.random() - 0.5) * 0.1);
+      this.dart.set((this.random() - 0.5) * (v.raider ? 0.5 : 0.22), (this.random() - 0.5) * 0.1).multiplyScalar(this.nature.wander);
     }
     let yaw = this.dart.x, pitch = this.dart.y;
     if (v.act === 'dejected') { A.set(0, 0, 0); pitch -= 0.16; }
