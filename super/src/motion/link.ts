@@ -4,6 +4,8 @@ import { J } from './db.ts';
 import { clamp, damp, smooth } from './math.ts';
 
 const goal = new Float64Array(32);
+/** Metres by which the other hands must be nearer. */
+const KEEP = 0.25;
 
 /** Joins the hands of every pair the simulation has linked, at a height their arms can hang from. */
 export function link(raid: RaidView, actors: readonly Actor[], dt: number) {
@@ -12,11 +14,12 @@ export function link(raid: RaidView, actors: readonly Actor[], dt: number) {
   for (let i = 0; i < n; i++) {
     const p = raid.players[i]!, j = p.mate ?? -1;
     if (j <= i || j >= n || !r) continue;
-    const q = raid.players[j]!, a = actors[i]!, b = actors[j]!;
-    // The left hand of whoever has his mate on the left as he faces the raider.
-    const ea = (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x) > 0 ? 0 : 1, eb = 1 - ea;
+    const a = actors[i]!, b = actors[j]!;
+    // The hands on the sides they have towards each other, kept until the other two are clearly nearer.
+    const gap = (e: number) => { const s = (J.upperArmL + e * 4) * 3, t = (J.upperArmL + (1 - e) * 4) * 3; return Math.hypot(a.body.p[s]! - b.body.p[t]!, a.body.p[s + 2]! - b.body.p[t + 2]!) + (a.clasp[e * 4 + 3]! > 0.3 ? 0 : KEEP); };
+    const ea = gap(0) < gap(1) ? 0 : 1, eb = 1 - ea;
     const s = (J.upperArmL + ea * 4) * 3, t = (J.upperArmL + eb * 4) * 3, u = a.body.p, v = b.body.p;
-    const apart = Math.hypot(u[s]! - v[t]!, u[s + 2]! - v[t + 2]!), reach = a.body.arm + b.body.arm, w = smooth(apart, reach * 1.04, reach * 0.94);
+    const apart = Math.hypot(u[s]! - v[t]!, u[s + 2]! - v[t + 2]!), reach = a.body.arm + b.body.arm, w = smooth(apart, reach * 1.3, reach * 1.05);
     if (w <= 0) continue;
     const x = (u[s]! + v[t]!) / 2, z = (u[s + 2]! + v[t + 2]!) / 2, hang = clamp(Math.sqrt(Math.max(0, (reach / 2) ** 2 - (apart / 2) ** 2)) * 0.8, 0.08, 0.4), y = (u[s + 1]! + v[t + 1]!) / 2 - hang;
     for (const [m, e] of [[a, ea], [b, eb]] as const) {

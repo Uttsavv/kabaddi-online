@@ -28,6 +28,11 @@ const DEGREES = 180 / Math.PI;
 /** Acts in which a foot may slide. */
 const GLIDING: ReadonlySet<string> = new Set(['down', 'blown', 'leap']);
 
+/** Seconds a man takes to come down flat once he is pinned. */
+const SETTLED = 0.4;
+/** Metres a second from which a man who moves is running, and a foot may brush the mat as it swings. */
+const RUN = 1;
+
 type Table = Record<string, number[]>;
 const add = (t: Table, k: string, v: number) => { (t[k] ??= []).push(v); };
 
@@ -60,7 +65,7 @@ export class Audit {
   readonly hung: Table = {};
   /** Metres between the wrists of men who are linked. */
   readonly hands: Table = {};
-  /** The raider's team mates: head height over standing height, degrees the face is off him, and the largest share of them in one clip. */
+  /** The raider's team mates: head height over standing height, degrees the face is off him, and the largest share of those standing in one clip. */
   readonly wait: Table = {};
   readonly worst: Record<string, Worst[]> = {};
   ticks = 0;
@@ -115,7 +120,7 @@ export class Audit {
             const t = at[`toe${e}`] * 3, f = at[`foot${e}`] * 3, floor = skels[i].rest[t + 1] + 0.012, ankle = skels[i].rest[f + 1] + 0.012;
             if (dt > 0.004 && w[t + 1] < floor && o[t + 1] < floor && w[f + 1] < ankle + 0.1 && p.act !== 'blown') {
               const v = Math.hypot(w[t] - o[t], w[t + 2] - o[t + 2]) / dt;
-              const act = raid.low > 0.2 && (p.act === 'hold' || p.act === 'struggle') ? 'grounded' : p.act;
+              const act = raid.low > 0.2 && (p.act === 'hold' || p.act === 'struggle') ? 'grounded' : p.act === 'move' && Math.hypot(p.vx, p.vz) > RUN ? 'run' : p.act;
               add(this.skate, act, v);
               if (!GLIDING.has(p.act)) this.note(`skate ${act}`, v, where);
             }
@@ -139,7 +144,7 @@ export class Audit {
         rot[i].set(pose.rot); o.set(w); w0.x = p.x; w0.z = p.z; w0.act = p.act;
       }
       if (raid.phase === 'raid' && tick % 3 === 0) {
-        const r = raid.players.find((x) => x.raider)!, clips = new Map<number, number>(), mates = raid.players.filter((p) => p.act === 'watch');
+        const r = raid.players.find((x) => x.raider)!, clips = new Map<number, number>(), mates = raid.players.filter((p) => p.act === 'watch'), still = mates.filter((p) => troupe.actors[p.id].clip.act !== 'loco');
         for (const p of raid.players) if ((p.mate ?? -1) > p.id) {
           const at3 = (i: number, b: Bone) => { const w = troupe.actors[i].body.pose.world, k = at[b] * 3; return [w[k], w[k + 1], w[k + 2]] as const; }, sides = ['handL', 'handR'] as const;
           add(this.hands, 'linked', Math.min(...sides.flatMap((e) => sides.map((f) => { const u = at3(p.id, e), v = at3(p.mate!, f); return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); }))));
@@ -150,14 +155,14 @@ export class Audit {
           const off = Math.abs(Math.atan2(way[0], way[2]) - Math.atan2(r.x - w[h], r.z - w[h + 2])) * DEGREES;
           add(this.wait, 'height', w[h + 1] / skels[p.id].rest[h + 1]);
           add(this.wait, 'look', Math.min(off, 360 - off));
-          clips.set(a.clip.id, (clips.get(a.clip.id) ?? 0) + 1);
         }
-        if (mates.length > 3) add(this.wait, 'alike', Math.max(...clips.values()) / mates.length);
+        for (const p of still) { const { id } = troupe.actors[p.id].clip; clips.set(id, (clips.get(id) ?? 0) + 1); }
+        if (still.length > 3) add(this.wait, 'alike', Math.max(...clips.values()) / still.length);
       }
       const held = raid.players.filter((p) => p.act === 'struggle' || p.act === 'pinned'), holders = raid.players.filter((p) => p.act === 'hold' && p.actTime > 0.2);
       if (held.length && held[0].actTime > 0.15) {
         const w = troupe.actors[held[0].id].body.pose.world, side = raid.raidingSide === 0 ? 1 : -1, far = Math.max(...REACHES.map((b) => -w[at[b] * 3] * side));
-        if (raid.low >= 1 && holders.length > 1) add(this.piled, held[0].act, w[1]);
+        if (raid.low >= 1 && holders.length > 1 && (held[0].act === 'struggle' || held[0].actTime > SETTLED)) add(this.piled, held[0].act, w[1]);
         if (raid.low >= 1) for (const h of holders) if (h.actTime > 0.6) { const y = troupe.actors[h.id].body.pose.world[1]; add(this.hung, h.tackle, y); this.note('hung', y, `${label}@${tick} ${h.id} ${h.tackle} ${troupe.actors[h.id].clip.take}`); }
         add(this.past, held[0].act, far); this.note('past', far, `${label}@${tick} ${held[0].act} ${raid.low.toFixed(2)}`);
       }

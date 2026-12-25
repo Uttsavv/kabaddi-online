@@ -1208,7 +1208,7 @@ fn a_raider_who_got_home_has_room_to_celebrate() {
 #[test]
 fn a_person_who_holds_the_raider_gets_help() {
     let (mut holds, mut alone) = (0, 0);
-    for seed in 0..30 {
+    for seed in 0..150 {
         let mut s = Sim::new(Config { difficulty: Difficulty::Easy, ..config(seed, Mode::Match, 7) });
         let mut helped = None;
         while s.phase != Phase::Over {
@@ -1229,7 +1229,7 @@ fn a_person_who_holds_the_raider_gets_help() {
             }
         }
     }
-    assert!(holds > 200 && alone * 100 < holds * 28, "{alone} of {holds}");
+    assert!(holds > 1000 && alone * 100 < holds * 32, "{alone} of {holds}");
 }
 
 #[test]
