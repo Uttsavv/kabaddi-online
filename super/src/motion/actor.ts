@@ -459,7 +459,7 @@ export class Actor {
         if (speed > STROLL) this.searchIn = 0; else this.standEasy(p.intent, others);
         break;
       default: {
-        if (p.act === 'dejected' && speed > 0.3) { this.searchIn = 0; break; }
+        if (p.act === 'dejected' && speed > STROLL) { this.searchIn = 0; break; }
         const c = this.pick(p.act, () => 0);
         this.play(c, c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
       }
@@ -611,7 +611,8 @@ export class Actor {
         if (speed > 0.6 || this.clip.act === 'loco') { this.locomotion(p, dt, 'guard'); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
         this.settle(dt); this.cycle(dt, 1); this.overlayTime = this.time; return;
       case 'dejected':
-        if (speed > 0.3 || this.clip.act === 'loco') { this.locomotion(p, dt, 'sad'); return; }
+        if (speed > (this.clip.act === 'loco' ? STROLL * 0.6 : STROLL)) { this.locomotion(p, dt, 'sad'); return; }
+        if (this.clip.act === 'loco') { const next = this.pick('dejected', () => 0); this.play(next, this.rng.range(0, next.n * 0.6), 0.22); }
         this.settle(dt); this.cycle(dt); return;
       case 'strike': {
         this.settle(dt);

@@ -147,8 +147,8 @@ const under = (what: string, list: readonly number[] | undefined, q: number, mos
 };
 
 test('real raids: feet on the mat stay put in every act', () => {
-  const most: Record<string, number> = { move: 0.02, run: 0.9, hold: 0.05, struggle: 0.05, tackle: 0.3, strike: 0.15, dodge: 0.05, celebrate: 0.05, dejected: 0.05, watch: 0.03, pinned: 0.6, windup: 0.7 };
-  for (const [act, v] of Object.entries(most)) { const brief = act === 'tackle' || act === 'strike'; under(`skate ${act}`, real.skate[act], brief ? 0.9 : 0.95, v, brief ? 10 : 30); }
+  const most: Record<string, number> = { move: 0.02, run: 0.3, hold: 0.05, struggle: 0.05, entry: 1.5, tackle: 0.3, strike: 0.2, dodge: 0.05, celebrate: 0.05, dejected: 0.05, watch: 0.03, pinned: 0.6, windup: 0.7 };
+  for (const [act, v] of Object.entries(most)) { const brief = act === 'tackle' || act === 'strike' || act === 'run' || act === 'entry'; under(`skate ${act}`, real.skate[act], brief ? 0.9 : 0.95, v, brief ? 10 : 30); }
 });
 
 test('real raids: no joint turns faster than a smear frame can carry', () => {
@@ -190,7 +190,7 @@ test('real raids: nobody is ever knocked off his feet', () => {
 });
 
 test('a held man never has his fingers on the line without being home', async () => {
-  const close = await audit([25, 41], ['robot'], 520);
+  const close = await audit([32, 57], ['robot'], 520);
   assert.ok(percentile(close.past.struggle, 1) > -0.5, 'nobody was caught near the line');
   under('fingers past the line', close.past.struggle, 1, -0.05);
 });

@@ -14,7 +14,7 @@ export function link(raid: RaidView, actors: readonly Actor[], dt: number) {
   for (let i = 0; i < n; i++) {
     const p = raid.players[i]!, j = p.mate ?? -1;
     if (j <= i || j >= n || !r) continue;
-    const a = actors[i]!, b = actors[j]!;
+    const q = raid.players[j]!, a = actors[i]!, b = actors[j]!;
     // The hands on the sides they have towards each other, kept until the other two are clearly nearer.
     const gap = (e: number) => { const s = (J.upperArmL + e * 4) * 3, t = (J.upperArmL + (1 - e) * 4) * 3; return Math.hypot(a.body.p[s]! - b.body.p[t]!, a.body.p[s + 2]! - b.body.p[t + 2]!) + (a.clasp[e * 4 + 3]! > 0.3 ? 0 : KEEP); };
     const ea = gap(0) < gap(1) ? 0 : 1, eb = 1 - ea;
@@ -22,8 +22,10 @@ export function link(raid: RaidView, actors: readonly Actor[], dt: number) {
     const apart = Math.hypot(u[s]! - v[t]!, u[s + 2]! - v[t + 2]!), reach = a.body.arm + b.body.arm, w = smooth(apart, reach * 1.3, reach * 1.05);
     if (w <= 0) continue;
     const x = (u[s]! + v[t]!) / 2, z = (u[s + 2]! + v[t + 2]!) / 2, hang = clamp(Math.sqrt(Math.max(0, (reach / 2) ** 2 - (apart / 2) ** 2)) * 0.8, 0.08, 0.4), y = (u[s + 1]! + v[t + 1]!) / 2 - hang;
+    const onX = ((p.vx + q.vx) / 2) * dt, onZ = ((p.vz + q.vz) / 2) * dt;
     for (const [m, e] of [[a, ea], [b, eb]] as const) {
       const c = m.clasp, o = e * 4, ease = c[o + 3] < 0.05 ? 1 : damp(0.04, dt);
+      c[o] += onX; c[o + 2] += onZ;
       c[o] += (x - c[o]) * ease; c[o + 1] += (y - c[o + 1]) * ease; c[o + 2] += (z - c[o + 2]) * ease;
       goal[(m.index * 2 + e) & 31] = w;
     }

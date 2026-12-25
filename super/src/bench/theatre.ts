@@ -18,7 +18,7 @@ import type { Scene } from '../../tools/motion/view/scenes.ts';
 export const LENSES = [['game', 'Game'], ['side', 'Side'], ['front', 'Front'], ['back', 'Back'], ['feet', 'Feet'], ['free', 'Free']] as const;
 export type Lens = (typeof LENSES)[number][0];
 export const EVENT_NAMES: Record<GameEvent['kind'], string> = {
-  feint: 'Feints', bite: 'Falls for it', awaken: 'Awakens', dodge: 'Dodges', leapOver: 'Leaps', crossedMidline: 'Midline', baulk: 'Baulk line', bonus: 'Bonus line', burst: 'Bursts', strike: 'Strikes',
+  feint: 'Feints', bite: 'Falls for it', awaken: 'Awakens', dodge: 'Dodges', leapOver: 'Leaps', crossedMidline: 'Midline', baulk: 'Baulk line', bonus: 'Bonus line', stray: 'Steps out', burst: 'Bursts', strike: 'Strikes',
   tag: 'Touch', phantom: 'Phantom', zone: 'The Zone', telegraph: 'Tackle coming', tackleMiss: 'Tackle misses', grab: 'Grabbed', breakFree: 'Breaks free', land: 'Hits the mat', raidEnd: 'Raid over',
 };
 export const eventTone = (k: GameEvent['kind']): string => (k === 'tag' || k === 'bonus' || k === 'raidEnd' ? 'point' : k === 'grab' || k === 'telegraph' ? 'out' : '');

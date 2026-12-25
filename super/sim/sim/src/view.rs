@@ -63,6 +63,7 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "open" => out_w.raider_open(),
     "guard" => out_w.squad.guard as u8,
     "mark" => out_w.mark,
+    "owes" => flag(out_w.owes()),
 });
 
 fields!(PLAYER, PLAYER_LEN, player(p: &Player, mate: i8, f: Frame) {

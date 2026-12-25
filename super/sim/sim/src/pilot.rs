@@ -134,6 +134,12 @@ impl Sim {
 
         // A man who comes out to meet him at the line is not worth a touch: he steps back and tries again.
         let crowded = self.pilot.bait_t > 0.0 && self.breath > 5.5 && self.defenders().any(|i| self.p[i].active() && (self.p[i].pos - r.pos).len() < 2.3);
+        // Coming home with neither a touch nor the baulk line puts him out, so with time running short he goes for the line.
+        let owes = self.owes();
+        if owes && self.breath < trip + (T.court.baulk - r.pos.x).max(0.0) / T.owed_pace {
+            input.stick = v2(1.0, 0.0);
+            return input;
+        }
         let prey = self.prey(expert);
         self.pilot.prey = prey.map_or(NOBODY, |i| i as i8);
         if home {
@@ -179,7 +185,9 @@ impl Sim {
                 self.pilot.glance_t = self.w.rng.range(0.5, 1.0);
             }
         }
-        if !home && r.pos.x < 1.0 {
+        if owes && r.pos.x < 1.4 {
+            input.stick.x = input.stick.x.max(0.4);
+        } else if !home && r.pos.x < 1.0 {
             input.stick.x = input.stick.x.max(if crowded && r.pos.x > -0.6 { -1.0 } else { 0.25 });
         }
         let room = self.side_line() - r.pos.z.abs();

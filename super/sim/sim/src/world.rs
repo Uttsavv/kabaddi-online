@@ -162,6 +162,7 @@ wire! {
         pub bonus_open: bool,
         pub lobbies: bool,
         pub crossed: bool,
+        pub deepest: f32,
         pub tags: u8,
         pub feints: u8,
         pub alarmed: bool,
@@ -203,7 +204,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0004;
+const VERSION: u32 = 0x5355_0005;
 pub const SNAPSHOT_MAX: usize = 4096;
 
 impl core::ops::Deref for Sim {
@@ -320,6 +321,10 @@ impl World {
 
     pub fn raids(&self) -> u8 {
         if self.config.raids == 0 { T.raids } else { self.config.raids }
+    }
+    /// He has gone in too deep to turn back for nothing: he owes a touch or the baulk line.
+    pub fn owes(&self) -> bool {
+        self.phase == Phase::Raid && self.crossed && self.tags == 0 && !self.bonus && !self.baulk && self.deepest >= T.commit
     }
     /// Room left to the nearer sideline.
     pub fn room(&self) -> f32 {

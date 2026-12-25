@@ -359,6 +359,9 @@ fn latch(p: &mut Player, input: &Input, frozen: bool) {
     p.was_awaken = input.awaken;
 }
 
+/// The most two men move apart in one tick: a man who comes down from a leap on top of another eases him aside.
+const GIVE: f32 = 0.2;
+
 fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32) -> bool {
     let d = p[b].pos - p[a].pos;
     let l = d.len();
@@ -367,7 +370,7 @@ fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32) -> bool
         return false;
     }
     let n = d.norm_or(v2(1.0, 0.0));
-    let over = gap - l;
+    let over = (gap - l).min(GIVE);
     p[a].pos += n * (-over * share);
     p[b].pos += n * (over * (1.0 - share));
     let closing = (p[a].vel - p[b].vel).dot(n);

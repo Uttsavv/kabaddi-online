@@ -7,6 +7,8 @@ use crate::world::*;
 
 /// How close to a line his own feet will take him.
 const WALL: f32 = 0.06;
+/// Where his hips are when a raider on his feet is home.
+pub(crate) const HOME_LINE: f32 = 0.12;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Incoming {
@@ -156,7 +158,7 @@ impl Sim {
     }
 
     fn glide(&mut self, dt: f32) {
-        let line = self.side_line();
+        let (line, owes) = (self.side_line(), self.owes());
         let r = self.rm();
         let step = r.vel * dt;
         r.pos += step;
@@ -170,6 +172,10 @@ impl Sim {
             if r.vel.z * r.pos.z > 0.0 {
                 r.vel.z = 0.0;
             }
+        }
+        if owes && r.pos.x < HOME_LINE + WALL {
+            r.pos.x = HOME_LINE + WALL;
+            r.vel.x = r.vel.x.max(0.0);
         }
         if r.pos.x > T.court.half_length - WALL {
             r.pos.x = T.court.half_length - WALL;
@@ -211,7 +217,7 @@ impl Sim {
         let wary = self.tags == 0 && self.r().pos.x > 0.0 && input.stick.x > -0.4;
         let stick = input.stick * if wary { power * T.wary } else { power };
         let face = self.raider_face(stick);
-        let line = self.side_line();
+        let (line, owes) = (self.side_line(), self.owes());
         let boost = if self.awake() { T.awake_speed } else { 1.0 };
         let r = self.rm();
         locomote(r, stick, face, &T.raider, boost, dt);
@@ -222,6 +228,9 @@ impl Sim {
         }
         if T.court.half_length - r.pos.x < WALL + 0.06 {
             push = push.max(input.stick.x * power);
+        }
+        if owes && r.pos.x < HOME_LINE + WALL + 0.06 {
+            push = push.max(-input.stick.x * power);
         }
         r.lean = if push > T.lean_push { (r.lean + dt / T.lean_time).min(1.0) } else { toward(r.lean, 0.0, 4.0 * dt) };
         let limit = |room: f32| T.edge_speed + libm::sqrtf(2.0 * T.raider.brake * (room - 0.2).max(0.0));

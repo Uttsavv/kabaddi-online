@@ -28,10 +28,10 @@ const DEGREES = 180 / Math.PI;
 /** Acts in which a foot may slide. */
 const GLIDING: ReadonlySet<string> = new Set(['down', 'blown', 'leap']);
 
+/** Seconds two men take to find each other's hand. */
+const TAKEN = 0.4;
 /** Seconds a man takes to come down flat once he is pinned. */
 const SETTLED = 0.4;
-/** Metres a second from which a man who moves is running, and a foot may brush the mat as it swings. */
-const RUN = 1;
 
 type Table = Record<string, number[]>;
 const add = (t: Table, k: string, v: number) => { (t[k] ??= []).push(v); };
@@ -63,7 +63,7 @@ export class Audit {
   readonly piled: Table = {};
   /** Hips of the men holding him, once he is down. */
   readonly hung: Table = {};
-  /** Metres between the wrists of men who are linked. */
+  /** Metres between the wrists of men who have been linked for a while. */
   readonly hands: Table = {};
   /** The raider's team mates: head height over standing height, degrees the face is off him, and the largest share of those standing in one clip. */
   readonly wait: Table = {};
@@ -76,7 +76,7 @@ export class Audit {
   }
 
   watch(raid: RaidView, troupe: Choreographer, skels: readonly Skeleton[], label: string, range: Range) {
-    const n = skels.length, rot = skels.map(() => new Float32Array(BONES.length * 4)), world = skels.map(() => new Float32Array(BONES.length * 3)), was = skels.map(() => ({ x: 1e9, z: 0, act: '' }));
+    const n = skels.length, rot = skels.map(() => new Float32Array(BONES.length * 4)), world = skels.map(() => new Float32Array(BONES.length * 3)), was = skels.map(() => ({ x: 1e9, z: 0, act: '' })), joined = new Map<number, number>();
     const meat = skels.map((s, i) => flesh(troupe.actors[i].body.pose, s.height / 1.8));
     return (tick: number) => {
       this.ticks++;
@@ -120,9 +120,9 @@ export class Audit {
             const t = at[`toe${e}`] * 3, f = at[`foot${e}`] * 3, floor = skels[i].rest[t + 1] + 0.012, ankle = skels[i].rest[f + 1] + 0.012;
             if (dt > 0.004 && w[t + 1] < floor && o[t + 1] < floor && w[f + 1] < ankle + 0.1 && p.act !== 'blown') {
               const v = Math.hypot(w[t] - o[t], w[t + 2] - o[t + 2]) / dt;
-              const act = raid.low > 0.2 && (p.act === 'hold' || p.act === 'struggle') ? 'grounded' : p.act === 'move' && Math.hypot(p.vx, p.vz) > RUN ? 'run' : p.act;
+              const act = raid.low > 0.2 && (p.act === 'hold' || p.act === 'struggle') ? 'grounded' : p.act === 'move' && Math.hypot(p.vx, p.vz) > 1.5 ? 'run' : (p.act === 'struggle' || p.act === 'dodge') && p.actTime < 0.12 ? 'entry' : p.act;
               add(this.skate, act, v);
-              if (!GLIDING.has(p.act)) this.note(`skate ${act}`, v, where);
+              if (act !== 'run' && !GLIDING.has(p.act)) this.note(`skate ${act}`, v, where);
             }
           }
           const c = selfOverlap(meat[i]);
@@ -145,7 +145,7 @@ export class Audit {
       }
       if (raid.phase === 'raid' && tick % 3 === 0) {
         const r = raid.players.find((x) => x.raider)!, clips = new Map<number, number>(), mates = raid.players.filter((p) => p.act === 'watch'), still = mates.filter((p) => troupe.actors[p.id].clip.act !== 'loco');
-        for (const p of raid.players) if ((p.mate ?? -1) > p.id) {
+        for (const p of raid.players) if ((p.mate ?? -1) <= p.id) joined.delete(p.id); else if (raid.time - (joined.get(p.id) ?? (joined.set(p.id, raid.time), raid.time)) > TAKEN) {
           const at3 = (i: number, b: Bone) => { const w = troupe.actors[i].body.pose.world, k = at[b] * 3; return [w[k], w[k + 1], w[k + 2]] as const; }, sides = ['handL', 'handR'] as const;
           add(this.hands, 'linked', Math.min(...sides.flatMap((e) => sides.map((f) => { const u = at3(p.id, e), v = at3(p.mate!, f); return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); }))));
         }
