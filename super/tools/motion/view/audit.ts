@@ -111,9 +111,9 @@ export class Audit {
             const t = at[`toe${e}`] * 3, f = at[`foot${e}`] * 3, floor = skels[i].rest[t + 1] + 0.012, ankle = skels[i].rest[f + 1] + 0.012;
             if (dt > 0.004 && w[t + 1] < floor && o[t + 1] < floor && w[f + 1] < ankle + 0.1 && p.act !== 'blown') {
               const v = Math.hypot(w[t] - o[t], w[t + 2] - o[t + 2]) / dt;
-              const act = raid.low > 0.2 && (p.act === 'hold' || p.act === 'struggle') ? 'grounded' : p.act;
+              const act = raid.low > 0.2 && (p.act === 'hold' || p.act === 'struggle') ? 'grounded' : p.act === 'move' && Math.hypot(p.vx, p.vz) > 1.5 ? 'run' : (p.act === 'struggle' || p.act === 'dodge') && p.actTime < 0.12 ? 'entry' : p.act;
               add(this.skate, act, v);
-              if (!GLIDING.has(p.act)) this.note(`skate ${act}`, v, where);
+              if (act !== 'run' && !GLIDING.has(p.act)) this.note(`skate ${act}`, v, where);
             }
           }
           const c = selfOverlap(meat[i]);

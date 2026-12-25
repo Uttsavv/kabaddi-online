@@ -18,6 +18,8 @@ export { TEAM, PHANTOM } from './shared';
 
 const MASKED = [['hips', 'chest'], ['chest', 'head'], ['upperArmL', 'foreArmL'], ['upperArmR', 'foreArmR'], ['foreArmL', 'handL'], ['foreArmR', 'handR'], ['thighL', 'calfL'], ['thighR', 'calfR'], ['calfL', 'footL'], ['calfR', 'footR']] as const;
 const MAX_ATHLETES = 14;
+/** Shares of the opening by which the colour is gone, the light goes, all is black, and the line of light starts. */
+const DRAIN = { drained: 0.5, falls: 0.3, black: 0.58, line: 0.66 } as const;
 const V = new THREE.Vector3(), W = new THREE.Vector3();
 const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2, 1), MIX = new THREE.Color();
 
@@ -468,7 +470,16 @@ export class Stage {
     L.flash.value = e.flash;
     L.flashColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.main : s.hitColor.value);
     L.phantom.value = s.phantom.value;
-    L.zone.value = damp(L.zone.value, zone > 0 ? 1 : 0, zone > 0 ? 7 : 5, dt);
+    L.zone.value = raid.opening > 0 ? 1 : damp(L.zone.value, zone > 0 ? 1 : 0, zone > 0 ? 7 : 5, dt);
+    const gone = raid.opening > 0 ? 1 - raid.opening : 0;
+    L.drain.value = smooth(0, DRAIN.drained, gone);
+    L.dark.value = smooth(DRAIN.falls, DRAIN.black, gone);
+    L.line.value = 1.1 * smooth(DRAIN.line, 1, gone);
+    if (gone > 0 && r && pose) {
+      this.project(pose.world[JOINT.head]!, pose.world[JOINT.head + 1]! + 0.09, pose.world[JOINT.head + 2]!, q);
+      L.lineAt.value.set(clamp(q.x, 0.2, 0.8), clamp(q.y, 0.3, 0.75));
+      L.lineColor.value.copy(ramp(r.side).main);
+    }
     const dim = still && (!d.staged || d.staged === 'clinch') ? (r?.act === 'struggle' ? 0.6 : 1) : 0;
     L.still.value = damp(L.still.value, dim, dim > L.still.value ? 18 : 3.5, dt);
     if (r && s.phantom.value > 0.01 && pose) {

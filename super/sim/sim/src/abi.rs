@@ -42,6 +42,7 @@ pub fn typescript(o: &mut dyn Write) -> Result {
     writeln!(o, "export const PLAYERS_AT = {};", view::PLAYERS_AT)?;
     writeln!(o, "export const EVENTS_AT = {};", view::EVENTS_AT)?;
     writeln!(o, "export const VIEW_LENGTH = {};", view::VIEW_LEN)?;
+    writeln!(o, "export const BREATH = {};", T.breath)?;
     writeln!(
         o,
         "export const COURT_CHECK = {{ halfLength: {}, halfWidth: {}, lobby: {}, baulk: {}, bonus: {} }} as const;",

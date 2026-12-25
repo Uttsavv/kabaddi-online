@@ -116,6 +116,15 @@ impl Sim {
                 }
                 locomote(p, stick, (rpos - p.pos).yaw(), &T.defender, if stand { T.stand_speed } else { 1.0 }, dt);
                 p.pos += p.vel * dt;
+                if raid && p.human {
+                    let over = if p.pos.z.abs() > line - 0.12 { input.stick.z * p.pos.z.signum() } else { 0.0 };
+                    let behind = if p.pos.x > T.court.half_length - 0.07 { input.stick.x } else { 0.0 };
+                    p.lean = if over.max(behind) > T.lean_push { p.lean + dt / T.lean_time } else { toward(p.lean, 0.0, 4.0 * dt) };
+                    if p.lean >= 1.0 {
+                        self.stray(i);
+                        return;
+                    }
+                }
             }
             Act::Windup => {
                 if p.buf_evade > 0 || p.sham && p.act_t > T.sham {
@@ -180,7 +189,8 @@ impl Sim {
         let p = &mut self.p[i];
         if playing && p.active() && p.act != Act::Hold {
             // A holder dragged over the midline walks back; he is not snapped home.
-            p.keep_in(v2((p.pos.x + T.back_over * dt).min(0.22), 0.1 - line), v2(T.court.half_length - 0.05, line - 0.1));
+            let room = if p.human { 0.1 } else { T.footing };
+            p.keep_in(v2((p.pos.x + T.back_over * dt).min(0.22), room - line), v2(T.court.half_length - 0.05, line - room));
         }
     }
 
@@ -330,6 +340,7 @@ impl Sim {
             p.start(Act::Whiff, hold.whiff * if p.bit { T.bite_whiff } else { 1.0 }, 0.0);
             let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos, ..Event::default() };
             self.emit(e);
+            self.break_him(i);
         }
     }
 
@@ -371,8 +382,8 @@ impl Sim {
             _ => {}
         }
         p.pos += p.vel * dt;
-        p.pos.x = p.pos.x.clamp(-8.5, 8.5);
-        p.pos.z = p.pos.z.clamp(-7.0, 7.0);
+        p.pos.x = p.pos.x.clamp(-T.court.half_length - 2.0, T.court.half_length + 2.0);
+        p.pos.z = p.pos.z.clamp(-T.court.half_width - 2.0, T.court.half_width + 2.0);
         let pos = p.pos;
         if let Some(force) = landed {
             self.emit(Event { kind: EventKind::Land, actor: i as i8, target: NOBODY, power: force, pos, ..Event::default() });

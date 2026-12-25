@@ -51,6 +51,8 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "lastStand" => flag(out_w.last_stand()),
     "phantom" => flag(out_w.phantom > 0),
     "zone" => out_w.zone as f32 / T.zone_ticks as f32,
+    "opening" => out_w.opening as f32 / T.opening_ticks as f32,
+    "broke" => out_w.broke as f32 / T.broke_ticks as f32,
     "still" => flag(out_w.slow > 0 && out_w.phase == Phase::Raid),
     "reads" => out_w.reads,
     "meter0" => out_w.meter[0],
@@ -63,6 +65,7 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "open" => out_w.raider_open(),
     "guard" => out_w.squad.guard as u8,
     "mark" => out_w.mark,
+    "owes" => flag(out_w.owes()),
 });
 
 fields!(PLAYER, PLAYER_LEN, player(p: &Player, f: Frame) {

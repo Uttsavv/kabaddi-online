@@ -24,8 +24,8 @@ codes! {
     pub enum EventKind {
         Feint = "feint", Bite = "bite", Awaken = "awaken", Dodge = "dodge", LeapOver = "leapOver",
         CrossedMidline = "crossedMidline", Baulk = "baulk", Bonus = "bonus", Burst = "burst",
-        Strike = "strike", Tag = "tag", Phantom = "phantom", Zone = "zone", Telegraph = "telegraph", TackleMiss = "tackleMiss",
-        Grab = "grab", BreakFree = "breakFree", Land = "land", RaidEnd = "raidEnd",
+        Strike = "strike", Tag = "tag", Phantom = "phantom", Zone = "zone", Broke = "broke", Telegraph = "telegraph", TackleMiss = "tackleMiss",
+        Grab = "grab", BreakFree = "breakFree", Land = "land", Stray = "stray", RaidEnd = "raidEnd",
     }
 }
 

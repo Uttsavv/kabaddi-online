@@ -19,11 +19,13 @@ export class Stage {
   cues: { at: number; run: () => void }[] = [];
   flow = 1;
   zone = 0;
+  opening = 0;
+  broke = 0;
 
   constructor() {
     this.view = {
       tick: 0, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false,
-      tags: 0, chain: 0, struggle: 0, zone: 0, still: false, low: 0, score: [0, 0], players: this.men,
+      tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0], players: this.men,
     };
   }
 
@@ -76,7 +78,7 @@ export class Stage {
 
   step(real: number) {
     const dt = real * this.flow, v = this.view;
-    v.tick++; v.time += dt; v.flow = this.flow; v.zone = this.zone;
+    v.tick++; v.time += dt; v.flow = this.flow; v.zone = this.zone; v.opening = this.opening; v.broke = this.broke;
     for (const c of this.cues) if (c.at <= v.time) c.run();
     this.cues = this.cues.filter((c) => c.at > v.time);
     for (const m of this.men) { m.actTime += dt; m.mind?.(m, this); this.man(m, dt); }

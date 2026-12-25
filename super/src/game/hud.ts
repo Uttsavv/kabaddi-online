@@ -1,5 +1,6 @@
 import { COURT } from '../contract.ts';
 import type { GameEvent } from '../contract.ts';
+import { BREATH } from '../sim/abi.ts';
 import type { SimPlayer, SimView } from '../sim/index.ts';
 
 const el = (id: string): HTMLElement => {
@@ -29,7 +30,7 @@ interface Cue { target: number; way: number | null }
 
 /** Where the +1 may start, as a share of the height: clear of the score and the points under it. */
 const SCORE_ROW = 0.35;
-const GRAB = 1.75, BREATH = 12, SQUAD = 7;
+const GRAB = 1.75, SQUAD = 7;
 /** How close to the end of a pull a twist still works, as a share of it. */
 const BEAT = 0.8;
 /** A raider this near the middle line can step home before anyone gets a grip. */
@@ -122,6 +123,7 @@ export class Hud {
     this.air(v.breath, live, raiding);
     toggle(this.root, 'idle', !live);
     toggle(this.root, 'hush', live && v.still);
+    toggle(this.root, 'dark', v.opening > 0);
     toggle(this.root, 'held', held);
     toggle(this.root, 'guard', !raiding);
     toggle(this.root, 'zone', live && raiding && v.zone > 0);

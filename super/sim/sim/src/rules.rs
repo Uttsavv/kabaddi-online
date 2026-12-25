@@ -1,11 +1,12 @@
 use crate::kinds::*;
 use crate::math::*;
+use crate::raider::HOME_LINE;
 use crate::tune::T;
 use crate::world::*;
 
-pub(crate) const START: [V2; TEAM] = [v2(4.0, -3.4), v2(4.8, -2.5), v2(5.5, -1.3), v2(5.8, 0.0), v2(5.5, 1.3), v2(4.8, 2.5), v2(4.0, 3.4)];
+pub(crate) const START: [V2; TEAM] = [v2(4.9, -4.4), v2(5.8, -3.2), v2(6.6, -1.6), v2(7.0, 0.0), v2(6.6, 1.6), v2(5.8, 3.2), v2(4.9, 4.4)];
 const WEDGE: [V2; TEAM] = [v2(1.0, -1.1), v2(0.0, 1.9), v2(-0.9, -0.8), v2(2.0, 0.0), v2(0.9, 1.0), v2(-0.1, -2.0), v2(-1.0, 0.7)];
-const HOME: [V2; TEAM] = [v2(-3.0, -3.0), v2(-3.9, -2.0), v2(-4.6, -1.0), v2(-5.0, 0.0), v2(-4.6, 1.0), v2(-3.9, 2.0), v2(-3.0, 3.0)];
+const HOME: [V2; TEAM] = [v2(-3.6, -3.8), v2(-4.7, -2.6), v2(-5.6, -1.3), v2(-6.1, 0.0), v2(-5.6, 1.3), v2(-4.7, 2.6), v2(-3.6, 3.8)];
 
 impl World {
     pub(crate) fn send_off(&mut self, side: usize, slot: i8) {
@@ -47,12 +48,17 @@ impl Sim {
         w.slow = 0;
         w.phantom = 0;
         w.zone = 0;
+        w.opening = 0;
+        w.opened = false;
+        w.broke = 0;
+        w.broken = false;
         w.doubted = false;
         w.breath = T.breath;
         w.danger = 0.0;
         w.threat = V2::ZERO;
         w.threat_t = 0.0;
         w.baulk = false;
+        w.deepest = 0.0;
         w.bonus = false;
         w.lobbies = false;
         w.crossed = false;
@@ -90,7 +96,7 @@ impl Sim {
                 (true, ..) => (v2(-1.4, 0.0), 0.0),
                 (_, true, true) => (HOME[spread], 0.0),
                 (_, true, false) => (w.squad.stance(START[spread], rank), PI),
-                (_, false, _) => (v2((1.4 + k as f32 * 0.8) * if attack { -1.0 } else { 1.0 }, 6.4), -PI * 0.5),
+                (_, false, _) => (v2((1.4 + k as f32 * 0.8) * if attack { -1.0 } else { 1.0 }, T.court.half_width + 1.4), -PI * 0.5),
             };
             p.brain.post = p.pos;
             p.go(if here { Act::Ready } else { Act::Bench });
@@ -209,13 +215,15 @@ impl Sim {
             self.note(EventKind::Bonus);
         }
 
+        self.deepest = self.deepest.max(r.pos.x);
         let line = self.side_line();
 
-        let home = if held { r.pos.x <= T.reach_line + (T.stretch + T.stretch_flat * self.flat) * self.low } else { r.pos.x <= 0.12 };
+        let home = if held { r.pos.x <= T.reach_line + (T.stretch + T.stretch_flat * self.flat) * self.low } else { r.pos.x <= HOME_LINE };
         let scored = self.tags > 0 || self.bonus;
         // Stepping back before he has tested anyone only resets the approach.
-        if self.crossed && home && !scored && !self.baulk {
+        if self.crossed && home && !scored && !self.baulk && !self.owes() {
             self.crossed = false;
+            self.deepest = 0.0;
         } else if self.crossed && home {
             self.note(EventKind::CrossedMidline);
             let outcome = match (scored, self.baulk && !self.do_or_die) {
@@ -232,6 +240,24 @@ impl Sim {
             self.end_raid(if held { Outcome::Caught } else { Outcome::Breathless });
         } else {
             self.doubt(held);
+        }
+    }
+
+    /// A defender who steps over a line is out there and then, and the raiders have a point for it.
+    pub(crate) fn stray(&mut self, i: usize) {
+        let (raid, defend) = (self.raiding as usize, 1 - self.raiding as usize);
+        let p = &mut self.p[i];
+        p.on_mat = false;
+        p.live = false;
+        p.lean = 0.0;
+        p.go(Act::Dejected);
+        let pos = p.pos;
+        self.send_off(defend, (i % TEAM) as i8);
+        self.revive(raid, 1);
+        self.score[raid] = self.score[raid].saturating_add(1);
+        self.emit(Event { kind: EventKind::Stray, actor: i as i8, target: NOBODY, side: raid as u8, pos, ..Event::default() });
+        if self.defenders().all(|j| !self.p[j].on_mat) {
+            self.end_raid(Outcome::Escape);
         }
     }
 
@@ -296,6 +322,8 @@ impl Sim {
         w.phase_t = 0.0;
         w.phantom = 0;
         w.zone = 0;
+        w.opening = 0;
+        w.broke = 0;
         w.threat = V2::ZERO;
         if matches!(outcome, Outcome::Escape | Outcome::Caught) {
             w.slow = T.finish_ticks;

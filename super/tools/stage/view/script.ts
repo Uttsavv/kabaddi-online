@@ -1,4 +1,4 @@
-import type { GameEvent, PlayerView, RaidView } from '../../../src/contract';
+import { COURT, type GameEvent, type PlayerView, type RaidView } from '../../../src/contract';
 
 type Mut<T> = { -readonly [K in keyof T]: T[K] };
 export type Raid = Omit<Mut<RaidView>, 'players'> & { players: PlayerView[] };
@@ -19,7 +19,7 @@ export class Script {
     const spots: [number, number][] = [[-3, 0.4], [3.4, -3.6], [4.6, -2.0], [5.1, -0.2], [5.0, 1.6], [3.6, 3.5], [4.0, 0.9], [5.6, 2.9]];
     this.raid = {
       tick: 0, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false,
-      tags: 0, chain: 0, struggle: 0, zone: 0, still: false, low: 0, score: [0, 0], players: spots.map(([x, z], i) => player(i, i ? 1 : 0, x, z)),
+      tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0], players: spots.map(([x, z], i) => player(i, i ? 1 : 0, x, z)),
     };
   }
 
@@ -64,7 +64,7 @@ export class Script {
       E.push({ kind: 'strike', actor: 0, target: 3, limb: 'handR', power: 1, x: r.x, z: r.z });
     });
     if (r.act === 'strike' && t < 4) { r.vx = r.dirX * 13; r.vz = r.dirZ * 13; }
-    this.at(3.92, 'tag', () => { this.tag(3, 1, 'handR', 1); E.push({ kind: 'baulk', actor: 0, x: 3.75, z: r.z }); });
+    this.at(3.92, 'tag', () => { this.tag(3, 1, 'handR', 1); E.push({ kind: 'baulk', actor: 0, x: COURT.baulk, z: r.z }); });
     if (t > 3.92 && t < 4.02) flow = 0.03;
     else if (t >= 4.02 && t < 4.3) flow = 0.35;
     if (t > 4.3 && r.act === 'strike' && t < 5) { this.act(r, 'move'); r.charge = 0; }
