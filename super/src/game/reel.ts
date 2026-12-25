@@ -1,5 +1,6 @@
 import type { GameEvent, Input } from '../contract.ts';
 import { HERO } from '../athlete/roster.ts';
+import { READS } from '../sim/abi.ts';
 import { Raid } from '../sim/index.ts';
 import type { RaidOptions, SimModule, SimView } from '../sim/index.ts';
 import { Film, Track } from '../stage/film.ts';
@@ -63,6 +64,7 @@ class Showman {
     const r = v.players[v.raider]!, deep = v.raidingSide === 0 ? 1 : -1;
     if (v.phase !== 'raid') return REST;
     if (r.act === 'struggle') return { ...REST, moveX: -deep, attack: v.tick % 20 < 3 };
+    if (v.reads >= READS) return { ...REST, awaken: v.tick % 20 < 3 };
     this.rest = Math.max(0, this.rest - 1);
     let near = null, close = Infinity;
     for (const p of v.players) {

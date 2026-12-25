@@ -64,7 +64,19 @@ export interface PlayerView {
   stamina: number;
 }
 
+/** A grab or a touch about to land on the man the player steers. */
+export interface Warning {
+  by: number;
+  /** Seconds until it lands if nothing changes. */
+  eta: number;
+  /** A dodge pressed now is a clean one. */
+  clean: boolean;
+  /** His own touch or grab would still get there first. */
+  beat: boolean;
+}
+
 export interface RaidView {
+  warning?: Warning | null;
   tick: number;
   /** Dilated seconds since the raid began. */
   time: number;

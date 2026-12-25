@@ -1,6 +1,7 @@
 import { BONES, BONE_COUNT } from '../../../src/contract.ts';
 import type { Bone, Limb, PlayerView, Pose, RaidView, Skeleton } from '../../../src/contract.ts';
 import type { Choreographer } from '../../../src/motion/index.ts';
+import { defaultSkeleton } from '../../../src/motion/index.ts';
 
 const at = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const FLESH: readonly (readonly [Bone, Bone, number])[] = [
@@ -21,6 +22,17 @@ export function gap(pose: Pose, joint: Bone, other: Pose) {
     best = Math.min(best, Math.hypot(x - w[i] - dx * t, y - w[i + 1] - dy * t, z - w[i + 2] - dz * t) - r);
   }
   return best;
+}
+
+/** Long legs, short arms, and shoulders of another width than the capture. */
+export function odd(i: number): Skeleton {
+  const s = defaultSkeleton(1.7 + (i % 4) * 0.06), leg = 1 + ((i % 3) - 1) * 0.07, arm = 1 + ((i % 5) - 2) * 0.05, lift = 0.88 * (leg - 1);
+  BONES.forEach(([name], b) => {
+    const o = b * 3, low = /thigh|calf|foot|toe/.test(name);
+    s.rest[o + 1] = low ? s.rest[o + 1] * leg : s.rest[o + 1] + lift;
+    if (/Arm|Twist[LR]|hand|thumb|index|fingers/.test(name) && !low) { s.rest[o] *= arm; s.rest[o + 1] -= Math.abs(s.rest[o]) * 0.12; }
+  });
+  return s;
 }
 
 export class Gauge {

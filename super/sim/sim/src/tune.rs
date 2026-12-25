@@ -63,6 +63,8 @@ pub struct Level {
     /// How far those men slide into his path, 0 to 1.
     pub cutoff: f32,
     pub phantom_window: f32,
+    /// How long a robot raider's arm is out before he touches a man a person is steering.
+    pub tell: f32,
     /// Chance that a set man slips a touch thrown from full reach.
     pub slip: f32,
     /// Chance that somebody near jumps on a touch that finds nobody.
@@ -88,6 +90,8 @@ pub struct Person {
 pub struct Tune {
     pub court: Court,
     pub body: f32,
+    /// Extra room between two defenders while one of them reaches for the raider.
+    pub lean: f32,
     pub brush_speed: f32,
     pub edge: f32,
     pub edge_speed: f32,
@@ -150,6 +154,16 @@ pub struct Tune {
     pub leap: Evade,
     pub evade_stamina: f32,
     pub stamina_regen: f32,
+    /// Share of the usual warning left when the arm was already out as a fake.
+    pub tell_after_fake: f32,
+    /// What a person's grab costs him, and how much of its pace it keeps when he has nothing left.
+    pub grab_stamina: f32,
+    pub spent: f32,
+    /// A person's dodge in defence: the wind it needs, how long it lets a hand go past, and how the world hangs when one does.
+    pub slip_fresh: f32,
+    pub slip_safe: f32,
+    pub slip_ticks: u16,
+    pub slip_flow: f32,
 
     pub phantom_ticks: u16,
     pub phantom_flow: f32,
@@ -231,7 +245,6 @@ pub struct Tune {
     pub coil_dive: [f32; 2],
     pub dive_steer: f32,
     pub dive_cone: f32,
-    pub sham: f32,
     pub grip_start: f32,
     /// Added when he is caught reaching, turning or landing.
     pub grip_open: f32,
@@ -414,6 +427,7 @@ pub fn shared() -> &'static Tune {
 pub const GAME: Tune = Tune {
     court: Court { half_length: 8.0, half_width: 6.2, lobby: 1.0, baulk: 4.6, bonus: 5.8 },
     body: 0.34,
+    lean: 0.06,
     brush_speed: 1.6,
     edge: 0.5,
     edge_speed: 0.6,
@@ -466,7 +480,14 @@ pub const GAME: Tune = Tune {
     spin: Evade { span: 0.44, distance: 2.1, safe: 0.3, height: 0.0 },
     leap: Evade { span: 0.56, distance: 2.9, safe: 0.12, height: 1.05 },
     evade_stamina: 0.26,
-    stamina_regen: 0.27,
+    stamina_regen: 0.24,
+    tell_after_fake: 0.6,
+    grab_stamina: 0.28,
+    spent: 0.72,
+    slip_fresh: 0.3,
+    slip_safe: 0.22,
+    slip_ticks: 30,
+    slip_flow: 0.35,
 
     phantom_ticks: 54,
     phantom_flow: 0.25,
@@ -545,7 +566,6 @@ pub const GAME: Tune = Tune {
     coil_dive: [2.2, 4.2],
     dive_steer: 2.4,
     dive_cone: 1.1,
-    sham: 0.2,
     grip_start: 0.36,
     grip_open: 0.15,
     grip_join: 0.1,
@@ -685,6 +705,7 @@ pub const GAME: Tune = Tune {
             guards: 1,
             cutoff: 0.55,
             phantom_window: 0.26,
+            tell: 0.44,
             slip: 0.55,
             pounce: 0.2,
             brace: 1.2,
@@ -706,6 +727,7 @@ pub const GAME: Tune = Tune {
             guards: 3,
             cutoff: 0.8,
             phantom_window: 0.21,
+            tell: 0.36,
             slip: 0.7,
             pounce: 0.6,
             brace: 0.3,
@@ -727,6 +749,7 @@ pub const GAME: Tune = Tune {
             guards: 3,
             cutoff: 0.92,
             phantom_window: 0.18,
+            tell: 0.3,
             slip: 0.8,
             pounce: 0.8,
             brace: 0.15,
@@ -748,6 +771,7 @@ pub const GAME: Tune = Tune {
             guards: 1,
             cutoff: 0.2,
             phantom_window: 0.32,
+            tell: 0.55,
             slip: 0.0,
             pounce: 0.0,
             brace: 2.0,

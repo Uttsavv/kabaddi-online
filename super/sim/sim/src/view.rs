@@ -66,6 +66,10 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "guard" => out_w.squad.guard as u8,
     "mark" => out_w.mark,
     "owes" => flag(out_w.owes()),
+    "hitIn" => out_w.warning().map_or(-1.0, |w| w.eta),
+    "hitBy" => out_w.warning().map_or(NOBODY, |w| w.from as i8),
+    "hitClean" => flag(out_w.warning().is_some_and(|w| w.clean)),
+    "hitBeat" => flag(out_w.warning().is_some_and(|w| w.beat)),
 });
 
 fields!(PLAYER, PLAYER_LEN, player(p: &Player, mate: i8, f: Frame) {

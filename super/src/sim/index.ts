@@ -1,4 +1,4 @@
-import type { ACTS, COURT, GameEvent, Input, LIMBS, PlayerView, RaidView, Side, TACKLES } from '../contract';
+import type { ACTS, COURT, GameEvent, Input, LIMBS, PlayerView, RaidView, Side, TACKLES, Warning } from '../contract';
 import {
   ACT, DIFFICULTY, EVADE, EVENT, EVENT_FIELD as E, EVENT_STRIDE, EVENTS_AT, HEAD as H, LIMB, MODE, PHASE, PLAYER as P, PLAYER_STRIDE,
   GUARD, PLAYERS_AT, RESULT, SKILL, TACKLE, TEMPER, VIEW_LENGTH,
@@ -38,7 +38,7 @@ export interface SimView extends RaidView {
   owes: boolean;
   lastStand: boolean;
   phantom: boolean;
-  /** Clean dodges since the last Zone. */
+  /** Clean dodges toward the power, which is ready at `READS`. */
   reads: number;
   /** Both teams' awaken meters. `meter` is the raiding side's. */
   meters: [number, number];
@@ -280,6 +280,11 @@ export class Raid {
     v.guard = GUARD[d[H.guard]!]!;
     v.lobbiesOpen = d[H.lobbiesOpen] !== 0;
     v.owes = d[H.owes] !== 0;
+    this.warning.by = d[H.hitBy];
+    this.warning.eta = d[H.hitIn];
+    this.warning.clean = d[H.hitClean] !== 0;
+    this.warning.beat = d[H.hitBeat] !== 0;
+    v.warning = d[H.hitBy] < 0 ? null : this.warning;
     v.lastStand = d[H.lastStand] !== 0;
     v.phantom = d[H.phantom] !== 0;
     v.meters[0] = d[H.meter0];
@@ -300,6 +305,8 @@ export class Raid {
     this.readEvents(d);
     this.takeSeat();
   }
+
+  private readonly warning: Warning = { by: -1, eta: 0, clean: false, beat: false };
 
   private readEvents(d: Float32Array): void {
     this.happened.length = 0;

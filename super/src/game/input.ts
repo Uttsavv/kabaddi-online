@@ -1,9 +1,9 @@
 import type { Input } from '../contract.ts';
 
-type Button = 'attack' | 'evade';
-const BUTTONS: readonly Button[] = ['attack', 'evade'];
-const KEYS: Record<string, Button> = { KeyJ: 'attack', KeyK: 'evade', Space: 'evade' };
-const PAD: readonly (readonly [Button, readonly number[]])[] = [['attack', [2, 7]], ['evade', [0, 1]]];
+type Button = 'attack' | 'evade' | 'awaken';
+const BUTTONS: readonly Button[] = ['attack', 'evade', 'awaken'];
+const KEYS: Record<string, Button> = { KeyJ: 'attack', KeyK: 'evade', Space: 'evade', KeyE: 'awaken', KeyL: 'awaken' };
+const PAD: readonly (readonly [Button, readonly number[]])[] = [['attack', [2, 7]], ['evade', [0, 1]], ['awaken', [3, 5]]];
 const DEAD = 0.18, REACH = 46;
 
 const el = <T extends HTMLElement>(id: string): T => {
@@ -12,7 +12,7 @@ const el = <T extends HTMLElement>(id: string): T => {
   return found as T;
 };
 
-/** Reads touch, mouse, keys and gamepad into one stick and two buttons, in the layout's own space so a turned layout still steers true. */
+/** Reads touch, mouse, keys and gamepad into one stick and three buttons, in the layout's own space so a turned layout still steers true. */
 export class Controls {
   readonly input: Input = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
   touch = matchMedia('(pointer: coarse)').matches;
@@ -27,7 +27,7 @@ export class Controls {
   private readonly held = new Set<Button>();
   private readonly base = el('stick');
   private readonly knob = el('knob');
-  private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade') };
+  private readonly pads: Record<Button, HTMLElement> = { attack: el('attack'), evade: el('evade'), awaken: el('power') };
 
   constructor(private readonly field: HTMLElement) {
     field.addEventListener('pointerdown', this.down);
@@ -89,11 +89,12 @@ export class Controls {
     this.tapped.add(b);
   };
 
-  /** Every point on the right belongs to a button, so a thumb never misses. */
+  /** Every point on the right belongs to touch or dodge, so a thumb never misses. The power takes a press of its own. */
   private nearest(x: number, y: number): Button {
     let best: Button = 'attack', score = Infinity;
     for (const b of BUTTONS) {
       const d = this.outside(b, x, y);
+      if (b === 'awaken' && d > 0) continue;
       if (d < score) { score = d; best = b; }
     }
     return best;

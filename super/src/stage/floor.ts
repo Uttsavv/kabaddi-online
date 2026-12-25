@@ -5,7 +5,7 @@ import { OVERLAY, clamp, damp, ramp, smooth, type Shared } from './shared';
 
 export const REACH = 2.2;
 const LONG_REACH = 1.3;
-const KIND = { contact: 0, print: 1, reach: 2, lane: 3, line: 4, ring: 5, target: 6 } as const;
+const KIND = { contact: 0, print: 1, reach: 2, lane: 3, line: 4, ring: 5, target: 6, gauge: 7 } as const;
 /** How far inside a line, in metres, the raider is when it starts to warn him and when it is at its brightest. */
 const WARN = [0.8, 0.15] as const;
 const STRIDE = 12;
@@ -14,7 +14,11 @@ export const MARKS = 14 * 3 + 40;
 type Bounds = RaidView & { readonly lobbiesOpen?: boolean; readonly owes?: boolean };
 const WHITE = new THREE.Color(1, 0.95, 0.85);
 const EDGE = new THREE.Color(1, 0.93, 0.8), OUT = new THREE.Color(1, 0.12, 0.05), LINE = new THREE.Color();
-const GOLD = new THREE.Color(1, 0.62, 0.05);
+const GOLD = new THREE.Color(1, 0.62, 0.05), VIOLET = new THREE.Color(0.5, 0.25, 1);
+/** Where a warning ring starts, in metres outside the man it closes on, and seconds before the hands land. */
+const CLOSING = [1.5, 0.55] as const;
+/** Below this share of his wind a dodge no longer keeps him safe. */
+const SPENT = 0.28;
 
 /** Everything painted on the mat, in one draw: contact shadows, the reach arc, footprints that glow as a defender coils, the dash lane and the way home. */
 export class Floor {
@@ -73,7 +77,10 @@ export class Floor {
             v = smoothstep(1.0, 0.86, abs(q.y)) * (0.10 + 0.40 * smoothstep(0.42, 0.5, chev) * smoothstep(1.0, 0.9, chev)) * smoothstep(0.0, 0.25, along) * smoothstep(1.0, 0.97, along)
               + smoothstep(0.93, 0.965, along) * smoothstep(1.0, 0.985, along) * 0.8;
           } else if (vKind < 4.5) v = (exp(-q.x * q.x * 9.0) * 0.45 + smoothstep(0.2, 0.05, abs(q.x))) * smoothstep(1.0, 0.8, abs(q.y));
-          else if (vKind > 5.5) {
+          else if (vKind > 6.5) {
+            float r = length(q), w = fwidth(r), turn = fract(atan(q.y, q.x) * 0.15915 + 0.5);
+            v = smoothstep(0.08 + w, 0.08, abs(r - 0.86)) * (turn < p ? 1.0 : 0.2);
+          } else if (vKind > 5.5) {
             float r = length(q), w = fwidth(r);
             v = smoothstep(p + w, p, abs(r - 0.86)) + 0.7 * smoothstep(p * 0.4 + w, p * 0.4, abs(r - 0.6)) + 0.22 * smoothstep(1.0, 0.8, r);
           } else {
@@ -157,10 +164,11 @@ export class Floor {
     }
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     const own = P[follow], mine = own === r;
-    if (mine) this.mark(KIND.ring, r.x, r.z, 0, 0.62, 0.62, 0.06, this.ring * 0.9, WHITE, 1.1);
+    if (mine) this.wind(r, r.x, r.z, attack, this.ring);
     else this.mark(KIND.ring, r.x, r.z, 0, 0.62, 0.62, 0.09, this.ring * 0.9, team.hot, 1.3);
     const under = own?.act === 'hold' ? poses[follow]?.world : undefined;
-    if (own && own !== r && own.onMat && raid.phase !== 'over') this.mark(KIND.ring, under?.[JOINT.hips] ?? own.x, under?.[JOINT.hips + 2] ?? own.z, 0, 0.62, 0.62, 0.06, 0.9, WHITE, 1.1);
+    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, under?.[JOINT.hips] ?? own.x, under?.[JOINT.hips + 2] ?? own.z, -attack, 1);
+    this.warn(raid, own);
     const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
     this.side = raid.lobbiesOpen ? damp(this.side, COURT.halfWidth, 9, dt) : inner;
     if (live) {
@@ -184,6 +192,20 @@ export class Floor {
       this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * 0.5, team.main, 1.5);
       if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.42, 2.2, this.home * 0.85, WHITE, 1.2);
     }
+  }
+
+  /** His stamina, as how much is left of the ring he stands in. */
+  private wind(p: PlayerView, x: number, z: number, ahead: number, alpha: number): void {
+    this.mark(KIND.gauge, x, z, ahead > 0 ? 0 : Math.PI, 0.62, 0.62, p.stamina, alpha * 0.95, p.stamina < SPENT ? OUT : WHITE, p.stamina < SPENT ? 1.6 : 1.15);
+  }
+
+  /** A ring that shrinks onto the player's man and meets him as the hands do: gold while his own hand would be first, red once it would not, violet when a dodge is clean. */
+  private warn(raid: RaidView, own: PlayerView | undefined): void {
+    const w = raid.warning, by = w ? raid.players[w.by] : undefined;
+    if (!w || !own || !by || w.eta > CLOSING[1]) return;
+    const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : OUT, gain = w.clean ? 3 : 2;
+    this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.16 : 0.07, 0.55 + 0.45 * near, tint, gain, 0.3);
+    this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.16, 0.5 + 0.5 * near, tint, gain, 0.3);
   }
 
   flush(): void {
