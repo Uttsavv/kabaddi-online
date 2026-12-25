@@ -69,16 +69,30 @@ def frames(pg,b):
     f=skin['F'][vp[skin['F'][:,0]]==pg]; g=LOD[0][vp[LOD[0][:,0]]==pg]; hi,lo=R_[pg]; m=hi[0]>=0; X=skin['pos'][b]; P=interp(X,f,*hi); n=nrm(interp(skin['nrm'][b],f,*hi)); T=tangents(X,skin['nrm'][b],skin['uv'],f); t=interp(T[:,:3],f,*hi); t=nrm(t-n*(t*n).sum(2,keepdims=True)); bt=np.cross(n,t)*np.sign(interp(T[:,3:],f,*hi)); return f,g,m,P,n,t,bt
 def finish(pg,b,N,m,g,rough):
     N=nrm(np.where(m[...,None],N,[0,0,1.])); mm=m&(R_[pg][1][0]>=0); _,lt,lb=lowframe(skin,0,b,g,*R_[pg][1]); ts=fill(np.stack([(N*lt).sum(2),(N*lb).sum(2)],2),mm); ts/=np.maximum(1,np.linalg.norm(ts,axis=2,keepdims=True)/.95); return np.dstack([ts*.5+.5,fill(rough,m)])
+def handform(P,nhi,hw,J_,W_,X):
+    """height in metres of what the mesh leaves out on a hand: tendons fanning to the knuckles, knuckle mounds and the lines of the palm"""
+    h=np.zeros(P.shape[:2]); up=ss(.15,.7,nhi[...,1])*ss(.4,.9,hw); down=ss(.15,.7,-nhi[...,1])*ss(.4,.9,hw)
+    for s,sg in(('L',1),('R',-1)):
+        x=P[...,0]*sg; z=P[...,2]; on=x>0; J=lambda n:J_[BI[n+s]]*[sg,1,1]; w,i1,i2,f1,f2=[J(n) for n in('hand','index1','index2','fingers1','fingers2')]; v=X[W_[:,BI['fingers2'+s]]>.6]; row=[(i1[0],i1[2],i2[0],i2[2])]+[(f1[0]+d,(f1[2]*.0+z0),f2[0]+d*1.5,z0) for z0,d in zip(np.quantile(v[:,2],[.88,.5,.12]),(.003,.0,-.007))]
+        t=np.clip((x-w[0])/(f1[0]-w[0]),0,1.4)
+        for k,(kx,kz,px,pz) in enumerate(row):
+            line=w[2]+.006+(kz-w[2]-.006)*np.clip(t,0,1)**.8; h+=on*up*.00085*np.exp(-((z-line)/.0021)**2)*ss(.12,.35,t)*ss(1.02,.88,(x-w[0])/(kx-w[0])); h+=on*up*(.0011*np.exp(-((x-kx)/.0075)**2-((z-kz)/.0065)**2)+.0006*np.exp(-((x-px)/.006)**2-((z-pz)/.006)**2))
+            for cx in(kx+.017,px,px+.022): h-=on*down*.0007*np.exp(-((x-cx)/.0009)**2)*np.exp(-((z-pz)/.010)**4)
+            if k<3: h-=on*up*.0007*np.exp(-((z-(kz+row[k+1][1])/2)/.0045)**2)*np.exp(-((x-kx)/.011)**2)
+        mid=(row[1][1]+row[2][1])/2; wide=row[0][1]-row[3][1]; q=(z-row[3][1])/wide; long=f1[0]-w[0]
+        for c in(.80-.10*q+.09*np.sin(q*2.4),.60+.16*q**2,.12+.62*np.clip(q,0,1.2)**1.7): h-=on*down*.0010*np.exp(-(((x-w[0])/long-c)*long/.0013)**2)*ss(-.12,.10,q)*ss(1.12,.92,q)
+    return h
 def body(b):
     f,low,m,P,nhi,th,bh=frames(1,b); J_=B[b]['J']; X=skin['pos'][b]; W_=skin['W']; V,F,off,bvh=scene_ao(b); A=ao(b,0,V,F,off,bvh); ao_=interp(A,f,*R_[1][0]); tri,bar=R_[1][0]
     cv=np.clip(curv(B[b]['X'],F0)[SRCV]/2.2e-4,-1.6,1.6); cv_=interp(cv,f,tri,bar); vh,vw=np.zeros((S,S)),np.zeros((S,S)); ve=limb_veins(b); vh[m],vw[m]=vein_field(P[m],ve)
     creased=sum(np.exp(-((np.abs(P[...,0])-J_[BI[n]][0])/.0075)**2)*np.cos((np.abs(P[...,0])-J_[BI[n]][0])*2*np.pi/.0048)*ss(.2,.7,nhi[...,1]) for n in('index1L','index2L','fingers1L','fingers2L'))*m
-    gx,gy=grad_normal(gaussian_filter(fill(vh*.00045+.0001*creased+fbm(P,420,2,31)*.00007,m),.7),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]; red=np.zeros((S,S)); rough=.59+.05*fbm(P,40,3,40)
-    hw=interp(W_[:,[BI[n+s] for s in 'LR' for n in('hand','thumb1','thumb2','index1','index2','fingers1','fingers2')]].sum(1),f,tri,bar); palm=ss(.25,.75,-nhi[...,1])*ss(.4,.9,hw); kn=np.zeros((S,S))
+    hw=interp(W_[:,[BI[n+s] for s in 'LR' for n in('hand','thumb1','thumb2','index1','index2','fingers1','fingers2')]].sum(1),f,tri,bar); form=handform(P,nhi,hw,J_,W_,X)*m
+    gx,gy=grad_normal(gaussian_filter(fill(vh*.00045+.0001*creased+form+fbm(P,420,2,31)*.00007,m),.7),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]; red=np.zeros((S,S)); rough=.59+.05*fbm(P,40,3,40)
+    palm=ss(.25,.75,-nhi[...,1])*ss(.4,.9,hw); kn=np.zeros((S,S))
     for n in('foreArmL','foreArmR'): kn+=np.exp(-(np.linalg.norm(P-(J_[BI[n]]+[0,0,-.045]),axis=2)/.03)**2)
     for n in('index1L','index1R','fingers1L','fingers1R','index2L','index2R','fingers2L','fingers2R'): kn+=.7*np.exp(-(np.abs(P[...,0]-J_[BI[n]][0])/.008)**2)*ss(.2,.7,nhi[...,1])*ss(.4,.9,hw)
     red+=kn*.08; c=skinbase(P,nhi,np.where(hw>.4,ao_,1),cv_*1.25,red); c=c*(1-.06*np.clip(kn,0,1))[...,None]; c=c*(1-palm[...,None])+palm[...,None]*np.array([.52,.27,.18])*np.exp(.1*fbm(P,120,2,3))[...,None]
-    c=c*(1-vw[...,None]*np.array([.16,.10,.04])*.4)
+    c=c*(1-vw[...,None]*np.array([.16,.10,.04])*.4)*np.exp(np.clip(form/.0008,-1.2,.7)*.16)[...,None]
     # body hair, drawn along the limbs
     r=np.random.default_rng(3); im=Image.new('L',(2*S,2*S),0); dr=ImageDraw.Draw(im); rr,cc=np.where(m); sel=r.choice(len(rr),15000); gxP=np.gradient(P,axis=1); gyP=np.gradient(P,axis=0)
     for s_ in sel:
@@ -124,7 +138,7 @@ def head(b,A,ve):
     may=p.allowed(Q0); by=ss(1.608,1.592,Q0[...,1])*may; shade=(1-may)*ss(1.60,1.57,Q0[...,1])*(1-ear); shade=np.maximum(shade,.8*ss(34,43,aa)*ss(1.672,1.655,Q0[...,1])*ss(1.585,1.60,Q0[...,1])*(1-ear)); lc=c@np.array([.2126,.7152,.0722])/(TONE@np.array([.2126,.7152,.0722])); warmth=(c[...,0]/(c[...,2]+1e-4))/(TONE[0]/TONE[2]); cool=ss(.80,.45,warmth)*ss(.95,.6,lc); cf=np.clip(np.maximum(ss(.62,.12,lc),.75*cool),0,1)*by*(1-ss(1.02,1.2,(c[...,0]/(c[...,1]+1e-4))/(TONE[0]/TONE[1]))*(np.abs(Q0[...,1]-1.553)<.012)*(np.abs(Q0[...,0])<.028)); cf=np.where(m,cf,0)
     lift=np.clip(.70/np.clip(gaussian_filter(np.where(m,lc,1),3),.02,None),1,9)[...,None]; c=c*(1-shade[...,None])+shade[...,None]*(.55*np.minimum(c*lift,TONE*1.1)+.45*TONE*.80)
     tem=(ss(-13,-4,rg)*ss(28,42,aa)*ss(60,50,aa)*(1-H_)*(Q0[...,1]>1.60))[...,None]*.6; c=c*(1-tem)+base*tem; edge=(ss(-12,2,rg)**1.3*ss(24,40,aa)*(1-ear)*(Q0[...,1]>1.60)*(p.p['cut']!='shaved'))[...,None]*.8*np.clip(1+.3*fbm(Q0,900,2,4),0,1.6)[...,None]; edge=np.clip(edge,0,.85); c=c*(1-edge)+hcol*edge # clipped stubble leading into the hair
-    burn=ss(.071,.059,Q0[...,2]+.003*fbm(Q0,300,2,35))*ss(1.676,1.660,Q0[...,1])*ss(1.545,1.560,Q0[...,1])*ss(.038,.045,Q0[...,2])*(1-ear)*(p.p['beard'] in('boxed','full','round','short','shadow','taper','chinstrap'))*(p.p['cut']!='shaved'); cf=np.maximum(gaussian_filter(np.where(m,cf,0),2.4),.92*burn*np.clip(1+.2*fbm(Q0*[1.6,.55,1.6],420,2,34),0,1.1)) # the beard meets the hair in front of the ear
+    joins=p.p['beard'] in('boxed','full','round','short','taper','chinstrap'); low=1.545 if joins else 1.606; narrow=.010*ss(1.665,low+.012,Q0[...,1]); grain=fbm(Q0*[1,.22,1],900,2,35); burn=ss(.072,.060,Q0[...,2]+narrow+.004*grain)*ss(1.676,1.660,Q0[...,1])*ss(low,low+(.015 if joins else .034),Q0[...,1]+.005*grain)*ss(.038,.045,Q0[...,2])*(1-ear)*(p.p['cut']!='shaved'); cf=np.maximum(gaussian_filter(np.where(m,cf,0),2.4),.86*burn*np.clip(1+.35*grain,0,1.1)) # the beard meets the hair in front of the ear
     fine=np.exp(.45*fbm(Q0*[1.6,.55,1.6],900,3,33)); under=np.clip(gaussian_filter(np.where(m,lc,1),6),.55,1.)[...,None]*TONE*.88; c=c*(1-cf[...,None])+cf[...,None]*(under*(1-.88*cf[...,None])+.88*cf[...,None]*np.array([.0270,.0200,.0158])*fine[...,None])
     # the upper lid rolls into view when the eye shuts, so it cannot stay as dark as the shade it sits in
     el=np.exp(-(((np.abs(Q0[...,0])-.032)/.019)**4+((Q0[...,1]-1.6300)/.0052)**6))*(Q0[...,2]>.07)*(Q0[...,1]>1.6215); lc=np.clip(gaussian_filter(np.where(m,c@np.array([.2126,.7152,.0722]),.2),2.5),.004,None)/(TONE@np.array([.2126,.7152,.0722])); lift=np.clip(.62/lc,1,8); c=c*(1-el[...,None])+el[...,None]*(.45*c*lift[...,None]+.55*TONE*.62)

@@ -46,13 +46,13 @@ def tangent(p,b,f0,f1):
     P,N=p['pos'][b],p['nrm'][b]; t=tangents(P,N,p['uv'],f0); u=tangents(P,N,p['uv'],f1); v=np.c_[unit(np.cross(N,[.31,.2,.93])),np.ones(len(N))]; bad=lambda t:np.linalg.norm(t[:,:3],axis=1)<.5; t=np.where(bad(t)[:,None],u,t); return np.where(bad(t)[:,None],v,t)
 POS={b:[] for b in BUILDN}
 for l in(0,1):
-    out={k:[] for k in('uv','W','kind','sign','F','morph')}; geo={b:[[],[],[]] for b in BUILDN}; parts=[]; n=0; tri=0; moves=[np.abs(p['morph']).max()>0 for p in PT]
+    out={k:[] for k in('uv','W','kind','sign','F','morph')}; geo={b:[[],[],[]] for b in BUILDN}; parts=[]; hung=[]; first=None; n=0; tri=0; moves=[np.abs(p['morph']).max()>0 for p in PT]
     for i in sorted(range(len(PT)),key=lambda i:not moves[i]):
         p=PT[i]; f=LOD[l].get(i)
         if f is None: continue
         if i==0: f=f[~DEEP[f].all(1)]
         use,inv=np.unique(f,return_inverse=True); f2=inv.reshape(-1,3); cloth=p['name'] in('jersey','shorts'); e=rim(p,f,use) if cloth else None; m=0 if e is None else len(e); ix=None if e is None else np.tile(np.concatenate([e[:,0],e[:,1]]),2); ex=lambda a:a if ix is None else np.concatenate([a,a[ix]])
-        W=(WSK if i==0 else p['W'])[use]; page=p['vpage'][use] if 'vpage' in p else np.full(len(use),p['page']); lips=np.full(len(use),255) if p['kind']==4 else 255*ss(.0065,.0015,np.linalg.norm(p['pos'][REF][use][:,None]-B[REF]['X'][D['H']['mouth']][None],axis=2).min(1)) if i==0 else np.zeros(len(use))
+        W=(WSK if i==0 else p['W'])[use]; page=p['vpage'][use] if 'vpage' in p else np.full(len(use),p['page']); lips=np.full(len(use),255) if p['kind']==4 else 255*ss(.0065,.0015,np.linalg.norm(p['pos'][REF][use][:,None]-B[REF]['X'][D['H']['mouth']][None],axis=2).min(1)) if i==0 else 255*p['under'][use] if 'under' in p else np.zeros(len(use))
         for b in BUILDN:
             P=(CV[b][0] if i==0 else p['pos'][b])[use]; N=unit(p['nrm'][b][use]); T=tangent(p,b,LOD[0][i],LOD[1][i])[use]
             if b==REF: sg=T[:,3]
@@ -62,10 +62,11 @@ for l in(0,1):
         if m: q=np.arange(m)+len(use); f2=np.concatenate([f2,np.stack([q,q+2*m,q+m],1),np.stack([q+m,q+2*m,q+3*m],1)])
         out['uv'].append(ex(p['uv'][use])); out['W'].append(ex(W)); out['kind'].append(ex(np.c_[np.full(len(use),p['kind']),page,np.clip(np.round(p['flex'][use]*100),0,255),lips])); out['sign'].append(np.concatenate([sg,np.ones(4*m)])); out['F'].append(f2+n)
         if moves[i]: out['morph'].append(p['morph'][:,use]); nm=n+len(use)
+        if cloth: first=n if first is None else first; assert n==first+sum(h.shape[1] for h in hung); hung.append(ex(p['drape'][:,use].transpose(1,0,2)).transpose(1,0,2))
         parts.append(dict(name=p['name'],first=tri,count=len(f2),**({'wear':[BUILDN.index(b) for b in p['only']]} if p['only'] else {}))); tri+=len(f2); n+=len(use)+4*m
     W=np.concatenate(out['W']); ix=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,ix,1); w/=w.sum(1,keepdims=True); q=np.floor(w*255+.5).astype(int); q[:,0]+=255-q.sum(1); assert (q>=0).all(); ix=np.where(q>0,ix,0); assert n<60000
     G={b:[np.concatenate(v) for v in geo[b]] for b in BUILDN}; M=np.concatenate(out['morph'],1)
-    meta['lods'].append(dict(vertices=n,triangles=tri,morphVertices=nm,parts=parts,uv=put(np.round(np.clip(np.concatenate(out['uv']),0,1)*65535).astype('<u2')),joint=put(ix.astype('u1')),weight=put(q.astype('u1')),kind=put(np.concatenate(out['kind']).astype('u1')),sign=put(np.concatenate(out['sign']).astype('i1')),index=put(np.concatenate(out['F']).astype('<u2')),morph=put(np.round(np.clip(M,-.12,.12)/(.12/32767)).astype('<i2')))); print('lod',l,'verts',n,'tris',tri,'moving',nm)
+    meta['lods'].append(dict(vertices=n,triangles=tri,morphVertices=nm,parts=parts,uv=put(np.round(np.clip(np.concatenate(out['uv']),0,1)*65535).astype('<u2')),joint=put(ix.astype('u1')),weight=put(q.astype('u1')),kind=put(np.concatenate(out['kind']).astype('u1')),sign=put(np.concatenate(out['sign']).astype('i1')),index=put(np.concatenate(out['F']).astype('<u2')),morph=put(np.round(np.clip(M,-.12,.12)/(.12/32767)).astype('<i2')),drape=dict(first=first,count=sum(h.shape[1] for h in hung),offset=put(np.round(np.clip(np.concatenate(hung,1),-.12,.12)/(.12/32767)).astype('<i2'))))); print('lod',l,'verts',n,'tris',tri,'moving',nm)
     for b in BUILDN:
         P,N,T=G[b]; h=HR[b,l]; nh=len(h['V']); src=cKDTree(P[:nm]).query(h['V'])[1] if nh else np.zeros(0,int)
         POS[b].append(dict(position=put(i16(P)),frame=put(np.c_[octa(N),octa(T)]),hair=dict(vertices=nh,triangles=len(h['F']),position=put(i16(h['V'])),frame=put(np.c_[octa(h['n']),octa(h['t'])] if nh else np.zeros((0,4),'i1')),uv=put(np.round(h['uv']*65535).astype('<u2')),source=put(src.astype('<u2')),flex=put(np.round(h['flex']*100).astype('u1')),cut=put(np.round(np.clip(h['thr'],0,1)*250).astype('u1')),index=put(h['F'].astype('<u2')))))

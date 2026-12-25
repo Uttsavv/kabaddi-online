@@ -1,6 +1,7 @@
 import type { Temper } from '../contract.ts';
 import type { Body } from './body.ts';
 import { J, JOINTS } from './db.ts';
+import { onSkin, SKULL, spare, sunk, THIGH_PARTS, TRUNK } from './girth.ts';
 import { clamp, damp, lerp, qaxis, qcopy, qexp, qlog, qmul, qnorm, qrot, qset } from './math.ts';
 
 type Triple = readonly [number, number, number];
@@ -19,7 +20,7 @@ export interface Stance {
 /** How each kind of man waits, his own way and not a neighbour's. */
 export const STANCES: readonly Stance[] = [
   { temper: 'locked', turns: { hips: [15, 0, 0], spine1: [5, 0, 0], neck: [-6, 0, 0], thighL: [-36, 10, 9], calfL: [30, 0, 0], thighR: [-32, -10, -9], calfR: [26, 0, 0] }, out: [14, 14], hands: ['hang', 'hang'], fist: 0.8 },
-  { temper: 'locked', turns: { hips: [24, 0, 0], spine1: [10, 0, 0], neck: [-24, 0, 0], thighL: [-64, 12, 10], calfL: [58, 0, 0], thighR: [-60, -12, -10], calfR: [54, 0, 0] }, out: [16, 16], hands: ['thigh', 'thigh'], fist: 0.25 },
+  { temper: 'locked', turns: { hips: [34, 0, 0], spine1: [2, 0, 0], chest: [-6, 0, 0], neck: [-16, 0, 0], thighL: [-70, 14, 12], calfL: [56, 0, 0], thighR: [-66, -14, -12], calfR: [52, 0, 0] }, out: [16, 16], hands: ['thigh', 'thigh'], fist: 0.25 },
   { temper: 'serious', turns: { hips: [0, 4, 0], thighL: [-3, 4, 6], calfL: [5, 0, 0], thighR: [-4, -4, -6], calfR: [6, 0, 0] }, out: [12, 12], hands: ['under', 'fold'], fist: 0.3 },
   { temper: 'serious', turns: { hips: [2, -8, 0], chest: [0, 6, 0], thighL: [-12, 6, 7], calfL: [12, 0, 0], thighR: [4, -8, -6], calfR: [4, 0, 0] }, out: [10, 20], hands: ['hip', 'hip'], fist: 0.45 },
   { temper: 'loose', turns: { hips: [-2, 0, 6], spine1: [2, 0, -6], chest: [2, 4, -4], neck: [0, -6, 4], thighL: [2, 2, -4], calfL: [2, 0, 0], thighR: [-22, -14, -14], calfR: [30, 0, 0] }, out: [6, 28], hands: ['hang', 'hip'], fist: 0.2 },
@@ -66,20 +67,27 @@ export function stood(s: Stance, rest: Float32Array, rot: Float32Array, hips: Fl
   hips[0] = 0; hips[1] = rest[J.footL * 3 + 1] - Math.min(feet[0], feet[1]); hips[2] = -(reach[0] + reach[1]) / 2;
 }
 
-interface Grip { from: 'hips' | 'chest' | 'head'; at: Triple; fingers: Triple; palm: Triple; elbow: Triple }
+/** A part of the girth a hand lies on, how far along and round it the knuckles go, and the way its fingers, palm and elbow point from the joint that carries it. */
+interface Touch { on: 'thigh' | 'waist' | 'skull'; along: number; round: number; off: number; fingers: Triple; palm: Triple; elbow: Triple }
+interface Grip { from: 'chest'; at: Triple; fingers: Triple; palm: Triple; elbow: Triple }
 
 /** Where the wrist of a left hand goes from a joint, in metres on a man of 1.80, and which way its fingers, palm and elbow point. */
-const GRIPS: Readonly<Record<Exclude<Hold, 'hang' | 'thigh'>, Grip>> = {
-  hip: { from: 'hips', at: [0.235, 0.12, -0.035], fingers: [-0.16, -0.42, 0.9], palm: [-1, -0.05, -0.2], elbow: [0.85, 0, -0.55] },
+const GRIPS: Readonly<Record<'fold' | 'under', Grip>> = {
   fold: { from: 'chest', at: [-0.15, -0.07, 0.215], fingers: [-0.85, 0.3, -0.45], palm: [-0.4, -0.1, -1], elbow: [0.6, -0.8, 0.35] },
   under: { from: 'chest', at: [-0.13, -0.17, 0.115], fingers: [-0.95, 0.1, -0.3], palm: [-0.2, 0.1, -1], elbow: [0.5, -1, -0.1] },
-  crown: { from: 'head', at: [0.1, 0.165, 0], fingers: [-0.95, 0.05, 0.1], palm: [-0.1, -1, 0], elbow: [1, 0.1, 0] },
 };
-const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.45, hip: 0.35, fold: 0.65, under: 0.35, crown: 0.25 };
+const TOUCHES: Readonly<Record<'thigh' | 'hip' | 'crown', Touch>> = {
+  thigh: { on: 'thigh', along: 0.68, round: 0.1, off: 0.016, fingers: [-0.42, -0.9, -0.06], palm: [0, 0, -1], elbow: [0.9, 0.2, -0.3] },
+  hip: { on: 'waist', along: 0.52, round: 1.05, off: -0.01, fingers: [-0.5, -0.2, 0.84], palm: [-0.84, -0.1, -0.5], elbow: [0.85, 0, -0.55] },
+  crown: { on: 'skull', along: 0, round: 0.4, off: 0.016, fingers: [-0.93, 0.33, 0], palm: [-0.33, -0.93, 0], elbow: [1, 0.1, 0] },
+};
+const FLAT = 0.085, WRIST = 0.045;
+const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.3, hip: 0.3, fold: 0.65, under: 0.75, crown: 0.2 };
 
 /** The hands of a man standing in his own way: on his hips, folded, on his knees. */
 export class Rest {
   readonly grip = [0, 0];
+  readonly spread = [0, 0];
   private readonly weight = [0, 0];
   private readonly held: [Hold, Hold] = ['hang', 'hang'];
 
@@ -90,26 +98,38 @@ export class Rest {
       this.weight[e] += ((on ? 1 : 0) - this.weight[e]) * damp(on ? 0.13 : 0.07, dt);
       const w = this.weight[e], hold = this.held[e];
       this.grip[e] = w * CLOSED[hold];
+      this.spread[e] = hold === 'thigh' || hold === 'crown' ? w : 0;
       if (hold !== 'hang' && w > 0.02) this.place(b, e, hold, w);
+    }
+  }
+
+  /** Brings a folded arm's wrist out in front of a thicker chest. */
+  private before(b: Body, k: number): void {
+    if (!b.girth) return;
+    b.carry();
+    for (let n = 0; n < 4; n++) for (let i = 0; i < TRUNK; i++) {
+      const d = sunk(b, b.girth, i, at[0], at[1], at[2], WRIST * k);
+      if (d > 0) { at[0] += spare.x * d; at[1] += spare.y * d; at[2] += spare.z * d; }
     }
   }
 
   private place(b: Body, e: number, hold: Exclude<Hold, 'hang'>, w: number): void {
     const m = e ? -1 : 1, a = J.upperArmL + e * 4, h = (a + 2) * 3, k = b.scale;
-    let g: Omit<Grip, 'from'>, frame: number = J.hips;
-    if (hold === 'thigh') {
-      const t = J.thighL + e * 4;
-      g = { at: [0.02, 0.1, 0.075], fingers: [-0.35, -0.75, 0.55], palm: [0, -0.62, -0.78], elbow: [0.8, 0.1, -0.5] };
-      const o = (t + 1) * 3, x = b.p[t * 3] - b.p[o], y = b.p[t * 3 + 1] - b.p[o + 1], z = b.p[t * 3 + 2] - b.p[o + 2], l = Math.hypot(x, y, z);
-      for (let i = 0; i < 3; i++) at[i] = b.p[o + i] + ([x, y, z][i] / l) * 0.13 * k;
-      qrot(v, 0, b.g, t * 4, m * 0.012, 0, 0.082);
+    let g: Grip | Touch, frame: number;
+    if (hold === 'fold' || hold === 'under') {
+      g = GRIPS[hold]; frame = J[g.from];
+      v.set([m * g.at[0] * k, g.at[1] * k, g.at[2] * k]);
     } else {
-      const grip = GRIPS[hold];
-      g = grip; frame = J[grip.from];
-      for (let i = 0; i < 3; i++) at[i] = b.p[frame * 3 + i];
-      qrot(v, 0, b.g, frame * 4, m * g.at[0] * k, g.at[1] * k, g.at[2] * k);
+      const { on, along, round, off, fingers } = g = TOUCHES[hold], part = on === 'thigh' ? THIGH_PARTS[e] : on === 'waist' ? 0 : SKULL, l = Math.hypot(...fingers) / (FLAT * k);
+      if (!b.girth) return;
+      frame = b.girth.parts[part].by;
+      onSkin(b.girth, part, along, m * round, off * k, v);
+      v[0] -= (m * fingers[0]) / l; v[1] -= fingers[1] / l; v[2] -= fingers[2] / l;
     }
+    for (let i = 0; i < 3; i++) at[i] = b.p[frame * 3 + i];
+    qrot(v, 0, b.g, frame * 4, v[0], v[1], v[2]);
     for (let i = 0; i < 3; i++) at[i] += v[i];
+    if (frame === J.chest) this.before(b, k);
     qrot(v, 0, b.g, frame * 4, m * g.elbow[0], g.elbow[1], g.elbow[2]);
     b.limb(a, lerp(b.p[h], at[0], w), lerp(b.p[h + 1], at[1], w), lerp(b.p[h + 2], at[2], w), v[0], v[1], v[2], w);
     basis(want, m, g.fingers, g.palm);

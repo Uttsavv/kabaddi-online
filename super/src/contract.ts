@@ -147,10 +147,16 @@ export const BONE_COUNT = BONES.length;
 /** What a player is like: it shows in his face, his stance and his habits. */
 export type Temper = 'locked' | 'serious' | 'loose' | 'joker';
 
+/** One stretch of a body: the middle line it runs along in the frame of the joint that carries it, and the distance to the skin in rings along that line. */
+export interface GirthPart { readonly by: number; readonly start: Float64Array; readonly axis: Float64Array; readonly ahead: Float64Array; readonly side: Float64Array; readonly length: number; readonly radius: Float64Array; /** An egg about `start`, with its three half widths for a radius. */ readonly egg?: true }
+export interface Girth { readonly parts: readonly GirthPart[] }
+
 export interface Skeleton {
   rest: Float32Array;
   height: number;
   temper?: Temper;
+  /** How thick he is, which keeps his arms and legs out of the rest of him. */
+  girth?: Girth;
 }
 
 /** One athlete's solved pose for one frame. */

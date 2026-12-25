@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import type { Quality } from '../contract.ts';
+import { BONE_COUNT } from '../contract.ts';
+import type { Girth, Quality } from '../contract.ts';
+import { J } from '../motion/db.ts';
+import { measured } from '../motion/girth.ts';
 import { FEATURES, PALETTE } from './palette.ts';
 import type { Muscles } from './palette.ts';
 import { ROSTER } from './roster.ts';
@@ -19,6 +22,8 @@ export interface SharedLod {
   sign: number;
   index: number;
   morph: number;
+  /** The shirt and shorts crunched, reaching up and turned to either side, against how they hang. */
+  drape: { first: number; count: number; offset: number };
 }
 /** What belongs to one player: where the shared vertices sit on him, and his own hair. */
 export interface OwnLod {
@@ -66,12 +71,15 @@ export interface Lod {
   geometry: THREE.BufferGeometry;
   morphs: THREE.DataTexture;
   morphCount: number;
+  /** First and last cloth vertex, and where their shapes start among the morphs. */
+  drape: THREE.Vector3;
   triangles: number;
 }
 export interface Build {
   info: BuildInfo;
   rest: Float32Array;
   lods: readonly [Lod, Lod];
+  girth: Girth;
 }
 export interface AthleteMaps {
   head: THREE.DataArrayTexture;
@@ -97,6 +105,7 @@ export interface AthleteKit {
 export const POSITION_RANGE = 2.2;
 export const MORPH_RANGE = 0.12;
 export const MORPH_WIDTH = 256;
+export const DRAPES = 4;
 /** Blink, focus, strain, roar, shock, smirk and grin. */
 export const FACES = 7;
 export const SURFACE = { body: 0, kit: 1, gear: 2, detail: 3, folds: 4 } as const;
@@ -216,7 +225,8 @@ export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, lev
   for (const i of new Uint16Array(bin, hair.index, hair.triangles * 3)) index[at++] = split + i;
   g.setIndex(new THREE.BufferAttribute(index, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
-  const moving = split + nh, count = manifest.expressions.length, from = new Int16Array(bin, l.morph, count * split * 3), to = new Int16Array(MORPH_WIDTH * Math.ceil((moving * count) / MORPH_WIDTH) * 4);
+  const moving = split + nh, count = manifest.expressions.length, from = new Int16Array(bin, l.morph, count * split * 3), { drape } = l, base = moving * count, to = new Int16Array(MORPH_WIDTH * Math.ceil((base + drape.count * DRAPES) / MORPH_WIDTH) * 4), hung = new Int16Array(bin, drape.offset, drape.count * DRAPES * 3);
+  for (let i = 0; i < drape.count * DRAPES; i++) for (let k = 0; k < 3; k++) to[(base + i) * 4 + k] = Math.round(hung[i * 3 + k] * info.scale);
   for (let e = 0; e < count; e++) {
     const gain = info.scale * (manifest.expressions[e] === 'blink' ? info.blink : 1);
     for (let i = 0; i < moving; i++) for (let k = 0; k < 3; k++) to[(e * moving + i) * 4 + k] = Math.round(from[(e * split + (i < split ? i : root[i - split])) * 3 + k] * gain);
@@ -224,7 +234,24 @@ export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, lev
   const morphs = new THREE.DataTexture(to, MORPH_WIDTH, to.length / 4 / MORPH_WIDTH, THREE.RGBAIntegerFormat, THREE.ShortType);
   morphs.internalFormat = 'RGBA16I';
   morphs.needsUpdate = true;
-  return { geometry: g, morphs, morphCount: moving, triangles };
+  return { geometry: g, morphs, morphCount: moving, drape: new THREE.Vector3(spot(drape.first), spot(drape.first) + drape.count, base), triangles };
+}
+
+/** The captured joint each bone of the palette goes with. */
+export function carriers({ bones, muscles }: Manifest): number[] {
+  const joints: Readonly<Record<string, number>> = J, own = (n: string): number => joints[n.replace(/^(upper|fore)Twist/, '$1Arm').replace(/^(thumb|index|fingers)\d/, 'hand').replace('Twist', '').replace('jaw', 'head')];
+  return bones.map((n, i) => own(i < BONE_COUNT ? n : bones[muscles.wiring[i - BONE_COUNT][0]]));
+}
+
+/** How thick this man is in his kit, from the lighter of his two meshes. */
+export function girthOf(manifest: Manifest, build: number, { geometry: g }: Lod): Girth {
+  const { bones } = manifest, { rest } = manifest.builds[build], position = g.getAttribute('position').array, joint = g.getAttribute('aJoint').array, weight = g.getAttribute('aWeight').array, kind = g.getAttribute('aKind').array;
+  const by = carriers(manifest);
+  return measured({
+    corners: Array.from(g.index!.array).filter((_, i, all) => kind[all[i - (i % 3)] * 4] <= 2), at: (i, k) => (position[i * 4 + k] / 32767) * POSITION_RANGE,
+    rest: (name) => { const o = bones.indexOf(name) * 3; return [rest[o], rest[o + 1], rest[o + 2]]; },
+    joint(i) { let most = 0; for (let k = 1; k < 4; k++) if (weight[i * 4 + k] > weight[i * 4 + most]) most = k; return by[joint[i * 4 + most]]; },
+  });
 }
 
 export function readMuscles(bin: ArrayBuffer, { muscles, bones }: Manifest): Muscles {
@@ -260,7 +287,10 @@ export async function loadAthletes(baseUrl: string, quality: Quality): Promise<A
   };
   const glyphs = images.get('glyphs')!;
   for (const [n, i] of images) if (n !== 'glyphs' && n !== 'eye') i.close();
-  const builds = manifest.builds.map((info, i): Build => ({ info, rest: new Float32Array(info.rest), lods: [readLod(bin, manifest, i, 0), readLod(bin, manifest, i, 1)] }));
+  const builds = manifest.builds.map((info, i): Build => {
+    const lods = [readLod(bin, manifest, i, 0), readLod(bin, manifest, i, 1)] as const;
+    return { info, rest: new Float32Array(info.rest), lods, girth: girthOf(manifest, i, lods[1]) };
+  });
   return {
     quality, manifest, muscles: readMuscles(bin, manifest), builds, maps, glyphs,
     dispose() {

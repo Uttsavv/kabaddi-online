@@ -3,7 +3,7 @@ LAB=os.environ['ATHLETE_LAB']; MHR=os.environ.get('MHR_DIR',LAB+'/mhr'); REPO=os
 import numpy as np, scipy.sparse as sp
 from reg import vnorm
 from mh import *; from bones import *
-from roster import IDS as BUILDN
+from roster import IDS as BUILDN,BY
 REF='arjun'
 def ss(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
 class CM:
@@ -58,5 +58,5 @@ def loops(F):
     return out
 def load_builds():
     B={}
-    for b in BUILDN: z=np.load(LAB+f'/out/body_{b}.npz'); B[b]=dict(X=z['worn'],J=z['J'][[JI[SRC[k]] for k in BN]],k=float(z['k']),hs=1.05)
+    for b in BUILDN: z=np.load(LAB+f'/out/body_{b}.npz'); B[b]=dict(X=z['made'],J=z['joints'],k=float(z['k']),hs=1.05)
     return B

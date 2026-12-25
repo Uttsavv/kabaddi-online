@@ -6,16 +6,19 @@ O=LAB+'/out/'
 L=lod(1); F0=L['faces']; N0=len(L['base_shape']); B=load_builds(); W0=np.load(O+'weights.npz')['W']; WS=W0; NB=len(ALLB)
 R=B[REF]; XR=R['X']; JR=R['J']; j=lambda n:JR[BI[n]]
 LP=lap(F0,N0)
+def weld(P): return np.unique(np.round(P*2e5).astype(np.int64),axis=0,return_inverse=True)[1].ravel()
+def vnorm_uv(P,F):
+    i=weld(P); F=np.asarray(F,int); n=i.max()+1; Q=np.zeros((n,3)); Q[i]=P; return vnorm(Q,i[F])[i]
 def relax(X,it):
     Y=X.copy()
     for k in range(it): Y=.5*Y+.5*(LP@Y)
     return Y
-TOP,HEM,LEG=j('thighL')[1]+.080,j('thighL')[1]-.012,j('thighL')[1]-.190 # top of the shorts under the shirt, hem of the shirt, hem of the shorts
+TOP,HEM,LEG=j('thighL')[1]+.080,j('thighL')[1]-.042,j('thighL')[1]-.222 # top of the shorts under the shirt, hem of the shirt, hem of the shorts
 SLEEVE=.150 # from the shoulder joint along the arm
 def f_jersey(X):
     """signed distance inside the jersey: crew neck, short sleeves, hanging over the shorts"""
     n=j('neck'); hem=X[:,1]-HEM
-    collar=n[1]+.050-.092*ss(-.03,.125,X[:,2]); round_=(np.hypot(X[:,0]/.080,(X[:,2]-n[2]+.002)/.070)-1)*.078; neck=np.where(X[:,1]>n[1]+.055,-1,np.maximum(collar-X[:,1],round_))
+    collar=n[1]+.056-.088*ss(-.03,.125,X[:,2]); round_=(np.hypot(X[:,0]/.071,(X[:,2]-n[2]+.006)/.070)-1)*.071; neck=np.where(X[:,1]>n[1]+.105,-1,np.maximum(collar-X[:,1],round_))
     return np.minimum(np.minimum(hem,neck),j('upperArmL')[0]+SLEEVE-np.abs(X[:,0]))
 def f_shorts(X):
     top=TOP-X[:,1]; hem=X[:,1]-LEG; return np.minimum(np.minimum(top,hem),.3-np.abs(X[:,0]))
@@ -97,7 +100,7 @@ def garment(name,m,b,over=None):
         for _ in range(6):
             for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
             Y=pushout(Y,m.F,X,F0,.002)
-        o=.0055+.0055*ss(.20,.31,np.abs(x))+.0050*ss(1.16,HEM,y); d=.0030
+        o=.0055+.0055*ss(.20,.31,np.abs(x))+.0040*ss(1.30,1.10,y); d=.0030
     else:
         t=ss(j('thighL')[1]+.03,LEG,y); w=(~bd)*1.
         for _ in range(6): # hangs straight across the hollows of the hips and between the legs
@@ -105,7 +108,7 @@ def garment(name,m,b,over=None):
             Y=pushout(Y,m.F,X,F0,.004)
         o=.0035+.0210*t; d=.0050
     zc=g('hips')[2]-.01; crotch=g('thighL')[1]-.075; trunk=X[TRUNK]
-    if name=='jersey': top=g('chest')[1]-.03; k=ss(top,top-.09,Y[:,1])*(np.abs(Y[:,0])<.24); Y=Y+(drape(Y,[trunk,over[0]],Y[:,1].min(),top,zc,.55,.0022)-Y)*k[:,None]
+    if name=='jersey': top=g('chest')[1]-.03; k=ss(top,top-.09,Y[:,1])*(np.abs(Y[:,0])<.24); Y=Y+(drape(Y,[trunk,over[0]],Y[:,1].min(),top,zc,.45,.0026)-Y)*k[:,None]
     else: n=vnorm(Y,m.F); u=Y-[0,0,zc]; out=(n[:,[0,2]]*u[:,[0,2]]).sum(1)/np.hypot(u[:,0],u[:,2]); k=np.maximum(ss(crotch-.055,crotch-.005,Y[:,1]),ss(.25,.7,out)*ss(.015,.05,np.abs(Y[:,0]))); Y=Y+(drape(Y,[trunk],Y[:,1].min(),Y[:,1].max(),zc,0,.0055)-Y)*k[:,None]
     turn=np.arctan2(Y[:,0],Y[:,2]-zc)
     if name=='jersey': o=o+.0042*np.sin(6*turn+1.7*np.sin(turn)+9*(y-HEM))*ss(g('chest')[1]-.06,HEM,y)*(np.abs(x)<.2)+.0042*ss(g('chest')[1]-.06,HEM,y)*(np.abs(x)<.2)

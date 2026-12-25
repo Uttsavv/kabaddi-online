@@ -1,7 +1,8 @@
 import { BONES, BONE_COUNT } from '../contract.ts';
-import type { Bone, Pose, Skeleton } from '../contract.ts';
+import type { Bone, Girth, Pose, Skeleton } from '../contract.ts';
 import { J, JOINTS, overRoll, PARENT } from './db.ts';
 import type { MotionDb } from './db.ts';
+import { PART_COUNT, spare, sunk, THIGH_PARTS, TRUNK } from './girth.ts';
 import { rangeOf } from './range.ts';
 import type { Range } from './range.ts';
 import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
@@ -20,7 +21,7 @@ const v0 = new Float64Array(3);
 const v1 = new Float64Array(3);
 
 /** Radians a thumb lies in toward the fingers when the hand is not spread. */
-const BESIDE = 0.8;
+const BESIDE = 1.1;
 
 export interface Hand { curl: number; spread: number; thumb: number; point?: number }
 
@@ -43,13 +44,22 @@ export class Body {
   /** Where each elbow and knee pointed last frame, and how far it may swing round its limb in this one. */
   private readonly past = new Float64Array(12);
   roll = 9;
+  /** How far `gave` may move in one frame. */
+  ease = 1;
   private readonly range: Range;
   private readonly boneOff = new Float32Array(BONE_COUNT * 3);
   private readonly fix = new Float64Array(JOINTS * 4);
+  readonly girth: Girth | undefined;
+  /** Each joint as the athlete's own bones are turned. */
+  readonly frame = new Float64Array(JOINTS * 4);
+  /** From each wrist at rest: the root of the fingers, the root of the thumb, and the thumb from there to its tip. */
+  private readonly palm: readonly Float64Array[];
   private readonly out = new Float64Array(BONE_COUNT * 4);
 
   constructor(db: MotionDb, skel: Skeleton) {
     const r = skel.rest;
+    this.girth = skel.girth;
+this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 }, (_, i) => { const at = (b: number) => r[b * 3 + (i % 3)]; return i < 3 ? at(h + 5) - at(h) : i < 6 ? at(h + 1) - at(h) : 1.75 * (at(h + 2) - at(h + 1)); }));
     this.range = rangeOf(db);
     for (let b = 0; b < BONE_COUNT; b++) for (let k = 0; k < 3; k++) this.boneOff[b * 3 + k] = r[b * 3 + k] - (BONE_PARENT[b] < 0 ? 0 : r[BONE_PARENT[b] * 3 + k]);
     for (let j = 0; j < JOINTS; j++) {
@@ -300,6 +310,95 @@ export class Body {
     }
   }
 
+  /** Takes `frame` from the turns of the joints as they stand. */
+  carry() { for (let j = 0; j < JOINTS; j++) qmul(this.frame, j * 4, this.g, j * 4, this.fix, j * 4); }
+
+  /** The turn of a thumb at its root, into q0. */
+  private thumb(e: number, f: Hand) {
+    const m = e ? -1 : 1;
+    qaxis(q0, 0, 0.35, m * 0.8, -m * 0.48, f.thumb);
+    qaxis(q1, 0, 0, 1, 0, m * BESIDE * (1 - 0.8 * f.spread));
+    qmul(q0, 0, q1, 0, q0, 0);
+  }
+
+  /** From 0 for a limb with a bend to give to 1 for one with none. */
+  private straight(a: number): number {
+    const { p, off } = this, s = a * 3, b = s + 3, h = s + 6;
+    return smooth(Math.hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]) / (Math.hypot(off[b], off[b + 1], off[b + 2]) + Math.hypot(off[h], off[h + 1], off[h + 2])), 0.94, 0.995);
+  }
+
+  /** Legs pass each other: the knee gives way first, and the foot of a straight leg goes with it. */
+  private astride(girth: Girth) {
+    const { p } = this;
+    for (let n = 0; n < 6; n++) {
+      let moved = false;
+      this.carry();
+      for (let e = 0; e < 2; e++) {
+        const a = J.thighL + e * 4, s = a * 3, b = s + 3, h = s + 6, straight = this.straight(a), lifted = smooth(Math.min(p[h + 4] - this.toe, p[h + 1] - this.ankle), 0.004, 0.03);
+        let hit = false;
+        for (const [t, r] of SHIN) for (let i = THIGH_PARTS[1 - e]; i < THIGH_PARTS[1 - e] + 3; i++) {
+          const [o, q, u] = t < 1 ? [s, b, t] : t < 2 ? [b, h, t - 1] : [h, h + 3, t - 2], at = (k: number) => p[o + k] + (p[q + k] - p[o + k]) * u, d = sunk(this, girth, i, at(0), at(1), at(2), r * this.scale);
+          if (d <= 0) continue;
+          hit = moved = true;
+          const knee = t < 1 ? 0.7 / t : 0.7 * Math.max(0, 2 - t), foot = (t < 1 ? straight : clamp(t - 1, straight, 1)) * 0.7 * lifted;
+          if (t > 1) for (let k = 0; k < 3; k++) p[h + 3 + k] += [spare.x, Math.max(0, spare.y), spare.z][k] * d * foot;
+          for (const [j, w] of [[b, knee], [h, foot]] as const) { p[j] += spare.x * d * w; p[j + 1] += (j === h ? Math.max(0, spare.y) : spare.y) * d * w; p[j + 2] += spare.z * d * w; }
+        }
+        if (hit) this.follow(a, Math.hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]));
+      }
+      if (!moved) return;
+    }
+  }
+
+  /** Arms and hands lie on the ribs and the legs and never in them. */
+  private apart(girth: Girth, hands: readonly [Hand, Hand]) {
+    const { p, frame } = this;
+    this.astride(girth);
+    this.carry();
+    qdiv(q0, 0, frame, J.hips * 4, frame, J.chest * 4);
+    const bulge = 0.045 * smooth(2 * Math.abs(q0[0]), 0.2, 0.9);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, b = s + 3, h = s + 6, o = this.palm[e], l = Math.hypot(o[0], o[1], o[2]), curl = hands[e].curl * 1.2, m = 1 + (l * Math.cos(curl) * 0.9) / l;
+      qrot(v0, 0, frame, (a + 2) * 4, o[0], o[1], o[2]);
+      qrot(v1, 0, frame, (a + 2) * 4, o[0] * m, o[1] * m - l * Math.sin(curl) * 0.9, o[2] * m);
+      reach.set(v0); reach.set(v1, 3);
+      this.thumb(e, hands[e]);
+      qrot(v1, 0, q0, 0, o[6], o[7], o[8]);
+      qrot(v0, 0, frame, (a + 2) * 4, o[3] + v1[0], o[4] + v1[1], o[5] + v1[2]);
+      reach.set(v0, 6);
+      for (let n = 0; n < 14; n++) {
+        let moved = false;
+        const straight = this.straight(a);
+        for (const [t, far, r] of TOUCH) for (let i = 0; i < PART_COUNT; i++) {
+          const at = (k: number) => p[b + k] + (p[h + k] - p[b + k]) * t + (far ? reach[(far - 1) * 3 + k] : 0), d = sunk(this, girth, i, at(0), at(1), at(2), r * this.scale) + (i < TRUNK ? bulge + 0.004 : 0.012);
+          if (d <= 0) continue;
+          moved = true;
+          const up = far ? 0 : 1.6 * (1 - t), down = far ? 1 : Math.max(straight, 0.35 + 0.65 * t);
+          for (const [q, w] of [[b, up], [h, down]] as const) { p[q] += spare.x * d * w; p[q + 1] += (p[q + 1] < 0.1 ? Math.max(0, spare.y) : spare.y) * d * w; p[q + 2] += spare.z * d * w; }
+        }
+        if (!moved) break;
+        this.follow(a, Math.hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]));
+      }
+    }
+  }
+
+  /** Takes what the body asked of each limb over a few frames, because a limb pushed anew in every frame shakes. */
+  private give() {
+    const { g, p, gave } = this;
+    for (let i = 0; i < 4; i++) {
+      const a = LIMBS[i], s = a * 3, o = i * 9;
+      let most = 0;
+      for (let k = 0; k < (i < 2 ? 6 : 9); k += 3) {
+        const at = (n: number) => p[s + 3 + k + n] - bareP[s + 3 + k + n] - gave[o + k + n], w = Math.min(1, this.ease / (Math.hypot(at(0), at(1), at(2)) || 1));
+        for (let n = 0; n < 3; n++) { gave[o + k + n] += at(n) * w; most = Math.max(most, Math.abs(gave[o + k + n])); }
+      }
+      for (let k = a * 4; k < a * 4 + 8; k++) g[k] = bareG[k];
+      for (let k = s + 3; k < s + (i < 2 ? 9 : 12); k++) p[k] = bareP[k] + (most > 1e-4 ? gave[o + k - s - 3] : 0);
+      if (most > 1e-4) this.follow(a, Math.hypot(p[s + 6] - p[s], p[s + 7] - p[s + 1], p[s + 8] - p[s + 2]));
+    }
+  }
+  private readonly gave = new Float64Array(36);
+
   /** An arm re-hung from a shoulder that has moved a little: the hand and the plane of the elbow stay as near as they can. A straight arm stays straight, because taking up a finger's breadth would throw its elbow far out. */
   private follow(a: number, reach: number) {
     const { g, p, off } = this, s = a * 3, e = s + 3, h = s + 6, l1 = Math.hypot(off[e], off[e + 1], off[e + 2]), l2 = Math.hypot(off[h], off[h + 1], off[h + 2]);
@@ -309,6 +408,11 @@ export class Body {
     let bx = p[e] - p[s], by = p[e + 1] - p[s + 1], bz = p[e + 2] - p[s + 2];
     const along = bx * x + by * y + bz * z;
     bx -= x * along; by -= y * along; bz -= z * along;
+    qmul(q0, 0, g, a * 4, this.fix, a * 4);
+    qrot(v0, 0, q0, 0, 0, 0, a >= J.thighL ? 1 : -1);
+    const lean = v0[0] * x + v0[1] * y + v0[2] * z, px = v0[0] - x * lean, py = v0[1] - y * lean, pz = v0[2] - z * lean, side = Math.hypot(px, py, pz) || 1;
+    const given = 0.3 * Math.hypot(bx, by, bz) + 1e-3 - (bx * px + by * py + bz * pz) / side;
+    if (given > 0) { bx += px / side * given; by += py / side * given; bz += pz / side * given; }
     const l = (l1 * l1 + d * d - l2 * l2) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - l * l)) / (Math.hypot(bx, by, bz) || 1);
     const ex = x * l + bx * out, ey = y * l + by * out, ez = z * l + bz * out, fx = x * d - ex, fy = y * d - ey, fz = z * d - ez;
     qrot(v0, 0, g, a * 4, off[e], off[e + 1], off[e + 2]);
@@ -324,9 +428,10 @@ export class Body {
   write(hands: readonly [Hand, Hand], jaw: number, girdle = true) {
     const { g, p, out, pose, boneOff } = this, rot = pose.rot, world = pose.world;
     for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, 0, 0, i < 2 ? -1 : 1);
-    const first = J.clavL, end = J.thighL;
+    const first = J.clavL, end = JOINTS;
     keptG.set(g.subarray(first * 4, end * 4)); keptP.set(p.subarray(first * 3, end * 3));
     if (girdle) this.girdle();
+    if (this.girth) { bareG.set(g); bareP.set(p); this.apart(this.girth, hands); this.give(); }
     for (let b = 0; b < BONE_COUNT; b++) qset(out, b * 4, 0, 0, 0, 1);
     for (let j = 0; j < JOINTS; j++) {
       const o = CAPTURED[j] * 4;
@@ -352,11 +457,10 @@ export class Body {
       qaxis(q1, 0, 1, 0, 0, roll);
       qmul(out, h, q0, 0, q1, 0);
       const f = hands[e], c = -m * f.curl;
-      qaxis(q0, 0, 0.35, m * 0.8, -m * 0.48, f.thumb);
-      qaxis(q1, 0, 0, 1, 0, m * BESIDE * (1 - 0.8 * f.spread));
-      qmul(out, (hand + 1) * 4, q1, 0, q0, 0);
+      this.thumb(e, f);
+      qcopy(out, (hand + 1) * 4, q0, 0);
       qaxis(out, (hand + 2) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb * 0.7);
-      const index = 0.85 * c * (1 - (f.point ?? 0));
+      const index = 0.8 * c * (1 - (f.point ?? 0));
       this.bend(hand + 3, index * 0.85, -m * f.spread * 0.16);
       this.bend(hand + 4, index * 1.15, 0);
       this.bend(hand + 5, c, m * f.spread * 0.12);
@@ -447,14 +551,20 @@ function hinge(q: Float64Array, m: number): boolean {
   return true;
 }
 
+/** Where an arm is felt for: the share of the forearm, then the palm, the fingertips or the thumb beyond it, and the thickness there at 1.80 m. */
+const TOUCH: readonly (readonly [number, 0 | 1 | 2 | 3, number])[] = [[0, 0, 0.044], [0.2, 0, 0.048], [0.45, 0, 0.044], [0.7, 0, 0.042], [0.85, 0, 0.036], [1, 0, 0.028], [1, 1, 0.018], [1, 2, 0.026], [1, 3, 0.02]];
+const reach = new Float64Array(9);
+/** Where a leg is felt for: 0 at the hip, 1 at the knee, 2 at the ankle and 3 at the ball of the foot, and the thickness there. */
+const SHIN: readonly (readonly [number, number])[] = [[0.35, 0.085], [0.55, 0.075], [0.8, 0.06], [1, 0.052], [1.3, 0.052], [1.6, 0.045], [1.95, 0.05], [2.5, 0.045], [2.9, 0.04]];
 const DEG = Math.PI / 180;
 /** How far past the capture a joint may turn. */
 const SLACK = 9 * DEG;
 const GIVE = 4 * DEG;
 const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
-/** The arms before the collar bones moved, which is what the next frame goes on from. */
-const keptG = new Float64Array((J.thighL - J.clavL) * 4);
-const keptP = new Float64Array((J.thighL - J.clavL) * 3);
+/** The limbs before the collar bones moved and they were put clear of one another, which is what the next frame goes on from. */
+const bareG = new Float64Array(JOINTS * 4), bareP = new Float64Array(JOINTS * 3);
+const keptG = new Float64Array((JOINTS - J.clavL) * 4);
+const keptP = new Float64Array((JOINTS - J.clavL) * 3);
 const kept = new Float64Array(8);
 const held = new Float64Array(4);
 const MOST: readonly number[] = Array.from({ length: JOINTS }, (_, j) => DEG * (j === J.hips ? 32 : j < J.neck ? 20 : j <= J.head ? 26 : j === J.clavL || j === J.clavR ? 20 : j < J.thighL ? 42 : 46));
