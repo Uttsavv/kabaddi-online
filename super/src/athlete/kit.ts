@@ -48,6 +48,8 @@ export interface BuildInfo {
   hair: [number, number, number];
   iris: [number, number, number];
   shoe: [number, number, number];
+  /** Colour of the band or tape on his wrists. */
+  band: [number, number, number];
   /** 1 for curls and waves, 0 for straight hair. */
   curl: number;
   /** Height of the hairline on the back of the neck, 0 for a shaved head. */

@@ -157,11 +157,13 @@ export class Life {
   private expression(v: PlayerView, dt: number): void {
     const { rest, joy, lids: hang, blink } = this.nature, f: readonly number[] = v.act === 'celebrate' ? joy : FACE[v.act], k = ease(v.act === 'move' || v.act === 'ready' ? 5 : 14, dt);
     const calm = 1 - Math.max(f[1], f[2], f[3], v.intent);
-    const tired = 0.35 * (1 - v.stamina);
+    const effort = v.act === 'move' ? 0.45 * sat((this.speed - 1.2) / 3.5) : 0, tired = Math.max(0.4 * effort, 0.45 * (1 - v.stamina));
+    const pant = (0.05 + 0.13 * (1 - v.stamina)) * (0.6 + 0.4 * Math.sin(this.clock * (4 + 4 * (1 - v.stamina))));
     for (let i = 0; i < FACES - 1; i++) {
       let to = f[i] ?? 0;
-      if (i === 0) to = Math.max(to, 0.9 * v.intent);
-      if (i === 1) to = Math.min(1, to + tired);
+      if (i === 0) to = Math.max(to, 0.9 * v.intent, 2 * effort);
+      if (i === 1) to = Math.min(1, Math.max(to, 0.45 * f[2]) + tired);
+      if (i === 2 && v.act !== 'celebrate') to = Math.max(to, pant);
       if (i === 2 && v.act === 'struggle') to += 0.35 * Math.max(0, Math.sin(this.clock * 5));
       this.face[i + 1] += (Math.min(1, Math.max(to, rest[i] * calm)) - this.face[i + 1]) * k;
     }
