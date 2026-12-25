@@ -165,7 +165,7 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
             flat=ge[b]
             for _ in range(60): flat=.5*flat+.5*(A@flat)
             ge[b]=ge[b]+((ge[b]-flat)*FOLDS+vnorm(flat,m.F)*LOOSE)*low[:,None]
-        nip=1-NIP*np.exp(-((y-WAIST)/.075)**2)*ss(.24,.20,np.abs(x)); ge={b:q*np.column_stack([nip,np.ones_like(nip),np.ones_like(nip)]) for b,q in ge.items()}
+        nip=1-NIP*np.exp(-((y-WAIST)/.075)**2)*ss(.24,.20,np.abs(x)); rest_=1-.07*ss(HEM+.10,HEM,y); ge={b:q*np.column_stack([nip*rest_,np.ones_like(nip),rest_]) for b,q in ge.items()}
     for b in BUILDN:
         ge[b]=smooth_rim(pushout(ge[b],m.F,stand(B[b]['X'],WS,b),F0,.0085 if nme=='shorts' else .003,sm=1),m.F,25,2)
         if nme=='jersey': low=ss(TOP+.04,TOP,y)[:,None]; ge[b]=ge[b]+(pushout(ge[b],m.F,*worn[b],.006,sm=1)-ge[b])*low
@@ -180,7 +180,7 @@ uvc=unwrap(Xa,Fa,la); np.save(O+'uvkit.npy',uvc)
 nj=len(src[0][1])
 for (nme,F,pos,Wg,lab,shapes),u in zip(src,(uvc[:nj],uvc[nj:])):
     Fs,U,s=split_uv(F,u,None); y=pos[REF][:,1]; up_=y-HEM
-    fl=.3*ss(.20,.0,up_) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,LEG-LONG,y)*ss(HEM+.01,HEM-.04,y)
+    fl=.16*ss(.20,.0,up_) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,LEG-LONG,y)*ss(HEM+.01,HEM-.04,y)
     part(nme,'cloth','kit',Fs,U,{b:p[s] for b,p in pos.items()},Wg[s],flex=fl[s]); parts[-1]['drape']=shapes[:,s]; parts[-1]['under']=np.maximum(ss(HEM-.075,HEM-.015,y)[s],.03)*(nme=='shorts')
 # ---------------------------------------------------------------- pads, socks, shoes, bands (left built, right mirrored)
 gF=[];gU=[]

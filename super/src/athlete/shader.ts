@@ -298,18 +298,18 @@ if (isSkin && page == 0) {
 }
 if (isSkin && page == 0 && uNape > 0.0) {
   float ear = max(smoothstep(0.076, 0.083, abs(vRest.x)), smoothstep(0.062, 0.069, abs(vRest.x)) * smoothstep(0.004, 0.018, vRest.z)) * smoothstep(uNape + 0.10, uNape + 0.08, vRest.y);
-  float fade = (1.0 - ear) * smoothstep(uNape - 0.044, uNape + 0.004, vRest.y + 0.010 * (noise31(vRest * 60.0) - 0.5)) * smoothstep(0.052, 0.034, vRest.z);
+  float fade = (1.0 - ear) * smoothstep(uNape - 0.026, uNape + 0.034, vRest.y + 0.010 * (noise31(vRest * 60.0) - 0.5)) * smoothstep(0.052, 0.034, vRest.z);
   float behind = (1.0 - ear) * max(smoothstep(0.052, 0.034, vRest.z), smoothstep(uNape + 0.080, uNape + 0.100, vRest.y)) * furry, strands = noise31(vRest * vec3(1100.0, 260.0, 1100.0)) * 0.65 + noise31(vRest * vec3(430.0, 90.0, 430.0)) * 0.35;
   diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * (0.35 + 1.7 * strands), behind * 0.85);
   diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * (0.8 + 0.8 * strands), behind * smoothstep(uNape + 0.050, uNape, vRest.y));
-  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * 0.9, pow(fade, 1.6) * (0.74 + 0.26 * strands) * (1.0 - behind));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uHairColor * 0.9, pow(fade, mix(1.6, 3.2, smoothstep(0.030, 0.062, abs(vRest.x)))) * (0.74 + 0.26 * strands) * (1.0 - behind));
   diffuseColor.rgb = mix(diffuseColor.rgb, uSkinTint * vec3(0.29, 0.135, 0.085), ear * 0.65);
   athleteAo = mix(athleteAo, 1.0, ear * 0.5);
   furry *= 1.0 - ear;
 }
 if (page == 3 && !isEye) diffuseColor.rgb = mix(diffuseColor.rgb, (vRest.y < 0.14 ? uShoe : uAccent) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.333))), athleteMask);
 if (page == 3 && kind == 2 && vRest.y > 1.0 && abs(vRest.x) > 0.55) diffuseColor.rgb = uBand * (0.55 + 0.6 * dot(tex.rgb, vec3(0.333)));
-if (page == 3 && vRest.y < 0.14) diffuseColor.rgb *= (0.62 + 0.38 * smoothstep(0.22, 0.60, noise31(vRest * 22.0))) * mix(vec3(0.60, 0.50, 0.66), vec3(0.80, 0.77, 0.85), smoothstep(0.005, 0.06, vRest.y));
+if (page == 3 && vRest.y < 0.14) diffuseColor.rgb *= (0.62 + 0.38 * smoothstep(0.22, 0.60, noise31(vRest * 22.0))) * mix(vec3(0.60, 0.50, 0.66), vec3(0.69, 0.66, 0.75), smoothstep(0.005, 0.06, vRest.y));
 if (page == 2) {
   athleteAo = mix(0.55, 1.0, athleteAo);
   vec3 dyed = teamKit(diffuseColor.rgb);

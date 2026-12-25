@@ -1,6 +1,6 @@
 import os
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
-from kit import *; from raster import *; from photo import Photo,place,AZG,C as HC
+from kit import *; from raster import *; from photo import Photo,place,AZG,STUBBLE,C as HC
 from scipy.spatial import cKDTree
 import pickle, bpy; from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw
@@ -139,6 +139,7 @@ def head(b,A,ve):
     lift=np.clip(.70/np.clip(gaussian_filter(np.where(m,lc,1),3),.02,None),1,9)[...,None]; c=c*(1-shade[...,None])+shade[...,None]*(.55*np.minimum(c*lift,TONE*1.1)+.45*TONE*.80)
     tem=(ss(-13,-4,rg)*ss(28,42,aa)*ss(60,50,aa)*(1-H_)*(Q0[...,1]>1.60))[...,None]*.6; c=c*(1-tem)+base*tem; edge=(ss(-12,2,rg)**1.3*ss(24,40,aa)*(1-ear)*(Q0[...,1]>1.60)*(p.p['cut']!='shaved'))[...,None]*.8*np.clip(1+.3*fbm(Q0,900,2,4),0,1.6)[...,None]; edge=np.clip(edge,0,.85); c=c*(1-edge)+hcol*edge # clipped stubble leading into the hair
     joins=p.p['beard'] in('boxed','full','round','short','taper','chinstrap'); low=1.545 if joins else 1.606; narrow=.010*ss(1.665,low+.012,Q0[...,1]); grain=fbm(Q0*[1,.22,1],900,2,35); burn=ss(.072,.060,Q0[...,2]+narrow+.004*grain)*ss(1.676,1.660,Q0[...,1])*ss(low,low+(.015 if joins else .034),Q0[...,1]+.005*grain)*ss(.038,.045,Q0[...,2])*(1-ear)*(p.p['cut']!='shaved'); cf=np.maximum(gaussian_filter(np.where(m,cf,0),2.4),.86*burn*np.clip(1+.35*grain,0,1.1)) # the beard meets the hair in front of the ear
+    lips=ss(1.02,1.16,(c[...,0]/(c[...,1]+1e-4))/(TONE[0]/TONE[1]))*(np.abs(Q0[...,1]-1.553)<.013)*(np.abs(Q0[...,0])<.030); stub=STUBBLE.get(p.p['beard'],0)*np.maximum(*p.razor(Q0))*ss(1.606,1.580,Q0[...,1]-.25*np.clip(.075-Q0[...,2],0,.06))*(1-ear)*(1-gaussian_filter(np.where(m,lips,0),1.5))*np.clip(1+.55*fbm(Q0,900,3,41)+.25*fbm(Q0,60,2,7),.3,1.5); cf=np.maximum(cf,gaussian_filter(np.where(m,stub,0),.8))
     fine=np.exp(.45*fbm(Q0*[1.6,.55,1.6],900,3,33)); under=np.clip(gaussian_filter(np.where(m,lc,1),6),.55,1.)[...,None]*TONE*.88; c=c*(1-cf[...,None])+cf[...,None]*(under*(1-.88*cf[...,None])+.88*cf[...,None]*np.array([.0270,.0200,.0158])*fine[...,None])
     # the upper lid rolls into view when the eye shuts, so it cannot stay as dark as the shade it sits in
     el=np.exp(-(((np.abs(Q0[...,0])-.032)/.019)**4+((Q0[...,1]-1.6300)/.0052)**6))*(Q0[...,2]>.07)*(Q0[...,1]>1.6215); lc=np.clip(gaussian_filter(np.where(m,c@np.array([.2126,.7152,.0722]),.2),2.5),.004,None)/(TONE@np.array([.2126,.7152,.0722])); lift=np.clip(.62/lc,1,8); c=c*(1-el[...,None])+el[...,None]*(.45*c*lift[...,None]+.55*TONE*.62)
