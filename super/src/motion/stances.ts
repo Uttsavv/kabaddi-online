@@ -78,7 +78,7 @@ const GRIPS: Readonly<Record<'fold' | 'under', Grip>> = {
 };
 const TOUCHES: Readonly<Record<'thigh' | 'hip' | 'crown', Touch>> = {
   thigh: { on: 'thigh', along: 0.68, round: 0.1, off: 0.016, fingers: [-0.42, -0.9, -0.06], palm: [0, 0, -1], elbow: [0.9, 0.2, -0.3] },
-  hip: { on: 'waist', along: 0.52, round: 1.05, off: -0.01, fingers: [-0.5, -0.2, 0.84], palm: [-0.84, -0.1, -0.5], elbow: [0.85, 0, -0.55] },
+  hip: { on: 'waist', along: 0.52, round: 1.05, off: 0.002, fingers: [-0.5, -0.2, 0.84], palm: [-0.84, -0.1, -0.5], elbow: [0.85, 0, -0.55] },
   crown: { on: 'skull', along: 0, round: 0.4, off: 0.016, fingers: [-0.93, 0.33, 0], palm: [-0.33, -0.93, 0], elbow: [1, 0.1, 0] },
 };
 const FLAT = 0.085, WRIST = 0.045;

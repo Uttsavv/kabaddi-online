@@ -7,5 +7,6 @@
   { "id": "scan4", "name": "Upright and tough", "girdle": true, "ref": "c9355c1" },
   { "id": "scan5", "name": "Loose kit, real grip", "girdle": true, "ref": "885f1d6" },
   { "id": "scan6", "name": "Folds and beards", "girdle": true, "ref": "ec5350d" },
-  { "id": "scan7", "name": "New neck, torso and hands", "girdle": true }
+  { "id": "scan7", "name": "New neck, torso and hands", "girdle": true, "ref": "6a54bbb" },
+  { "id": "scan8", "name": "Flat back, strong hips", "girdle": true }
 ]

@@ -1,4 +1,4 @@
-"""python sculpt.py: writes the finished bodies. What an athlete has that the fitted body lacks: a head carried over the shoulders, a trapezius that climbs the neck, collar bones, the notch between them and the cords of the neck."""
+"""python sculpt.py: writes the finished bodies. What an athlete has that the fitted body lacks: a head carried over the shoulders, a trapezius that climbs the neck, collar bones, the notch between them, the cords of the neck and a flat belly."""
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 import numpy as np
 from scipy.spatial import cKDTree
@@ -28,6 +28,8 @@ def muscled(X,N,q):
     under=onto(P,M,[(.060,clav[1]-.014),(.120,clav[1]+.008)]); d,_=line(P,under); D-=M*(.0028*g(d,.013)*(M[:,2]>0))[:,None]
     notch=onto(P,M,[(.0,clav[1]+.012)])[0]; D-=M*(.0075*g(np.linalg.norm(P-notch,axis=1),.013))[:,None]
     head=q['head']; cord=np.array([[.020,clav[1]+.012,notch[2]+.004],[.036,neck[1]+.045,notch[2]-.026],[.055,neck[1]+.095,neck[2]+.040],[.066,head[1]+.010,head[2]-.012]]); d,t=line(P,cord); D+=M*(.0042*g(d,.011)*fade(t,.08,.3))[:,None]
+    low=q['spine1'][1]; front=np.clip(M[:,2]*1.6,0,1)
+    D[:,2]-=.010*front*g(P[:,0],.12)*np.clip((P[:,1]-low+.13)/.09,0,1)*np.clip((low+.20-P[:,1])/.12,0,1)
     return D
 if __name__=='__main__':
     from geo import *; from posetest import solvepose; from weights import skinbones,flexed,roots
