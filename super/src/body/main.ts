@@ -147,8 +147,7 @@ function pose(dt: number): void {
   for (const { athlete, body, release, x } of figures) {
     const at = (k: 0 | 2): number => (hips[k] * (1 - u) + hipsNext[k] * u) * body.legScale;
     body.fk(rot, x + at(0) * (figures.length > 1 ? 0.35 : 1), body.hipHeight(hips[1] * (1 - u) + hipsNext[1] * u), at(2) * (figures.length > 1 ? 0.35 : 1));
-    if (release.girdle) body.girdle();
-    body.write(HANDS, 0);
+    body.write(HANDS, 0, release.girdle);
     athlete.apply(body.pose, { ...PLAYER, act: c.face }, Math.max(dt, 1e-4), camera);
     if (state.view === 3) for (const [a, b] of LINKS) lines.push(...body.p.subarray(a * 3, a * 3 + 3), ...body.p.subarray(b * 3, b * 3 + 3));
   }

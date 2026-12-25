@@ -9,8 +9,9 @@ registerHooks({
   resolve: (s, context, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, context),
 });
 const { solvePalette, PALETTE } = await import('../src/athlete/palette.ts');
-const { readLod } = await import('../src/athlete/kit.ts');
+const { readLod, readMuscles } = await import('../src/athlete/kit.ts');
 const { ROSTER } = await import('../src/athlete/roster.ts');
+const { RULES } = await import('../src/body/ruler.ts');
 const { Life } = await import('../src/athlete/life.ts');
 type Manifest = import('../src/athlete/kit.ts').Manifest;
 
@@ -25,9 +26,17 @@ const bind = (rest: number[]): Pose => {
   return { rot, hips: new Float32Array(rest.slice(0, 3)), world: new Float32Array(rest) };
 };
 
-test('bones follow the contract, then the helpers the palette solves', () => {
+const muscles = readMuscles(bin, manifest);
+const solve = (pose: Pose, who = 0): Float32Array => {
+  const out = new Float32Array(PALETTE * 12), { rest, height } = manifest.builds[who];
+  solvePalette(pose, new Float32Array(rest), muscles, height / manifest.muscles.size, out);
+  return out;
+};
+
+test('bones follow the contract, then the muscles the palette solves', () => {
   assert.deepEqual(manifest.bones.slice(0, BONE_COUNT), BONES.map(([n]) => n));
-  assert.deepEqual(manifest.bones.slice(BONE_COUNT), ['shoulderHL', 'elbowHL', 'hipHL', 'kneeHL', 'shoulderHR', 'elbowHR', 'hipHR', 'kneeHR']);
+  assert.equal(manifest.bones.length - BONE_COUNT, manifest.muscles.wiring.length);
+  for (const [frame, joint, driver, limb] of manifest.muscles.wiring) for (const b of [frame, joint, driver, limb]) assert.ok(b < BONE_COUNT);
   assert.equal(manifest.bones.length, PALETTE);
   for (const b of manifest.builds) assert.equal(b.rest.length, BONE_COUNT * 3);
 });
@@ -38,6 +47,13 @@ test('every man of the roster has his own face, height and place', () => {
   assert.deepEqual(ROSTER.map((p) => p.man), ROSTER.map((_, i) => i));
   const faces = ROSTER.map((p) => readFileSync(new URL(`head_${p.id}_c.webp`, dir)).toString('base64'));
   assert.equal(new Set(faces).size, ROSTER.length);
+});
+
+test('joints sit where they do in men', () => {
+  for (const { name, rest, height } of manifest.builds) for (const [what, low, high, of] of RULES) {
+    const v = of({ rest: new Float32Array(rest), height });
+    assert.ok(v >= low && v <= high, `${name} ${what} ${v.toFixed(1)}, men have ${low} to ${high}`);
+  }
 });
 
 type Spot = readonly [number, number];
@@ -104,18 +120,31 @@ test('everything fits in nine megabytes', () => {
   assert.ok(size < 9e6, `${size}`);
 });
 
-test('the bind pose leaves every vertex where it is', () => {
-  const out = new Float32Array(PALETTE * 12), { rest } = manifest.builds[0];
-  solvePalette(bind(rest), new Float32Array(rest), out);
-  for (let i = 0; i < out.length; i++) assert.ok(Math.abs(out[i] - (i % 12 % 5 === 0 ? 1 : 0)) < 1e-5, `${i}: ${out[i]}`);
+test('the bind pose leaves every bone where it is', () => {
+  const out = solve(bind(manifest.builds[0].rest));
+  for (let i = 0; i < BONE_COUNT * 12; i++) assert.ok(Math.abs(out[i] - (i % 12 % 5 === 0 ? 1 : 0)) < 1e-5, `${i}: ${out[i]}`);
 });
 
 test('rolling the hand turns the forearm twist bone and leaves the elbow alone', () => {
-  const { rest } = manifest.builds[0], pose = bind(rest), out = new Float32Array(PALETTE * 12), at = (n: string): number => manifest.bones.indexOf(n);
+  const pose = bind(manifest.builds[0].rest), at = (n: string): number => manifest.bones.indexOf(n);
   pose.rot.set([Math.SQRT1_2, 0, 0, Math.SQRT1_2], at('handL') * 4);
-  solvePalette(pose, new Float32Array(rest), out);
+  const out = solve(pose);
   assert.ok(Math.abs(out[at('foreTwistL') * 12 + 5]) < 1e-5);
   assert.ok(Math.abs(out[at('foreArmL') * 12 + 5] - 1) < 1e-5);
+});
+
+test('no muscle collapses, balloons or turns inside out wherever an arm or leg goes', () => {
+  const turn = (x: number, y: number, z: number) => { const a = Math.hypot(x, y, z) || 1, k = Math.sin(a / 2) / a; return [x * k, y * k, z * k, Math.cos(a / 2)]; };
+  for (const [limb, ways] of [['upperArm', [[0, 0, -1.3], [0, 0, 1.2], [0, -1.5, 0], [0, 0.7, -0.9], [0, -0.8, 0.8]]], ['thigh', [[-1.9, 0, 0], [0.5, 0, 0], [0, 0, 0.8], [-1.4, 0, 0.6]]]] as const) for (const [x, y, z] of ways) for (let who = 0; who < manifest.builds.length; who++) {
+    const pose = bind(manifest.builds[who].rest);
+    pose.rot.set(turn(x, y, z), manifest.bones.indexOf(`${limb}L`) * 4);
+    pose.rot.set(turn(x, -y, -z), manifest.bones.indexOf(`${limb}R`) * 4);
+    const out = solve(pose, who);
+    for (let b = BONE_COUNT; b < PALETTE; b++) {
+      const m = out.subarray(b * 12, b * 12 + 12), volume = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+      assert.ok(volume > 0.3 && volume < 2.5, `${manifest.bones[b]} is ${volume.toFixed(2)} times its size with ${limb} at ${[x, y, z].join()}`);
+    }
+  }
 });
 
 test('secondary motion stays finite and bounded through teleports and stopped time', () => {

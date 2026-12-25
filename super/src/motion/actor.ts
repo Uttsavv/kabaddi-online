@@ -872,7 +872,7 @@ export class Actor {
     this.echo(dt, jumped);
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
-    if (!grounded || lying || act === 'hold') this.floor();
+    if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
@@ -884,7 +884,6 @@ export class Actor {
 
     const panting = p.raider && raid.phase === 'raid' ? 0.04 + 0.03 * Math.sin(this.clock * 7) : 0;
     const roar = act === 'awaken' || act === 'burst' ? 0.42 : act === 'struggle' ? 0.2 : 0;
-    b.girdle();
     b.write(this.hands, Math.max(panting, roar));
   }
 
@@ -1680,11 +1679,8 @@ export class Actor {
   private floor() {
     const b = this.body;
     this.surface(SOLID);
+    this.palms();
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3;
-      const elbow = b.p[(a + 1) * 3 + 1];
-      if (elbow < 0.055) b.limb(a, b.p[h], Math.max(0.035, b.p[h + 1]), b.p[h + 2], 0, 1, 0, clamp((0.055 - elbow) * 14, 0, 0.9));
-      else if (b.p[h + 1] < 0.035) b.limb(a, b.p[h], 0.035, b.p[h + 2], 0, 1, 0, 0.3);
       const t = J.thighL + e * 4, f = (t + 2) * 3;
       if (b.p[f + 1] < 0.05) {
         b.limb(t, b.p[f], 0.05, b.p[f + 2], 0, 1, 0, 0.1);
@@ -1692,6 +1688,17 @@ export class Actor {
         qrot(v0, 0, b.g, (t + 2) * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
         b.p[k * 3] = b.p[f] + v0[0]; b.p[k * 3 + 1] = b.p[f + 1] + v0[1]; b.p[k * 3 + 2] = b.p[f + 2] + v0[2];
       }
+    }
+  }
+
+  /** Hands and elbows rest on the mat, never under it. */
+  private palms() {
+    const b = this.body;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3;
+      const elbow = b.p[(a + 1) * 3 + 1];
+      if (elbow < 0.055) b.limb(a, b.p[h], Math.max(0.035, b.p[h + 1]), b.p[h + 2], 0, 1, 0, clamp((0.055 - elbow) * 14, 0, 0.9));
+      else if (b.p[h + 1] < 0.035) b.limb(a, b.p[h], 0.035, b.p[h + 2], 0, 1, 0, 0.3);
     }
   }
 

@@ -278,27 +278,52 @@ export class Body {
     }
   }
 
-  /** Collar bones go with the arms: up as an arm rises past the ribs, back as it goes out or behind, forward as it reaches. The hands stay where they are. */
-  girdle() {
+  /** Collar bones go with the arms: up as an arm rises past the ribs, back as it goes out or behind, forward as it reaches. The hands stay where they are, and shoulders pressed to the mat stay put. */
+  private girdle() {
     const { g, p, off } = this, c = J.chest * 4;
     for (let e = 0; e < 2; e++) {
-      const m = e ? -1 : 1, clav = J.clavL + e * 4, arm = clav + 1, hand = arm + 2, h = hand * 3;
+      const m = e ? -1 : 1, clav = J.clavL + e * 4, arm = clav + 1;
       qdiv(q1, 0, g, c, g, arm * 4);
       qrot(v0, 0, q1, 0, m, 0, 0);
-      const rise = Math.acos(clamp(-v0[1], -1, 1)), up = 22 * smooth(rise, 30 * DEG, 150 * DEG), back = 14 * smooth(-v0[2], 0, 0.8) - 14 * smooth(v0[2], 0.2, 1) + 8 * smooth(rise, 60 * DEG, 150 * DEG);
-      qaxis(q0, 0, 0, 0, 1, m * up * DEG);
-      qaxis(q1, 0, 0, 1, 0, m * back * DEG);
+      const free = Math.min(smooth(p[arm * 3 + 1], 0.08, 0.35), smooth(p[arm * 3 + 4], 0.05, 0.25)), rise = Math.acos(clamp(-v0[1], -1, 1)), up = 22 * smooth(rise, 30 * DEG, 150 * DEG), back = 14 * smooth(-v0[2], 0, 0.8) - 14 * smooth(v0[2], 0.2, 1) + 8 * smooth(rise, 60 * DEG, 150 * DEG);
+      qaxis(q0, 0, 0, 0, 1, m * up * free * DEG);
+      qaxis(q1, 0, 0, 1, 0, m * back * free * DEG);
       qmul(q1, 0, q0, 0, q1, 0);
       qmul(g, clav * 4, g, c, q1, 0);
       qrot(v0, 0, g, clav * 4, off[arm * 3], off[arm * 3 + 1], off[arm * 3 + 2]);
-      for (let k = 0; k < 3; k++) p[arm * 3 + k] = p[clav * 3 + k] + v0[k];
-      this.limb(arm, p[h], p[h + 1], p[h + 2], 0, 0, 0, 0);
+      const s = arm * 3, reach = Math.hypot(p[s + 6] - p[s], p[s + 7] - p[s + 1], p[s + 8] - p[s + 2]);
+      for (let k = 0; k < 3; k++) p[s + k] = p[clav * 3 + k] + v0[k];
+      this.follow(arm, reach);
     }
   }
 
-  write(hands: readonly [Hand, Hand], jaw: number) {
+  /** An arm re-hung from a shoulder that has moved a little: the hand and the plane of the elbow stay as near as they can. A straight arm stays straight, because taking up a finger's breadth would throw its elbow far out. */
+  private follow(a: number, reach: number) {
+    const { g, p, off } = this, s = a * 3, e = s + 3, h = s + 6, l1 = Math.hypot(off[e], off[e + 1], off[e + 2]), l2 = Math.hypot(off[h], off[h + 1], off[h + 2]);
+    let x = p[h] - p[s], y = p[h + 1] - p[s + 1], z = p[h + 2] - p[s + 2];
+    const far = Math.hypot(x, y, z), d = clamp(far + (reach - far) * smooth(reach / (l1 + l2), 0.8, 0.94), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.9995);
+    x /= far; y /= far; z /= far;
+    let bx = p[e] - p[s], by = p[e + 1] - p[s + 1], bz = p[e + 2] - p[s + 2];
+    const along = bx * x + by * y + bz * z;
+    bx -= x * along; by -= y * along; bz -= z * along;
+    const l = (l1 * l1 + d * d - l2 * l2) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - l * l)) / (Math.hypot(bx, by, bz) || 1);
+    const ex = x * l + bx * out, ey = y * l + by * out, ez = z * l + bz * out, fx = x * d - ex, fy = y * d - ey, fz = z * d - ez;
+    qrot(v0, 0, g, a * 4, off[e], off[e + 1], off[e + 2]);
+    qbetween(q0, 0, v0[0] / l1, v0[1] / l1, v0[2] / l1, ex / l1, ey / l1, ez / l1);
+    qmul(g, a * 4, q0, 0, g, a * 4);
+    qrot(v0, 0, g, a * 4 + 4, off[h], off[h + 1], off[h + 2]);
+    qbetween(q0, 0, v0[0] / l2, v0[1] / l2, v0[2] / l2, fx / l2, fy / l2, fz / l2);
+    qmul(g, a * 4 + 4, q0, 0, g, a * 4 + 4);
+    p[e] = p[s] + ex; p[e + 1] = p[s + 1] + ey; p[e + 2] = p[s + 2] + ez;
+    p[h] = p[e] + fx; p[h + 1] = p[e + 1] + fy; p[h + 2] = p[e + 2] + fz;
+  }
+
+  write(hands: readonly [Hand, Hand], jaw: number, girdle = true) {
     const { g, p, out, pose, boneOff } = this, rot = pose.rot, world = pose.world;
     for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, 0, 0, i < 2 ? -1 : 1);
+    const first = J.clavL, end = J.thighL;
+    keptG.set(g.subarray(first * 4, end * 4)); keptP.set(p.subarray(first * 3, end * 3));
+    if (girdle) this.girdle();
     for (let b = 0; b < BONE_COUNT; b++) qset(out, b * 4, 0, 0, 0, 1);
     for (let j = 0; j < JOINTS; j++) {
       const o = CAPTURED[j] * 4;
@@ -354,6 +379,7 @@ export class Body {
       world[b * 3] = world[a * 3] + v0[0]; world[b * 3 + 1] = world[a * 3 + 1] + v0[1]; world[b * 3 + 2] = world[a * 3 + 2] + v0[2];
       qmul(world4, o, world4, a * 4, out, o);
     }
+    g.set(keptG, first * 4); p.set(keptP, first * 3);
   }
 
   /** Bone `b` takes the roll of bone `from` about its long axis: undone near the shoulder and hip, passed back along the forearm. */
@@ -400,7 +426,7 @@ function shoulder(q: Float64Array, right: boolean, ribs: number): boolean {
     qmul(q, 0, q0, 0, q, 0);
   }
   qrot(v0, 0, q, 0, m, 0, 0);
-  const back = forward(q, m, 0, -0.72 + 0.4 * smooth(v0[1], -0.6, -0.1));
+  const back = forward(q, m, 0, -0.72 + 0.25 * smooth(v0[1], -0.6, -0.1));
   return unroll(q, right) || back || inside;
 }
 
@@ -421,6 +447,9 @@ const DEG = Math.PI / 180;
 const SLACK = 9 * DEG;
 const GIVE = 4 * DEG;
 const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
+/** The arms before the collar bones moved, which is what the next frame goes on from. */
+const keptG = new Float64Array((J.thighL - J.clavL) * 4);
+const keptP = new Float64Array((J.thighL - J.clavL) * 3);
 const kept = new Float64Array(8);
 const held = new Float64Array(4);
 const MOST: readonly number[] = Array.from({ length: JOINTS }, (_, j) => DEG * (j === J.hips ? 32 : j < J.neck ? 20 : j <= J.head ? 26 : j === J.clavL || j === J.clavR ? 20 : j < J.thighL ? 42 : 46));
