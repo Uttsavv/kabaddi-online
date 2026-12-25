@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GameEvent, PlayerView, RaidView } from '../contract';
+import type { Film, Lens } from './film';
 import { clamp, damp, smooth, wrap } from './shared';
 
 export const RULES = {
@@ -159,8 +160,10 @@ export class Director {
   private endAt = -1;
   private escaped = false;
   private finale = false;
-  /** The team stands clear of whichever side the menu is on. */
-  menuLeft = false;
+  /** A planned shot that takes the place of the live camera, and the tick of it to show. */
+  film: Film | null = null;
+  filmTick = 0;
+  private readonly frame: Lens = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, fov: 0, roll: 0 };
 
   get yaw(): number {
     return wrap(this.base + this.swing);
@@ -174,8 +177,8 @@ export class Director {
   get attackDir(): number {
     return this.attack;
   }
-  get staged(): ShotKind | null {
-    return this.shot?.kind ?? null;
+  get staged(): ShotKind | 'film' | null {
+    return this.film ? 'film' : this.shot?.kind ?? null;
   }
 
   reset(): void {
@@ -360,8 +363,10 @@ export class Director {
     let r: PlayerView | null = null;
     for (const p of raid.players) if (p.raider) r = p;
     if (!r) return;
-    if (!this.started) this.begin(raid, r);
+    const opens = !this.started;
+    if (opens) this.begin(raid, r);
     for (const e of events) this.onEvent(e, raid, r);
+    if (this.film) { this.screen(this.film, raid, opens, dt); return; }
     const me = this.guard(raid, r);
     if (me) this.cover(me, r, dt);
     else this.rig(raid, r, dt);
@@ -390,6 +395,21 @@ export class Director {
     this.position.z = clamp(this.position.z, -RULES.boundZ, RULES.boundZ);
     this.position.y = Math.max(RULES.minHeight, this.position.y);
     this.dissolve(raid, me ?? r, dt);
+    this.aim(dt);
+  }
+
+  private screen(film: Film, raid: RaidView, opens: boolean, dt: number): void {
+    const f = film.at(this.filmTick, this.frame), { star, foe } = film.take;
+    this.cut = opens;
+    this.focus = 1;
+    this.position.set(f.x, f.y, f.z);
+    this.look.set(f.lx, f.ly, f.lz);
+    this.fov = f.fov + this.kickLens.to(0, 13, dt) * 0.4;
+    this.roll = f.roll + this.kickRoll.to(0, 11, dt) * 0.5;
+    raid.players.forEach((q, i) => {
+      const near = i !== star && i !== foe && Math.hypot(q.x - f.x, q.z - f.z) < (this.veil[i]! > 0.5 ? 1.3 : 1.05) ? 1 : 0;
+      this.veil[i] = opens ? near : clamp(damp(this.veil[i]!, near, 16, dt), 0, 1);
+    });
     this.aim(dt);
   }
 
@@ -597,8 +617,8 @@ export class Director {
       }
       case 'finale': {
         const push = 1 - Math.exp(-s.t * 0.35), drift = Math.sin(s.t * 0.22) * 0.9;
-        p.set(((this.menuLeft ? 5.6 : 7.4) - 1.5 * push) * s.side, (this.menuLeft ? 0.75 : 1.0) + 0.15 * push, drift);
-        l.set(0.4 * s.side, this.menuLeft ? 1.4 : 1.25, (this.menuLeft ? 0.35 : -1.1) * s.side);
+        p.set((7.4 - 1.5 * push) * s.side, 1.0 + 0.15 * push, drift);
+        l.set(0.4 * s.side, 1.25, -1.1 * s.side);
         fov = 40;
         break;
       }

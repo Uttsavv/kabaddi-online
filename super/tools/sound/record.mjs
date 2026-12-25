@@ -15,7 +15,7 @@ const rows = await tab.evaluate(([code, ticks]) => {
     i.moveX = c.worldX ?? 0; i.moveZ = c.worldZ ?? 0; i.attack = !!c.attack; i.evade = !!c.evade; i.awaken = !!c.awaken;
     return i;
   };
-  g.start('play');
+  g.start();
   while (now < ticks) {
     now++;
     g.advance(1, false);
