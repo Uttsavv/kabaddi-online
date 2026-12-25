@@ -2,7 +2,8 @@ import type { Input } from '../contract.ts';
 
 type Button = 'attack' | 'evade' | 'awaken';
 const BUTTONS: readonly Button[] = ['attack', 'evade', 'awaken'];
-const KEYS: Record<string, Button> = { KeyJ: 'attack', KeyK: 'evade', Space: 'evade', KeyE: 'awaken', KeyL: 'awaken' };
+/** One hand steers and the other has every action side by side: J K L beside W A S D, Z X C beside the arrows. */
+const KEYS: Record<string, Button> = { KeyJ: 'attack', KeyK: 'evade', KeyL: 'awaken', KeyZ: 'attack', KeyX: 'evade', KeyC: 'awaken', Space: 'evade' };
 const PAD: readonly (readonly [Button, readonly number[]])[] = [['attack', [2, 7]], ['evade', [0, 1]], ['awaken', [3, 5]]];
 const DEAD = 0.18, REACH = 46;
 

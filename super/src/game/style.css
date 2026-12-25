@@ -126,7 +126,7 @@ kbd { display: none; position: absolute; right: -4%; top: -4%; min-width: 28px; 
 #nudge.on { opacity: 1; }
 #stick.on #nudge::after { display: none; }
 @keyframes slide { from { transform: none; opacity: 0; } 25% { opacity: 1; } 70%, to { transform: translateY(-46px); opacity: 0; } }
-@media (hover: hover) and (pointer: fine) { .pad { zoom: .7; } #stick { display: none; } kbd { display: block; } #wasd.on { opacity: 1; } .name { font-size: calc(22 * var(--u)); } #power .name { font-size: calc(20 * var(--u)); } }
+@media (hover: hover) and (pointer: fine) { .pad { zoom: .7; } #attack { right: calc(var(--r) + 218 * var(--u)); } #evade { right: calc(var(--r) + 104 * var(--u)); bottom: calc(var(--b) + 24 * var(--u)); } #power { right: calc(var(--r) + 8 * var(--u)); bottom: calc(var(--b) + 32 * var(--u)); } #stick { display: none; } kbd { display: block; } #wasd.on { opacity: 1; } .name { font-size: calc(22 * var(--u)); } #power .name { font-size: calc(20 * var(--u)); } }
 
 #wasd { position: absolute; left: calc(var(--l) + 8px); bottom: calc(var(--b) + 8px); display: grid; grid-template-columns: 40px 40px 40px; gap: 6px; opacity: 0; transition: opacity .6s; }
 #wasd kbd { position: static; min-width: 0; padding: 10px 0; font-size: 18px; }
