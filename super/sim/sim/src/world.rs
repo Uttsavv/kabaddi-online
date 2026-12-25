@@ -181,6 +181,7 @@ wire! {
         pub held_t: f32,
         pub flat: f32,
         pub mark: i8,
+        pub steer: V2,
         pub heave_t: f32,
         pub low: f32,
         pub fall_at: f32,

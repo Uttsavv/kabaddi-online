@@ -38,7 +38,7 @@ export const REEL = Object.keys(CUTS) as readonly CutName[];
 const LEAD = 30;
 const LONGEST = 1100;
 /** A view this clear is taken at once; otherwise the best of a few. */
-const CLEAR = 0.12, TRIES = 8;
+const CLEAR = 0.12, TRIES = 14;
 const LEVELS = ['easy', 'first', 'normal'] as const;
 
 export interface Clip {

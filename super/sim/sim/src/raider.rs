@@ -1,4 +1,4 @@
-use crate::defender::hop;
+use crate::defender::{hop, hop_way};
 use crate::kinds::*;
 use crate::math::*;
 use crate::sense::in_sight;
@@ -54,6 +54,92 @@ impl World {
         let eta = if r.launched { 0.0 } else { (r.act_hit - r.act_t).max(0.0) } + travel;
         let clean = eta <= T.slip_safe && self.p[me].stamina >= T.slip_fresh;
         Some(Warning { from: self.raider as usize, eta, clean, beat: !r.launched && gap < T.tackle[1].range && eta > T.quick_windup + 2.0 * TICK })
+    }
+
+    /// The way the man a person steers goes if he dodges now.
+    pub(crate) fn dodge_way(&self) -> V2 {
+        let r = self.r();
+        if self.phase != Phase::Raid {
+            return V2::ZERO;
+        }
+        if !r.human {
+            return self.defenders().find(|&i| self.p[i].human && self.p[i].active() && self.p[i].act == Act::Move).map_or(V2::ZERO, |i| hop_way(&self.p[i], r.pos));
+        }
+        let threat = self.threat_to_dodge();
+        if matches!(r.act, Act::Struggle | Act::Pinned) || threat.is_none() && r.wish.len() <= 0.3 { V2::ZERO } else { self.escape(threat).1 }
+    }
+
+    /// Where a sidestep with no direction asked for does most good: clear of hands, inside the lines, toward home once a touch is owed.
+    fn best_escape(&self, from: Option<usize>) -> V2 {
+        let r = self.r();
+        let mut best = -r.facing();
+        let mut top = f32::MIN;
+        let line = self.side_line() - 0.35;
+        for k in 0..16 {
+            let way = V2::from_yaw(k as f32 * TAU / 16.0);
+            let to = r.pos + way * 2.0;
+            let mut score = -way.x * if self.tags > 0 || self.bonus { 0.8 } else { 0.25 };
+            score -= 3.0 * ((to.z.abs() - line).max(0.0) + (to.x - T.court.half_length + 0.4).max(0.0));
+            for i in self.defenders() {
+                let d = &self.p[i];
+                if !d.active() || matches!(d.act, Act::Blown | Act::Down) {
+                    continue;
+                }
+                score -= 1.6 * ramp((d.pos - to).len(), 2.2, 0.5);
+                let near = d.pos - r.pos;
+                score -= 0.8 * ramp(near.len(), 2.0, 0.8) * way.dot(near.norm_or(way)).max(0.0);
+            }
+            if let Some(i) = from {
+                score -= 1.5 * way.dot((r.pos - self.p[i].pos).norm_or(way)).abs();
+            }
+            if score > top {
+                top = score;
+                best = way;
+            }
+        }
+        best
+    }
+
+    fn threat_to_dodge(&self) -> Option<Incoming> {
+        self.incoming().filter(|t| t.eta < 0.55)
+    }
+
+    fn escape(&self, threat: Option<Incoming>) -> (EvadeKind, V2) {
+        let r = self.r();
+        let stick = r.wish;
+        let steering = stick.len() > 0.3;
+        let mut kind = EvadeKind::Step;
+        let mut dir = if steering { stick.norm_or(r.facing()) } else { self.best_escape(threat.map(|t| t.from)) };
+        if let Some(t) = threat {
+            let d = &self.p[t.from];
+            let away = (r.pos - d.pos).norm_or(-r.facing());
+            let side = away.right();
+            let side = if side.dot(if steering { stick } else { dir }) < 0.0 { -side } else { side };
+            kind = match d.tackle {
+                TackleKind::Ankle => EvadeKind::Leap,
+                TackleKind::Thigh => EvadeKind::Step,
+                TackleKind::Waist | TackleKind::Block | TackleKind::Dash => EvadeKind::Spin,
+            };
+            dir = match (steering, kind) {
+                (true, EvadeKind::Leap) => stick.norm_or(side),
+                // A person goes where he steers, and past the man when that is straight at him.
+                (true, _) if r.human && stick.norm_or(side).dot(away) > -0.8 => stick.norm_or(side),
+                (true, _) if stick.norm_or(side).dot(away).abs() < 0.8 => stick.norm_or(side),
+                (false, _) => dir,
+                _ => (side + away * 0.35).norm_or(side),
+            };
+        } else if self.chain_across(dir * T.step.distance).is_some() {
+            // Under the arms at a walk, over them at a run.
+            kind = if r.vel.len() > T.leap_from { EvadeKind::Leap } else { EvadeKind::Step };
+        } else if steering && self.pick(dir, 1.7, 0.7, 0).is_some() {
+            kind = EvadeKind::Spin;
+        }
+        // Keep the escape on the mat: slide along a line instead of over it.
+        let line = self.side_line() - 0.4;
+        if steering && (r.pos.z + dir.z * 1.8).abs() > line && dir.z * r.pos.z > 0.0 {
+            dir = v2(if dir.x.abs() < 0.2 { -1.0 } else { dir.x }, dir.z * 0.15).norm_or(v2(-1.0, 0.0));
+        }
+        (kind, dir)
     }
 
     /// How exposed the raider is right now, 0 set to 1 helpless.
@@ -128,9 +214,11 @@ impl World {
             if dist > range || off > cone {
                 continue;
             }
+            // A person means the man he steers at, however near the others are.
+            let way = if r.human && r.wish.len() > 0.3 { T.mark_steer } else { 0.9 };
             let ripe = if matches!(d.act, Act::Windup | Act::Whiff | Act::Stagger) { 0.3 } else { 0.0 };
             let kept = if self.mark == i as i8 { T.mark_keep } else { 0.0 };
-            let score = dist / range + off / cone * 0.9 - ripe - kept;
+            let score = dist / range + off / cone * way - ripe - kept;
             if score < best_score {
                 best_score = score;
                 best = Some(i);
@@ -188,6 +276,8 @@ impl Sim {
         if self.config.powers && self.r().buf_awaken > 0 && self.meter[self.raiding as usize] >= 1.0 && !matches!(self.r().act, Act::Pinned | Act::Awaken) {
             self.awaken();
         }
+        let wish = self.r().wish;
+        self.w.steer = self.steer + (wish - self.steer) * (1.0 - libm::expf(-dt / T.steer_ease));
         self.w.mark = self.marked().map_or(NOBODY, |i| i as i8);
         match self.r().act {
             Act::Move | Act::Ready => {
@@ -377,7 +467,13 @@ impl Sim {
 
     fn aim(&self) -> V2 {
         let r = self.r();
-        if r.wish.len() > 0.3 { r.wish.norm_or(r.facing()) } else { r.facing() }
+        if r.wish.len() <= 0.3 {
+            r.facing()
+        } else if r.human {
+            self.steer.norm_or(r.facing())
+        } else {
+            r.wish.norm_or(r.facing())
+        }
     }
 
     pub(crate) fn limb_for(&self, t: usize) -> Limb {
@@ -692,38 +788,8 @@ impl Sim {
 
     fn start_evade(&mut self) {
         let r = *self.r();
-        let stick = r.wish;
-        let steering = stick.len() > 0.3;
-        let threat = self.incoming().filter(|t| t.eta < 0.55);
-        let mut kind = EvadeKind::Step;
-        let mut dir = if steering { stick.norm_or(r.facing()) } else { self.best_escape(threat.map(|t| t.from)) };
-        if let Some(t) = threat {
-            let d = &self.p[t.from];
-            let away = (r.pos - d.pos).norm_or(-r.facing());
-            let side = away.right();
-            let side = if side.dot(if steering { stick } else { dir }) < 0.0 { -side } else { side };
-            kind = match d.tackle {
-                TackleKind::Ankle => EvadeKind::Leap,
-                TackleKind::Thigh => EvadeKind::Step,
-                TackleKind::Waist | TackleKind::Block | TackleKind::Dash => EvadeKind::Spin,
-            };
-            dir = match (steering, kind) {
-                (true, EvadeKind::Leap) => stick.norm_or(side),
-                (true, _) if stick.norm_or(side).dot(away).abs() < 0.8 => stick.norm_or(side),
-                (false, _) => dir,
-                _ => (side + away * 0.35).norm_or(side),
-            };
-        } else if self.chain_across(dir * T.step.distance).is_some() {
-            // Under the arms at a walk, over them at a run.
-            kind = if r.vel.len() > T.leap_from { EvadeKind::Leap } else { EvadeKind::Step };
-        } else if steering && self.pick(dir, 1.7, 0.7, 0).is_some() {
-            kind = EvadeKind::Spin;
-        }
-        // Keep the escape on the mat: slide along a line instead of over it.
-        let line = self.side_line() - 0.4;
-        if steering && (r.pos.z + dir.z * 1.8).abs() > line && dir.z * r.pos.z > 0.0 {
-            dir = v2(if dir.x.abs() < 0.2 { -1.0 } else { dir.x }, dir.z * 0.15).norm_or(v2(-1.0, 0.0));
-        }
+        let threat = self.threat_to_dodge();
+        let (kind, dir) = self.escape(threat);
         let fresh = r.stamina >= T.evade_stamina * 0.9 && r.stale_t == 0.0;
         let shape = evade_shape(kind);
         let phantom = threat.is_some_and(|t| t.eta <= T.level(self.difficulty()).phantom_window) && fresh && self.phantom == 0;
@@ -883,37 +949,6 @@ impl Sim {
                 p.start(Act::Stagger, T.stagger_time, 0.0);
             }
         }
-    }
-
-    /// Where a sidestep with no direction asked for does most good: clear of hands, inside the lines, toward home once a touch is owed.
-    fn best_escape(&self, from: Option<usize>) -> V2 {
-        let r = self.r();
-        let mut best = -r.facing();
-        let mut top = f32::MIN;
-        let line = self.side_line() - 0.35;
-        for k in 0..16 {
-            let way = V2::from_yaw(k as f32 * TAU / 16.0);
-            let to = r.pos + way * 2.0;
-            let mut score = -way.x * if self.tags > 0 || self.bonus { 0.8 } else { 0.25 };
-            score -= 3.0 * ((to.z.abs() - line).max(0.0) + (to.x - T.court.half_length + 0.4).max(0.0));
-            for i in self.defenders() {
-                let d = &self.p[i];
-                if !d.active() || matches!(d.act, Act::Blown | Act::Down) {
-                    continue;
-                }
-                score -= 1.6 * ramp((d.pos - to).len(), 2.2, 0.5);
-                let near = d.pos - r.pos;
-                score -= 0.8 * ramp(near.len(), 2.0, 0.8) * way.dot(near.norm_or(way)).max(0.0);
-            }
-            if let Some(i) = from {
-                score -= 1.5 * way.dot((r.pos - self.p[i].pos).norm_or(way)).abs();
-            }
-            if score > top {
-                top = score;
-                best = way;
-            }
-        }
-        best
     }
 }
 
