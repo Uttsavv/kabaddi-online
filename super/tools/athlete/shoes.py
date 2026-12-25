@@ -12,7 +12,7 @@ def shoe(X,J,sd):
         q=P[(np.abs(P[:,2]-z)<.012)&(P[:,1]>y0*k)&(P[:,1]<y1*k),0]; return (q.min(),q.max()) if len(q)>3 else (np.nan,np.nan)
     def table(zs,y0,y1): a=np.array([across(z,y0,y1) for z in zs]); g=~np.isnan(a[:,0]); return np.stack([I(zs,zs[g],a[g,q]) for q in(0,1)],1)
     zs=z0+SH*Ln; a=table(zs,-1,.05); xc=a.mean(1); xc=np.convolve(np.pad(xc,3,'edge'),np.ones(7)/7,'valid')+I(SH,[0,.3,.6,.85,1.],[0,0,.001,-.001,-.005])
-    hw=I(SH,[0,.02,.07,.14,.30,.46,.62,.74,.85,.91,.955,.985,1.],[0,.0185,.0295,.0335,.0335,.036,.0445,.0485,.0475,.0430,.0355,.0235,0])*w; need=np.where((SH>.1)&(SH<.88),np.maximum(xc-a[:,0],a[:,1]-xc)+.0015,0); hw=np.maximum(hw,np.minimum(need,hw*1.12))
+    hw=I(SH,[0,.02,.07,.14,.30,.46,.62,.74,.85,.91,.955,.985,1.],[0,.0185,.0295,.0335,.0335,.036,.0445,.0485,.0475,.0440,.0385,.0275,0])*w; need=np.where((SH>.1)&(SH<.88),np.maximum(xc-a[:,0],a[:,1]-xc)+.0015,0); hw=np.maximum(hw,np.minimum(need,hw*1.12))
     ix=np.r_[np.arange(K+1),np.arange(K-1,0,-1)]; cx,cz=xc[ix],zs[ix]; out=SIDE*hw[ix]; at=lambda f:np.stack([cx+out*f,cz],1)
     toe=ss(.86,1.,RING); heel=ss(.10,0,RING); mid=np.array([cx.mean(),z0+.5*Ln]); bot=I(RING,[0,.08,.70,.85,1.],[.007,.001,.0,.004,.017])*k; th=I(RING,[0,.15,.42,.70,.90,1.],[.034,.033,.025,.022,.021,.020])*k
     def outline(f,back=0): q=at(f); q[:,1]+=(toe-heel)*back; return q
@@ -33,7 +33,7 @@ def shoe(X,J,sd):
     ox=SIDE*np.where(slim>0,slim*fit+(1-slim)*thr,thr); ocx=np.where(RING<.42,ac,I(RING,[.42,.6,1],[ac[6],xc[9],xc[10]]))
     topf=lambda z:np.array([(lambda q:q.max() if len(q) else 0)(P[(np.abs(P[:,2]-v)<.010)&(np.abs(P[:,0]-I(v,zs,xc))<.016)&(P[:,1]<.115*k),1]) for v in np.atleast_1d(z)])
     oy=I(RING,[0,.02,.07,.14,.22,.30,.38,.46,.62,.78,1],[.132,.130,.124,.117,.114,.114,.112,.106,.086,.071,.060])*k; oy=np.where(RING>.44,np.maximum(I(RING,[.44,1],[0,0]),np.clip(topf(oz)+.0060,oy*.9,oy*1.12)),oy)
-    O=np.stack([ocx+ox,oy,oz],1); p0=lay(outline(.955,-.003),bot+th-.0012); cy=I(RING,[0,.10,.22,.46,.70,.85,1.],[.070,.066,.060,.078,.073,.069,.064])*k; q=outline(I(RING,[0,.3,.6,1],[1.0,.99,.93,.97]),I(0,[0,1],[0,0])); q[:,1]+=heel*.004-toe*.006; ctrl=lay(q,cy); us=np.array([0,.14,.30,.48,.66,.84,1.]); up=[((1-u)**2)*p0+2*u*(1-u)*ctrl+u*u*O for u in us]
+    O=np.stack([ocx+ox,oy,oz],1); p0=lay(outline(.955,-.003),bot+th-.0012); cy=I(RING,[0,.10,.22,.46,.70,.85,1.],[.070,.066,.060,.078,.075,.075,.074])*k; q=outline(I(RING,[0,.3,.6,1],[1.0,.99,.95,1.04]),I(0,[0,1],[0,0])); q[:,1]+=heel*.004-toe*.006; ctrl=lay(q,cy); us=np.array([0,.14,.30,.48,.66,.84,1.]); up=[((1-u)**2)*p0+2*u*(1-u)*ctrl+u*u*O for u in us]
     add(up,UPPER,us); nin=np.stack([ocx-O[:,0],0*oy,(z0+.30*Ln)-O[:,2]],1); nin/=np.linalg.norm(nin,axis=1,keepdims=True)+1e-9; collar=ss(.50,.40,RING)[:,None]; add([O,O+nin*.0035*collar+[0,.0012,0],O+nin*(.0130*collar+.002)+np.stack([0*oy,-.022*collar[:,0]-.004,0*oy],1)],LINING,[0,.3,1])
     # tongue
     ts=np.array([.70,.62,.54,.47,.41]); tz=z0+ts*Ln; ty=np.maximum.accumulate(np.maximum(topf(tz)+.0062,.052*k)); yy=np.array([ty[-1]+.012,ty[-1]+.026]); fr=np.array([P[(np.abs(P[:,1]-y)<.010*k),2].max() if (np.abs(P[:,1]-y)<.010*k).any() else tz[-1] for y in np.minimum(yy,.128*k)])+[.0085,.0105]; pz=np.r_[tz,np.minimum(fr,tz[-1])]; py=np.r_[ty,yy]; px=np.r_[I(ts,SH,xc),np.repeat(I(ts[-1],SH,xc),2)*.5+.5*ac[6]]; tw=np.array([.013,.0165,.0185,.020,.021,.0225,.021])*w; e=np.array([-1,-.55,0,.55,1.]); dn=.0050*np.abs(e)**2.2

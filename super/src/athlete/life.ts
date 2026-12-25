@@ -23,7 +23,7 @@ const NATURE: Record<Temper, Nature> = {
   locked: { rest: [0.9, 0, 0, 0, 0, 0], joy: [0.3, 0.3, 1, 0, 0, 0], lids: 0.02, blink: 2.2, wander: 0.25 },
   serious: { rest: [0.5, 0.05, 0, 0, 0, 0], joy: [0.5, 0.35, 0.55, 0, 0, 0], lids: 0.05, blink: 1.4, wander: 0.5 },
   loose: { rest: [0.05, 0, 0, 0, 0.45, 0], joy: [0, 0, 0.25, 0, 0.3, 0.7], lids: 0.2, blink: 1.6, wander: 0.8 },
-  joker: { rest: [0, 0, 0, 0.06, 0.5, 0.35], joy: [0, 0, 0.35, 0.1, 0, 1], lids: 0, blink: 0.8, wander: 1.5 },
+  joker: { rest: [0.4, 0, 0, 0, 0.45, 0.1], joy: [0, 0, 0.35, 0, 0, 1], lids: 0.16, blink: 0.8, wander: 1.5 },
 };
 const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion();
 const V = new THREE.Vector3();
@@ -148,7 +148,7 @@ export class Life {
     A.applyQuaternion(Q);
     B.set(0, 0, 1).applyQuaternion(R).applyQuaternion(Q);
     const bend = Math.atan2(A.z, A.y), twist = Math.atan2(B.x, B.z), k = ease(16, dt), f = this.folds;
-    f.x += (sat(0.12 + 1.5 * bend + 0.55 * Math.max(0, knees)) - f.x) * k;
+    f.x += (sat(0.04 + 1.5 * bend + 0.55 * Math.max(0, knees)) - f.x) * k;
     f.y += (sat(lift) - f.y) * k;
     f.z += (sat(1.7 * twist) - f.z) * k;
     f.w += (sat(-1.7 * twist) - f.w) * k;

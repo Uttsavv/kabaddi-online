@@ -125,7 +125,7 @@ async function cast(): Promise<void> {
     scene.add(athlete.object);
     label.textContent = release.name;
     $('labels').append(label);
-    return { release, athlete, body: new Body(db, athlete.skeleton), troupe: new Choreographer(db, [{ ...athlete.skeleton, temper: spec.temper }], state.man), x: (i - (list.length - 1) / 2) * gap, label };
+    return { release, athlete, body: new Body(db, athlete.skeleton), troupe: new Choreographer(db, [{ ...athlete.skeleton, temper: spec.temper }, athlete.skeleton], state.man), x: (i - (list.length - 1) / 2) * gap, label };
   });
   frameUp();
   measure();
@@ -138,7 +138,9 @@ const HANDS = [{ curl: 0.3, spread: 0.2, thumb: 0.2 }, { curl: 0.3, spread: 0.2,
 function act(face: Act, dt: number): void {
   time += dt;
   for (const { athlete, troupe, x } of figures) {
-    const man: PlayerView = { ...PLAYER, act: face, actTime: time, x }, [p] = troupe.update({ ...RAID, time, players: [man] }, dt);
+    const guarding = face === 'move', man: PlayerView = { ...PLAYER, act: face, actTime: time, x, intent: guarding ? 1 : 0 };
+    const raider: PlayerView = { ...PLAYER, id: 1, side: 1, raider: true, act: 'move', x, z: 2.4, yaw: -Math.PI / 2, onMat: guarding };
+    const [p] = troupe.update({ ...RAID, phase: guarding ? 'raid' : 'over', time, players: [man, raider] }, dt);
     athlete.apply(p, face === 'watch' ? { ...man, act: 'bench' } : man, Math.max(dt, 1e-4), camera);
   }
 }
@@ -301,7 +303,7 @@ async function start(): Promise<void> {
 let held = false;
 /** For pictures: stops the clock and draws one exact moment. */
 Object.assign(window, { lab: {
-  async shoot(o: { man?: number; clip: string; at?: number; view?: number; versions?: string[]; angle?: number; height?: number; aim?: number; zoom?: number }) {
+  async shoot(o: { man?: number; clip: string; at?: number; view?: number; versions?: string[]; angle?: number; height?: number; aim?: number; side?: number; follow?: boolean; zoom?: number }) {
     held = true;
     state.clip = clips.findIndex((c) => c.name === o.clip);
     state.playing = false;
@@ -310,6 +312,9 @@ Object.assign(window, { lab: {
     state.frame = (o.at ?? 0) * (clips[state.clip].frames - 1);
     frameUp(o.angle, o.height);
     if (o.aim) { orbit.target.y = o.aim; camera.position.y = o.aim + 0.1; }
+    if (o.follow) pose(1 / 30);
+    const [dx, dz] = o.follow ? [figures[0].body.p[0], figures[0].body.p[2]] : [o.side ?? 0, 0];
+    orbit.target.x += dx; camera.position.x += dx; orbit.target.z += dz; camera.position.z += dz;
     if (o.zoom) camera.position.lerp(orbit.target, 1 - 1 / o.zoom);
     for (let i = clips[state.clip].live ? 30 * (o.at ?? 2) : 4; i > 0; i--) pose(1 / 30);
     draw(1 / 30);

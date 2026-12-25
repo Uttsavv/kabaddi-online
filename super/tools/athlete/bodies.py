@@ -42,7 +42,7 @@ def bones(X,J):
     return dict(shoulder=200*j('upperArmL')[0]/X[:,1].max(),uparm=k*d('upperArmL','foreArmL'),forearm=k*d('foreArmL','handL'),hips=200*j('thighL')[0]/X[:,1].max(),thigh=k*d('thighL','calfL'),shank=k*d('calfL','footL'),spine=k*(j('upperArmL')[1]-j('thighL')[1]),hand=k*(X[:,0].max()-j('handL')[0]),foot=k*np.ptp(X[(X[:,1]<.05)&(X[:,0]>0),2]))
 RIDGE=4.
 TAPE=('neck','chest','waist','hip','arm','forearm','thigh','calf')
-SKULL=np.array([.02,.03,.06]) # the scan's head is small against the survey, most of all front to back
+SKULL=np.array([-.02,.03,.06]) # the scan's head is small against the survey, most of all front to back
 HEADED=.55 # heads vary far less than statures
 CUT_=.55 # how much deeper than the scan the lines between the muscles run on a trained man
 LOCAL=('neck','wrist','ankle','arm','thigh','calf','seatwide','seatdeep','chestdeep') # what the identity space cannot reach alone, each drawn in or out where it is measured
@@ -61,7 +61,7 @@ if __name__=='__main__':
     def even(q,n):
         for _ in range(n): q=SMOOTH@q
         return q
-    nipple=at('upperArmL')[1]-15.5; blob=lambda x,y,a,b:np.exp(-((np.abs(BS[:,0])-x)/a)**2-((BS[:,1]-y)/b)**2)*(BS[:,2]>2); fold=even(np.clip(1.6*blob(7,nipple-2.5,9,6),0,1),4)[:,None]; cheek=blob(5.6,155.2,2.6,2.2)*(BS[:,2]<11.5)*ss(150.5,152.5,BS[:,1]); cheek=even(cheek,2)[:,None]
+    nipple=at('upperArmL')[1]-15.5; blob=lambda x,y,a,b:np.exp(-((np.abs(BS[:,0])-x)/a)**2-((BS[:,1]-y)/b)**2)*(BS[:,2]>2); fold=even(np.clip(1.7*blob(7,nipple-1.5,9.5,7),0,1),5)[:,None]; cheek=blob(5.6,155.2,2.6,2.2)*(BS[:,2]<11.5)*ss(150.5,152.5,BS[:,1]); cheek=even(cheek,2)[:,None]
     lines=even((soft[:,0]>.98).astype(float)*(1-seat*.7)*ss(at('head')[1]-1,at('head')[1]-5,BS[:,1])*(1-.6*trunk*ss(at('upperArmL')[1]-4,at('upperArmL')[1]-9,BS[:,1]))*ss(2.5,6,np.linalg.norm(BS[:,:2]*[1,.5]-[0,.5*(at('thighL')[1]-9)],axis=1)),6)[:,None]*(1-fold)
     local={}
     def shape(p,c):

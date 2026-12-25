@@ -43,10 +43,10 @@
   },
   {
     "asset": "athletes (body anatomy)",
-    "source": "MakeHuman base mesh and male athlete targets",
+    "source": "Human Base Meshes by Blender Studio (body_male_realistic)",
     "licence": "CC0-1.0",
-    "url": "https://github.com/makehumancommunity/makehuman",
-    "changes": "Used as the target for a surface fit, then set to fourteen measured builds; its topology is not used"
+    "url": "https://www.blender.org/download/demo-files/",
+    "changes": "Used as the target for a surface fit, then set to fourteen builds measured against the ANSUR II survey of US service men (public domain); its topology is not used"
   },
   {
     "asset": "athletes/head_*.webp (faces)",
