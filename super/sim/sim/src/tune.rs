@@ -160,6 +160,12 @@ pub struct Tune {
     pub zone_flow: f32,
     pub zone_raider: f32,
     pub zone_burn: f32,
+    /// How long the hall goes dark and silent as the Zone opens, once a raid.
+    pub opening_ticks: u8,
+    /// A lunge at a feint that finds nobody: the picture stops, then the world crawls while he goes past.
+    pub broke_ticks: u8,
+    pub broke_still: u8,
+    pub broke_flow: f32,
     pub phantom_safe: f32,
 
     pub stop_tap: u8,
@@ -441,6 +447,10 @@ pub const GAME: Tune = Tune {
     zone_flow: 0.42,
     zone_raider: 0.9,
     zone_burn: 0.4,
+    opening_ticks: 36,
+    broke_ticks: 45,
+    broke_still: 14,
+    broke_flow: 0.35,
     phantom_safe: 0.4,
 
     stop_tap: 6,

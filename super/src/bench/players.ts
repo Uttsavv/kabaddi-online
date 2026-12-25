@@ -174,7 +174,7 @@ export class Players implements Tab {
     });
     const view: RaidView = {
       tick: this.count++, time: this.time, flow: 1, phase: live ? 'raid' : 'over', raidingSide: this.kit, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false,
-      tags: 0, chain: 0, struggle: 0, zone: 0, still: false, low: 0, score: [0, 0], players,
+      tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0], players,
     };
     const men = this.cast.map((s, i) => ({ ...players[s], id: i })), poses = this.troupe!.update({ ...view, players: men }, dt);
     const read = readActors(this.troupe!, poses, (i) => this.cast[i]);

@@ -48,6 +48,10 @@ impl Sim {
         w.slow = 0;
         w.phantom = 0;
         w.zone = 0;
+        w.opening = 0;
+        w.opened = false;
+        w.broke = 0;
+        w.broken = false;
         w.doubted = false;
         w.breath = T.breath;
         w.danger = 0.0;
@@ -318,6 +322,8 @@ impl Sim {
         w.phase_t = 0.0;
         w.phantom = 0;
         w.zone = 0;
+        w.opening = 0;
+        w.broke = 0;
         w.threat = V2::ZERO;
         if matches!(outcome, Outcome::Escape | Outcome::Caught) {
             w.slow = T.finish_ticks;

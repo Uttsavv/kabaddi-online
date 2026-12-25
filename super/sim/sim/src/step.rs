@@ -108,6 +108,12 @@ impl Sim {
 
     fn run_clock(&mut self) {
         let w = &mut self.w;
+        if w.opening > 0 {
+            w.opening -= 1;
+            w.flow = T.stop_flow;
+            w.pace = T.stop_flow;
+            return;
+        }
         if w.stop > 0 {
             w.stop -= 1;
             w.flow = T.stop_flow;
@@ -120,6 +126,9 @@ impl Sim {
         } else if w.zone > 0 {
             w.zone -= 1;
             (T.zone_flow, T.zone_raider)
+        } else if w.broke > 0 {
+            w.broke -= 1;
+            (T.broke_flow, T.zone_raider)
         } else if w.slow > 0 {
             w.slow -= 1;
             (w.slow_flow, w.slow_pace)

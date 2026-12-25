@@ -1232,6 +1232,61 @@ fn a_person_who_holds_the_raider_gets_help() {
 }
 
 #[test]
+fn the_zone_opens_in_the_dark_once_a_raid() {
+    let mut s = quiet(Mode::Raid, 7);
+    cross(&mut s);
+    let mut opened = Vec::new();
+    for who in [8, 9, 10, 11] {
+        put(&mut s, 0, v2(3.0, 0.0));
+        s.w.p[0].stamina = 1.0;
+        s.w.breath = 9.0;
+        wind_up(&mut s, who, v2(4.3, 0.0));
+        s.w.p[who].open_coil = false;
+        s.w.p[who].act_span = 0.36;
+        run(&mut s, &STILL, 19);
+        if has(&run(&mut s, &press(0, false, true), 1), EventKind::Zone) {
+            let mut dark = 0;
+            while s.opening > 0 {
+                run(&mut s, &STILL, 1);
+                assert!(s.flow < 0.1);
+                dark += 1;
+            }
+            opened.push(dark);
+        }
+        s.w.phantom = 0;
+        s.w.zone = 0;
+        run(&mut s, &STILL, 60);
+        put(&mut s, who, v2(6.0, who as f32 - 9.5));
+        s.w.p[who].start(Act::Move, 0.0, 0.0);
+    }
+    assert!(opened.len() == 2 && (20..50).contains(&opened[0]) && opened[1] == 0, "{opened:?}");
+}
+
+#[test]
+fn a_man_who_dives_at_a_feint_is_shown_up_once() {
+    let mut broke = 0;
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Raid, 1));
+        let mut inputs = ROBOTS;
+        inputs[0] = Some(Input::default());
+        while s.phase == Phase::Intro {
+            s.step(&inputs);
+        }
+        put(&mut s, 0, v2(2.6, 0.0));
+        put(&mut s, 10, v2(4.6, 0.0));
+        s.w.p[10].yaw = std::f32::consts::PI;
+        inputs[0] = Some(Input { attack: true, ..Input::default() });
+        let mut events = run(&mut s, &inputs, 20);
+        inputs[0] = Some(Input { stick: v2(-0.4, 1.0), ..Input::default() });
+        events.extend(run(&mut s, &inputs, 50));
+        let shown = events.iter().filter(|e| e.kind == EventKind::Broke).count();
+        assert!(shown <= 1);
+        broke += shown;
+    }
+    assert!(broke >= 8, "{broke}");
+}
+
+#[test]
 fn turning_back_short_of_the_baulk_line_without_a_touch_is_out() {
     let mut s = quiet(Mode::Match, 7);
     cross(&mut s);
