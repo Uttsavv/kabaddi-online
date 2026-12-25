@@ -19,6 +19,9 @@ export interface Tier {
   particles: number;
   ghosts: number;
   blurTaps: number;
+  mirror: boolean;
+  /** Bodies reflected in the mat, nearest first. */
+  reflected: number;
   /** Longest side of the effects and signs pictures. */
   fx: number;
   signs: number;
@@ -26,13 +29,13 @@ export interface Tier {
 }
 
 export const TIERS: Record<Quality, Tier> = {
-  low: { dpr: 1.5, minScale: 0.65, samples: 0, shadow: 768, crowd: 0.7, particles: 420, ghosts: 3, blurTaps: 3, fx: 1024, signs: 1024, anisotropy: 2 },
-  medium: { dpr: 1.75, minScale: 0.6, samples: 2, shadow: 1024, crowd: 0.9, particles: 700, ghosts: 5, blurTaps: 4, fx: 1024, signs: 2048, anisotropy: 4 },
-  high: { dpr: 2.25, minScale: 0.55, samples: 4, shadow: 2048, crowd: 1, particles: 1200, ghosts: 7, blurTaps: 6, fx: 2048, signs: 2048, anisotropy: 8 },
+  low: { dpr: 1.5, minScale: 0.65, samples: 0, shadow: 768, crowd: 0.7, particles: 420, ghosts: 3, blurTaps: 3, mirror: false, reflected: 0, fx: 1024, signs: 1024, anisotropy: 2 },
+  medium: { dpr: 1.75, minScale: 0.6, samples: 2, shadow: 1024, crowd: 0.9, particles: 700, ghosts: 5, blurTaps: 4, mirror: true, reflected: 4, fx: 1024, signs: 2048, anisotropy: 4 },
+  high: { dpr: 2.25, minScale: 0.55, samples: 4, shadow: 2048, crowd: 1, particles: 1200, ghosts: 7, blurTaps: 6, mirror: true, reflected: 8, fx: 2048, signs: 2048, anisotropy: 8 },
 };
 
 /** What the scene's alpha channel says about a pixel: how far the lens may blur it, or whose body it is. */
-export const ALPHA = { floor: 0, boards: 0.17, stands: 0.3, body: 0.6, raider: 1 } as const;
+export const ALPHA = { floor: 0, boards: 0.15, stands: 0.3, body: 0.6, raider: 1 } as const;
 
 export const uniform = <T>(value: T): THREE.IUniform<T> => ({ value });
 
@@ -54,8 +57,8 @@ export function makeShared() {
     /** 0 while a raid is live and the players own the light, 1 once the arena may light up again. */
     show: uniform(1),
     /** Direction towards the key light. */
-    keyLight: uniform(new THREE.Vector3(-0.22, 1, 0.3).normalize()),
-    keyColor: uniform(new THREE.Color(1, 0.99, 0.97)),
+    keyLight: uniform(new THREE.Vector3(-0.42, 1, 0.5).normalize()),
+    keyColor: uniform(new THREE.Color(1, 0.94, 0.86)),
     /** Charge or aura light carried by the raider. */
     energy: uniform(0),
     energyColor: uniform(new THREE.Color(1, 0.4, 0.06)),

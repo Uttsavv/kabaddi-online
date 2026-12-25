@@ -11,7 +11,7 @@ export class Crowd {
     const muted = [[0.5, 0.48, 0.44], [0.09, 0.1, 0.14], [0.35, 0.05, 0.05], [0.08, 0.16, 0.3], [0.36, 0.26, 0.10], [0.1, 0.24, 0.14], [0.2, 0.09, 0.2], [0.6, 0.58, 0.55]];
     const push = (x: number, y: number, z: number, tier: number, i: number, team: number) => {
       const own = team >= 0 ? team : hash(i, 9) < 0.5 + 0.02 * x ? 1 : 0;
-      const loyal = team >= 0 || hash(i, 5) < 0.14;
+      const loyal = team >= 0 || hash(i, 5) < 0.36;
       const c = loyal ? TEAM[own as 0 | 1].main : null;
       const m = muted[Math.floor(hash(i, 6) * muted.length)]!;
       const v = 0.45 + 0.55 * hash(i, 7);
@@ -19,8 +19,8 @@ export class Crowd {
       rnd.push(hash(i, 1), hash(i, 2), hash(i, 3), hash(i, 4));
       shirt.push(...(c ? [c.r * 0.34 * v + 0.05, c.g * 0.34 * v + 0.05, c.b * 0.34 * v + 0.05] : m.map((k) => k * v * 0.8)), own);
     };
-    for (let i = 0; i < 10; i++) push((i < 5 ? -6.6 + i * 0.85 : 3.2 + (i - 5) * 0.85), 0.34, -10.14, 2, i + 9000, i < 5 ? 0 : 1);
-    for (let i = 0; i < 4; i++) push(-1.2 + i * 0.8, 0.2, 10.4, 2, i + 9100, -1);
+    for (let i = 0; i < 10; i++) push((i < 5 ? -6.6 + i * 0.85 : 3.2 + (i - 5) * 0.85), 0, -8.24, 2, i + 9000, i < 5 ? 0 : 1);
+    for (let i = 0; i < 4; i++) push(-1.2 + i * 0.8, 0, 8.7, 2, i + 9100, -1);
     for (let i = 0; i < 46; i++) {
       const a = hash(i, 20), side = i % 4;
       const [x, z] = side < 2 ? [(side ? -1 : 1) * 11.7, (a - 0.5) * 18] : [(a - 0.5) * 20, (side === 2 ? 1 : -1) * 10.35];
@@ -67,10 +67,10 @@ export class Crowd {
           vShirt = aShirt.rgb;
           vSkin = mix(vec3(0.42, 0.20, 0.11), vec3(0.13, 0.055, 0.03), aRnd.w);
           float depth = max(abs(aAt.x) - 12.6, abs(aAt.z) - 11.4);
-          float front = tier > 0.5 && tier < 1.5 ? 0.075 : mix(0.34, 0.10, smoothstep(-1.0, 12.0, depth)) + (staff ? 0.25 : 0.1);
+          float front = tier > 0.5 && tier < 1.5 ? 0.075 : mix(0.75, 0.12, smoothstep(-1.0, 12.0, depth));
           float sweep = pow(0.5 + 0.5 * sin(ang * 3.0 + aAt.y * 0.3 - uTime * 0.7), 3.0);
           vLight = vec3(1.0, 0.93, 0.86) * front + uWash * (0.10 + 0.42 * sweep * (0.5 + uExcite)) * (tier > 0.5 ? 0.45 : 0.8);
-          vPhone = (row > 7.5 && row < 8.5) ? (0.12 + 2.5 * step(0.99, fract(sin(floor(uTime * 9.0) * 3.7 + aRnd.x * 91.0) * 437.5))) : 0.0;
+          vPhone = (row > 7.5 && row < 8.5) ? (3.0 + 3.0 * step(0.985, fract(sin(floor(uTime * 9.0) * 3.7 + aRnd.x * 91.0) * 437.5))) : 0.0;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           vHazeK = 1.0 - exp(-max(0.0, -mv.z - 8.0) * 0.022);
           vHaze = mix(vec3(0.010, 0.014, 0.034), uWash * 0.05, 0.35 + 0.3 * sweep) * (0.7 + 0.6 * uExcite);
@@ -85,7 +85,7 @@ export class Crowd {
           float lum = t.r * t.r;
           float prop = min(t.g, t.b);
           vec3 alb = vShirt * t.g * (1.0 - prop) + vSkin * t.b * (1.0 - prop) + vec3(0.018, 0.016, 0.02) * (1.0 - max(t.g, t.b));
-          vec3 c = alb * lum * vLight + vLight * pow(lum, 5.0) * 0.05;
+          vec3 c = alb * lum * vLight * 1.7 + vLight * pow(lum, 5.0) * 0.05;
           c = mix(c, vHaze, vHazeK) * mix(0.62, 1.0, uShow);
           c += vec3(0.85, 0.93, 1.0) * step(0.5, prop) * vPhone;
           gl_FragColor = vec4(c, ${ALPHA.stands.toFixed(2)});
