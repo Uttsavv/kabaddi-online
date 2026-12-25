@@ -9,13 +9,13 @@ const el = (id: string): HTMLElement => {
   return found;
 };
 
-type Role = 'raid' | 'defend' | 'held';
+type Role = 'raid' | 'defend' | 'held' | 'hold';
 type Button = 'attack' | 'evade' | 'power';
 const BUTTONS: readonly Button[] = ['attack', 'evade', 'power'];
 /** What the big button does in each role. Dodge and power are the same all match. */
-const MOVES = { raid: 'touch', defend: 'grab', held: 'twist' } as const satisfies Record<Role, string>;
+const MOVES = { raid: 'touch', defend: 'grab', held: 'twist', hold: 'squeeze' } as const satisfies Record<Role, string>;
 type Move = (typeof MOVES)[Role] | 'dodge' | 'power';
-const NAMES: Record<Move, string> = { touch: 'Touch', grab: 'Grab', twist: 'Break free', dodge: 'Dodge', power: 'Power' };
+const NAMES: Record<Move, string> = { touch: 'Touch', grab: 'Grab', twist: 'Break free', squeeze: 'Hold on', dodge: 'Dodge', power: 'Power' };
 /** A button carries its name until its move has worked this often. */
 const PRACTICE = 3;
 const SKILLS = ['touch', 'home', 'fake', 'dodge', 'grab', 'power', 'move'] as const;
@@ -81,7 +81,7 @@ export class Hud {
   private shown = '';
   private role: Role | null = null;
   private result: End['result'] = 'empty';
-  private readonly practised: Record<Move, number> = { touch: 0, grab: 0, twist: 0, dodge: 0, power: 0, ...JSON.parse(localStorage.getItem(PRACTISED) ?? '{}') as Partial<Record<Move, number>> };
+  private readonly practised: Record<Move, number> = { touch: 0, grab: 0, twist: 0, squeeze: 0, dodge: 0, power: 0, ...JSON.parse(localStorage.getItem(PRACTISED) ?? '{}') as Partial<Record<Move, number>> };
   /** What the player has already done, so each lesson shows until it is learnt and never again. */
   private readonly learned = new Set<Skill>(SKILLS.filter((s) => (localStorage.getItem(KNOWN) ?? '').split(' ').includes(s)));
 
@@ -145,7 +145,7 @@ export class Hud {
 
   /** `yaw` is the heading the stick is read against. */
   update(v: SimView, events: readonly GameEvent[], me: number, yaw: number): Cue {
-    const r = v.players[v.raider]!, self = v.players[me] ?? r, raiding = self.side === v.raidingSide, held = raiding && r.act === 'struggle', live = v.phase === 'raid';
+    const r = v.players[v.raider]!, self = v.players[me] ?? r, raiding = self.side === v.raidingSide, held = r.act === 'struggle' && (raiding || self.act === 'hold'), live = v.phase === 'raid';
     if (v.phase === 'intro') this.points.classList.remove('on');
     for (const e of events) this.react(e, self, raiding);
     this.air(v.breath, live, raiding);
@@ -158,7 +158,7 @@ export class Hud {
     if (live && self.act === 'move' && Math.hypot(self.vx, self.vz) > 1 && (this.moved += TICK) > STROLL) this.learn('move');
     toggle(this.wasd, 'on', !this.learned.has('move'));
     this.board(v, self.side);
-    this.wear(held ? 'held' : raiding ? 'raid' : 'defend');
+    this.wear(held ? raiding ? 'held' : 'hold' : raiding ? 'raid' : 'defend');
 
     const { attack, evade, power } = this.pads;
     attack.style.setProperty('--charge', String(self.act === 'feint' || self.act === 'windup' ? self.charge : 0));
@@ -251,6 +251,7 @@ export class Hud {
       case 'zone': case 'awaken': if (e.actor === self.id) { this.learn('power'); this.practise('power'); } break;
       case 'raidEnd': {
         this.result = e.result;
+        if (this.role === 'hold' && e.result === 'caught') this.practise('squeeze');
         if (e.points) {
           const ours = (e.result === 'escape') === raiding;
           this.points.textContent = `+${e.points}`;
@@ -282,7 +283,7 @@ export class Hud {
       if (near && prey.set && !knows('fake')) return { ask: 'attack', hold: true };
       return knows('touch') ? {} : near ? { ask: 'attack' } : { toward: this.closest(v, r) };
     }
-    if (r.act === 'struggle') return self.act === 'hold' ? {} : near ? { ask: 'attack' } : { toward: [r.x, r.z] };
+    if (r.act === 'struggle') return self.act === 'hold' ? v.heave > BEAT ? { ask: 'attack' } : {} : near ? { ask: 'attack' } : { toward: [r.x, r.z] };
     if (!knows('grab')) {
       if (near) return v.open > 0.3 ? { ask: 'attack' } : {};
       return v.tags || Math.abs(r.x) > SHALLOW ? { toward: [r.x, r.z] } : {};
