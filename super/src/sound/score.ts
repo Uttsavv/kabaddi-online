@@ -22,6 +22,12 @@ const BEAT = 0.4;
 const LAST = 0.25, COUNTS = 5;
 /** Both halves of the thump on `RaidView`'s heartbeat phase. */
 const DUB = 0.24;
+/** How long the picture of a beaten man holds before he is heard to land. */
+const STILL = 14 / 60;
+/** The share of the dark by which the last sound has gone. */
+const SILENT = 0.5;
+/** Metres from home at which a slowed moment is about the line. */
+const BRINK = 2;
 
 export class Score {
   private readonly m: Mixer;
@@ -43,6 +49,11 @@ export class Score {
   private sinceEnd = 0;
   private sinceOhh = 9;
   private power = 0;
+  /** How far the hall has been silenced, 0 to 1, and whether his heart is silenced with it. */
+  private quiet = 0;
+  private numb = false;
+  private dark = false;
+  private landed = false;
 
   constructor(mixer: Mixer) {
     this.m = mixer;
@@ -108,6 +119,7 @@ export class Score {
     },
     tag: (e, raid) => {
       const pan = this.pan(raid, e.x, e.z) * 0.6, p = clamp(e.power);
+      this.landed = true;
       this.punch(1);
       this.dread = 0;
       this.m.play(this.one(SLAP), 'hits', 0.75 + 0.2 * p, this.vary(0.05), pan);
@@ -123,10 +135,21 @@ export class Score {
       this.m.play('gasp', 'crowd', 0.6, 0.7, 0, 0.1);
       this.excite = Math.min(1.2, this.excite + 0.2);
     },
-    zone: () => {
-      this.m.play('suck', 'hits', 1, 0.7, 0, 0.12);
-      this.m.play('slowed', 'hits', 0.8, 0.66, 0, 0.4);
+    zone: (_, raid) => {
       this.excite = 1.2;
+      if (raid.opening === 0) { this.m.play('slowed', 'hits', 0.8, 0.66); return; }
+      this.m.hush('hits', 0.01);
+      this.m.hush('desk', 0.05);
+      this.m.play('suck', 'hits', 0.9, 1.3);
+    },
+    broke: (e, raid) => {
+      const pan = this.pan(raid, e.x, e.z) * 0.6;
+      this.punch(1);
+      this.dread = 0;
+      this.m.play('snap', 'hits', 0.8, 0.8);
+      this.m.play(this.one(LAND), 'hits', 0.9, 0.9, pan, STILL);
+      this.cheer('ohh', 1.3, 0.5, STILL);
+      this.sinceOhh = 0;
     },
     telegraph: (e, raid) => {
       const d = raid.players[e.actor], dx = e.x - hero(raid).x, dz = e.z - hero(raid).z, far = Math.hypot(dx, dz) || 1;
@@ -222,6 +245,7 @@ export class Score {
     this.hit = Math.max(0, this.hit - dt * 3.6);
     this.excite = Math.max(0, this.excite - dt * (this.excite > 0.7 ? 0.28 : 0.16));
     this.clock(raid, dt);
+    this.silence(raid, r, live, dt);
     this.fear(raid, r, live, heartbeat, dt);
     this.tune(raid, r, live, dt);
     this.charge(r, live, dt);
@@ -229,7 +253,8 @@ export class Score {
   }
 
   private restart(): void {
-    this.dread = this.hit = this.phantom = 0;
+    this.dread = this.hit = this.phantom = this.quiet = 0;
+    this.numb = this.dark = this.landed = false;
     this.excite = 0.2;
     this.slow = this.leading = false;
     this.phase = '';
@@ -250,6 +275,23 @@ export class Score {
     this.m.tape(slowed ? clamp(0.33 + 0.67 * raid.flow, 0.5, 1) : 1, slowed ? 0.05 : 0.025);
   }
 
+  /** Takes the sound away just before the moment that matters, so that what follows lands. */
+  private silence(raid: RaidView, r: PlayerView, live: boolean, dt: number): void {
+    const dark = live && raid.opening > 0;
+    if (this.dark && !dark && live && raid.zone > 0) {
+      this.punch(1);
+      this.m.play('drop', 'hits', 1);
+      this.m.play('burst', 'hits', 0.7);
+      this.cheer(this.one(ROAR), 0.8, 0.5, 0.12);
+    }
+    this.dark = dark;
+    if (!raid.still) this.landed = false;
+    const reach = live && raid.still && r.act === 'strike' && !this.landed, line = live && raid.still && !reach && raid.tags > 0 && Math.abs(r.x) < BRINK;
+    this.numb = dark || reach;
+    const want = dark ? ramp(0, SILENT, 1 - raid.opening) : reach ? 1 : line ? 0.85 : 0;
+    this.quiet = dark ? Math.max(this.quiet, want) : want > this.quiet ? near(this.quiet, want, 30, dt) : want;
+  }
+
   private fear(raid: RaidView, r: PlayerView, live: boolean, heartbeat: number, dt: number): void {
     const { m } = this, now = m.ctx.currentTime;
     let looming = 0;
@@ -261,13 +303,14 @@ export class Score {
     const held = r.act === 'struggle', slow = this.phantom > 0.14 && live, last = live ? ramp(0.35, 0.08, raid.breath) : 0;
     const press = live ? Math.max(ramp(0.32, 0.92, raid.danger) * (1 - last), slow ? 0.75 : 0) : 0, open = 1 - this.dread * (1 - this.hit);
     m.veil.to(Math.max(170, 17000 * (420 / 17000) ** press * (0.16 + 0.84 * open)), now, press > 0.5 || open < 0.7 ? 0.05 : 0.12);
-    m.crowd.to((1 - 0.5 * press) * (0.05 + 0.95 * open) * (1 - 0.6 * this.hit), now, 0.03);
-    m.music.to((1 - 0.45 * press) * (0.04 + 0.96 * open) * (1 - 0.6 * this.hit) * (held ? 0.8 : 1), now, 0.035);
-    m.voice.to((1 - 0.55 * this.dread) * (1 - 0.3 * this.hit), now, 0.02);
-    m.body.to(1 - 0.5 * this.dread, now, 0.03);
+    const loud = 1 - this.quiet;
+    m.crowd.to(loud * (1 - 0.5 * press) * (0.05 + 0.95 * open) * (1 - 0.6 * this.hit), now, 0.03);
+    m.music.to(loud * (1 - 0.45 * press) * (0.04 + 0.96 * open) * (1 - 0.6 * this.hit) * (held ? 0.8 : 1), now, 0.035);
+    m.voice.to((this.dark ? loud : 1) * (1 - 0.55 * this.dread) * (1 - 0.3 * this.hit), now, 0.02);
+    m.body.to((this.dark ? loud : 1) * (1 - 0.5 * this.dread), now, 0.03);
 
     const beating = live ? Math.max(ramp(0.05, 0.7, raid.danger), last, slow ? 0.85 : 0, this.dread) : 0;
-    m.heart.to(1.15 * beating ** 0.8, now, 0.06);
+    m.heart.to((this.numb ? loud : 1) * 1.15 * beating ** 0.8, now, this.numb ? 0.02 : 0.06);
     if (beating > 0.03) {
       if (heartbeat < this.beat) m.play('lub', 'heart', 1, 0.96 + 0.1 * beating);
       if (heartbeat >= DUB && (this.beat < DUB || this.beat > heartbeat)) m.play('dub', 'heart', 0.72, 0.96 + 0.1 * beating);
@@ -301,7 +344,7 @@ export class Score {
   private charge(r: PlayerView, live: boolean, dt: number): void {
     const c = live && r.act === 'struggle' ? clamp(r.charge) : 0;
     this.power = c > 0 ? Math.max(this.power, c) : near(this.power, 0, 14, dt);
-    const hum = r.awake && live ? 0.1 : 0;
+    const hum = r.awake && live && !this.dark ? 0.1 : 0;
     this.m.loop('aura', this.power < 0.02 ? hum : 0.12 + 0.42 * this.power, 0.04);
     this.m.loopRate('aura', this.power < 0.02 ? 1 : 0.55 + 1.15 * this.power ** 1.3);
   }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT, LIMBS, type GameEvent, type Limb, type PlayerView, type Pose, type RaidView, type Side } from '../contract';
+import { BONES, COURT, LIMBS, type GameEvent, type Limb, type PlayerView, type Pose, type RaidView, type Side } from '../contract';
 import type { Ghosts } from './ghosts';
 import { CELL, FACE, FADE, SLOT, look, type Look, type Particles } from './particles';
 import type { Ribbon, Ribbons } from './ribbons';
@@ -20,6 +20,12 @@ const DUST = new THREE.Color(0.30, 0.29, 0.31);
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
+/** How long the picture of a beaten man holds. */
+const STILL = 13 * FRAME;
+/** From the head joint to just outside each eye, in the head's own axes. */
+const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 0.075, 0.085)] as const;
+const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
+const EYE = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, heat: 0.4, real: 1 }),
@@ -82,6 +88,9 @@ export class Effects {
   private phantomFor = 0;
   private inkT = 1;
   private inkSpan = 0;
+  /** The ink holds as a still picture instead of running through its frames. */
+  private inkStill = false;
+  private wasOpening = false;
   private seed = 1;
   private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
 
@@ -143,6 +152,7 @@ export class Effects {
   private punch(c: THREE.Color, x: number, y: number, z: number): void {
     this.inkT = 0;
     this.inkSpan = 4 * FRAME;
+    this.inkStill = false;
     this.inkColor.copy(c);
     this.inkAt.set(x, y, z);
   }
@@ -219,6 +229,16 @@ export class Effects {
         this.lineRipple(Math.sign(e.x) * COURT.bonus, e.z, c.hot, c.hot, 2.4);
         this.excite = Math.min(1.1, this.excite + 0.2);
         break;
+      case 'broke': {
+        const him = P.findIndex((q) => q.id === e.target), w = poses[him]?.world;
+        this.punch(c.main, w?.[JOINT.chest] ?? e.x, w?.[JOINT.chest + 1] ?? 0.6, w?.[JOINT.chest + 2] ?? e.z);
+        this.inkSpan = STILL;
+        this.inkStill = true;
+        this.ring(e.x, e.z, WHITE, 0.35, 3.6, 0.5, 1.2, STILL);
+        this.dust(e.x, e.z, 10, 2.6, 0.36);
+        this.excite = Math.min(1.1, this.excite + 0.4);
+        break;
+      }
       case 'telegraph': {
         const t = P.find((q) => q.id === e.target);
         if (!t || !actor) break;
@@ -358,7 +378,7 @@ export class Effects {
         this.skid(p, t, now, 0.5);
         this.dust(p.x, p.z, 2, 0.8, 0.24, p.vx * 0.3, p.vz * 0.3);
       }
-    } else if (p.awake && speed > 2) {
+    } else if (p.awake && speed > 2 && raid.zone === 0) {
       for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.04 : 0.03, now, 0.35, 1.4, 0.26);
     }
     if (p.awake && speed > 4 && now > t.ghostAt) {
@@ -376,6 +396,34 @@ export class Effects {
     }
   }
 
+  /** Two thin lines of light that hang where his eyes have been. */
+  private eyes(p: PlayerView, pose: Pose, now: number, flow: number): void {
+    HEAD.identity();
+    for (const o of SPINE) HEAD.multiply(TURN.fromArray(pose.rot, o));
+    EYES.forEach((at, i) => {
+      EYE.copy(at).applyQuaternion(HEAD);
+      const b = this.ribbons.take(p.id, i ? 'eyeR' : 'eyeL'), j = JOINT.head;
+      b.ramp = ramp(p.side); b.width = 0.026; b.ink = 0; b.bright = 4.5; b.life = 1;
+      b.span = 0.34 * clamp(flow, 0.05, 1);
+      b.push(pose.world[j]! + EYE.x, pose.world[j + 1]! + EYE.y, pose.world[j + 2]! + EYE.z, now);
+    });
+  }
+
+  /** The hall comes back all at once. */
+  private slam(r: PlayerView): void {
+    const c = ramp(r.side);
+    this.shock(r.x, 1.2, r.z, 0.7, 1.3, 1.4);
+    this.light(c.hot, 0.8, r.x, 1.2, r.z);
+    for (let i = 0; i < 2; i++) this.ring(r.x, r.z, i ? c.hot : c.main, 0.4, 5 + i * 1.6, 0.5 + i * 0.12, 1.2 - i * 0.3, i * 0.06);
+    for (let i = 0; i < 24; i++) {
+      const a = this.r(0, 6.283), d = this.r(0.4, 1.7);
+      this.p.emit(K.rise, c.hot, r.x + Math.cos(a) * d, 0.05, r.z + Math.sin(a) * d, this.r(0.03, 0.06), this.r(0.4, 0.9), -Math.sin(a) * 1.2, this.r(2, 5), Math.cos(a) * 1.2);
+    }
+    this.flash = 0.7;
+    this.rip = 0.9;
+    this.excite = 1.1;
+  }
+
   private skid(p: PlayerView, t: Track, now: number, size: number): void {
     t.skidAt = now + 0.09;
     this.p.emit(K.skid, INK, p.x, 0.012, p.z, size * 0.55, 5, 0, 0, 0, Math.atan2(-p.vz, -p.vx));
@@ -390,7 +438,7 @@ export class Effects {
     for (const q of this.shocks) q.age += dt;
     for (const e of events) this.event(e, raid, poses);
     const t = this.inkT;
-    this.ink = t >= this.inkSpan ? 0 : t < 1.5 * FRAME ? 1 : t < 2.5 * FRAME ? 2 : 3;
+    this.ink = t >= this.inkSpan ? 0 : this.inkStill ? 2 : t < 1.5 * FRAME ? 1 : t < 2.5 * FRAME ? 2 : 3;
     s.impact.value = this.ink ? 1 : 0;
 
     this.phantomFor += dt;
@@ -404,6 +452,8 @@ export class Effects {
       const p = P[i]!, w = poses[i]?.world;
       if (!w || p.act === 'bench') continue;
       this.body(p, i, w, raid);
+      if (p.raider && raid.zone > 0 && raid.opening === 0) this.eyes(p, poses[i]!, s.worldTime.value, raid.flow);
+      if (p.raider && this.wasOpening && raid.opening === 0 && raid.zone > 0) this.slam(p);
       const e = (raid.phase === 'raid' ? 1 : 0) * (p.awake ? 0.45 : 0);
       if (e > energy) {
         energy = e;
@@ -412,6 +462,7 @@ export class Effects {
       }
       if (p.act === 'blown' && p.actTime < 0.25) this.rip = Math.max(this.rip, 0.35);
     }
+    this.wasOpening = raid.opening > 0;
     const flicker = 0.82 + 0.12 * Math.sin(s.time.value * 31) + 0.08 * Math.sin(s.time.value * 53);
     let want = energy * flicker;
     if (s.hitFlash.value > want) {

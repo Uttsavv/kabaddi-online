@@ -63,6 +63,7 @@ impl Sim {
         self.hit_stop(T.stop_grab);
         self.phantom = 0;
         self.zone = 0;
+        self.broke = 0;
         let count = self.holders() as u8;
         self.emit(Event { count, ..e });
     }

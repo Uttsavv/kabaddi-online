@@ -74,9 +74,25 @@ export const EFFECTS: readonly Effect[] = [
   { id: 'zone', name: 'The Zone', group: 'Evade', note: 'Two clean dodges in a raid: the hall goes black and everyone but him slows down.', at: 0.6, script: make((s, say) => {
     const r = s.add(0, 0, 0, true), f = s.add(2.1, 0.2, Math.PI, false, watch(r));
     s.at(0.1, () => s.windup(f, 'waist', r, 0.3))
-      .at(0.5, () => { s.evade(r, 'dodge', 0.2, 1, true); s.zone = 200; say({ kind: 'zone', actor: 0, x: r.x, z: r.z }); })
-      .at(2.4, () => { s.zone = 0; });
-    return { focus: 0, length: 3 };
+      .at(0.5, () => { s.evade(r, 'dodge', 0.2, 1, true); s.zone = 200; say({ kind: 'zone', actor: 0, x: r.x, z: r.z }); s.opening = 1; s.flow = 0.04; r.stickZ = 0.8; })
+      .at(3.4, () => { s.zone = 0; s.flow = 1; r.stickZ = 0; });
+    const dark = 0.6;
+    r.mind = () => { if (s.opening > 0 && (s.opening = Math.max(0, s.opening - 1 / 60 / dark)) === 0) s.flow = 0.6; };
+    return { focus: 0, length: 4.4 };
+  }) },
+  { id: 'broke', name: 'Sent the wrong way', group: 'Feint', note: 'A man dives at a feint and finds nobody: one still of ink, then the view lifts over him.', script: make((s, say) => {
+    const r = s.add(0, 0, 0, true), f = s.add(2.1, 0.2, Math.PI, false, watch(r)), still = 14 / 60, span = 45 / 60;
+    s.at(0.1, () => s.begin(r, 'feint')).at(0.35, () => { s.windup(f, 'waist', r, 0.3); }).at(0.55, () => s.evade(r, 'dodge', 0.2, 1))
+      .at(0.92, () => { say({ kind: 'broke', actor: r.id, target: f.id, x: f.x, z: f.z }); s.broke = 1; s.flow = 0.04; });
+    let left = 0;
+    r.mind = () => {
+      if (s.broke === 0) return;
+      left = left || still + span;
+      left -= 1 / 60;
+      s.flow = left > span ? 0.04 : left > 0 ? 0.35 : 1;
+      s.broke = left > span ? 1 : Math.max(0, left / span);
+    };
+    return { focus: 0, length: 2.4 };
   }) },
   { id: 'awaken', name: 'Awaken', group: 'Awaken', note: 'The burst when he turns it on.', script: make((s) => {
     const r = s.add(0, 0, 0, true);
@@ -128,5 +144,5 @@ export const EFFECTS: readonly Effect[] = [
 export const SHOWS: Record<Kind, string> = {
   feint: 'feint', bite: 'bite', awaken: 'awaken', dodge: 'dodge', leapOver: 'leap', crossedMidline: 'lines', baulk: 'lines', bonus: 'lines', burst: 'burst', strike: 'touch', tag: 'touch',
   phantom: 'phantom',
-  zone: 'zone', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
+  zone: 'zone', broke: 'broke', telegraph: 'telegraph', tackleMiss: 'miss', grab: 'grab', breakFree: 'burst', land: 'land', raidEnd: 'home',
 };

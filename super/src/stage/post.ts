@@ -53,6 +53,12 @@ export class Post {
     inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
     phantom: uniform(0),
     zone: uniform(0),
+    /** The dark before the Zone: how far the colour has drained, how black it is, and how far the line of light has run. */
+    drain: uniform(0),
+    dark: uniform(0),
+    line: uniform(0),
+    lineAt: uniform(new THREE.Vector2(0.5, 0.6)),
+    lineColor: uniform(new THREE.Color(1, 0.4, 0.06)),
     /** Everything but the raider falls into the dark. */
     still: uniform(0),
     danger: uniform(0),
@@ -145,13 +151,13 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
-      uniform vec2 uUv, uTexel, uFocus, uInkCenter;
-      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
-      uniform vec3 uInkColor, uFlashColor;
+      uniform vec2 uUv, uTexel, uFocus, uInkCenter, uLineAt;
+      uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uDrain, uDark, uLine, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
+      uniform vec3 uInkColor, uFlashColor, uLineColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
       vec4 scene(vec2 uv) { return texture2D(tScene, clamp(uv, 0.001, 0.999) * uUv); }
@@ -235,9 +241,12 @@ export class Post {
           vec3 cold = mix(vec3(0.30, 0.22, 0.95), vec3(0.70, 0.62, 1.22), smoothstep(0.0, 1.2, l)) * min(l, 1.25) * 1.2 + vec3(0.012, 0.004, 0.045);
           float paint = smoothstep(0.55, 1.1, l) * (1.0 - fig);
           cold *= mix(1.0, 0.5 + 0.8 * paint + 0.55 * fig, uZone);
+          // In the Zone the men stay in full light and the hall goes black, all but the lines and the lamps.
+          vec3 hall = mix(vec3(0.045, 0.055, 0.11) * min(l, 1.6), c * 0.9, paint);
+          cold = mix(cold, mix(hall, c * 0.92, fig), uZone);
           c = mix(c, cold, uPhantom * (1.0 - keep) * mix(0.93, 1.0, uZone));
           float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
-          c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * 0.20;
+          c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * mix(0.20, 0.05, uZone);
         }
 
         if (uStill > 0.001) {
@@ -294,6 +303,14 @@ export class Post {
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);
           }
+        }
+        if (uDrain + uDark > 0.001) {
+          float own = smoothstep(0.74, 0.92, mask);
+          c = mix(c, vec3(lum) * mix(0.16, 0.85, own), uDrain) * (1.0 - uDark);
+          float run = (vUv.x - uLineAt.x) * uAspect, far = abs(run) / max(1e-3, uLine * uAspect);
+          float wave = (texture2D(tNoise, vec2(vUv.x * 0.55, 0.37)).r - 0.5) * 0.035 * smoothstep(0.0, 0.25, abs(run));
+          float off = abs(vUv.y - uLineAt.y - wave), thin = mix(0.0045, 0.0008, clamp(far, 0.0, 1.0)), on = step(0.001, uLine) * smoothstep(1.0, 0.75, far);
+          c += (vec3(1.0, 0.96, 0.9) * smoothstep(thin, 0.0, off) + uLineColor * (0.9 * exp(-off / (thin * 3.0)) + 0.10 * exp(-off * 26.0) * exp(-abs(run) * 2.5))) * on;
         }
         float g = texture2D(tNoise, gl_FragCoord.xy / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 9.1)), -4.0).a - 0.5;
         c += g * (0.0025 + 0.07 * c) * (1.0 - lum * 0.6);

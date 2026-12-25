@@ -678,11 +678,24 @@ impl Sim {
         }
     }
 
+    /// The man who dived at a feint is on the floor and the raider is not there. Once a raid, and only for a person.
+    pub(crate) fn break_him(&mut self, i: usize) {
+        let r = *self.r();
+        if self.broken || !r.human || !self.p[i].bit || self.phase != Phase::Raid || self.phantom > 0 || self.zone > 0 || matches!(r.act, Act::Struggle | Act::Pinned) {
+            return;
+        }
+        self.broken = true;
+        self.broke = T.broke_ticks;
+        self.hit_stop(T.broke_still);
+        self.emit(Event { kind: EventKind::Broke, actor: r.id as i8, target: i as i8, pos: self.p[i].pos, ..Event::default() });
+    }
+
     fn start_phantom(&mut self, from: usize) {
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_phantom);
         self.phantom = T.phantom_ticks;
         self.slow = 0;
+        self.broke = 0;
         self.hit_stop(T.stop_phantom);
         let r = self.rm();
         r.safe_t = r.safe_t.max(T.phantom_safe);
@@ -696,6 +709,11 @@ impl Sim {
                 self.zone = T.zone_ticks;
                 self.rm().awake_t = f32::from(T.zone_ticks) * TICK;
                 self.note(EventKind::Zone);
+                if !self.opened {
+                    self.opened = true;
+                    self.opening = T.opening_ticks;
+                    self.broke = 0;
+                }
             }
         }
         for i in self.defenders() {

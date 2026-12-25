@@ -113,7 +113,7 @@ function blankPlayer(): SimPlayer {
 function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false,
-    bonusTaken: false, tags: 0, chain: 0, struggle: 0, zone: 0, still: false, reads: 0, low: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false,
+    bonusTaken: false, tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, reads: 0, low: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false,
     lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, heave: 0, open: 0, guard: 'even', mark: -1, players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
@@ -154,7 +154,7 @@ const FIELDS = {
   feint: PLACE, awaken: PLACE, dodge: PLACE, leapOver: PLACE, crossedMidline: PLACE, baulk: PLACE, bonus: PLACE, burst: PLACE, zone: PLACE,
   strike: [...PLACE, 'target', 'limb', 'power'],
   tag: [...PLACE, 'target', 'limb', 'power', 'combo', 'y', 'dirX', 'dirZ'],
-  phantom: [...PLACE, 'target'], bite: [...PLACE, 'target'],
+  phantom: [...PLACE, 'target'], bite: [...PLACE, 'target'], broke: [...PLACE, 'target'],
   telegraph: [...PLACE, 'target', 'tackle'],
   tackleMiss: [...PLACE, 'target', 'tackle'],
   grab: [...PLACE, 'target', 'tackle', 'holders', 'y'],
@@ -287,6 +287,8 @@ export class Raid {
     v.heave = d[H.heave];
     v.low = d[H.low];
     v.zone = d[H.zone];
+    v.opening = d[H.opening];
+    v.broke = d[H.broke];
     v.still = d[H.still] === 1;
     v.reads = d[H.reads];
     v.open = d[H.open];

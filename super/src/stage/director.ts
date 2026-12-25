@@ -29,6 +29,12 @@ const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.5, lens: 52 } as co
 /** The lens slides over to hold the raider and the man in his reach together, clear of the thumbs. */
 const PAIR = { share: 0.55, most: 1.1, back: 0.3, pace: 3.5 } as const;
 
+/** As the Zone opens the lens leans in through the dark, and is thrown back when the light returns. */
+const OPENING = { near: 0.7, lens: -9, throw: 5.5, wide: 210 } as const;
+
+/** Over a beaten man the lens lifts to show both of them, and never leaves the raider's back. */
+const OVER = { rise: 1.15, back: 0.6, look: 0.25, pace: 7 } as const;
+
 const SEATS = 16;
 const SWINGS = 13;
 const SIDESTEP = 1.3, SIDESTEPS = 6;
@@ -131,6 +137,9 @@ export class Director {
   private readonly pair = new Spring(0);
   private readonly lookY = new Spring(1);
   private readonly sink = new Spring(0);
+  private readonly loft = new Spring(0);
+  private readonly lean_ = new Spring(0);
+  private opening = false;
   private readonly kickDist = new Spring(0);
   private readonly kickLens = new Spring(0);
   private readonly kickRoll = new Spring(0);
@@ -177,6 +186,8 @@ export class Director {
     this.finale = false;
     this.trauma = 0;
     this.age = 0;
+    this.opening = false;
+    this.loft.x = this.loft.v = this.lean_.x = this.lean_.v = 0;
     this.focus = 0;
     this.rush = 0;
     this.blocked.fill(0);
@@ -472,6 +483,9 @@ export class Director {
     this.shoulder.to(this.clear(raid, r, held ? ROUND : SIDESTEP, (1 - home) * (PLAY.shoulder * (1 - edge) + inward * -0.6 * edge), fwX, fwZ), 3.2, dt);
     this.ahead.to((1 - home) * (PLAY.ahead - behind) - (held ? 0 : mix(FIGHT.lag, 0.9) * home), 5 + 3 * home, dt);
     this.lookY.to(PLAY.look + home * (held ? CLINCH.look - PLAY.look : -mix(FIGHT.drop, 0.3)), 5, dt);
+    const loft = this.loft.to(raid.broke > 0 ? 1 : 0, raid.broke > 0 ? OVER.pace : 4, dt), lean = this.lean_.to(raid.opening > 0 ? 1 : 0, raid.opening > 0 ? 7 : 20, dt);
+    if (this.opening && raid.opening === 0 && raid.zone > 0) { this.kickLens.v += OPENING.wide; this.kickDist.v += OPENING.throw; this.jolt(0.45); }
+    this.opening = raid.opening > 0;
     const lateral = r.vx * rtX + r.vz * rtZ;
     this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025), 4, dt);
     const prey = held || run > 0.5 ? undefined : raid.players[this.target];
@@ -479,14 +493,14 @@ export class Director {
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
     const kx = this.kickX.to(0, 12, dt), kz = this.kickZ.to(0, 12, dt);
 
-    const d = Math.max(1.9, this.dist.x + kd - STILL.near * sink + PAIR.back * Math.abs(slid)), off = this.shoulder.x + slid, y = Math.max(0, r.y) * 0.5;
-    this.position.set(this.fx.x - fwX * d + rtX * off, this.height.x + y - STILL.drop * sink, this.fz.x - fwZ * d + rtZ * off);
+    const d = Math.max(1.9, this.dist.x + kd - STILL.near * sink - OPENING.near * lean + OVER.back * loft + PAIR.back * Math.abs(slid)), off = this.shoulder.x + slid, y = Math.max(0, r.y) * 0.5;
+    this.position.set(this.fx.x - fwX * d + rtX * off, this.height.x + y - STILL.drop * sink + OVER.rise * loft, this.fz.x - fwZ * d + rtZ * off);
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
     const a = this.ahead.x;
     const slide = (off - slid) * SLIDE + slid + PLAY.clear;
-    this.look.set(this.fx.x + fwX * a + rtX * slide + kx, this.lookY.x + y + STILL.lift * sink, this.fz.x + fwZ * a + rtZ * slide + kz);
-    this.fov = this.lens.x + kl;
+    this.look.set(this.fx.x + fwX * a + rtX * slide + kx, this.lookY.x + y + STILL.lift * sink - OVER.look * loft, this.fz.x + fwZ * a + rtZ * slide + kz);
+    this.fov = this.lens.x + kl + OPENING.lens * lean;
     this.roll = this.tilt.x + kr;
     this.hold(r);
   }

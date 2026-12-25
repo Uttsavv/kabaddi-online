@@ -51,14 +51,14 @@ const player = (id: number, over: Partial<PlayerView> = {}): PlayerView => ({
 });
 type Loose = { -readonly [K in keyof RaidView]: RaidView[K] };
 const raidView = (over: Partial<RaidView> = {}): Loose => ({
-  tick: 1, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 0.8, meter: 0, danger: 0.4, threatX: 0, threatZ: 1, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, zone: 0, still: false, low: 0, score: [0, 0],
+  tick: 1, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 0.8, meter: 0, danger: 0.4, threatX: 0, threatZ: 1, crossedBaulk: false, bonusTaken: false, tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0],
   players: Array.from({ length: 14 }, (_, i) => player(i)), ...over,
 });
 const at = { actor: 0, target: 8, x: 3, y: 1, z: 1, dirX: 1, dirZ: 0 };
 const EVENTS: { [K in GameEvent['kind']]: Extract<GameEvent, { kind: K }> | GameEvent } = {
   feint: { kind: 'feint', ...at }, bite: { kind: 'bite', target: 9, ...at }, awaken: { kind: 'awaken', ...at }, dodge: { kind: 'dodge', ...at }, leapOver: { kind: 'leapOver', ...at },
   crossedMidline: { kind: 'crossedMidline', ...at }, baulk: { kind: 'baulk', ...at }, bonus: { kind: 'bonus', ...at }, burst: { kind: 'burst', ...at }, strike: { kind: 'strike', ...at, limb: 'handR', power: 1 },
-  tag: { kind: 'tag', ...at, limb: 'handR', power: 1, combo: 2 }, phantom: { kind: 'phantom', ...at }, zone: { kind: 'zone', actor: 0, x: 0, z: 0 }, telegraph: { kind: 'telegraph', ...at, actor: 9, target: 0, tackle: 'waist' },
+  tag: { kind: 'tag', ...at, limb: 'handR', power: 1, combo: 2 }, phantom: { kind: 'phantom', ...at }, zone: { kind: 'zone', actor: 0, x: 0, z: 0 }, broke: { kind: 'broke', ...at }, telegraph: { kind: 'telegraph', ...at, actor: 9, target: 0, tackle: 'waist' },
   tackleMiss: { kind: 'tackleMiss', ...at, actor: 9, target: 0, tackle: 'waist' }, grab: { kind: 'grab', ...at, actor: 9, target: 0, tackle: 'waist', holders: 2 }, breakFree: { kind: 'breakFree', ...at, holders: 1 },
   land: { kind: 'land', ...at, force: 1 }, raidEnd: { kind: 'raidEnd', result: 'escape', points: 2, side: 0, superRaid: false, superTackle: false },
 };
@@ -121,6 +121,22 @@ test('a phantom drops the world an octave and hit stop does not', () => {
     for (let i = 0; i < ticks; i++) score.update({ ...view, tick: i + 1, flow: ticks < 10 ? 0.04 : 0.25 }, ticks > 10 && !i ? [EVENTS.phantom] : [], 0.5, TICK, 0);
     assert.deepEqual([...speeds].filter((v) => v < 1), want);
   }
+});
+
+test('the hall is silent in the dark and comes back in one blow', () => {
+  const { ctx, score, mixer, heard } = rig(), view = raidView({ danger: 0.9 }), buses = ['crowd', 'music', 'voice', 'body', 'heart'] as const, level: Record<string, number> = {};
+  for (const b of buses) { const to = mixer[b].to.bind(mixer[b]); mixer[b].to = (v, ...rest) => { level[b] = v; to(v, ...rest); }; }
+  const run = (from: number, ticks: number, opening: (i: number) => number, events: GameEvent[] = []): void => {
+    for (let i = 0; i < ticks; i++) { score.update({ ...view, tick: from + i, zone: opening(i) || from > 30 ? 1 : 0, opening: opening(i), flow: 0.04 }, i ? [] : events, 0.5, TICK, 0); ctx.currentTime += TICK; }
+  };
+  run(1, 30, () => 0);
+  assert.ok(buses.every((b) => level[b]! > 0), JSON.stringify(level));
+  run(31, 35, (i) => 1 - i / 36, [EVENTS.zone]);
+  assert.deepEqual(buses.map((b) => level[b]), buses.map(() => 0));
+  const before = heard.length;
+  run(66, 1, () => 0);
+  assert.ok(heard.slice(before).some((h) => h.name === 'drop'));
+  assert.ok(buses.every((b) => level[b]! > 0), JSON.stringify(level));
 });
 
 test('nobody says the name of the game and nobody is heard walking', () => {

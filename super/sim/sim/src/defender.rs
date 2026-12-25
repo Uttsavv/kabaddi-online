@@ -330,6 +330,7 @@ impl Sim {
             p.start(Act::Whiff, hold.whiff * if p.bit { T.bite_whiff } else { 1.0 }, 0.0);
             let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos, ..Event::default() };
             self.emit(e);
+            self.break_him(i);
         }
     }
 
