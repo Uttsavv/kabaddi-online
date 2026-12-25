@@ -331,10 +331,11 @@ export class Actor {
       this.driftX += (tx - p.x - this.driftX) * k; this.driftZ += (tz - p.z - this.driftZ) * k;
       this.theta = Math.atan2(r.x - p.x - this.driftX, r.z - p.z - this.driftZ);
     } else {
+      const pace = Math.max(Math.hypot(p.vx, p.vz), dt > 1e-4 && this.squeeze > 0 ? Math.min(14, Math.hypot(p.x + this.driftX - this.x, p.z + this.driftZ - this.z) / dt) : 0);
       const w = this.nerve.weight, side = this.nerve.aside * w, on = this.nerve.ahead * w, s = Math.sin(this.theta), c = Math.cos(this.theta);
       const stay = p.act === 'rise' ? 1 : 0, dx = this.press[0] + c * side + s * on - this.driftX * (1 - stay), dz = this.press[1] - s * side + c * on - this.driftZ * (1 - stay), l = Math.hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
       if (l > 1e-6 && (p.act === 'rise' || !(LYING.has(p.act) && this.prop >= 0))) {
-        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * Math.hypot(p.vx, p.vz) + l + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
+        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * pace + l + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
         this.driftX += dx * k; this.driftZ += dz * k;
       }
       if (dt > 1e-4) { const f = damp(0.03, dt); this.strayX += ((this.driftX - fromX) / dt - this.strayX) * f; this.strayZ += ((this.driftZ - fromZ) / dt - this.strayZ) * f; }
