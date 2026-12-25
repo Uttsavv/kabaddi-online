@@ -193,8 +193,11 @@ export class Stage {
     box.rotation.x = Math.PI / 2;
     this.scene.add(box);
     this.scene.position.y = -1.1;
+    const { excitement, show, spot } = this.shared, was = [excitement.value, show.value, spot.value.z] as const;
+    [excitement.value, show.value, spot.value.z] = [0.25, 1, 0];
     const gen = new THREE.PMREMGenerator(this.renderer);
     const env = gen.fromScene(this.scene, 0.02, 0.1, 80);
+    [excitement.value, show.value, spot.value.z] = was;
     this.scene.position.y = 0;
     this.scene.remove(box);
     box.geometry.dispose();
@@ -249,6 +252,7 @@ export class Stage {
   }
 
   private async restore(): Promise<void> {
+    this.renderer.setClearColor(0x000000, 0);
     if (!this.parts) return;
     this.light();
     await this.onRestore?.();
