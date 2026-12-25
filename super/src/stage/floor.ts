@@ -91,7 +91,7 @@ export class Floor {
           }
           v *= a;
           if (v < 0.003) discard;
-          gl_FragColor = vec4(vTint.rgb * v, v * vTint.a);
+          gl_FragColor = vec4(vTint.rgb * v, vKind > 3.5 && vKind < 4.5 ? min(1.0, v) * 0.95 : v * vTint.a);
         }`,
     }));
     this.mesh.frustumCulled = false;

@@ -244,7 +244,7 @@ export class Arena {
           c *= mix(0.35, 1.0, gTile.b);
           float pool = smoothstep(1.7, 0.0, max(am.x - L, am.y - W));
           float lit = smoothstep(2.9, 1.5, length(mp - uSpot.xy)) * uSpot.z;
-          diffuseColor.rgb = c * mix(0.35, 1.0, pool) * (1.0 - 0.34 * uSpot.z + 1.15 * lit);`)
+          diffuseColor.rgb = c * mix(0.35, 1.0, pool) * (1.0 - 0.34 * uSpot.z + 1.15 * lit * (1.0 - 0.8 * l));`)
         .replace('#include <roughnessmap_fragment>', /* glsl */ `
           float roughnessFactor = mix(0.56, 0.36, gWear.r) + gWear.g * 0.16 + gWear.b * 0.12 - gPaint * 0.08;`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
