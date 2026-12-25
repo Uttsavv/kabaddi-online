@@ -10,6 +10,8 @@ EXPR=dict(blink={'eyesClosed':1},
  focus={'browLowerer':.8,'lidTightener':.45,'cheekRaiser':.25,'noseWrinkler':.15,'lipPressor':.4},
  strain={'browLowerer':.7,'upperLidRaiser':.45,'lidTightener':.3,'cheekRaiser':.3,'upperLipRaiser':.75,'lipStretcher':.8,'lowerLipDepressor':1.,'noseWrinkler':.45,'nasolabialFurrow':.7,'jawDrop':.13},
  roar={'browLowerer':.75,'upperLidRaiser':.8,'noseWrinkler':.55,'upperLipRaiser':.8,'lipStretcher':.5,'nasolabialFurrow':1.,'lowerLipDepressor':.6,'cheekRaiser':.2,'jawDrop':1.15,'nostrilDilator':.8},
+ smirk={'lipCornerPuller_L':1.,'dimpler_L':.7,'cheekRaiser_L':.4,'lidTightener':.35,'outerBrowRaiser_R':.7,'browLowerer_L':.4},
+ grin={'lipCornerPuller':1.05,'cheekRaiser':.65,'upperLipRaiser':.35,'lowerLipDepressor':.35,'dimpler':.3,'jawDrop':.10,'nasolabialFurrow':.4},
  shock={'upperLidRaiser':1.,'innerBrowRaiser':1.,'outerBrowRaiser':.9,'jawDrop':.38,'lipStretcher':.2})
 def expr(d):
     v=np.zeros((N0,3))
@@ -56,8 +58,18 @@ for c in np.unique(cl):
 used=np.unique(Fk); rm=-np.ones(len(T0),int); rm[used]=np.arange(len(used)); sv=t2v[used]
 hs={b:B[b]['k']*B[b]['hs'] for b in BUILDN}
 skN={b:vnorm(B[b]['X'],F0) for b in BUILDN}
+ALL=tuple(BUILDN); pick=lambda t:tuple(t.split())
+PADS=dict(kneepad=(pick('arjun dev sanjay manoj vivek aman imran tej lakshay harsh'),pick('dev sanjay rohit vivek yash imran tej omkar harsh')),elbowpad=(pick('dev imran'),pick('tej')))
+def padded(b):
+    """how far a pad presses the joint in, so it stays under the pad when it bends"""
+    d=np.zeros(N0)
+    for side,sg in((0,1),(1,-1)):
+        mine=XR[:,0]*sg>0
+        if b in PADS['kneepad'][side]: d=np.maximum(d,.009*mine*(np.abs(XR[:,0])<.3)*ss(.074,.058,np.abs(XR[:,1]-j('calfL')[1]-.004)))
+        if b in PADS['elbowpad'][side]: d=np.maximum(d,.007*mine*ss(.066,.050,np.abs(XR[:,0]*sg-j('foreArmL')[0])))
+    return d
 tuck=.007*ss(j('thighL')[1]-.282,j('thighL')[1]-.262,XR[:,1])*(XR[:,1]<j('thighL')[1])*(np.abs(XR[:,0])<.3) # the compression layer presses the thigh in, so the thigh stays under it in a deep crouch
-part('skin','skin','head',rm[Fk],uv[used],{b:(B[b]['X']-skN[b]*tuck[:,None])[sv] for b in BUILDN},WS[sv],morph=MORPH[:,sv],nrm={b:skN[b][sv] for b in BUILDN})
+part('skin','skin','head',rm[Fk],uv[used],{b:(B[b]['X']-skN[b]*np.maximum(tuck,padded(b))[:,None])[sv] for b in BUILDN},WS[sv],morph=MORPH[:,sv],nrm={b:skN[b][sv] for b in BUILDN})
 parts[-1]['vpage']=page[used]; parts[-1]['src']=used
 # ---------------------------------------------------------------- eyes, lids, mouth
 eyeC={b:{} for b in BUILDN}
@@ -120,23 +132,25 @@ def under(Q,ok,body=None):
     """weights of the body right under each point, since smoothing a rim slides it along the limb"""
     from scipy.spatial import cKDTree
     I=np.nonzero(ok)[0]; d,i=cKDTree((B[REF]['X'] if body is None else body)[I]).query(Q,k=4); w=1/(d+1e-4)**2; w/=w.sum(1,keepdims=True); return (WS[I[i]]*w[...,None]).sum(1)
-for nme,f_,side,it,sub in(('jersey',f_jersey,side_j,10,1),('shorts',f_shorts,side_s,12,1)):
+for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,side_j,10,1)):
     m=pattern(f_,side,it,sub); A=lap(m.F,m.C.shape[0]); Wg=np.asarray(m.C@WS)
-    free=.5*(1 if nme=='jersey' else ss(j('thighL')[1]-.150,j('thighL')[1]-.090,(m.C@XR)[:,1])[:,None])
-    ge={b:garment(nme,m,b) for b in BUILDN}
+    x,y=(m.C@XR)[:,:2].T; free=.5*(1-.6*ss(.13,.18,np.abs(x)) if nme=='jersey' else ss(LEG+.025,LEG+.085,y))[:,None]
+    ge={b:garment(nme,m,b,over[b] if nme=='jersey' else None) for b in BUILDN}
     if nme=='shorts':
-        x=(m.C@XR)[:,0]
         for sg in(1,-1): h=x*sg>0; t=(1-2*free[h])*ss(.030,.055,np.abs(x[h]))[:,None]; Wg[h]=under(ge[REF][h],own*sg>0,stand(XR,WS,REF))*t+Wg[h]*(1-t)
     for _ in range(4): # four bones a point, with none dropping out all at once between neighbours
         for _ in range(8): Wg=(1-free)*Wg+free*(A@Wg)
         Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
-    ge={b:iron(stand(ge[b],Wg,b,True),m.F) for b in BUILDN}; src.append((nme,m.F,ge,Wg,m.lab))
+    if nme=='shorts': over={b:(ge[b],m.F) for b in BUILDN}; pelvis=Wg
+    else:
+        d_,i_=cKDTree(over[REF][0]).query(ge[REF],k=6); w=1/(d_+.004)**2; w/=w.sum(1,keepdims=True); t=ss(TOP+.05,TOP-.02,y)[:,None]; Wg=Wg*(1-t)+(pelvis[i_]*w[...,None]).sum(1)*t; Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
+    ge={b:iron(stand(ge[b],Wg,b,True),m.F) for b in BUILDN}; src.insert(0,(nme,m.F,ge,Wg,m.lab))
 Fa=np.concatenate([src[0][1],src[1][1]+len(src[0][3])]); Xa=np.concatenate([q[2][REF] for q in src]); la=np.concatenate([src[0][4],src[1][4]+2])
 uvc=unwrap(Xa,Fa,la); np.save(O+'uvkit.npy',uvc)
 nj=len(src[0][1])
 for (nme,F,pos,Wg,lab),u in zip(src,(uvc[:nj],uvc[nj:])):
-    Fs,U,s=split_uv(F,u,None); y=pos[REF][:,1]; hem=j('hips')[1]+WAIST-.046
-    fl=.35*ss(hem+.045,hem+.11,y)*ss(j('neck')[1]-.12,hem+.14,y) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,j('thighL')[1]-.18,y)
+    Fs,U,s=split_uv(F,u,None); y=pos[REF][:,1]; up_=y-HEM
+    fl=.3*ss(.20,.0,up_) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,LEG,y)*ss(HEM+.01,HEM-.04,y)
     part(nme,'cloth','kit',Fs,U,{b:p[s] for b,p in pos.items()},Wg[s],flex=fl[s])
 # ---------------------------------------------------------------- pads, socks, shoes, bands (left built, right mirrored)
 gF=[];gU=[]
@@ -155,10 +169,10 @@ def foff(name,X,N):
     if name=='wrist': return .0035+0*X[:,0]
     if name=='sock': return .0028+0*X[:,0]
     if name=='tights': return .0010+.0036*ss(hipY-.155,hipY-.182,X[:,1])
-ALL=tuple(BUILDN); hipY=j('thighL')[1]; pick=lambda t:tuple(t.split())
+hipY=j('thighL')[1]
 # name, field, smoothing, subdivision, seam, wearers on the left and on the right
-GEAR=[('kneepad',lambda X:np.minimum(.078-np.abs(X[:,1]-kn[1]-.004),lim(X)+.02),12,1,seam2(0,kn[2]-.005),pick('arjun dev sanjay manoj vivek aman imran tej lakshay harsh'),pick('dev sanjay rohit vivek yash imran tej omkar harsh')),
- ('elbowpad',lambda X:.070-np.abs(X[:,0]-el[0]),10,1,seam2(0,el[2]),pick('dev imran'),pick('tej')),
+GEAR=[('kneepad',lambda X:np.minimum(.078-np.abs(X[:,1]-kn[1]-.004),lim(X)+.02),12,1,seam2(0,kn[2]-.005),*PADS['kneepad']),
+ ('elbowpad',lambda X:.070-np.abs(X[:,0]-el[0]),10,1,seam2(0,el[2]),*PADS['elbowpad']),
  ('wrist',lambda X:.034-np.abs(X[:,0]-(wr[0]-.052)),8,1,seam2(0,wr[2]),ALL,ALL),
  ('sock',lambda X:np.minimum(np.minimum(sockY-X[:,1],X[:,1]-(an_[1]-.024)),lim(X)+.02),10,1,seam2(0,an_[2]-.01),ALL,ALL),
  ('tights',lambda X:np.minimum(np.minimum(X[:,1]-(hipY-.268),hipY-.150-X[:,1]),lim(X)+.02),10,1,seam2(0,kn[2]-.01),ALL,ALL)]

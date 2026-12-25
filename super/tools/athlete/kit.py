@@ -10,15 +10,15 @@ def relax(X,it):
     Y=X.copy()
     for k in range(it): Y=.5*Y+.5*(LP@Y)
     return Y
-WAIST=.076 # top of the shorts above the hip joints
+TOP,HEM,LEG=j('thighL')[1]+.055,j('thighL')[1]-.035,j('thighL')[1]-.190 # top of the shorts under the shirt, hem of the shirt, hem of the shorts
 SLEEVE=.150 # from the shoulder joint along the arm
 def f_jersey(X):
-    """signed distance inside the jersey: crew neck, short sleeves, tucked into the waistband"""
-    n=j('neck'); hem=X[:,1]-(j('hips')[1]+WAIST-.046)
+    """signed distance inside the jersey: crew neck, short sleeves, hanging over the shorts"""
+    n=j('neck'); hem=X[:,1]-HEM
     collar=n[1]+.047-.105*ss(-.03,.125,X[:,2]); round_=(np.hypot(X[:,0]/.102,(X[:,2]-n[2]+.002)/.074)-1)*.085; neck=np.where(X[:,1]>n[1]+.055,-1,np.maximum(collar-X[:,1],round_))
     return np.minimum(np.minimum(hem,neck),j('upperArmL')[0]+SLEEVE-np.abs(X[:,0]))
 def f_shorts(X):
-    top=j('hips')[1]+WAIST-X[:,1]; hem=X[:,1]-(j('thighL')[1]-.175); return np.minimum(np.minimum(top,hem),.3-np.abs(X[:,0]))
+    top=TOP-X[:,1]; hem=X[:,1]-LEG; return np.minimum(np.minimum(top,hem),.3-np.abs(X[:,0]))
 def side_j(X): return X[:,2]-.03
 def side_s(X): return X[:,2]+.012
 def pattern(f,side,it,sub):
@@ -61,9 +61,9 @@ def pose(t):
     """arms hanging, legs a little apart and bent: where cloth and occlusion are judged"""
     return dict(upperArmL=(0,-14*t,-66*t),upperArmR=(0,14*t,66*t),foreArmL=(0,-22*t,0),foreArmR=(0,22*t,0),thighL=(-16*t,0,9*t),thighR=(-16*t,0,-9*t),calfL=(18*t,0,0),calfR=(18*t,0,0),chest=(3*t,0,0))
 HANG=dict(upperArmL=(0,-8,-60),upperArmR=(0,8,60),foreArmL=(0,-14,0),foreArmR=(0,14,0),thighL=(0,0,5),thighR=(0,0,-5))
-def stand(X,W,b,back=False):
+def stand(X,W,b,back=False,pose=HANG):
     """points carried from the rest shape to a man standing with his arms hanging, or back"""
-    R_,t_=flexed(*skinbones(*solvepose(HANG,B[b]['J'])),C_,None,BY[b]['height']/BY[REF]['height']); A=np.einsum('nb,bij->nij',W,R_[0]); o=W@(t_[0]-np.einsum('bij,bj->bi',R_[0],roots(B[b]['J']))); return np.linalg.solve(A,(X-o)[...,None])[...,0] if back else np.einsum('nij,nj->ni',A,X)+o
+    R_,t_=flexed(*skinbones(*solvepose(pose,B[b]['J'])),C_,None,BY[b]['height']/BY[REF]['height']); A=np.einsum('nb,bij->nij',W,R_[0]); o=W@(t_[0]-np.einsum('bij,bj->bi',R_[0],roots(B[b]['J']))); return np.linalg.solve(A,(X-o)[...,None])[...,0] if back else np.einsum('nij,nj->ni',A,X)+o
 def iron(Y,F):
     """creases left by carrying cloth back to the rest shape smoothed out, the rest untouched"""
     A=lap(F,len(Y)); a=adj(F,len(Y)); Y=Y.copy(); bd=np.zeros(len(Y),bool); bd[np.unique(bedges(F))]=True
@@ -74,20 +74,23 @@ def iron(Y,F):
         for _ in range(6): Y+=(.5*w)[:,None]*(A@Y-Y)
     return Y
 C_=np.load(O+'weights.npz')['C']
-def garment(name,m,b):
+def garment(name,m,b,over=None):
     """cloth on a standing man: the smoothed body moved out by the ease of each zone"""
     X=stand(B[b]['X'],WS,b); Jb=B[b]['J']; g=lambda n:Jb[BI[n]]; Y=smooth_surface(m,relax(X,16),10); A=lap(m.F,len(Y)); bd=np.zeros(len(Y),bool); bd[np.unique(bedges(m.F))]=True; x,y,z=XR_[name].T if name in XR_ else (m.C@relax(XR,16)).T
     if name=='jersey':
-        w=(~bd)*ss(.19,.15,np.abs(x))*(1-.75*ss(1.30,1.18,y)) # bridges the chest, follows the waist
-        for _ in range(4):
-            for _ in range(24): Y=Y+(.5*w)[:,None]*(A@Y-Y)
+        w=(~bd)*ss(.19,.15,np.abs(x))*(1-.75*ss(1.30,1.18,y)*ss(1.04,1.12,y)) # bridges the chest, follows the waist, falls straight from there
+        for _ in range(6):
+            for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
             Y=pushout(Y,m.F,X,F0,.002)
-        o=.0055-.0020*ss(1.34,1.18,y)*ss(.19,.15,np.abs(x))+.0015*ss(.22,.29,np.abs(x)); k=ss(j('hips')[1]+WAIST+.023,j('hips')[1]+WAIST-.007,y); o=o*(1-k)+.0010*k; d=.0030*(1-k)+.0008*k
+        o=.0055-.0020*ss(1.34,1.18,y)*ss(.19,.15,np.abs(x))+.0015*ss(.22,.29,np.abs(x))+.0030*ss(1.12,HEM,y); d=.0030
     else:
-        t=ss(j('thighL')[1]+.03,j('thighL')[1]-.17,y); w=(~bd)*1.
+        t=ss(j('thighL')[1]+.03,LEG,y); w=(~bd)*1.
         for _ in range(6): # hangs straight across the hollows of the hips and between the legs
             for _ in range(30): Y=Y+(.5*w)[:,None]*(A@Y-Y)
             Y=pushout(Y,m.F,X,F0,.004)
-        o=.0045+.0100*t; d=.0066
-    Y=Y+vnorm(Y,m.F)*o[:,None]; Y=pushout(Y,m.F,X,F0,d); Y=smooth_rim(Y,m.F,10); up=lambda v:g('hips')[1]+(v-j('hips')[1])*(g('neck')[1]-g('hips')[1])/(j('neck')[1]-j('hips')[1]); e=ss(j('hips')[1]+WAIST-.062,j('hips')[1]+WAIST-.027,y)+ss(j('thighL')[1]-.135,j('thighL')[1]-.165,y) if name=='shorts' else 0*y; Y[:,1]+=e*(np.where(y>j('hips')[1],up(y),g('thighL')[1]+(y-j('thighL')[1])*B[b]['k']/R['k'])-Y[:,1]); Y+=vnorm(Y,m.F)*(.0022*ss(j('hips')[1]+WAIST-.057,j('hips')[1]+WAIST-.044,y)*(name=='shorts'))[:,None]; k=np.exp(-((Y[:,1]-g('hips')[1]-(WAIST+.018)*B[b]['k'])/.045)**2); Y[:,0]-=np.sign(Y[:,0])*.013*k*ss(.04,.12,np.abs(Y[:,0])); return Y # drawn in at the waistband
+        o=.0030+.0070*t; d=.0050
+    Y=Y+vnorm(Y,m.F)*o[:,None]; Y=pushout(Y,m.F,X,F0,d)
+    if over: # the shirt lies on the shorts
+        low=ss(TOP+.04,TOP,y)[:,None]; Y=Y+(pushout(Y,m.F,*over,.0045)-Y)*low
+    Y=smooth_rim(Y,m.F,10); end=HEM if name=='jersey' else LEG; e=ss(end+.040,end+.010,y); Y[:,1]+=e*(g('thighL')[1]+(y-j('thighL')[1])*B[b]['k']/R['k']-Y[:,1]); return Y
 XR_={}

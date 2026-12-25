@@ -182,30 +182,26 @@ float noise31(vec3 p) {
 }
 `;
 
-/** The arena's colours on the plain cut: a dark flank and hem that cut into the shirt as teeth, and a lit blade down each side of the shorts. */
+/** The arena's colours on the plain cut: a dark flank that widens to the hem of the shirt behind a lit edge, and a blade down each side of the shorts. */
 const KIT_CODE = /* glsl */`
-float teeth(float x) { return abs(fract(x) * 2.0 - 1.0); }
 vec3 teamKit(vec3 dyed) {
   bool volt = uTeam > 0.5;
-  float light = dot(dyed, vec3(0.3, 0.55, 0.15)), top = uShorts.y + uShorts.z, soft = max(fwidth(vRest.y), 0.0008) * 1.2;
+  float light = dot(dyed, vec3(0.3, 0.55, 0.15)), top = uShorts.y + uShorts.z;
   float pale = smoothstep(0.35, 0.12, max(max(dyed.r, dyed.g), dyed.b) - min(min(dyed.r, dyed.g), dyed.b));
   vec3 dark = volt ? vec3(0.010, 0.022, 0.105) : vec3(0.013, 0.012, 0.016), lit = volt ? vec3(0.62, 0.95, 1.0) : vec3(1.0, 0.62, 0.09);
   if (vRest.y < top) {
-    float up = (vRest.y - uShorts.y) / uShorts.z, round = abs(atan(vRest.z, max(abs(vRest.x) - 0.10, 0.004)));
-    if (volt && round < 0.4 && up > 0.3) pale = 1.0;
+    float up = (top - vRest.y) / 0.15, round = abs(atan(vRest.z, max(abs(vRest.x) - 0.10, 0.004)));
     vec3 cloth = volt ? mix(uAccent * 0.9, dark * (0.35 + light), pale) : dyed;
-    float blade = 0.95 * (1.0 - up * 1.08) + 0.22 * min(fract(up * 1.7), 8.0 * (1.0 - fract(up * 1.7))) - round - 3.0 * smoothstep(0.125, 0.09, abs(vRest.x)), hem = max(fwidth(blade), 0.01);
-    cloth = mix(cloth, lit * 0.8, smoothstep(-hem, hem, blade + 0.09));
-    return mix(cloth, uAccent * (0.8 + 0.3 * athleteAo), smoothstep(-hem, hem, blade));
+    float blade = 0.22 + 0.42 * up - round - 3.0 * smoothstep(0.125, 0.09, abs(vRest.x)), soft = max(fwidth(blade), 0.01);
+    cloth = mix(cloth, lit * 0.8, smoothstep(-soft, soft, blade + 0.07));
+    return mix(cloth, uAccent * (0.8 + 0.3 * athleteAo), smoothstep(-soft, soft, blade));
   }
   vec3 cloth = volt ? mix(vec3(0.0, 0.40, 0.62) * (0.95 + 1.1 * light), dyed, pale) : dyed * mix(mix(1.0, 0.33 / max(light, 0.08), 0.6), 1.0, pale);
   if (abs(vRest.x) > 0.235) return cloth;
-  if (vRest.y < top + 0.03) return volt ? dark * (0.35 + light) : cloth;
-  float a = atan(vRest.x, vRest.z), flank = smoothstep(0.80, 0.97, abs(sin(a)));
-  float cut = top + 0.068 + 0.055 * teeth(a * 1.5915) + 0.022 * teeth(a * 4.7746 + 0.3) + 0.27 * flank - vRest.y;
-  soft = clamp(fwidth(cut), soft, 0.01);
-  cloth = mix(cloth, lit, smoothstep(-soft, soft, cut + 0.0065));
-  return mix(cloth, dark * (0.6 + 0.7 * athleteAo), smoothstep(-soft, soft, cut));
+  float side = abs(atan(vRest.z, abs(vRest.x))), low = clamp((uLabel.z - vRest.y) / (uLabel.z - top), -1.0, 1.0);
+  float panel = 0.30 + 0.34 * low * low - side - 6.0 * max(0.0, 0.08 - low), soft = clamp(fwidth(panel), 0.004, 0.08);
+  cloth = mix(cloth, lit, smoothstep(-soft, soft, panel + 0.055));
+  return mix(cloth, dark * (0.6 + 0.7 * athleteAo), smoothstep(-soft, soft, panel));
 }
 `;
 
@@ -401,7 +397,7 @@ const FINISH_CODE = /* glsl */`
 float nvSoft = saturate(dot(normalize(mix(softNormal, normal, 0.45)), geometryViewDir));
 float edge = 1.0 - nvSoft;
 vec3 rimN = normalize(mix(softNormal, normal, 0.6));
-float rimShape = (1.0 - vInner) * smoothstep(0.42, 0.95, edge) * mix(0.35, 1.0, athleteAo);
+float rimShape = (1.0 - vInner) * smoothstep(isCloth ? 0.62 : 0.42, 0.97, edge) * mix(0.35, 1.0, athleteAo);
 if (page == 2) rimShape *= vRest.y < uShorts.y + uShorts.z ? smoothstep(0.03, 0.08, abs(vRest.x)) : 1.0;
 if (page == 2 && !gl_FrontFacing) { rimShape = 0.0; outgoingLight *= 0.3; }
 float gloss = isSkin ? 0.24 - 0.16 * furry : isCloth ? 0.24 : isHair ? 0.10 * strandShade : isEye || kind == 5 ? 0.0 : 0.5;

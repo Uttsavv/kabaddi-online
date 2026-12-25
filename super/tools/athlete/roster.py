@@ -21,12 +21,12 @@ P=[_('arjun',7,'raider',1.83,.30,0,(.499,.273,.168)),
 BY={p['id']:p for p in P}
 for r in json.load(open(REPO+'/studio/athlete/roster.json')): BY[r['name'].split()[0].lower()].update(name=r['name'],cut=r['cut'],beard=r['beard'],shoe=tuple(int(r['shoe'][i:i+2],16)/255 for i in(0,2,4)))
 IDS=[p['id'] for p in P]
-# girths in cm at 1.80 m for a sprinting raider and a corner who lifts men off the mat (ANSUR II, the fit and the muscular thirds); limbs relaxed
-LEAN=dict(neck=38.5,chest=99,waist=74,hip=96,arm=32.5,forearm=27.8,thigh=59,calf=38.5)
-FULL=dict(neck=43.5,chest=112,waist=87,hip=106,arm=37.5,forearm=31.2,thigh=67,calf=42.5)
-# joint spacings in hundredths of the height
-FINE=dict(shoulder=19.9,uparm=16.6,forearm=15.4,hips=9.5,thigh=24.2,shank=24.4,spine=28.)
-WIDE=dict(shoulder=20.8,uparm=16.4,forearm=15.2,hips=9.8,thigh=23.9,shank=24.1,spine=28.4)
+# cm at 1.80 m on the T-pose for a raider and a corner, set where dimensions.py puts each man among the fit men of his height
+LEAN=dict(neck=37.2,chest=104,waist=72.5,hip=95,arm=32.2,forearm=29.3,thigh=61.5,calf=40,wrist=17.2,seatwide=33.2,seatdeep=25.4,chestdeep=24.4)
+FULL=dict(neck=42,chest=117,waist=87,hip=105,arm=37.2,forearm=33,thigh=68.5,calf=43.5,wrist=18.8,seatwide=36.6,seatdeep=28.4,chestdeep=28)
+# joint spacings, hand and foot in hundredths of the height
+FINE=dict(shoulder=19.9,uparm=16.5,forearm=15.0,hips=9.5,thigh=24.2,shank=24.4,spine=28.,hand=10.6,foot=15.2)
+WIDE=dict(shoulder=20.8,uparm=16.3,forearm=14.9,hips=9.8,thigh=23.9,shank=24.1,spine=28.4,hand=10.8,foot=15.5)
 between=lambda a,b,t:{k:a[k]+(b[k]-a[k])*t for k in a}
 def girths(p): g=between(LEAN,FULL,p['power']); s=(p['height']/1.80)**.8; g={k:v*s for k,v in g.items()}; g['waist']+=p['belly']*.6; return g
 def frame(p): return between(FINE,WIDE,p['power'])
