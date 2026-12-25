@@ -57,8 +57,6 @@ class Game {
   private motion!: MotionDb;
   private reel!: Reel;
   private clip: Clip | null = null;
-  /** Waiting for its close-up, once the main camera has shown it. */
-  private encore: Clip | null = null;
   private clipTick = 0;
   private troupe!: Choreographer;
   private athletes: Athlete[] = [];
@@ -124,18 +122,17 @@ class Game {
     return Math.min(LADDER.length - 1, Math.max(0, Number(localStorage.getItem(RANK)) || 0));
   }
 
-  /** Cuts to the next highlight, or to the close-up of this one. */
+  /** Cuts to the next highlight. */
   private showreel(): void {
-    const clip = this.encore ?? this.reel.next(), live = this.encore ? null : clip.live, film = live ?? clip.film, { director } = this.stage;
-    this.encore = live && clip;
+    const clip = this.reel.next(), { director } = this.stage;
     this.clip = clip;
     this.open(clip.options);
     this.raid.restore(clip.snapshot);
-    for (this.clipTick = 0; this.clipTick < clip.to - film.take.to + film.take.from; this.clipTick++) {
+    for (this.clipTick = 0; this.clipTick < clip.from; this.clipTick++) {
       this.raid.step(clip.inputs[this.clipTick]!);
       this.troupe.update(this.raid.view, this.raid.view.flow * TICK);
     }
-    director.film = film;
+    director.film = clip.film;
     this.stage.reset();
     this.hud.show(false);
     document.body.dataset.mode = this.mode = 'demo';
@@ -150,7 +147,7 @@ class Game {
   }
 
   start(): void {
-    this.clip = this.encore = this.stage.director.film = null;
+    this.clip = this.stage.director.film = null;
     this.stage.reset();
     const [difficulty, raiderSkill] = LADDER[this.rank]!;
     this.open({
@@ -190,7 +187,7 @@ class Game {
     }
     if (v.raidNumber !== before) this.flash.fill(0);
     stage.follow = clip ? -1 : raid.controlled;
-    if (clip) stage.director.filmTick = clip.film.take.to + this.clipTick - clip.to;
+    if (clip) stage.director.filmTick = clip.film.take.from + this.clipTick - clip.from;
     const real = ticks * TICK, poses = this.troupe.update(v, dilated);
     stage.update(v, this.happened, poses, real);
     for (const e of this.happened) if (e.kind === 'tag') this.flash[e.target] = 0.35;
