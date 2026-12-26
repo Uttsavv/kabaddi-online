@@ -30,7 +30,7 @@ export function odd(i: number): Skeleton {
   BONES.forEach(([name], b) => {
     const o = b * 3, low = /thigh|calf|foot|toe/.test(name);
     s.rest[o + 1] = low ? s.rest[o + 1] * leg : s.rest[o + 1] + lift;
-    if (/Arm|Twist[LR]|hand|thumb|index|fingers/.test(name) && !low) { s.rest[o] *= arm; s.rest[o + 1] -= Math.abs(s.rest[o]) * 0.12; }
+    if (/Arm|Twist[LR]|hand|thumb|index|fingers|ring|little/.test(name) && !low) { s.rest[o] *= arm; s.rest[o + 1] -= Math.abs(s.rest[o]) * 0.12; }
   });
   return s;
 }

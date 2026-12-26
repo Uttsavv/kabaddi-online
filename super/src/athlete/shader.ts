@@ -30,7 +30,7 @@ const TEAM = [
 ] as const;
 
 export interface AthleteUniforms {
-  uBones: THREE.IUniform<Float32Array>;
+  uBones: THREE.IUniform<THREE.DataTexture>;
   uMorphs: THREE.IUniform<THREE.DataTexture | null>;
   uMorphCount: THREE.IUniform<number>;
   uMorphDrape: THREE.IUniform<THREE.Vector3>;
@@ -80,11 +80,18 @@ export interface AthleteUniforms {
   uPrintEdge: THREE.IUniform<THREE.Color>;
 }
 
+/** The palette as a picture, three texels across and a bone a row: it is longer than the uniforms every phone has. */
+export function boneTexture(): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Float32Array(PALETTE * 12), 3, PALETTE, THREE.RGBAFormat, THREE.FloatType);
+  t.needsUpdate = true;
+  return t;
+}
+
 export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: number, team: 0 | 1, { tint, hair, iris, shoe, band, shorts, curl, nape, label: frame }: BuildInfo): AthleteUniforms {
   const rgb = (c: readonly number[]): THREE.Color => new THREE.Color(c[0], c[1], c[2]);
   const t = TEAM[team];
   return {
-    uBones: u(new Float32Array(PALETTE * 12)), uMorphs: u(null), uMorphCount: u(0), uMorphDrape: u(new THREE.Vector3()), uFace: u(new Float32Array(FACES)),
+    uBones: u(boneTexture()), uMorphs: u(null), uMorphCount: u(0), uMorphDrape: u(new THREE.Vector3()), uFace: u(new Float32Array(FACES)),
     uHairSway: u(new THREE.Vector3()), uHemSway: u(new THREE.Vector3()),
     uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uEnergy: u(new THREE.Vector4()), uEnergyColor: u(rgb(t.energy)), uEnergyCore: u(rgb(t.core)), uFolds: u(new THREE.Vector4()), uArms: u(new THREE.Vector4()), uFlash: u(new THREE.Vector4(1, 1, 1, 0)), uLead: u(0),
     uHeadMap: u(maps.head), uHeadSurfaceMap: u(maps.headSurface), uColorMap: u(maps.color), uSmallMap: u(maps.small), uSurfaceMap: u(maps.surface), uHairMap: u(maps.hair), uEyeMap: u(maps.eye), uLabelMap: u(label), uLabel: u(new THREE.Vector4().fromArray(frame)),
@@ -94,7 +101,7 @@ export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: 
 
 const SKIN_DECL = /* glsl */`
 attribute vec4 aTangent, aJoint, aWeight, aKind;
-uniform highp vec4 uBones[${PALETTE * 3}];
+uniform highp sampler2D uBones;
 uniform highp isampler2D uMorphs;
 uniform int uMorphCount;
 uniform vec3 uMorphDrape;
@@ -102,6 +109,7 @@ uniform float uFace[${FACES}];
 uniform vec3 uHairSway, uHemSway;
 uniform vec4 uLife, uEnergy, uFolds, uArms;
 vec4 boneX, boneY, boneZ;
+vec4 boneRow(int r, ivec4 j) { return texelFetch(uBones, ivec2(r, j.x), 0) * aWeight.x + texelFetch(uBones, ivec2(r, j.y), 0) * aWeight.y + texelFetch(uBones, ivec2(r, j.z), 0) * aWeight.z + texelFetch(uBones, ivec2(r, j.w), 0) * aWeight.w; }
 vec3 turn(vec3 v) { return vec3(dot(boneX.xyz, v), dot(boneY.xyz, v), dot(boneZ.xyz, v)); }
 vec3 morphed(int k) { return vec3(texelFetch(uMorphs, ivec2(k % ${MORPH_WIDTH}, k / ${MORPH_WIDTH}), 0).xyz) * ${(MORPH_RANGE / 32767).toExponential(8)}; }
 vec3 athleteRest() {
@@ -130,10 +138,8 @@ vec2 belly(vec3 rest, vec3 n) {
   return vec2(fore + back, -2.0 * (fore * a / 0.20 + back * c / 0.24) / (uArms.y - uArms.x));
 }
 vec3 athletePosition(vec3 rest) {
-  ivec4 j = ivec4(aJoint + 0.5) * 3;
-  boneX = uBones[j.x] * aWeight.x + uBones[j.y] * aWeight.y + uBones[j.z] * aWeight.z + uBones[j.w] * aWeight.w;
-  boneY = uBones[j.x + 1] * aWeight.x + uBones[j.y + 1] * aWeight.y + uBones[j.z + 1] * aWeight.z + uBones[j.w + 1] * aWeight.w;
-  boneZ = uBones[j.x + 2] * aWeight.x + uBones[j.y + 2] * aWeight.y + uBones[j.z + 2] * aWeight.z + uBones[j.w + 2] * aWeight.w;
+  ivec4 j = ivec4(aJoint + 0.5);
+  boneX = boneRow(0, j); boneY = boneRow(1, j); boneZ = boneRow(2, j);
   if (aKind.x < 1.5) rest += normal * belly(rest, normal).x;
   vec4 r = vec4(rest, 1.0);
   vec3 p = vec3(dot(boneX, r), dot(boneY, r), dot(boneZ, r));

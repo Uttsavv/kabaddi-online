@@ -142,7 +142,8 @@ export class Athlete {
   /** `dt` is the time that passed for this athlete, so slow motion slows cloth and blinking too. */
   apply(pose: Pose, view: PlayerView, dt: number, camera: THREE.Camera): void {
     const u = this.uniforms, l = this.life;
-    solvePalette(pose, this.build.rest, this.muscles, this.size, u.uBones.value);
+    solvePalette(pose, this.build.rest, this.muscles, this.size, u.uBones.value.image.data as Float32Array);
+    u.uBones.value.needsUpdate = true;
     l.step(pose, view, dt);
     u.uLife.value.x = l.speed;
     u.uLife.value.y = l.clock;
@@ -201,5 +202,6 @@ export class Athlete {
     this.steam.dispose();
     this.object.customDepthMaterial?.dispose();
     this.label.dispose();
+    this.uniforms.uBones.value.dispose();
   }
 }

@@ -69,15 +69,16 @@ def frames(pg,b):
     f=skin['F'][vp[skin['F'][:,0]]==pg]; g=LOD[0][vp[LOD[0][:,0]]==pg]; hi,lo=R_[pg]; m=hi[0]>=0; X=skin['pos'][b]; P=interp(X,f,*hi); n=nrm(interp(skin['nrm'][b],f,*hi)); T=tangents(X,skin['nrm'][b],skin['uv'],f); t=interp(T[:,:3],f,*hi); t=nrm(t-n*(t*n).sum(2,keepdims=True)); bt=np.cross(n,t)*np.sign(interp(T[:,3:],f,*hi)); return f,g,m,P,n,t,bt
 def finish(pg,b,N,m,g,rough):
     N=nrm(np.where(m[...,None],N,[0,0,1.])); mm=m&(R_[pg][1][0]>=0); _,lt,lb=lowframe(skin,0,b,g,*R_[pg][1]); ts=fill(np.stack([(N*lt).sum(2),(N*lb).sum(2)],2),mm); ts/=np.maximum(1,np.linalg.norm(ts,axis=2,keepdims=True)/.95); return np.dstack([ts*.5+.5,fill(rough,m)])
+FINGERS=('index','fingers','ring','little')
 def handform(P,nhi,hw,J_,W_,X):
     """height in metres of what the mesh leaves out on a hand: tendons fanning to the knuckles, knuckle mounds and the lines of the palm"""
     h=np.zeros(P.shape[:2]); up=ss(.15,.7,nhi[...,1])*ss(.4,.9,hw); down=ss(.15,.7,-nhi[...,1])*ss(.4,.9,hw)
     for s,sg in(('L',1),('R',-1)):
-        x=P[...,0]*sg; z=P[...,2]; on=x>0; J=lambda n:J_[BI[n+s]]*[sg,1,1]; w,i1,i2,f1,f2=[J(n) for n in('hand','index1','index2','fingers1','fingers2')]; v=X[W_[:,BI['fingers2'+s]]>.6]; row=[(i1[0],i1[2],i2[0],i2[2])]+[(f1[0]+d,(f1[2]*.0+z0),f2[0]+d*1.5,z0) for z0,d in zip(np.quantile(v[:,2],[.88,.5,.12]),(.003,.0,-.007))]
+        x=P[...,0]*sg; z=P[...,2]; on=x>0; J=lambda n:J_[BI[n+s]]*[sg,1,1]; w,f1=J('hand'),J('fingers1'); row=[(*J(n+'1')[[0,2]],*J(n+'2')[[0,2]],*J(n+'3')[[0,2]]) for n in FINGERS]
         t=np.clip((x-w[0])/(f1[0]-w[0]),0,1.4)
-        for k,(kx,kz,px,pz) in enumerate(row):
+        for k,(kx,kz,px,pz,ex,ez) in enumerate(row):
             line=w[2]+.006+(kz-w[2]-.006)*np.clip(t,0,1)**.8; h+=on*up*.00085*np.exp(-((z-line)/.0021)**2)*ss(.12,.35,t)*ss(1.02,.88,(x-w[0])/(kx-w[0])); h+=on*up*(.0011*np.exp(-((x-kx)/.0075)**2-((z-kz)/.0065)**2)+.0006*np.exp(-((x-px)/.006)**2-((z-pz)/.006)**2))
-            for cx in(kx+.017,px,px+.022): h-=on*down*.0007*np.exp(-((x-cx)/.0009)**2)*np.exp(-((z-pz)/.010)**4)
+            for cx,cz in((kx+.017,(kz+pz)/2),(px,pz),(ex,ez)): h-=on*down*.0007*np.exp(-((x-cx)/.0009)**2)*np.exp(-((z-cz)/.010)**4)
             if k<3: h-=on*up*.0007*np.exp(-((z-(kz+row[k+1][1])/2)/.0045)**2)*np.exp(-((x-kx)/.011)**2)
         mid=(row[1][1]+row[2][1])/2; wide=row[0][1]-row[3][1]; q=(z-row[3][1])/wide; long=f1[0]-w[0]
         for c in(.80-.10*q+.09*np.sin(q*2.4),.60+.16*q**2,.12+.62*np.clip(q,0,1.2)**1.7): h-=on*down*.0010*np.exp(-(((x-w[0])/long-c)*long/.0013)**2)*ss(-.12,.10,q)*ss(1.12,.92,q)
@@ -85,12 +86,13 @@ def handform(P,nhi,hw,J_,W_,X):
 def body(b):
     f,low,m,P,nhi,th,bh=frames(1,b); J_=B[b]['J']; X=skin['pos'][b]; W_=skin['W']; V,F,off,bvh=scene_ao(b); A=ao(b,0,V,F,off,bvh); ao_=interp(A,f,*R_[1][0]); tri,bar=R_[1][0]
     cv=np.clip(curv(B[b]['X'],F0)[SRCV]/2.2e-4,-1.6,1.6); cv_=interp(cv,f,tri,bar); vh,vw=np.zeros((S,S)),np.zeros((S,S)); ve=limb_veins(b); vh[m],vw[m]=vein_field(P[m],ve)
-    creased=sum(np.exp(-((np.abs(P[...,0])-J_[BI[n]][0])/.0075)**2)*np.cos((np.abs(P[...,0])-J_[BI[n]][0])*2*np.pi/.0048)*ss(.2,.7,nhi[...,1]) for n in('index1L','index2L','fingers1L','fingers2L'))*m
-    hw=interp(W_[:,[BI[n+s] for s in 'LR' for n in('hand','thumb1','thumb2','index1','index2','fingers1','fingers2')]].sum(1),f,tri,bar); form=handform(P,nhi,hw,J_,W_,X)*m
+    near=lambda n,r:np.exp(-((np.abs(P[...,0])-J_[BI[n+'L']][0])/r)**2-((P[...,2]-J_[BI[n+'L']][2])/.011)**4)*ss(.2,.7,nhi[...,1])
+    creased=sum(near(n+q,.0075 if q<'3' else .005)*np.cos((np.abs(P[...,0])-J_[BI[n+q+'L']][0])*2*np.pi/.0048) for n in FINGERS for q in '123')*m
+    hw=interp(W_[:,[BI[n] for s in 'LR' for n in HAND[s]]].sum(1),f,tri,bar); form=handform(P,nhi,hw,J_,W_,X)*m
     gx,gy=grad_normal(gaussian_filter(fill(vh*.00045+.0001*creased+form+fbm(P,420,2,31)*.00007,m),.7),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]; red=np.zeros((S,S)); rough=.59+.05*fbm(P,40,3,40)
     palm=ss(.25,.75,-nhi[...,1])*ss(.4,.9,hw); kn=np.zeros((S,S))
     for n in('foreArmL','foreArmR'): kn+=np.exp(-(np.linalg.norm(P-(J_[BI[n]]+[0,0,-.045]),axis=2)/.03)**2)
-    for n in('index1L','index1R','fingers1L','fingers1R','index2L','index2R','fingers2L','fingers2R'): kn+=.7*np.exp(-(np.abs(P[...,0]-J_[BI[n]][0])/.008)**2)*ss(.2,.7,nhi[...,1])*ss(.4,.9,hw)
+    for n in FINGERS: kn+=.7*(near(n+'1',.008)+near(n+'2',.008))*ss(.4,.9,hw)
     red+=kn*.08; c=skinbase(P,nhi,np.where(hw>.4,ao_,1),cv_*1.25,red); c=c*(1-.06*np.clip(kn,0,1))[...,None]; c=c*(1-palm[...,None])+palm[...,None]*np.array([.52,.27,.18])*np.exp(.1*fbm(P,120,2,3))[...,None]
     c=c*(1-vw[...,None]*np.array([.16,.10,.04])*.4)*np.exp(np.clip(form/.0008,-1.2,.7)*.16)[...,None]
     # body hair, drawn along the limbs
@@ -107,10 +109,7 @@ def body(b):
     hr=np.asarray(im.resize((S,S),Image.BOX)).astype(float)/255; c=c*(1-hr[...,None]*.62); rough-=.05*palm
     nl=np.zeros((S,S))
     for s in 'LR':
-        tips=[(skin['W'][:,BI[n+s]]>.6) for n in('thumb2','index2')]
-        fw2=W_[:,BI['fingers2'+s]]>.6; Q=X; ff=[np.where(t)[0] for t in tips]
-        zfin=np.where(fw2)[0]; cz=np.sort(Q[zfin,2]); km=np.quantile(cz,[.12,.5,.88]); 
-        for z0 in km: ff.append(zfin[np.abs(Q[zfin,2]-z0)<.008])
+        Q=X; ff=[np.where(W_[:,BI[n+'3'+s]]>.6)[0] for n in('thumb',*FINGERS)]
         for g in ff:
             if len(g)<5: continue
             up=np.array([0,1.,0]) if g is not ff[0] else nrm(np.array([0,.8,.6])); sg=1 if s=='L' else -1; far=np.argmax(Q[g]@np.array([sg,0,.15])); c0=Q[g][far]-np.array([sg*.0075,0,0]); d=P-c0; e_=np.sqrt((d[...,0]/.0072)**2+(d[...,2]/.0056)**2); nl=np.maximum(nl,ss(1.05,.88,e_)*ss(.35,.6,nhi@up)*(np.abs(d[...,1])<.014))

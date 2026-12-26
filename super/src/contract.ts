@@ -143,6 +143,8 @@ export const BONES = [
   ['thumb1R', 'handR'], ['thumb2R', 'thumb1R'], ['index1R', 'handR'], ['index2R', 'index1R'], ['fingers1R', 'handR'], ['fingers2R', 'fingers1R'],
   ['thighL', 'hips'], ['thighTwistL', 'thighL'], ['calfL', 'thighL'], ['footL', 'calfL'], ['toeL', 'footL'],
   ['thighR', 'hips'], ['thighTwistR', 'thighR'], ['calfR', 'thighR'], ['footR', 'calfR'], ['toeR', 'footR'],
+  ['thumb3L', 'thumb2L'], ['index3L', 'index2L'], ['fingers3L', 'fingers2L'], ['ring1L', 'handL'], ['ring2L', 'ring1L'], ['ring3L', 'ring2L'], ['little1L', 'handL'], ['little2L', 'little1L'], ['little3L', 'little2L'],
+  ['thumb3R', 'thumb2R'], ['index3R', 'index2R'], ['fingers3R', 'fingers2R'], ['ring1R', 'handR'], ['ring2R', 'ring1R'], ['ring3R', 'ring2R'], ['little1R', 'handR'], ['little2R', 'little1R'], ['little3R', 'little2R'],
 ] as const;
 export type Bone = (typeof BONES)[number][0];
 export const BONE_COUNT = BONES.length;

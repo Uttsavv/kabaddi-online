@@ -50,7 +50,7 @@ export function setPose(pose: Pose, skeleton: Skeleton, stance: Stance, x: numbe
   BONES.forEach(([name], i) => {
     let t = stance[name] ?? [0, 0, 0];
     const side = name.endsWith('L') ? -1 : 1;
-    if (/^(index|fingers)/.test(name) && stance !== STANCES.bind) t = [0, 0, side * (name.includes('1') ? 24 : 34)];
+    if (/^(index|fingers|ring|little)/.test(name) && stance !== STANCES.bind) t = [0, 0, side * (name.includes('1') ? 24 : name.includes('2') ? 34 : 16)];
     if (/^thumb/.test(name) && stance !== STANCES.bind) t = [0, side * -8, side * 12];
     Q.setFromEuler(E.set(...(t.map((d) => (d * Math.PI) / 180) as [number, number, number]), 'YXZ'));
     if (i === 0) Q.premultiply(new THREE.Quaternion().setFromAxisAngle(V.set(0, 1, 0), yaw));

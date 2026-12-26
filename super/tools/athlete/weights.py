@@ -11,7 +11,7 @@ def smoothW(W,F,it=6,l=.5):
 def twist(q,ax):
     q=q.copy(); t=np.zeros_like(q); t[:,ax]=q[:,ax]; t[:,3]=q[:,3]; n=np.linalg.norm(t,axis=1,keepdims=True); t=np.where(n<1e-6,[0,0,0,1.],t/np.maximum(n,1e-6)); return Rt.from_quat(t)
 def skinbones(G,p):
-    """G: dict bone->Rotation (K,), p: dict bone->(K,3); returns R (K,41,3,3), pos (K,41,3)"""
+    """G: dict bone->Rotation (K,), p: dict bone->(K,3); returns R (K,B,3,3), pos (K,B,3)"""
     G=dict(G); p=dict(p)
     for S in 'LR':
         l=G['clav'+S].inv()*G['upperArm'+S]; G['upperTwist'+S]=G['upperArm'+S]*twist(l.as_quat(),0).inv()
@@ -31,9 +31,9 @@ def prior(L,X,J):
     W,_,_,_=fam(L); n=len(W); O=np.zeros((n,len(SB)))
     mp={'root':[('hips',1)],'body_world':[('hips',1)],'c_spine0':[('hips',.6),('spine1',.4)],'c_spine1':[('spine1',1)],'c_spine2':[('spine2',1)],'c_spine3':[('chest',1)],'c_neck':[('neck',1)],'c_neck_twist0_proc':[('neck',1)],'c_neck_twist1_proc':[('neck',.6),('head',.4)],'c_jaw':[('jaw',1)],'c_teeth':[('jaw',1)],'c_jaw_null':[('jaw',1)]}
     for s,S in(('l_','L'),('r_','R')):
-        for f,tn,to in(('index','index1','index2'),('middle','fingers1','fingers2'),('ring','fingers1','fingers2'),('pinky','fingers1','fingers2')):
-            for k in('0','1','2','3','_null'): mp[s+f+k]=[(({'0':'hand','1':tn}).get(k,to)+S,1)]
-        mp[s+'thumb0']=[('hand'+S,.6),('thumb1'+S,.4)]; mp[s+'thumb1']=[('thumb1'+S,1)]; mp[s+'thumb2']=mp[s+'thumb3']=mp[s+'thumb_null']=[('thumb2'+S,1)]
+        for f,to in(('thumb','thumb'),('index','index'),('middle','fingers'),('ring','ring'),('pinky','little')):
+            for k in('0','1','2','3','_null'): mp[s+f+k]=[('hand'+S if k=='0' else to+(k if k in '123' else '3')+S,1)]
+        mp[s+'thumb0']=[('hand'+S,.5),('thumb1'+S,.5)]
         mp[s+'clavicle']=[('clav'+S,1)]; mp[s+'wrist']=[('hand'+S,1)]; mp[s+'wrist_twist']=[('foreTwist'+S,1)]
         for k in('foot','talocrural','subtalar','transversetarsal'): mp[s+k]=[('foot'+S,1)]
         mp[s+'ball']=[('toe'+S,1)]
@@ -51,7 +51,17 @@ def prior(L,X,J):
             if k=='lowleg': O[:,SI['calf'+S]]+=W[:,j]
         else: O[:,SI['head']]+=W[:,j]
     return O/O.sum(1,keepdims=True)
-AIM={b:2. if b.startswith(('upperArm','thigh','chest','hips')) else 1. for b in BN if not any(k in b for k in('Twist','thumb','index','fingers','jaw','toe'))}
+def digits(W,L,X,J):
+    """the hands of W shared out among the finger joints as the rig shares them"""
+    O=prior(L,X,J); W=W.copy()
+    for S in 'LR': c=[SI[b] for b in HAND[S]]; o=O[:,c]; o[o.sum(1)<1e-6,0]=1; W[:,c]=W[:,c].sum(1,keepdims=True)*o/o.sum(1,keepdims=True)
+    np.put_along_axis(W,np.argsort(-W,1)[:,4:],0,1); return W/W.sum(1,keepdims=True)
+def regrip():
+    """python weights.py hands: bodies fitted before every finger had its joints get them without a new fit"""
+    L=lod(1); z=dict(np.load(O_+'weights.npz')); had=[str(b) for b in z['SB']]; W=np.zeros((len(z['W']),len(ALLB))); W[:,[ALLB.index(b) for b in had]]=z['W']; J=np.load(O_+'body_arjun.npz')['J'][[JI[SRC[b]] for b in BN]]; z.update(W=digits(W,L,z['X'],J),J=J,SB=np.array(ALLB)); np.savez(O_+'weights.npz',**z)
+    for b in IDS:
+        q=dict(np.load(O_+f'body_{b}.npz')); full=q['J'][[JI[SRC[n]] for n in BN]]; n=len(q['joints']); full[:n]=q['joints']; q['joints']=full; np.savez(O_+f'body_{b}.npz',**q)
+AIM={b:2. if b.startswith(('upperArm','thigh','chest','hips')) else 1. for b in BN if not any(k in b for k in('Twist','thumb','index','fingers','ring','little','jaw','toe'))}
 def rotation(q):
     x,y,z,w=q.unbind(-1); return torch.stack([1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)],-1).reshape(*q.shape[:-1],3,3)
 def follow(want,P0,iters=260):
@@ -71,7 +81,7 @@ def performance(K,rng):
     """turns of every joint in the world for K moments of play and for K reaches to the ends of what a body does"""
     z=json.load(open(LAB+'/poses.json')); act=np.array(z['acts']); pick=[]; kinds=sorted(set(act))
     while len(pick)<K: pick+=[int(rng.choice(np.flatnonzero(act==k))) for k in kinds]
-    q=np.array([z['rot'][i] for i in pick[:K]]).reshape(K,len(BN),4); L_={b:Rt.from_quat(q[:,i]) for i,b in enumerate(BN)}; e=lambda s,*a:Rt.from_euler(s,np.stack(a,1),degrees=True); u=lambda a,b:rng.uniform(a,b,K)*(rng.random(K)<.85); M={b:Rt.identity(K) for b in BN}
+    q=np.array([z['rot'][i] for i in pick[:K]]).reshape(K,-1,4); L_={b:Rt.from_quat(q[:,i]) if i<q.shape[1] else Rt.identity(K) for i,b in enumerate(BN)}; e=lambda s,*a:Rt.from_euler(s,np.stack(a,1),degrees=True); u=lambda a,b:rng.uniform(a,b,K)*(rng.random(K)<.85); M={b:Rt.identity(K) for b in BN}
     M['spine1']=e('xyz',u(-10,25),u(-15,15),u(-12,12)); M['spine2']=e('xyz',u(-10,25),u(-15,15),u(-12,12)); M['chest']=e('xyz',u(-8,12),u(-10,10),u(-8,8)); M['neck']=e('xyz',u(-20,20),u(-30,30),u(-15,15)); M['head']=e('xyz',u(-15,15),u(-25,25),u(-10,10))
     for S,sg in(('L',1),('R',-1)):
         M['upperArm'+S]=Rt.from_euler('zyx',np.stack([sg*rng.uniform(-85,75,K),-sg*rng.uniform(-35,105,K),rng.uniform(-60,60,K)],1),degrees=True); M['foreArm'+S]=e('yx',-sg*rng.uniform(0,140,K),0*u(0,1)); M['hand'+S]=e('xyz',u(-60,60),u(-20,20),u(-55,55))
@@ -106,7 +116,8 @@ def nn(H,g,mask,w,it=400):
     return w
 def error(X,W,R,t,JS,V):
     b0=t-np.einsum('kbij,bj->kbi',R,JS); return np.linalg.norm(np.einsum('nb,kbij,nj->kni',W,R,X,optimize=True)+np.einsum('nb,kbi->kni',W,b0,optimize=True)-V,axis=2)
-if __name__=='__main__':
+if __name__=='__main__' and 'hands' in sys.argv: regrip()
+elif __name__=='__main__':
     L=lod(1); F=L['faces']; rng=np.random.default_rng(3); z=np.load(O_+'body_arjun.npz'); k=float(z['k']); P0=torch.tensor(z['P2']); X=z['x']; J0=z['J']; J=J0[[JI[SRC[b]] for b in BN]]; shape=z['shape']; K=140
     cache=O_+'played.npy'
     if not os.path.exists(cache): np.save(cache,follow(performance(K,rng),P0).numpy())
@@ -134,9 +145,9 @@ if __name__=='__main__':
         for a in range(0,n,1500):
             sl_=slice(a,min(a+1500,n)); D=np.einsum('kbij,nbj->nkbi',Rf,Y[sl_][:,None]-JA[None],optimize=True)+tf[None]; A=D-Vf[:,sl_].transpose(1,0,2)[:,:,None]; H=np.einsum('nkbi,nkci->nbc',A,A,optimize=True)/Kf
             H2=H+lam*np.eye(B); g=lam*O[sl_]; w=nn(H2,g,cand[sl_],W[sl_].copy(),150); top=np.argsort(-w,1)[:,:4]; mk=np.zeros_like(w,bool); np.put_along_axis(mk,top,True,1); mk&=cand[sl_]; w0=np.where(mk,w,0); w0/=w0.sum(1,keepdims=True); Wn[sl_]=nn(H2,g,mk,w0,100)
-        W=smoothW(Wn,F,2); Y=settle(X,W,Rf,tf,JA,Vf); say(f'turn {turn}',Y,W)
+        W=digits(smoothW(Wn,F,2),L,X,J); Y=settle(X,W,Rf,tf,JA,Vf); say(f'turn {turn}',Y,W)
         if turn==1: off=np.sqrt((error(Y,W,*full(R,t,PH),JA,V)**2).mean(1)); ok=off<2.2*np.median(off); print('poses the rig could not follow',int((~ok).sum())); f_&=ok; test&=ok; Vf=V[f_]; Kf=int(f_.sum())
-    C=np.stack(C); np.savez(O_+'weights.npz',W=W,X=Y,J=J,SB=np.array(ALLB),C=C); print('used',{b:round(float(W[:,at[b]].sum()),1) for b in ALLB[41:]})
+    C=np.stack(C); np.savez(O_+'weights.npz',W=W,X=Y,J=J,SB=np.array(ALLB),C=C); print('used',{b:round(float(W[:,at[b]].sum()),1) for b in ALLB[len(BN):]})
     every=np.flatnonzero(f_)[::2]
     for b in IDS:
         z=dict(np.load(O_+f'body_{b}.npz')); P=PS[every].clone(); P[:,136:]=torch.tensor(z['P2'])[0,136:]; k=float(z['k']); V,S_=truth(z['shape'],P); _,s0=truth(z['shape'],torch.tensor(z['P2'])); J=z['J'][[JI[SRC[q]] for q in BN]]; R,t=carried(S_,s0[0]); size=BY[b]['height']/BY['arjun']['height']; R,t=flexed(R,t*k,C,None,size); z['worn']=settle(z['x'],W,R,t,roots(J),V*k); print(b,'mm rms %.1f'%(1000*np.sqrt((error(z['worn'],W,R,t,roots(J),V*k)**2).mean())),flush=True); np.savez(O_+f'body_{b}.npz',**z)

@@ -11,7 +11,7 @@ interface Source {
 }
 interface Slot {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  bones: Float32Array | null;
+  bones: THREE.DataTexture;
   born: number;
   life: number;
   real: boolean;
@@ -31,7 +31,7 @@ export class Ghosts {
     const mesh = object as THREE.Mesh, depth = mesh.customDepthMaterial;
     const shader = { uniforms: {} as Uniforms, vertexShader: THREE.ShaderLib.depth.vertexShader, fragmentShader: '' };
     if (mesh.isMesh && depth) depth.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
-    const skinned = shader.uniforms.uBones?.value instanceof Float32Array;
+    const skinned = shader.uniforms.uBones?.value instanceof THREE.DataTexture;
     const normal = shader.vertexShader.includes('vec3 turn(') ? 'turn(normal)' : 'normal';
     const vertex = (skinned ? shader.vertexShader : PLAIN)
       .replace('#include <common>', () => '#include <common>\nvarying vec3 vN, vW;')
@@ -42,10 +42,14 @@ export class Ghosts {
     if (skinned) while (this.slots.length < this.size) this.slots.push(this.slot(this.sources.at(-1)!));
   }
 
+  private held({ data, width, height }: { data: ArrayLike<number> | null; width: number; height: number }): THREE.DataTexture {
+    return new THREE.DataTexture(new Float32Array(data!.length), width, height, THREE.RGBAFormat, THREE.FloatType);
+  }
+
   private slot(from: Source): Slot {
     const uniforms: Uniforms = { tNoise: uniform(this.tex.noise), uMain: uniform(new THREE.Color()), uDeep: uniform(new THREE.Color()), uGhost: uniform(new THREE.Vector4()) };
     for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
-    const bones = new Float32Array((from.uniforms.uBones!.value as Float32Array).length);
+    const bones = this.held((from.uniforms.uBones!.value as THREE.DataTexture).image);
     uniforms.uBones = uniform(bones);
     const mesh = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({
       ...OVERLAY,
@@ -82,7 +86,8 @@ export class Ghosts {
     const u = s.mesh.material.uniforms;
     for (const k in from.uniforms) if (k !== 'uBones' && u[k]) u[k].value = from.uniforms[k]!.value;
     for (const [k, v] of from.frozen) if (u[k]) u[k].value = v;
-    s.bones!.set(from.uniforms.uBones.value as Float32Array);
+    (s.bones.image.data as Float32Array).set((from.uniforms.uBones.value as THREE.DataTexture).image.data as Float32Array);
+    s.bones.needsUpdate = true;
     s.mesh.geometry = from.geometry;
     (u.uMain!.value as THREE.Color).copy(ramp.main);
     (u.uDeep!.value as THREE.Color).copy(ramp.deep);

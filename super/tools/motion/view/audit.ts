@@ -14,7 +14,7 @@ import { sessions } from './play.ts';
 
 const at = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const JOINTS: readonly Bone[] = ['hips', 'spine1', 'chest', 'neck', 'head', 'upperArmL', 'foreArmL', 'handL', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'];
-const REACHES: readonly Bone[] = ['handL', 'handR', 'index2L', 'index2R', 'fingers2L', 'fingers2R'];
+const REACHES: readonly Bone[] = ['handL', 'handR', 'index3L', 'index3R', 'fingers3L', 'fingers3R'];
 
 export function realSkeletons(): Skeleton[] {
   const m = JSON.parse(readFileSync(new URL('../../../assets/athletes/athletes.json', import.meta.url), 'utf8')) as { builds: { height: number; rest: number[] }[] };
