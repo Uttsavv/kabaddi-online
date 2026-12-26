@@ -3,6 +3,8 @@ import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from photo import *; import pickle,json,subprocess
 """Barbered hair: the cut is a solid volume measured off the portrait, and thin shells over it carry the ends of the hair, leaning the way it is combed and thinning out toward the clipped edges."""
 nz=lambda v:v/(np.linalg.norm(v,axis=-1,keepdims=True)+1e-9); F0=lod(1)['faces']; TILE=.05
+# loose locks: length and width in millimetres, how far the tips stand off the head, how much each one winds, how many
+LOCKS=dict(quiff=(62,18,.95,.0,200),ridge=(50,18,.95,.0,185),curls=(34,14,1.15,1.35,200),wave=(74,15,.62,.50,200),sweep=(78,15,.45,.12,200),spikes=(38,17,1.25,.0,195),fringe=(48,14,.50,.16,200),part=(56,14,.52,.12,200),crop=(18,8,.75,.20,195),brush=(22,8,1.0,.0,195))
 def comb(cut,P):
     """direction of the hair at points of the rest head"""
     d=P-C; x=d[:,0]/.075; u=np.clip((.09-d[:,2])/.19,0,1)[:,None]; one=np.ones((len(P),1)); v=lambda *a:one*np.array(a,float); out=np.stack([np.sign(x),0*x,0*x],1)
@@ -25,13 +27,13 @@ def shells(P,F,d,length,lift,dens,uv,src,levels,flex):
     for i,s in enumerate(levels):
         q['V'].append(P+(N*(lift*s)[:,None] if np.ndim(lift) else N*lift*s)*length[:,None]+t*(length*(s**1.4)*.8)[:,None]+N*.0003); q['n'].append(nz(N*.6+R*.4)); q['t'].append(nz(t+N*.25)); q['uv'].append(uv/16); q['flex'].append(flex*s); q['src'].append(src); q['thr'].append(1-(1-s)*dens); q['F'].append(F+i*n)
     return {k:np.concatenate(v) for k,v in q.items()}
-def locks(X,Y,F,use,length,lift,flow,dens,count,wide,flex,seed,steps=3):
+def locks(X,Y,F,use,length,free,wind,flow,dens,count,wide,flex,seed,steps=3):
     """tapering strips of hair laid over the shells along the comb, each rooted on the cut and riding above the ones before it; three points across, thin at the sides and the tip"""
     from scipy.spatial import cKDTree
     f=F[use[F].all(1)&(dens[F].mean(1)>.45)]; g=np.random.default_rng(seed); a=np.linalg.norm(np.cross(Y[f[:,1]]-Y[f[:,0]],Y[f[:,2]]-Y[f[:,0]]),axis=1); pick=g.choice(len(f),count,p=a/a.sum()); u=g.random((count,2)); u=np.where(u.sum(1,keepdims=True)>1,1-u,u); w=np.c_[1-u.sum(1),u]; t=f[pick]; at=lambda A:(A[t]*w.reshape(w.shape+(1,)*(A.ndim-1))).sum(1)
-    N=vnorm(Y,F0); near=np.nonzero(use)[0]; T=cKDTree(Y[near]); p=at(Y); q=at(X); L=at(length)*g.uniform(.8,1.35,count)+.004; wd=wide*g.uniform(.6,1.3,count); rise=g.random(count)*.0008+.0002; twist=g.normal(0,.30,count); tile=g.uniform(0,8,(count,2)); V=[];NN=[];TT=[];U=[];C_=[];S=[]
+    N=vnorm(Y,F0); near=np.nonzero(use)[0]; T=cKDTree(Y[near]); p=at(Y); q=at(X); L=at(length)*g.uniform(.6,1.3,count)+.003; wd=wide*g.uniform(.6,1.3,count); rise=g.random(count)*.0008+.0002; twist=g.normal(0,.30,count); tile=g.uniform(0,8,(count,2)); wound=np.where(g.random(count)<.5,-1,1)*wind*g.uniform(.6,1.3,count); V=[];NN=[];TT=[];U=[];C_=[];S=[]
     for k in range(steps+1):
-        s=k/steps; i=near[T.query(p,k=4)[1]]; n=nz(N[i].mean(1)); base=(Y[i]*1.).mean(1); p=p-n*((p-base)*n).sum(1,keepdims=True); d=nz(flow(q)); d=nz(d+np.cross(n,d)*twist[:,None]*(1-s)); d=nz(d-n*(d*n).sum(1,keepdims=True)); side=np.cross(n,d); h=rise+L*lift*np.sin(min(1,s*1.25)*np.pi/2)*.30*np.sin(np.pi*min(1,.25+s*.75))**.5-.0008*(s>.99); half=wd*(.75+.45*np.sin(s*np.pi))*(1-.55*s**3)/2
+        s=k/steps; i=near[T.query(p,k=4)[1]]; n=nz(N[i].mean(1)); base=(Y[i]*1.).mean(1); p=p-n*((p-base)*n).sum(1,keepdims=True); d=nz(flow(q)); d=nz(d+np.cross(n,d)*(twist*(1-s)+wound*s*steps*.8)[:,None]); d=nz(d-n*(d*n).sum(1,keepdims=True)); side=np.cross(n,d); h=rise+L*free*(.80*s**.75-.22*s**3); half=wd*(.75+.45*np.sin(s*np.pi))*(1-.55*s**3)/2
         for e in(-1,0,1): V.append(p+n*(h+(e==0)*half*.28)[:,None]+side*(e*half)[:,None]); NN.append(nz(n+side*e*.45)); TT.append(d); U.append(np.stack([tile[:,0]+e*half/TILE,tile[:,1]+s*L/TILE],1)/16); C_.append(np.full(count,(.18 if e==0 else .74)+(.72 if e==0 else .24)*s**2.2)); S.append(i[:,0])
         p=p+d*(L/steps)[:,None]; q=q+d*(L/steps)[:,None]
     m=3*(steps+1); ix=np.arange(count); F_=[]
@@ -44,8 +46,8 @@ def grow(p,Y,far):
     cut=p.p['cut']; X=p.rest; rg=p.region(X); d=X-C; out=[]
     if cut!='shaved':
         _,L,lift,keep=CUT[cut]; side=np.clip(ss(.55,.95,np.abs(d[:,0])/.075)+ss(.0,-.08,d[:,2])*ss(.08,.01,d[:,1]),0,1); low=ss(.075,-.045,d[:,1])*side; length=L/1000*(1-(1-keep)*side)*(1-.55*low)*ss(-3,10,rg); ear=ss(.0725,.0755,np.abs(X[:,0]))*ss(1.640,1.632,X[:,1])*ss(.095,.085,X[:,2]); dens=np.clip(ss(-3.5,8+30*low,rg)*(1-.45*low),0,1)*(1-ear)*np.maximum(ss(1.606,1.626,X[:,1]),ss(.03,.01,X[:,2])); use=(rg>-3)&(X[:,1]>1.56)&(dens>.02); u,F=patch(X,use)
-        f,uv,Fs=strands_uv(cut,X[u],F); u=u[f]; Fs=thin(Y[u],Fs,np.c_[dens[u],length[u]*100,uv*.1],330 if far else 900); out.append(shells(Y[u],Fs,comb(cut,X[u]),length[u],lift,dens[u],uv,u,(.10,.50) if far else (.04,.24,.48,.74),np.minimum(1,length[u]/.007)*.5))
-        if L>=6 and not far: out.append(locks(X,Y,F0,use,length,lift,lambda q:comb(cut,q),dens,125,.0095,.55,len(cut)*7))
+        f,uv,Fs=strands_uv(cut,X[u],F); u=u[f]; Fs=thin(Y[u],Fs,np.c_[dens[u],length[u]*100,uv*.1],330 if far else 900); out.append(shells(Y[u],Fs,comb(cut,X[u]),length[u],lift,dens[u],uv,u,(.10,.50) if far else ((.04,.34,.70) if cut in LOCKS else (.04,.24,.48,.74)),np.minimum(1,length[u]/.007)*.5))
+        if cut in LOCKS: long,wide,free,wind,count=LOCKS[cut]; out.append(locks(X,Y,F0,use,long/1000*(length/length.max())**.8,free,wind,lambda q:comb(cut,q),dens,count//3 if far else count,wide/1000*(1.7 if far else 1),.8,sum(map(ord,cut)),2 if far else 3))
     n=0
     for q in out: q['F']=q['F']+n; n+=len(q['V'])
     if not out: return dict(V=np.zeros((0,3)),n=np.zeros((0,3)),t=np.zeros((0,3)),uv=np.zeros((0,2)),flex=np.zeros(0),src=np.zeros(0,int),thr=np.zeros(0),F=np.zeros((0,3),int))

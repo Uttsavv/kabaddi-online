@@ -7,7 +7,7 @@ AZG=np.arange(-180,181,2.)
 # standard outline of cropped hair from the sideburn over the ear to the nape, degrees of azimuth and elevation
 OUTA=[46,49,55,58,62,74,86,96,106,122,140,156,180]; OUTE=[8,-21,-23,-20,-20,-21,-23,-31,-39,-46,-51,-55,-57]
 # for each cut: most it may stand off the skull in mm, length of loose hair on top in mm, how far that lifts, share kept on the sides
-CUT=dict(quiff=(15,7,.35,.30),fringe=(11,6,.18,.35),buzz=(2,1.6,.9,.7),ridge=(12,5,.45,.25),part=(11,6,.15,.35),curls=(17,7,.8,.40),brush=(8,4,.75,.30),sweep=(13,7,.18,.40),crop=(7,3.5,.5,.30),shaved=(1,0,0,0),spikes=(12,6,.8,.30),wave=(14,7,.3,.45),flat=(9,3,.9,.25),fade=(7,3.5,.6,.22))
+CUT=dict(quiff=(20,8,.45,.30),fringe=(15,7,.25,.35),buzz=(2,1.6,.9,.7),ridge=(17,6,.55,.22),part=(15,7,.2,.35),curls=(24,8,.9,.40),brush=(8,4,.75,.30),sweep=(17,8,.25,.40),crop=(7,3.5,.5,.30),shaved=(1,0,0,0),spikes=(16,7,.9,.28),wave=(20,8,.4,.45),flat=(9,3,.9,.25),fade=(7,3.5,.6,.22))
 class Photo:
     def __init__(s,b):
         z=np.load(O+f'face_{b}.npz'); s.cam=z['cam']; s.rest=BASE+z['d']/100; s.b=b; s.p=BY[b]

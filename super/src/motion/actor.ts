@@ -34,6 +34,8 @@ const SHORT = 0.27;
 /** Rolling clear of the heap, before he lies still. */
 const settling = (p: PlayerView): boolean => p.act === 'down' && p.actTime < 0.4;
 const HELD: ReadonlySet<Act> = new Set(['hold', 'struggle', 'pinned', 'blown', 'down', 'rise']);
+/** How far a pinned man may shift under one sitting on him before that one moves with him, metres. */
+const SITS = 0.1;
 const LYING: ReadonlySet<Act> = new Set(['blown', 'down', 'rise', 'pinned']);
 /** Acts in which a foot is only planted once it has slowed down. */
 /** Acts in which a man takes real steps. */
@@ -370,7 +372,8 @@ export class Actor {
     if (r && this.role) {
       const far = lerp(STAND[this.role], MAT[this.role], this.low) * (this.body.scale + r.body.scale) * 0.5, k = damp(p.actTime < 0.3 ? 0.03 : 0.05, dt);
       const tx = r.x + Math.cos(this.ring) * far + this.press[0], tz = r.z + Math.sin(this.ring) * far + this.press[1];
-      this.driftX += (tx - p.x - this.driftX) * k; this.driftZ += (tz - p.z - this.driftZ) * k;
+      const offX = tx - p.x - this.driftX, offZ = tz - p.z - this.driftZ, settles = k * Math.max(0, 1 - (r.act === 'pinned' ? SITS : 0) / (Math.hypot(offX, offZ) || 1));
+      this.driftX += offX * settles; this.driftZ += offZ * settles;
       this.theta = Math.atan2(r.x - p.x - this.driftX, r.z - p.z - this.driftZ);
     } else {
       const pace = Math.max(Math.hypot(p.vx, p.vz), dt > 1e-4 && this.squeeze > 0 ? Math.min(14, Math.hypot(p.x + this.driftX - this.x, p.z + this.driftZ - this.z) / dt) : 0);

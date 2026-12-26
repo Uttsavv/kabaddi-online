@@ -15,12 +15,11 @@ import { Stage } from '../tools/motion/view/stage.ts';
 
 registerHooks({ resolve: (s, context, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, context) });
 const { girthOf, readLod } = await import('../src/athlete/kit.ts');
-const { ROSTER } = await import('../src/athlete/roster.ts');
 
 const read = (at: string): ArrayBuffer => { const f = readFileSync(new URL(at, import.meta.url)); return f.buffer.slice(f.byteOffset, f.byteOffset + f.length) as ArrayBuffer; };
 const db = loadMotion(read('../assets/motion.bin'));
 const manifest = JSON.parse(readFileSync(new URL('../assets/athletes/athletes.json', import.meta.url), 'utf8')) as Manifest, bin = read('../assets/athletes/athletes.bin');
-const roster: readonly Skeleton[] = ROSTER.map(({ build: i }) => ({ rest: new Float32Array(manifest.builds[i].rest), height: manifest.builds[i].height, girth: girthOf(manifest, i, readLod(bin, manifest, i, 1)) }));
+const roster: readonly Skeleton[] = manifest.builds.map((b, i) => ({ rest: new Float32Array(b.rest), height: b.height, girth: girthOf(manifest, i, readLod(bin, manifest, i, 1)) }));
 const at = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 
 function run(name: string, seed: number, skel: (i: number) => Skeleton) {

@@ -35,11 +35,11 @@ def scanned():
     mir=cKDTree(L['base_shape']).query(L['base_shape']*[-1,1,1])[1]; return .5*(d+d[mir]*[-1,1,1]),z['idn'].astype(float),torch.tensor(z['par'])[None].float()
 def posed(rest,P2,lin=None):
     _,sk=m(torch.zeros(1,45),P2,None); R,t=lbsmats(sk); A,b=blend(R,t); c,_=corr(P2); X=(np.einsum('nij,nj->ni',A,rest+c)+b)/100; J=sk[0,:,:3].numpy()/100; y=X[:,1].min(); return X-[0,y,0],J-[0,y,0]
-BONE_SCALES=dict(shoulder='scale_shoulder_width',uparm='scale_uparms',forearm='scale_lowarms',hips='scale_hip_width',thigh='scale_uplegs',shank='scale_lowlegs',spine='scale_spine_length',hand=('scale_l_hands','scale_r_hands'),foot='scale_foot_length')
+BONE_SCALES=dict(neck='scale_neck_length',shoulder='scale_shoulder_width',uparm='scale_uparms',forearm='scale_lowarms',hips='scale_hip_width',thigh='scale_uplegs',shank='scale_lowlegs',spine='scale_spine_length',hand=('scale_l_hands','scale_r_hands'),foot='scale_foot_length')
 def bones(X,J):
     """joint spacings as hundredths of the height"""
     j=lambda n:J[JI[SRC[n]]]; d=lambda a,b:np.linalg.norm(j(a)-j(b)); k=100/X[:,1].max()
-    return dict(shoulder=200*j('upperArmL')[0]/X[:,1].max(),uparm=k*d('upperArmL','foreArmL'),forearm=k*d('foreArmL','handL'),hips=200*j('thighL')[0]/X[:,1].max(),thigh=k*d('thighL','calfL'),shank=k*d('calfL','footL'),spine=k*(j('upperArmL')[1]-j('thighL')[1]),hand=k*(X[:,0].max()-j('handL')[0]),foot=k*np.ptp(X[(X[:,1]<.05)&(X[:,0]>0),2]))
+    return dict(neck=k*d('neck','head'),shoulder=200*j('upperArmL')[0]/X[:,1].max(),uparm=k*d('upperArmL','foreArmL'),forearm=k*d('foreArmL','handL'),hips=200*j('thighL')[0]/X[:,1].max(),thigh=k*d('thighL','calfL'),shank=k*d('calfL','footL'),spine=k*(j('upperArmL')[1]-j('thighL')[1]),hand=k*(X[:,0].max()-j('handL')[0]),foot=k*np.ptp(X[(X[:,1]<.05)&(X[:,0]>0),2]))
 RIDGE=4.
 TAPE=('neck','chest','waist','hip','arm','forearm','thigh','calf')
 SKULL=np.array([-.02,.03,.06]) # the scan's head is small against the survey, most of all front to back
