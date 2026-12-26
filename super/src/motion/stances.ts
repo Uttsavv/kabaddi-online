@@ -9,7 +9,7 @@ type Hold = 'hang' | 'hip' | 'fold' | 'under' | 'crown' | 'thigh';
 type Turned = 'hips' | 'spine1' | 'chest' | 'neck' | 'thighL' | 'calfL' | 'thighR' | 'calfR';
 
 export interface Stance {
-  readonly temper: Temper;
+  readonly temper?: Temper;
   /** Degrees about x, y and z from standing to attention. The feet are laid flat, turned out by `out`. */
   readonly turns: Readonly<Partial<Record<Turned, Triple>>>;
   readonly out: readonly [number, number];
@@ -19,14 +19,23 @@ export interface Stance {
 
 /** How each kind of man waits, his own way and not a neighbour's. */
 export const STANCES: readonly Stance[] = [
-  { temper: 'locked', turns: { hips: [3, 0, 0], spine1: [-2, 0, 0], thighL: [-7, 7, 9], calfL: [8, 0, 0], thighR: [-5, -7, -9], calfR: [6, 0, 0] }, out: [14, 14], hands: ['hang', 'hang'], fist: 0.8 },
+  { temper: 'locked', turns: { hips: [3, 0, 0], spine1: [-2, 0, 0], thighL: [-6, 5, 5], calfL: [7, 0, 0], thighR: [-4, -5, -5], calfR: [6, 0, 0] }, out: [14, 14], hands: ['hang', 'hang'], fist: 0.8 },
   { temper: 'locked', turns: { hips: [34, 0, 0], spine1: [2, 0, 0], chest: [-6, 0, 0], neck: [-16, 0, 0], thighL: [-70, 14, 12], calfL: [56, 0, 0], thighR: [-66, -14, -12], calfR: [52, 0, 0] }, out: [16, 16], hands: ['thigh', 'thigh'], fist: 0.25 },
-  { temper: 'serious', turns: { hips: [0, 4, 0], thighL: [-3, 4, 6], calfL: [5, 0, 0], thighR: [-4, -4, -6], calfR: [6, 0, 0] }, out: [12, 12], hands: ['under', 'fold'], fist: 0.3 },
+  { temper: 'serious', turns: { hips: [0, 4, 0], thighL: [-3, 4, 4], calfL: [5, 0, 0], thighR: [-4, -4, -4], calfR: [6, 0, 0] }, out: [12, 12], hands: ['under', 'fold'], fist: 0.3 },
   { temper: 'serious', turns: { hips: [2, -8, 0], chest: [0, 6, 0], thighL: [-12, 6, 7], calfL: [12, 0, 0], thighR: [4, -8, -6], calfR: [4, 0, 0] }, out: [10, 20], hands: ['hip', 'hip'], fist: 0.45 },
   { temper: 'loose', turns: { hips: [-2, 0, 6], spine1: [2, 0, -6], chest: [2, 4, -4], neck: [0, -6, 4], thighL: [2, 2, -4], calfL: [2, 0, 0], thighR: [-22, -14, -14], calfR: [30, 0, 0] }, out: [6, 28], hands: ['hang', 'hip'], fist: 0.2 },
   { temper: 'loose', turns: { hips: [-3, 0, -5], spine1: [2, 0, 5], chest: [4, -8, 4], neck: [2, 8, -3], thighL: [-16, 12, 12], calfL: [24, 0, 0], thighR: [3, 0, 3], calfR: [2, 0, 0] }, out: [26, 6], hands: ['hang', 'hang'], fist: 0.15 },
   { temper: 'joker', turns: { hips: [-2, -12, -4], spine1: [0, 8, 4], chest: [-4, 14, 3], neck: [2, -8, 4], thighL: [-20, 14, 10], calfL: [26, 0, 0], thighR: [3, -4, 1], calfR: [3, 0, 0] }, out: [24, 10], hands: ['hang', 'hip'], fist: 0.35 },
   { temper: 'joker', turns: { hips: [-3, 6, 4], spine1: [-3, 0, -4], chest: [-6, -6, -2], neck: [4, 4, 0], thighL: [2, 4, 0], calfL: [2, 0, 0], thighR: [-14, -12, -12], calfR: [20, 0, 0] }, out: [10, 24], hands: ['crown', 'crown'], fist: 0.3 },
+];
+
+/** How a beaten man stands: hands on his hips, on his knees, on his head, or hanging. */
+export const SORROWS: readonly Stance[] = [
+  { turns: { hips: [2, 0, 2], spine1: [2, 0, -2], neck: [24, 0, 0], thighL: [-3, 5, 5], calfL: [5, 0, 0], thighR: [-10, -8, -8], calfR: [14, 0, 0] }, out: [10, 18], hands: ['hip', 'hip'], fist: 0.3 },
+  { turns: { hips: [36, 0, 0], spine1: [4, 0, 0], neck: [6, 0, 0], thighL: [-66, 12, 10], calfL: [44, 0, 0], thighR: [-62, -12, -10], calfR: [40, 0, 0] }, out: [14, 14], hands: ['thigh', 'thigh'], fist: 0.25 },
+  { turns: { hips: [-1, 0, 0], chest: [-3, 0, 0], neck: [12, 0, 0], thighL: [-3, 5, 6], calfL: [5, 0, 0], thighR: [-3, -5, -6], calfR: [5, 0, 0] }, out: [12, 12], hands: ['crown', 'crown'], fist: 0.2 },
+  { turns: { hips: [3, 0, 0], spine1: [4, 0, 0], neck: [28, 4, 0], thighL: [-4, 4, 5], calfL: [4, 0, 0], thighR: [-6, -5, -5], calfR: [7, 0, 0] }, out: [12, 14], hands: ['hang', 'hang'], fist: 0.4 },
+  { turns: { hips: [2, -6, -3], spine1: [2, 0, 3], neck: [22, 8, 0], thighL: [-10, 8, 9], calfL: [14, 0, 0], thighR: [-1, -5, -3], calfR: [3, 0, 0] }, out: [20, 10], hands: ['hip', 'hang'], fist: 0.3 },
 ];
 
 const DEG = Math.PI / 180;
@@ -78,11 +87,11 @@ const GRIPS: Readonly<Record<'fold' | 'under', Grip>> = {
 };
 const TOUCHES: Readonly<Record<'thigh' | 'hip' | 'crown', Touch>> = {
   thigh: { on: 'thigh', along: 0.68, round: 0.1, off: 0.016, fingers: [-0.42, -0.9, -0.06], palm: [0, 0, -1], elbow: [0.9, 0.2, -0.3] },
-  hip: { on: 'waist', along: 0.52, round: 1.05, off: -0.01, fingers: [-0.28, -0.3, 0.9], palm: [-0.95, -0.1, -0.3], elbow: [0.85, 0, -0.55] },
+  hip: { on: 'waist', along: 0.62, round: 1.25, off: -0.04, fingers: [-0.75, -0.5, 0.45], palm: [-0.35, -0.3, -0.9], elbow: [0.85, 0, -0.55] },
   crown: { on: 'skull', along: 0, round: 0.4, off: 0.016, fingers: [-0.93, 0.33, 0], palm: [-0.33, -0.93, 0], elbow: [1, 0.1, 0] },
 };
 const FLAT = 0.085, WRIST = 0.045;
-const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.3, hip: 0.3, fold: 0.65, under: 0.75, crown: 0.2 };
+const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.3, hip: 1.15, fold: 0.65, under: 0.75, crown: 0.2 };
 
 /** The hands of a man standing in his own way: on his hips, folded, on his knees. */
 export class Rest {
@@ -98,6 +107,7 @@ export class Rest {
       this.weight[e] += ((on ? 1 : 0) - this.weight[e]) * damp(on ? 0.13 : 0.07, dt);
       const w = this.weight[e], hold = this.held[e];
       this.grip[e] = w * CLOSED[hold];
+      b.press[e] = hold === 'hip' ? 0.04 * w : 0;
       this.spread[e] = hold === 'thigh' || hold === 'crown' ? w : 0;
       if (hold !== 'hang' && w > 0.02) this.place(b, e, hold, w);
     }

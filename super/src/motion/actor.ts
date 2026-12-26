@@ -2,7 +2,7 @@ import { ON, Steps } from './steps.ts';
 import type { Ask } from './steps.ts';
 import type { Act, Limb, PlayerView, RaidView, Skeleton, Temper } from '../contract.ts';
 import { Body } from './body.ts';
-import type { Hand } from './body.ts';
+import type { Hand, Neck } from './body.ts';
 import { DIMS, GROUPS, J, JOINTS, PARENT } from './db.ts';
 import type { Clip, Match, MotionDb } from './db.ts';
 import { Flesh } from './flesh.ts';
@@ -67,6 +67,8 @@ const FOLDS = 0.27;
 /** Radians toes point up off a flat foot at most. */
 const CURLS = 0.12;
 /** What a hand does while it waits: open to catch, half shut, a loose fist, flat, the forefinger leading. */
+const FIGHTS: Neck = [40, 35, 22, 70], CALM: Neck = [14, 18, 6, 60], ALERT: Neck = [15, 30, 10, 65];
+const NECKS: Partial<Record<Act, Neck>> = { ready: ALERT, watch: CALM, bench: CALM, move: [15, 28, 7, 65], feint: ALERT, windup: ALERT, dodge: ALERT, dejected: [34, 2, 7, 25], celebrate: [14, 20, 12, 40], awaken: [20, 25, 10, 40], strike: FIGHTS };
 const IDLE_HANDS: readonly Required<Hand>[] = [{ curl: 0.28, spread: 0.6, thumb: 0.05, point: 0.2 }, { curl: 0.7, spread: 0.1, thumb: 0.4, point: 0.35 }, { curl: 1.15, spread: 0, thumb: 0.7, point: 0.1 }, { curl: 0.12, spread: 0.25, thumb: 0.25, point: 0 }, { curl: 0.85, spread: 0.2, thumb: 0.2, point: 0.35 }];
 /** How high a running foot comes up behind, in leg lengths. */
 const KICK = 0.5;
@@ -124,6 +126,9 @@ export const budget = { searches: 0 };
 const FRONT = 0.22;
 /** Height of a knee that a man kneels on. */
 const KNEE = 0.07;
+/** Radians a knee may point away from the toes under it. */
+const TOES = 0.05;
+const TOED: ReadonlySet<Act> = new Set<Act>(['ready', 'watch', 'bench', 'dejected', 'celebrate', 'move', 'feint']);
 /** How far out a lowered arm hangs so that it lies on the ribs instead of in them. */
 const RIBS = 0.16;
 /** A sliding foot is kept this far off the mat. */
@@ -257,6 +262,9 @@ export class Actor {
   private leg = 0;
   private crossed = false;
   private holdSide = 1;
+  /** 0 to 1 as he stands at ease on straight legs. */
+  private upright = 0;
+  private readonly neck: [number, number, number, number] = [...FIGHTS];
   private readonly hands: [Required<Hand>, Required<Hand>] = [{ curl: 0.4, spread: 0.3, thumb: 0.2, point: 0 }, { curl: 0.4, spread: 0.3, thumb: 0.2, point: 0 }];
 
   constructor(db: MotionDb, skel: Skeleton, index: number, seed: number) {
@@ -691,7 +699,7 @@ export class Actor {
         this.settle(dt); this.cycle(dt, 1); this.overlayTime = this.time; return;
       case 'dejected':
         if (speed > (this.clip.act === 'loco' ? STROLL * 0.6 : STROLL)) { this.locomotion(p, dt, 'sad'); return; }
-        if (this.clip.act === 'loco') { const next = this.pick('dejected', () => 0); this.play(next, this.rng.range(0, next.n * 0.6), 0.22); }
+        if (this.clip.act === 'loco') { const next = this.pick('dejected', () => 0); this.play(next, 0, 0.3); }
         this.settle(dt); this.cycle(dt); return;
       case 'strike': {
         this.settle(dt);
@@ -959,6 +967,8 @@ export class Actor {
     if (this.crouch > 0.02) b.shift(0, JOINTS, 0, -clamp(b.p[1] - 0.8 * b.scale, 0, 0.2) * this.crouch, 0);
     this.nerve.body(b, p, this.theta, dt);
     this.carriage.update(p, this.nerve.tension, speed, dt);
+const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weight) * (1 - smooth(speed, 0.5, 1.5));
+    this.upright += (ease - this.upright) * damp(ease < this.upright ? 0.03 : 0.15, dt);
     if (grounded) this.carriage.body(b, this.theta);
     this.breathe(p, dt);
     if (act === 'blown') this.trail(p);
@@ -977,7 +987,7 @@ export class Actor {
     this.legs(grounded, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
-    if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' ? this.clip.stance : undefined, this.mirror, dt); this.link(); }
+    if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? this.clip.stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
@@ -986,6 +996,9 @@ export class Actor {
     this.stopShort(raid, p, dt);
     this.accents(p, dt);
     this.echo(dt, jumped);
+    const most = NECKS[act] ?? FIGHTS, soon = jumped ? 1 : damp(0.08, dt);
+    for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
+    b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
@@ -1502,15 +1515,32 @@ export class Actor {
     }
   }
 
+  private readonly toed = new Float64Array(2);
+
+  /** Turns each foot of a man who stands or strolls about its toes until they point where his knee does. */
+  private toeing(on: boolean, dt: number) {
+    const b = this.body, soon = damp(0.05, dt);
+    for (let e = 0; e < 2; e++) {
+      const shin = J.calfL + e * 4, a = shin + 1, k = a + 1;
+      qrot(v0, 0, b.g, shin * 4, 1, 0, 0); qrot(v1, 0, b.g, a * 4, 0, 0, 1);
+      const off = on ? wrap(Math.atan2(-v0[2], v0[0]) - Math.atan2(v1[0], v1[2])) : 0;
+      this.toed[e] += (clamp(off - clamp(off, -TOES, TOES), -0.8, 0.8) - this.toed[e]) * soon;
+      if (Math.abs(this.toed[e]) < 1e-3) continue;
+      qaxis(q0, 0, 0, 1, 0, this.toed[e]);
+      for (const j of [a, k]) qmul(b.g, j * 4, q0, 0, b.g, j * 4);
+    }
+  }
+
   private legs(grounded: boolean, dt: number) {
     const b = this.body, fx = Math.sin(this.facing), fz = Math.cos(this.facing);
     if (!grounded) this.dip = 0;
+    this.toeing(grounded && TOED.has(this.act), dt);
     if (grounded) {
       let need = 0;
       for (let e = 0; e < 2; e++) {
         const t = J.thighL + e * 4, a = t + 2, k = t + 3;
         qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
-        const max = b.leg * 0.965, h = t * 3, o = e * 3, l = Math.hypot(v0[0], v0[2]) || 1, wx = v0[2] / l, wz = -v0[0] / l;
+        const max = b.leg * lerp(0.965, 0.998, this.upright), h = t * 3, o = e * 3, l = Math.hypot(v0[0], v0[2]) || 1, wx = v0[2] / l, wz = -v0[0] / l;
         let roll = 0, short = 0;
         if (this.locked[e]) for (; roll <= TIPTOE; roll += 0.1) {
           qaxis(q0, 0, wx, 0, wz, roll);
@@ -1901,7 +1931,7 @@ export class Actor {
       const calm = this.carriage.weight;
       curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm); point *= 1 - calm; spread = Math.max(spread, this.rest.spread[e]); thumb = lerp(thumb, -0.3, this.rest.spread[e]);
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
-      if (p.act === 'celebrate') { const open = this.clip.style === 'clap' || this.clip.style === 'aloft'; curl = open ? 0.15 : 1.25; spread = open ? 0.3 : 0; thumb = open ? 0.1 : 0.7; }
+      if (p.act === 'celebrate') { const open = this.clip.style === 'clap' ? 1 : 0; curl = lerp(1.55, 0.25, open); spread = 0.25 * open; thumb = lerp(0.8, 0.35, open); }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
       if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 0.95; spread = 0.3; thumb = 0.5; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }

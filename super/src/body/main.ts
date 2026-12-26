@@ -9,6 +9,7 @@ import type { MotionDb } from '../motion/db.ts';
 import { Choreographer, loadMotion } from '../motion/index.ts';
 import { alone, HANDS, moment, PLAYER, repertoire } from './moves.ts';
 import type { Clip, Takes } from './moves.ts';
+import { FILM } from '../stage/tone.ts';
 import { claims } from './ruler.ts';
 
 interface Release { id: string; name: string; note: string; girdle: boolean }
@@ -36,15 +37,24 @@ let db: MotionDb;
 let turn = 0;
 
 const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('stage'), antialias: true, preserveDrawingBuffer: true });
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.85;
+renderer.toneMapping = THREE.CustomToneMapping;
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `${FILM}\nvec3 CustomToneMapping( vec3 color ) { return film(color * toneMappingExposure); }`);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+/** Thinned hair leaves holes in the picture's alpha, which the page would shine through. */
+function solid(): void {
+  const gl = renderer.getContext();
+  gl.colorMask(false, false, false, true);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.colorMask(true, true, true, true);
+  renderer.resetState();
+}
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 0.1, 60), orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true;
 orbit.minDistance = 0.6;
 orbit.maxDistance = 16;
-const key = new THREE.DirectionalLight(0xfff0dc, 3), bones = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffc53d, depthTest: false, transparent: true }));
+const key = new THREE.DirectionalLight(0xfff4e6, 2.8), bones = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffc53d, depthTest: false, transparent: true }));
 
 function hall(): void {
   const box = new THREE.Scene(), panel = (w: number, h: number, c: THREE.Color, x: number, y: number, z: number): void => {
@@ -54,26 +64,29 @@ function hall(): void {
     box.add(m);
   };
   box.background = new THREE.Color(0.09, 0.1, 0.13);
-  panel(9, 3, new THREE.Color(9, 8.4, 7.5), 0, 9, 3);
-  panel(3, 5, new THREE.Color(2.6, 3.4, 5), 9, 4, -5);
-  panel(3, 5, new THREE.Color(5, 3, 1.8), -9, 4, -5);
-  scene.background = new THREE.Color(0x3a4150);
+  panel(9, 3, new THREE.Color(5, 4.9, 4.7), 0, 9, 5);
+  panel(3, 5, new THREE.Color(2, 2, 2.1), 9, 4, -5);
+  panel(3, 5, new THREE.Color(2.1, 2, 2), -9, 4, -5);
+  scene.background = new THREE.Color(0x12142c);
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(box, 0.02).texture;
-  scene.environmentIntensity = 0.7;
-  const rim = new THREE.DirectionalLight(0x9cc8ff, 1.4), floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a4150, roughness: 0.9 }));
-  key.position.set(-3.5, 7.5, 5.5);
+  scene.environmentIntensity = 0.3;
+  const rim = new THREE.DirectionalLight(0xeef4ff, 0.8), fill = new THREE.DirectionalLight(0xf4f6ff, 0.4), floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x35306e, roughness: 0.9 }));
+  key.position.set(-4.5, 6, 6);
+  key.shadow.radius = 6;
+  key.shadow.intensity = 0.7;
+  fill.position.set(6, 3.5, 6);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.012;
+  key.shadow.normalBias = 0.025;
   Object.assign(key.shadow.camera, { left: -5, right: 5, top: 4, bottom: -4, near: 1, far: 20 });
   rim.position.set(6, 5, -6);
   floor.receiveShadow = true;
   bones.renderOrder = 9;
   bones.frustumCulled = false;
-  const grid = new THREE.GridHelper(12, 12, 0x5a6478, 0x4a5264);
+  const grid = new THREE.GridHelper(12, 12, 0x5a55a8, 0x443f88);
   grid.position.y = 0.002;
-  scene.add(key, key.target, rim, new THREE.HemisphereLight(0xdfe8ff, 0x5a4a40, 0.5), floor, grid, bones);
+  scene.add(key, key.target, rim, fill, new THREE.HemisphereLight(0xdfe8ff, 0x5a4ab0, 0.55), floor, grid, bones);
 }
 
 /** Grey and shadow looks, laid over whatever shader a version was built with. */
@@ -220,6 +233,7 @@ function draw(dt: number): void {
   pose(dt);
   orbit.update();
   renderer.render(scene, camera);
+  solid();
   $<HTMLInputElement>('scrub').value = String(c.frames > 1 ? state.frame / (c.frames - 1) : 0);
   $('play').textContent = state.playing ? 'Pause' : 'Play';
   const { clientWidth: w, clientHeight: h } = renderer.domElement;

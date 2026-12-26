@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FILM } from './tone';
 import { ALPHA, clamp, type StageTextures, type Tier, uniform } from './shared';
 
 const VERT = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -161,14 +162,7 @@ export class Post {
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
       vec4 scene(vec2 uv) { return texture2D(tScene, clamp(uv, 0.001, 0.999) * uUv); }
-      vec3 film(vec3 x) {
-        x *= 0.82;
-        float peak = max(max(x.r, x.g), max(x.b, 1e-4));
-        vec3 a = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
-        float m = (peak * (2.51 * peak + 0.03)) / (peak * (2.43 * peak + 0.59) + 0.14);
-        vec3 hue = mix(x / peak, vec3(1.0), 0.92 * smoothstep(1.6, 9.0, peak));
-        return clamp(mix(a, hue * m, 0.72), 0.0, 1.0);
-      }
+      ${FILM}
       float rays(vec2 d, float n, float seed) {
         float a = atan(d.y, d.x) / 6.28318 + 0.5;
         float r = texture2D(tNoise, vec2(floor(a * n) * 0.137 + seed, seed * 0.7)).a;

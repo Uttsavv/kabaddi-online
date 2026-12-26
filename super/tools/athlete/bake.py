@@ -1,6 +1,6 @@
 import os
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
-from kit import *; from raster import *; from photo import Photo,place,AZG,C as HC
+from kit import *; from raster import *; from photo import Photo,place,AZG,STUBBLE,C as HC
 from scipy.spatial import cKDTree
 import pickle, bpy; from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw
@@ -69,15 +69,16 @@ def frames(pg,b):
     f=skin['F'][vp[skin['F'][:,0]]==pg]; g=LOD[0][vp[LOD[0][:,0]]==pg]; hi,lo=R_[pg]; m=hi[0]>=0; X=skin['pos'][b]; P=interp(X,f,*hi); n=nrm(interp(skin['nrm'][b],f,*hi)); T=tangents(X,skin['nrm'][b],skin['uv'],f); t=interp(T[:,:3],f,*hi); t=nrm(t-n*(t*n).sum(2,keepdims=True)); bt=np.cross(n,t)*np.sign(interp(T[:,3:],f,*hi)); return f,g,m,P,n,t,bt
 def finish(pg,b,N,m,g,rough):
     N=nrm(np.where(m[...,None],N,[0,0,1.])); mm=m&(R_[pg][1][0]>=0); _,lt,lb=lowframe(skin,0,b,g,*R_[pg][1]); ts=fill(np.stack([(N*lt).sum(2),(N*lb).sum(2)],2),mm); ts/=np.maximum(1,np.linalg.norm(ts,axis=2,keepdims=True)/.95); return np.dstack([ts*.5+.5,fill(rough,m)])
+FINGERS=('index','fingers','ring','little')
 def handform(P,nhi,hw,J_,W_,X):
     """height in metres of what the mesh leaves out on a hand: tendons fanning to the knuckles, knuckle mounds and the lines of the palm"""
     h=np.zeros(P.shape[:2]); up=ss(.15,.7,nhi[...,1])*ss(.4,.9,hw); down=ss(.15,.7,-nhi[...,1])*ss(.4,.9,hw)
     for s,sg in(('L',1),('R',-1)):
-        x=P[...,0]*sg; z=P[...,2]; on=x>0; J=lambda n:J_[BI[n+s]]*[sg,1,1]; w,i1,i2,f1,f2=[J(n) for n in('hand','index1','index2','fingers1','fingers2')]; v=X[W_[:,BI['fingers2'+s]]>.6]; row=[(i1[0],i1[2],i2[0],i2[2])]+[(f1[0]+d,(f1[2]*.0+z0),f2[0]+d*1.5,z0) for z0,d in zip(np.quantile(v[:,2],[.88,.5,.12]),(.003,.0,-.007))]
+        x=P[...,0]*sg; z=P[...,2]; on=x>0; J=lambda n:J_[BI[n+s]]*[sg,1,1]; w,f1=J('hand'),J('fingers1'); row=[(*J(n+'1')[[0,2]],*J(n+'2')[[0,2]],*J(n+'3')[[0,2]]) for n in FINGERS]
         t=np.clip((x-w[0])/(f1[0]-w[0]),0,1.4)
-        for k,(kx,kz,px,pz) in enumerate(row):
+        for k,(kx,kz,px,pz,ex,ez) in enumerate(row):
             line=w[2]+.006+(kz-w[2]-.006)*np.clip(t,0,1)**.8; h+=on*up*.00085*np.exp(-((z-line)/.0021)**2)*ss(.12,.35,t)*ss(1.02,.88,(x-w[0])/(kx-w[0])); h+=on*up*(.0011*np.exp(-((x-kx)/.0075)**2-((z-kz)/.0065)**2)+.0006*np.exp(-((x-px)/.006)**2-((z-pz)/.006)**2))
-            for cx in(kx+.017,px,px+.022): h-=on*down*.0007*np.exp(-((x-cx)/.0009)**2)*np.exp(-((z-pz)/.010)**4)
+            for cx,cz in((kx+.017,(kz+pz)/2),(px,pz),(ex,ez)): h-=on*down*.0007*np.exp(-((x-cx)/.0009)**2)*np.exp(-((z-cz)/.010)**4)
             if k<3: h-=on*up*.0007*np.exp(-((z-(kz+row[k+1][1])/2)/.0045)**2)*np.exp(-((x-kx)/.011)**2)
         mid=(row[1][1]+row[2][1])/2; wide=row[0][1]-row[3][1]; q=(z-row[3][1])/wide; long=f1[0]-w[0]
         for c in(.80-.10*q+.09*np.sin(q*2.4),.60+.16*q**2,.12+.62*np.clip(q,0,1.2)**1.7): h-=on*down*.0010*np.exp(-(((x-w[0])/long-c)*long/.0013)**2)*ss(-.12,.10,q)*ss(1.12,.92,q)
@@ -85,12 +86,13 @@ def handform(P,nhi,hw,J_,W_,X):
 def body(b):
     f,low,m,P,nhi,th,bh=frames(1,b); J_=B[b]['J']; X=skin['pos'][b]; W_=skin['W']; V,F,off,bvh=scene_ao(b); A=ao(b,0,V,F,off,bvh); ao_=interp(A,f,*R_[1][0]); tri,bar=R_[1][0]
     cv=np.clip(curv(B[b]['X'],F0)[SRCV]/2.2e-4,-1.6,1.6); cv_=interp(cv,f,tri,bar); vh,vw=np.zeros((S,S)),np.zeros((S,S)); ve=limb_veins(b); vh[m],vw[m]=vein_field(P[m],ve)
-    creased=sum(np.exp(-((np.abs(P[...,0])-J_[BI[n]][0])/.0075)**2)*np.cos((np.abs(P[...,0])-J_[BI[n]][0])*2*np.pi/.0048)*ss(.2,.7,nhi[...,1]) for n in('index1L','index2L','fingers1L','fingers2L'))*m
-    hw=interp(W_[:,[BI[n+s] for s in 'LR' for n in('hand','thumb1','thumb2','index1','index2','fingers1','fingers2')]].sum(1),f,tri,bar); form=handform(P,nhi,hw,J_,W_,X)*m
+    near=lambda n,r:np.exp(-((np.abs(P[...,0])-J_[BI[n+'L']][0])/r)**2-((P[...,2]-J_[BI[n+'L']][2])/.011)**4)*ss(.2,.7,nhi[...,1])
+    creased=sum(near(n+q,.0075 if q<'3' else .005)*np.cos((np.abs(P[...,0])-J_[BI[n+q+'L']][0])*2*np.pi/.0048) for n in FINGERS for q in '123')*m
+    hw=interp(W_[:,[BI[n] for s in 'LR' for n in HAND[s]]].sum(1),f,tri,bar); form=handform(P,nhi,hw,J_,W_,X)*m
     gx,gy=grad_normal(gaussian_filter(fill(vh*.00045+.0001*creased+form+fbm(P,420,2,31)*.00007,m),.7),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]; red=np.zeros((S,S)); rough=.59+.05*fbm(P,40,3,40)
     palm=ss(.25,.75,-nhi[...,1])*ss(.4,.9,hw); kn=np.zeros((S,S))
     for n in('foreArmL','foreArmR'): kn+=np.exp(-(np.linalg.norm(P-(J_[BI[n]]+[0,0,-.045]),axis=2)/.03)**2)
-    for n in('index1L','index1R','fingers1L','fingers1R','index2L','index2R','fingers2L','fingers2R'): kn+=.7*np.exp(-(np.abs(P[...,0]-J_[BI[n]][0])/.008)**2)*ss(.2,.7,nhi[...,1])*ss(.4,.9,hw)
+    for n in FINGERS: kn+=.7*(near(n+'1',.008)+near(n+'2',.008))*ss(.4,.9,hw)
     red+=kn*.08; c=skinbase(P,nhi,np.where(hw>.4,ao_,1),cv_*1.25,red); c=c*(1-.06*np.clip(kn,0,1))[...,None]; c=c*(1-palm[...,None])+palm[...,None]*np.array([.52,.27,.18])*np.exp(.1*fbm(P,120,2,3))[...,None]
     c=c*(1-vw[...,None]*np.array([.16,.10,.04])*.4)*np.exp(np.clip(form/.0008,-1.2,.7)*.16)[...,None]
     # body hair, drawn along the limbs
@@ -107,10 +109,7 @@ def body(b):
     hr=np.asarray(im.resize((S,S),Image.BOX)).astype(float)/255; c=c*(1-hr[...,None]*.62); rough-=.05*palm
     nl=np.zeros((S,S))
     for s in 'LR':
-        tips=[(skin['W'][:,BI[n+s]]>.6) for n in('thumb2','index2')]
-        fw2=W_[:,BI['fingers2'+s]]>.6; Q=X; ff=[np.where(t)[0] for t in tips]
-        zfin=np.where(fw2)[0]; cz=np.sort(Q[zfin,2]); km=np.quantile(cz,[.12,.5,.88]); 
-        for z0 in km: ff.append(zfin[np.abs(Q[zfin,2]-z0)<.008])
+        Q=X; ff=[np.where(W_[:,BI[n+'3'+s]]>.6)[0] for n in('thumb',*FINGERS)]
         for g in ff:
             if len(g)<5: continue
             up=np.array([0,1.,0]) if g is not ff[0] else nrm(np.array([0,.8,.6])); sg=1 if s=='L' else -1; far=np.argmax(Q[g]@np.array([sg,0,.15])); c0=Q[g][far]-np.array([sg*.0075,0,0]); d=P-c0; e_=np.sqrt((d[...,0]/.0072)**2+(d[...,2]/.0056)**2); nl=np.maximum(nl,ss(1.05,.88,e_)*ss(.35,.6,nhi@up)*(np.abs(d[...,1])<.014))
@@ -139,6 +138,7 @@ def head(b,A,ve):
     lift=np.clip(.70/np.clip(gaussian_filter(np.where(m,lc,1),3),.02,None),1,9)[...,None]; c=c*(1-shade[...,None])+shade[...,None]*(.55*np.minimum(c*lift,TONE*1.1)+.45*TONE*.80)
     tem=(ss(-13,-4,rg)*ss(28,42,aa)*ss(60,50,aa)*(1-H_)*(Q0[...,1]>1.60))[...,None]*.6; c=c*(1-tem)+base*tem; edge=(ss(-12,2,rg)**1.3*ss(24,40,aa)*(1-ear)*(Q0[...,1]>1.60)*(p.p['cut']!='shaved'))[...,None]*.8*np.clip(1+.3*fbm(Q0,900,2,4),0,1.6)[...,None]; edge=np.clip(edge,0,.85); c=c*(1-edge)+hcol*edge # clipped stubble leading into the hair
     joins=p.p['beard'] in('boxed','full','round','short','taper','chinstrap'); low=1.545 if joins else 1.606; narrow=.010*ss(1.665,low+.012,Q0[...,1]); grain=fbm(Q0*[1,.22,1],900,2,35); burn=ss(.072,.060,Q0[...,2]+narrow+.004*grain)*ss(1.676,1.660,Q0[...,1])*ss(low,low+(.015 if joins else .034),Q0[...,1]+.005*grain)*ss(.038,.045,Q0[...,2])*(1-ear)*(p.p['cut']!='shaved'); cf=np.maximum(gaussian_filter(np.where(m,cf,0),2.4),.86*burn*np.clip(1+.35*grain,0,1.1)) # the beard meets the hair in front of the ear
+    lips=ss(1.02,1.16,(c[...,0]/(c[...,1]+1e-4))/(TONE[0]/TONE[1]))*(np.abs(Q0[...,1]-1.553)<.013)*(np.abs(Q0[...,0])<.030); stub=STUBBLE.get(p.p['beard'],0)*np.maximum(*p.razor(Q0))*ss(1.606,1.580,Q0[...,1]-.25*np.clip(.075-Q0[...,2],0,.06))*(1-ear)*(1-gaussian_filter(np.where(m,lips,0),1.5))*np.clip(1+.55*fbm(Q0,900,3,41)+.25*fbm(Q0,60,2,7),.3,1.5); cf=np.maximum(cf,gaussian_filter(np.where(m,stub,0),.8))
     fine=np.exp(.45*fbm(Q0*[1.6,.55,1.6],900,3,33)); under=np.clip(gaussian_filter(np.where(m,lc,1),6),.55,1.)[...,None]*TONE*.88; c=c*(1-cf[...,None])+cf[...,None]*(under*(1-.88*cf[...,None])+.88*cf[...,None]*np.array([.0270,.0200,.0158])*fine[...,None])
     # the upper lid rolls into view when the eye shuts, so it cannot stay as dark as the shade it sits in
     el=np.exp(-(((np.abs(Q0[...,0])-.032)/.019)**4+((Q0[...,1]-1.6300)/.0052)**6))*(Q0[...,2]>.07)*(Q0[...,1]>1.6215); lc=np.clip(gaussian_filter(np.where(m,c@np.array([.2126,.7152,.0722]),.2),2.5),.004,None)/(TONE@np.array([.2126,.7152,.0722])); lift=np.clip(.62/lc,1,8); c=c*(1-el[...,None])+el[...,None]*(.45*c*lift[...,None]+.55*TONE*.62)

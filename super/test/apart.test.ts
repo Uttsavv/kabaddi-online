@@ -89,7 +89,24 @@ class Man {
       const la = Math.hypot(ax, ay, az), lb = Math.hypot(bx, by_, bz), lc = Math.hypot(cx, cy, cz);
       turns += 2 * Math.atan2(ax * (by_ * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by_ * cx), la * lb * lc + (ax * bx + ay * by_ + az * bz) * lc + (bx * cx + by_ * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb);
     }
-    return turns > 2 * Math.PI ? Math.sqrt(near) : 0;
+    if (turns <= 2 * Math.PI) return 0;
+    let deep = Infinity;
+    for (let f = 0; f < wall.length; f += 3) deep = Math.min(deep, this.gap(x, y, z, wall[f] * 3, wall[f + 1] * 3, wall[f + 2] * 3));
+    return deep;
+  }
+
+  /** Metres from a point to a triangle of the posed mesh. */
+  private gap(x: number, y: number, z: number, a: number, b: number, c: number): number {
+    const p = this.posed, side = (i: number, j: number): [number, number, number] => [p[j] - p[i], p[j + 1] - p[i + 1], p[j + 2] - p[i + 2]], dot = (u: readonly number[], v: readonly number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const u = side(a, b), v = side(a, c), w = [x - p[a], y - p[a + 1], z - p[a + 2]], uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), wu = dot(w, u), wv = dot(w, v), area = uu * vv - uv * uv;
+    if (area > 1e-14) {
+      const s = (vv * wu - uv * wv) / area, t = (uu * wv - uv * wu) / area;
+      if (s >= 0 && t >= 0 && s + t <= 1) return Math.hypot(...w.map((q, k) => q - s * u[k] - t * v[k]));
+    }
+    return Math.min(...([[a, b], [b, c], [c, a]] as const).map(([i, j]) => {
+      const e = side(i, j), o = [x - p[i], y - p[i + 1], z - p[i + 2]], t = Math.min(1, Math.max(0, dot(o, e) / (dot(e, e) || 1)));
+      return Math.hypot(...o.map((q, k) => q - t * e[k]));
+    }));
   }
 }
 

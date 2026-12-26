@@ -5,7 +5,7 @@ import type { MotionDb } from './db.ts';
 import { PART_COUNT, spare, sunk, THIGH_PARTS, TRUNK } from './girth.ts';
 import { rangeOf } from './range.ts';
 import type { Range } from './range.ts';
-import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
+import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmix, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
 
 const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const CAPTURED: readonly number[] = (Object.keys(J) as (keyof typeof J)[]).map((n) => BONE[n]);
@@ -19,9 +19,34 @@ const q0 = new Float64Array(4);
 const q1 = new Float64Array(4);
 const v0 = new Float64Array(3);
 const v1 = new Float64Array(3);
+const thumbs = new Float64Array(12);
+const bent = new Float64Array(12);
+const fanned = new Float64Array(4);
 
-/** Radians a thumb lies in toward the fingers when the hand is not spread. */
-const BESIDE = 1.1;
+type Turn = readonly [x: number, y: number, z: number, degrees: number];
+const FINGERS = ['index', 'fingers', 'ring', 'little'] as const;
+const hinged = (turns: readonly Turn[]) => turns.map(([x, y, z, d]) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l, d * Math.PI / 180] as const; });
+/** How each finger of a left hand closes into a fist, knuckle to tip: the hinge of each joint and the degrees it turns; then how far it runs ahead of the others on the way, and the radians it fans out. */
+const CLOSE = {
+  index: { turns: hinged([[-0.05, 0.18, -0.98, 70], [-0.07, 0.13, -0.99, 90], [-0.12, 0.1, -0.99, 60]]), ahead: -0.32, fan: -0.13 },
+  fingers: { turns: hinged([[-0.11, 0.11, -0.99, 75], [-0.12, 0.08, -0.99, 95], [-0.13, 0.01, -0.99, 70]]), ahead: -0.06, fan: -0.02 },
+  ring: { turns: hinged([[-0.26, 0.02, -0.97, 75], [-0.26, -0.05, -0.96, 95], [-0.21, -0.06, -0.98, 75]]), ahead: 0.16, fan: 0.09 },
+  little: { turns: hinged([[-0.27, -0.12, -0.96, 70], [-0.35, -0.19, -0.92, 92], [-0.26, -0.19, -0.95, 65]]), ahead: 0.34, fan: 0.2 },
+} as const;
+/** The curl that makes a fist. */
+const FIST = 1.55;
+/** A left thumb, root to tip: beside the forefinger, stretched away, round something held, and over a fist. */
+const THUMB = {
+  beside: thumbed([0.86, -0.46, 0.27], 14, 16), wide: thumbed([0.71, -0.43, 0.56], -4, -8), grip: thumbed([0.62, -0.78, 0.2], 24, 28),
+  over: Float64Array.of(0.3055, -0.0777, -0.1357, 0.9393, 0.1323, 0.4668, -0.0004, 0.8744, 0.1634, 0.3652, 0.0683, 0.9139),
+} as const;
+function thumbed([x, y, z]: readonly [number, number, number], middle: number, tip: number): Float64Array {
+  const q = new Float64Array(12);
+  qbetween(q, 0, 0.75, -0.5, 0.44, x, y, z);
+  hinged([[0.44, 0.9, -0.05, middle], [0.42, 0.89, 0.16, tip]]).forEach((t, i) => qaxis(q, i * 4 + 4, ...t));
+  return q;
+}
+const JOINTED = (['L', 'R'] as const).map((s) => ({ thumb: ([1, 2, 3] as const).map((i) => BONE[`thumb${i}${s}`]), fingers: FINGERS.map((f) => ([1, 2, 3] as const).map((i) => BONE[`${f}${i}${s}`])) }));
 
 export interface Hand { curl: number; spread: number; thumb: number; point?: number }
 
@@ -52,14 +77,14 @@ export class Body {
   readonly girth: Girth | undefined;
   /** Each joint as the athlete's own bones are turned. */
   readonly frame = new Float64Array(JOINTS * 4);
-  /** From each wrist at rest: the root of the fingers, the root of the thumb, and the thumb from there to its tip. */
+  /** From each wrist at rest: the root of the fingers, the root of the thumb, and the thumb from there joint by joint to its tip. */
   private readonly palm: readonly Float64Array[];
   private readonly out = new Float64Array(BONE_COUNT * 4);
 
   constructor(db: MotionDb, skel: Skeleton) {
     const r = skel.rest;
     this.girth = skel.girth;
-this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 }, (_, i) => { const at = (b: number) => r[b * 3 + (i % 3)]; return i < 3 ? at(h + 5) - at(h) : i < 6 ? at(h + 1) - at(h) : 1.75 * (at(h + 2) - at(h + 1)); }));
+this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }, (_, i) => { const at = (b: number) => r[b * 3 + (i % 3)]; return i < 3 ? at(h + 5) - at(h) : i < 6 ? at(h + 1) - at(h) : i < 9 ? at(h + 2) - at(h + 1) : (i < 12 ? 1 : 0.9) * (at(JOINTED[h === BONE.handL ? 0 : 1].thumb[2]) - at(h + 2)); }));
     this.range = rangeOf(db);
     for (let b = 0; b < BONE_COUNT; b++) for (let k = 0; k < 3; k++) this.boneOff[b * 3 + k] = r[b * 3 + k] - (BONE_PARENT[b] < 0 ? 0 : r[BONE_PARENT[b] * 3 + k]);
     for (let j = 0; j < JOINTS; j++) {
@@ -240,6 +265,32 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
     }
   }
 
+  /** The head goes where a neck can carry it, and neck and head share the bend. */
+  carryHead(limit: Neck) {
+    const { g } = this, c = J.chest * 4, n = J.neck * 4, h = J.head * 4;
+    qdiv(held, 0, g, c, g, h);
+    qrot(v0, 0, held, 0, 0, 1, 0);
+    const pitch = Math.atan2(v0[2], v0[1]), side = Math.asin(clamp(v0[0], -1, 1));
+    qbetween(q0, 0, 0, 1, 0, v0[0], v0[1], v0[2]);
+    qdiv(q1, 0, q0, 0, held, 0);
+    const yaw = 2 * Math.atan2(q1[3] < 0 ? -q1[1] : q1[1], Math.abs(q1[3]));
+    const p = eased(pitch, limit[pitch < 0 ? 1 : 0] * DEG), s = eased(side, limit[2] * DEG), y = eased(yaw, limit[3] * DEG);
+    if (Math.abs(p - pitch) + Math.abs(s - side) + Math.abs(y - yaw) < 1e-4) return;
+    this.nod(J.neck, c, p * NECK_BENDS, s * NECK_BENDS, y * NECK_TURNS, n);
+    this.nod(J.head, c, p, s, y, h);
+  }
+
+  private nod(j: number, chest: number, pitch: number, side: number, yaw: number, at: number) {
+    const { g } = this;
+    qbetween(q0, 0, 0, 1, 0, Math.sin(side), Math.cos(side) * Math.cos(pitch), Math.cos(side) * Math.sin(pitch));
+    qaxis(q1, 0, 0, 1, 0, yaw);
+    qmul(held, 0, q0, 0, q1, 0);
+    qmul(held, 0, g, chest, held, 0);
+    qset(kept, 0, -g[at], -g[at + 1], -g[at + 2], g[at + 3]);
+    qmul(held, 0, held, 0, kept, 0);
+    this.swing(j, J.clavL, held);
+  }
+
   /** Turns foot `j` back to what an ankle allows. */
   ankleHold(j: number): boolean {
     const { g } = this, a = PARENT[j] * 4;
@@ -339,12 +390,44 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
   /** Takes `frame` from the turns of the joints as they stand. */
   carry() { for (let j = 0; j < JOINTS; j++) qmul(this.frame, j * 4, this.g, j * 4, this.fix, j * 4); }
 
-  /** The turn of a thumb at its root, into q0. */
+  /** The turns of a thumb, root to tip, into `thumbs`. It goes over the fingers once they have closed. */
   private thumb(e: number, f: Hand) {
-    const m = e ? -1 : 1;
-    qaxis(q0, 0, 0.35, m * 0.8, -m * 0.48, f.thumb);
-    qaxis(q1, 0, 0, 1, 0, m * BESIDE * (1 - 0.8 * f.spread));
-    qmul(q0, 0, q1, 0, q0, 0);
+    const m = e ? -1 : 1, grip = smooth(f.curl, 0.5, 1.05) * smooth(f.thumb, 0.1, 0.6), over = smooth(f.curl, 1.15, 1.5) * smooth(f.thumb, 0.2, 0.6), wide = clamp(f.spread * 1.15 - 0.15, 0, 1) * (1 - grip);
+    for (let o = 0; o < 12; o += 4) {
+      qmix(thumbs, o, THUMB.beside, o, THUMB.wide, o, wide);
+      qmix(thumbs, o, thumbs, o, THUMB.grip, o, grip);
+      qmix(thumbs, o, thumbs, o, THUMB.over, o, over);
+      thumbs[o + 1] *= m; thumbs[o + 2] *= m;
+    }
+  }
+
+  /** The turns of finger `n`, knuckle to tip, into `bent`. */
+  private finger(e: number, f: Hand, n: number) {
+    const m = e ? -1 : 1, k = Math.max(0, f.curl / FIST), { turns, ahead, fan } = CLOSE[FINGERS[n]];
+    const c = Math.max(0, k + ahead * k * Math.max(0, 1 - k) * (1 - 0.6 * clamp(f.spread, 0, 1))) * (n ? 1 : 1 - (f.point ?? 0));
+    for (let i = 0; i < 3; i++) { const [x, y, z, full] = turns[i]; qaxis(bent, i * 4, x, m * y, m * z, full * c * (i < 2 ? 1 : 0.55 + 0.45 * Math.min(1, c))); }
+    qaxis(fanned, 0, 0, 1, 0, m * fan * (f.spread - 0.35) * Math.max(0, 1 - k));
+    qmul(bent, 0, fanned, 0, bent, 0);
+  }
+
+  private fingers(e: number, f: Hand) {
+    this.thumb(e, f);
+    for (let i = 0; i < 3; i++) qcopy(this.out, JOINTED[e].thumb[i] * 4, thumbs, i * 4);
+    for (let n = 0; n < FINGERS.length; n++) {
+      this.finger(e, f, n);
+      for (let i = 0; i < 3; i++) qcopy(this.out, JOINTED[e].fingers[n][i] * 4, bent, i * 4);
+    }
+  }
+
+  /** The tip of finger `n` from the wrist, in the hand's own frame, into v1. */
+  private fingertip(e: number, f: Hand, n: number) {
+    const { boneOff } = this, [a, b, c] = JOINTED[e].fingers[n];
+    this.finger(e, f, n);
+    for (let k = 0; k < 3; k++) v1[k] = 0.8 * boneOff[c * 3 + k];
+    for (const [i, at] of [[2, c], [1, b], [0, a]] as const) {
+      qrot(v1, 0, bent, i * 4, v1[0], v1[1], v1[2]);
+      for (let k = 0; k < 3; k++) v1[k] += boneOff[at * 3 + k];
+    }
   }
 
   /** From 0 for a limb with a bend to give to 1 for one with none. */
@@ -376,6 +459,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
     }
   }
 
+  /** Metres each hand is pressed into what it rests on. */
+  readonly press = [0, 0];
+
   /** Arms and hands lie on the ribs and the legs and never in them. */
   private apart(girth: Girth, hands: readonly [Hand, Hand]) {
     const { p, frame } = this;
@@ -389,14 +475,16 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
       qrot(v1, 0, frame, (a + 2) * 4, o[0] * m, o[1] * m - l * Math.sin(curl) * 0.9, o[2] * m);
       reach.set(v0); reach.set(v1, 3);
       this.thumb(e, hands[e]);
-      qrot(v1, 0, q0, 0, o[6], o[7], o[8]);
+      v1.fill(0);
+      for (let i = 2; i >= 0; i--) qrot(v1, 0, thumbs, i * 4, v1[0] + o[6 + i * 3], v1[1] + o[7 + i * 3], v1[2] + o[8 + i * 3]);
       qrot(v0, 0, frame, (a + 2) * 4, o[3] + v1[0], o[4] + v1[1], o[5] + v1[2]);
       reach.set(v0, 6);
+      for (const n of [2, 3]) { this.fingertip(e, hands[e], n); qrot(v0, 0, frame, (a + 2) * 4, v1[0], v1[1], v1[2]); reach.set(v0, 3 + n * 3); }
       for (let n = 0; n < 14; n++) {
         let moved = false;
         const straight = this.straight(a);
         for (const [t, far, r] of TOUCH) for (let i = 0; i < PART_COUNT; i++) {
-          const at = (k: number) => p[b + k] + (p[h + k] - p[b + k]) * t + (far ? reach[(far - 1) * 3 + k] : 0), d = sunk(this, girth, i, at(0), at(1), at(2), (r + (far === 1 ? fist : 0)) * this.scale) + (i < TRUNK ? bulge + 0.01 : 0.022);
+          const at = (k: number) => p[b + k] + (p[h + k] - p[b + k]) * t + (far ? reach[(far - 1) * 3 + k] : 0), d = sunk(this, girth, i, at(0), at(1), at(2), (r + (far === 1 ? fist : 0) - (far ? this.press[e] : 0)) * this.scale) + (i < TRUNK ? bulge + 0.01 : 0.022);
           if (d <= 0) continue;
           moved = true;
           const up = far ? 0 : 1.6 * (1 - t), down = far ? 1 : Math.max(straight, 0.35 + 0.65 * t);
@@ -464,7 +552,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
       if (PARENT[j] < 0) qcopy(out, o, g, 0); else qdiv(out, o, g, PARENT[j] * 4, g, j * 4);
     }
     for (let e = 0; e < 2; e++) {
-      const m = e === 0 ? 1 : -1, up = e === 0 ? BONE.upperArmL : BONE.upperArmR, fore = up + 2, hand = up + 4;
+      const up = e === 0 ? BONE.upperArmL : BONE.upperArmR, fore = up + 2, hand = up + 4;
       qcopy(q0, 0, out, fore * 4);
       const t = Math.atan2(q0[0], q0[3]);
       qaxis(q1, 0, 1, 0, 0, 2 * t);
@@ -482,15 +570,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
       qaxis(q0, 0, n > 1e-6 ? v0[0] / n : 1, n > 1e-6 ? v0[1] / n : 0, n > 1e-6 ? v0[2] / n : 0, n * k);
       qaxis(q1, 0, 1, 0, 0, roll);
       qmul(out, h, q0, 0, q1, 0);
-      const f = hands[e], c = -m * f.curl;
-      this.thumb(e, f);
-      qcopy(out, (hand + 1) * 4, q0, 0);
-      qaxis(out, (hand + 2) * 4, 0.35, m * 0.8, -m * 0.48, f.thumb * 0.7);
-      const index = 0.8 * c * (1 - (f.point ?? 0));
-      this.bend(hand + 3, index * 0.85, -m * f.spread * 0.16);
-      this.bend(hand + 4, index * 1.15, 0);
-      this.bend(hand + 5, c, m * f.spread * 0.12);
-      this.bend(hand + 6, c * 1.25, 0);
+      this.fingers(e, hands[e]);
     }
     qaxis(out, BONE.jaw * 4, 1, 0, 0, jaw);
     for (let j = 0; j < JOINTS; j++) {
@@ -521,12 +601,6 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 9 },
   private twist(b: number, from: number, axis: number, sign: number) {
     const { out } = this, x = out[from * 4 + axis] * sign, w = out[from * 4 + 3], l = Math.hypot(x, w) || 1;
     qset(out, b * 4, axis === 0 ? x / l : 0, axis === 1 ? x / l : 0, 0, w / l);
-  }
-
-  private bend(b: number, curl: number, spread: number) {
-    qaxis(q0, 0, 0, 0, 1, curl);
-    qaxis(q1, 0, 0, 1, 0, spread);
-    qmul(this.out, b * 4, q1, 0, q0, 0);
   }
 }
 
@@ -577,9 +651,9 @@ function hinge(q: Float64Array, m: number): boolean {
   return true;
 }
 
-/** Where an arm is felt for: the share of the forearm, then the palm, the fingertips or the thumb beyond it, and the thickness there at 1.80 m. */
-const TOUCH: readonly (readonly [number, 0 | 1 | 2 | 3, number])[] = [[0, 0, 0.044], [0.2, 0, 0.048], [0.45, 0, 0.044], [0.7, 0, 0.042], [0.85, 0, 0.036], [1, 0, 0.028], [1, 1, 0.018], [1, 2, 0.026], [1, 3, 0.02]];
-const reach = new Float64Array(9);
+/** Where an arm is felt for: the share of the forearm, then the palm, the middle fingertip, the thumb, the ring or the little fingertip beyond it, and the thickness there at 1.80 m. */
+const TOUCH: readonly (readonly [number, 0 | 1 | 2 | 3 | 4 | 5, number])[] = [[0, 0, 0.044], [0.2, 0, 0.048], [0.45, 0, 0.044], [0.7, 0, 0.042], [0.85, 0, 0.036], [1, 0, 0.028], [1, 1, 0.018], [1, 2, 0.026], [1, 3, 0.02], [1, 4, 0.016], [1, 5, 0.015]];
+const reach = new Float64Array(15);
 /** Where a leg is felt for: 0 at the hip, 1 at the knee, 2 at the ankle and 3 at the ball of the foot, and the thickness there. */
 const SHIN: readonly (readonly [number, number])[] = [[0.35, 0.093], [0.55, 0.083], [0.8, 0.068], [1, 0.052], [1.3, 0.052], [1.6, 0.045], [1.95, 0.05], [2.5, 0.045], [2.9, 0.04]];
 const DEG = Math.PI / 180;
@@ -587,6 +661,14 @@ const DEG = Math.PI / 180;
 const SLACK = 9 * DEG;
 const GIVE = 4 * DEG;
 /** How far a back bends before the hips take over, the share of any more it still rounds by, and the share the pelvis tips by. */
+/** Degrees a head bends forward, back and to a side and turns on the chest. */
+export type Neck = readonly [forward: number, back: number, side: number, turn: number];
+/** The neck's share of the bend and of the turn. */
+const NECK_BENDS = 0.7, NECK_TURNS = 0.3;
+const eased = (x: number, most: number): number => {
+  const a = Math.abs(x), free = 0.75 * most, soft = most - free;
+  return a <= free ? x : Math.sign(x) * (free + soft * Math.tanh((a - free) / soft));
+};
 const FLAT = 1 * DEG, ROUNDS = 0.15, TIPS = 0.7;
 const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
 /** The limbs before the collar bones moved and they were put clear of one another, which is what the next frame goes on from. */

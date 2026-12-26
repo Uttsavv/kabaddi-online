@@ -8,9 +8,9 @@ def comp(names,b=REF,size=S):
     V,F,off,bvh=scene_ao(b)
     for q,n in enumerate(names):
         i=[k for k,p in enumerate(PT) if p['name']==n][0]; p=PT[i]; f=p['F']; tri,bar=raster(p['uv'],f,size); m=tri>=0; X=p['pos'][b]; A=ao(b,i,V,F,off,bvh) if i in off else np.ones(len(X)); nh=nrm(interp(p['nrm'][b],f,tri,bar)); lt=raster(p['uv'],LOD[i],size); ln,ltg,lb=lowframe(p,i,b,LOD[i],*lt); mm=m&(lt[0]>=0)
-        ts=np.stack([(nh*ltg).sum(2),(nh*lb).sum(2)],2); ts=fill(ts,mm); ml=lt[0]>=0; hi=lambda a,h=tri>=0:fill(a,h); P=hi(interp(X,f,tri,bar)); Pl=interp(X,LOD[i],*lt); P=np.where((ml&(np.linalg.norm(Pl-P,axis=2)<.005))[...,None],Pl,P); nh=hi(nh); m=m|ml # drawn where the near mesh puts each texel, so lines run straight over its larger triangles
+        ts=np.stack([(nh*ltg).sum(2),(nh*lb).sum(2)],2); ts=fill(ts,mm); ml=lt[0]>=0; hi=lambda a,h=tri>=0:fill(a,h); P=hi(interp(X,f,tri,bar)); Pl=interp(X,LOD[i],*lt); P=np.where((ml&(np.linalg.norm(Pl-P,axis=2)<.015))[...,None],Pl,P); nh=hi(nh); m=m|ml # drawn where the near mesh puts each texel, so lines run straight over its larger triangles
         k=np.unique(np.round(X*2e5).astype(np.int64),axis=0,return_inverse=True)[1].ravel(); Q=np.zeros((k.max()+1,3)); Q[k]=X; be=bedges(k[LOD[i]]); 
-        if len(be): ep=Q[be]; out['hd'][m]=cKDTree((ep[:,0,None]*(1-LS)+ep[:,1,None]*LS).reshape(-1,3)).query(P[m])[0]
+        if len(be): ep=Q[be]; out['hd'][m]=cKDTree((ep[:,0,None]*(1-LS)+ep[:,1,None]*LS).reshape(-1,3)).query(P[m])[0]; out['hd'][m]=np.where(~ml[m]&(out['hd'][m]<.02),0,out['hd'][m]) # past the near mesh's edge is still the edge
         if 'par' in p: out['par'][m]=hi(interp(p['par'],f,tri,bar))[m]
         kf=k[f]; c=curv(Q,kf,1)[k]; out['cv'][m]=hi(interp(c,f,tri,bar))[m]; out['m']|=m; out['P'][m]=P[m]; out['N'][m]=nh[m]; out['ts'][m]=ts[m]; out['ao'][m]=hi(interp(A,f,tri,bar))[m]; out['id'][m]=q
     return out
@@ -24,7 +24,7 @@ if __name__=='__main__':
     # -------------------------------------------------- kit
     o=comp(['jersey','shorts']); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; jer=idd==0; fr=N[...,2]>0; ax=np.abs(x); aa=lambda d,w=.0009:np.clip(.5+d/(2*w),0,1); mix=lambda c,k,q:c*(1-k[...,None])+np.asarray(q)*k[...,None]
     crease_=np.clip((~jer)*ss(.060,.030,ax)*ss(thigh[1]+.02,thigh[1]-.02,y)+jer*ss(.07,.03,np.linalg.norm(np.stack([ax-.185,(y-arm[1]+.075),z*.5],2),axis=2)),0,1); o['ao']=np.maximum(o['ao'],.45*crease_+.55*jer+.86*(~jer)); o['ts']*=(1-.8*crease_)[...,None]; o['cv']*=(1-crease_)*np.where(jer,1,.4)
-    fold=np.exp(np.clip(o['cv']/2.5e-4,-1.5,1.5)*.16)*(.70+.30*o['ao']); bias=fbm(P,9,3,3); seam=np.where(jer,np.abs(z-.03)+(ax<.1)*9,np.abs(z+.012)+(ax<.05)*9)
+    fold=np.exp(np.clip(o['cv']/2.5e-4,-1.5,1.5)*np.where(jer,.13,.10))*np.where(jer,1,.70+.30*o['ao']); bias=fbm(P,9,3,3); seam=np.where(jer,np.abs(z-.03)+(ax<.1)*9,np.abs(z+.012)+(ax<.05)*9)
     def shield(cx,cy,h):
         """crest: a shield with a pale rim and two chevrons"""
         u,v=(x-cx)/h,(y-cy)/h; w=.40*np.clip(1-np.clip(-v-.12,0,1)**1.5*3.2,0,1); d=np.minimum(w-np.abs(u),np.minimum(.5-v+.10*np.abs(u),v+.52))*h; k=(z>0); ch=np.zeros_like(x)
@@ -48,7 +48,7 @@ if __name__=='__main__':
         panel=ss(.0,.03,.055+.10*(y-1.1)-np.abs(z-.03))*ss(.10,.13,ax)*ss(arm[1]-.07,arm[1]-.10,y); col=mix(col,panel*.55,main*.50)
         shard=np.zeros_like(x) # the printed pattern: blades that climb from the hem and thin out toward the chest
         for q,(sl,st,w_) in enumerate(((.62,.071,.020),(-.55,.083,.017),(1.3,.109,.013))): shard=np.maximum(shard,aa(w_*np.clip((arm[1]-.10-y)/(arm[1]-.10-hem),0,1)-np.abs((x+sl*y+.017*q)%st-st/2),.0012)*(.55+.2*q))
-        col=mix(col,shard*.42*(1-panel),main*.42)
+        col=mix(col,shard*.14*(1-panel),main*.42)
         sleeve=aa(ax-(.072+.086*t**.75),.0012)*(y>yb-.03)*jer; sleeve=np.maximum(sleeve,(ax>arm[0]+.01)*jer); col=mix(col,sleeve,SLEEVE[team]); col=mix(col,rag,PALE if not ember else np.array([.95,.45,.05]))
         for q,w_ in((.088,.0045),(.100,.0020)): col=mix(col,aa(w_-np.abs(ax-arm[0]-q))*jer,np.array([.95,.40,.04]) if ember else PALE)
         col=mix(col,words(SPONSOR[team],0,arm[1]-.232,.032)*jer*fr,PALE); col=mix(col,words(SPONSOR[team],arm[0]+.055,0,.011,sleeve_=True)*jer,PALE)
@@ -57,9 +57,9 @@ if __name__=='__main__':
         # shorts
         cs=np.asarray(sh)*np.ones((S,S,1)); zz=z+.012
         for q in(-.0085,.0085): cs=mix(cs,aa(.0040-np.abs(zz-q))*(ax>.10),ac)
-        cs=mix(cs,aa(.0020-np.abs(hd-.0085))*(y<thigh[1]),ac);
+        cs=mix(cs,aa(.0095-hd,.0020)*(y<thigh[1]),ac);
         r_,i_,c_=shield(.112,thigh[1]-.125,.044); cs=mix(cs,r_,PALE if ember else INK); cs=mix(cs,i_,INK); cs=mix(cs,i_*c_,ac*1.05)
-        col=np.where(jer[...,None],col,cs)*np.exp(.04*bias)[...,None]*fold[...,None]; save('kit_'+team+'_col',srgb(fill(col,o['m'])))
+        col=np.where(jer[...,None],col,cs)*np.exp(.012*bias)[...,None]*fold[...,None]; save('kit_'+team+'_col',srgb(fill(col,o['m'])))
     bump=-.0008*np.exp(-(seam/.0016)**2)-.0006*np.exp(-((hd-.0125)/.0012)**2)+.0006*(hd<.012)+.00007*fbm(P,240,2,6)
     pack(o,None,.80+.05*fbm(P,30,2,2),0*bump,'kit',bump)
     # -------------------------------------------------- how the slopes change in each pose, two poses to a picture
@@ -75,7 +75,7 @@ if __name__=='__main__':
     names=['kneepadL','elbowpadL','wristL','sockL','shoeL','tightsL']; o=comp(names); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; col=np.full((S,S,3),.02); mask=np.zeros((S,S)); rough=np.full((S,S),.7); bump=np.zeros((S,S)); aa=lambda d,w=.0008:np.clip(.5+d/(2*w),0,1)
     knit=lambda t:.00016*np.sin(t*2*np.pi/.0021)
     SLATE=np.array([.066,.074,.098]); heather=np.exp(.16*fbm(P*[1,.25,1],260,2,12))[...,None]
-    k=idd==0; at_=y-j('calfL')[1]; f=ss(.0,.55,N[...,2])*ss(.074,.058,np.abs(at_)); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0011*f-.0007*ring+knit(y)*1.5,bump); col=np.where(k[...,None],SLATE*heather*(1-.20*f-.18*ring)[...,None],col); rib=aa(.010-hd); col=np.where(k[...,None],col*(1-.25*rib)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
+    k=idd==0; at_=y-j('calfL')[1]; f=ss(.0,.55,N[...,2])*ss(.062,.048,np.abs(at_)); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0011*f-.0007*ring,bump); col=np.where(k[...,None],SLATE*heather**.5*(1+.08*f-.26*ring)[...,None],col); rib=aa(.010-hd); col=np.where(k[...,None],col*(1-.25*rib)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
     k=idd==1; f=ss(.0,.55,-N[...,2])*ss(.058,.044,np.abs(x-j('foreArmL')[0])); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0010*f-.0006*ring+knit(x)*1.5,bump); col=np.where(k[...,None],SLATE*heather*(1-.20*f-.18*ring)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
     k=idd==2; w=(x-(j('handL')[0]-.052)); bump=np.where(k,knit(w)*2.4,bump); col=np.where(k[...,None],np.array([.66,.66,.64]),col); col=mix(col,k*aa(.0030-np.abs(w-.014)),INK); rough=np.where(k,.85,rough)
     k=idd==3; sk=j('footL')[1]+.150; bump=np.where(k,knit(np.arctan2(x-j('footL')[0],z)*.035)*2.0+.0009*(y>sk-.022),bump); ring=aa(.0085-np.abs(y-sk+.010))+aa(.004-np.abs(y-sk+.033)); col=np.where(k[...,None],np.array([.66,.66,.65]),col)
@@ -89,7 +89,7 @@ if __name__=='__main__':
     col=col*(.55+.45*np.where(idd==3,np.maximum(o['ao'],.85),o['ao']))[...,None]*np.exp(.05*fbm(P,40,3,4))[...,None]
     yy,xx=np.mgrid[0:S,0:S]/S; R=D['rects']
     m=np.zeros((S,S),bool)
-    r=R['mouth']; m2=(xx>=r[0])&(xx<r[0]+r[2])&(yy>=r[1]); rd=np.hypot((xx-r[0]-r[2]/2)/(r[2]*.5),(yy-r[1]-r[3]/2)/(r[3]*.5)); e=np.array([.20,.045,.04])*(ss(.1,1.,rd)**1.2)[...,None]+.002; col=np.where(m2[...,None],e,col); rough=np.where(m2,.3,rough)
+    r=R['mouth']; m2=(xx>=r[0])&(xx<r[0]+r[2])&(yy>=r[1]); rd=np.hypot((xx-r[0]-r[2]/2)/(r[2]*.5),(yy-r[1]-r[3]/2)/(r[3]*.5)); e=np.array([.20,.045,.04])*(ss(.1,1.,rd)**1.2)[...,None]+.002; tongue=np.clip(1-np.hypot((xx-r[0]-r[2]/2)/(r[2]*.34),(yy-r[1]-r[3]*.27)/(r[3]*.24)),0,1)**.5; e=e+np.array([.42,.13,.12])*tongue[...,None]; col=np.where(m2[...,None],e,col); rough=np.where(m2,.3,rough)
     r=R['teeth']; m3=(xx>=r[0])&(xx<r[0]+r[2])&(yy>=r[1])&(yy<r[1]+r[3]); u=(xx-r[0])/r[2]; v=(yy-r[1])/r[3]; wv=np.cumsum([1.0,1.0,.85,.72,.85,.8,.95]); wv=np.concatenate([[0],wv])/wv[-1]; a=np.abs(u-.5)*2; bi=np.clip(np.searchsorted(wv,a)-1,0,6); w0,w1=wv[bi],wv[np.minimum(bi+1,7)]; q=np.abs((a-w0)/(w1-w0)*2-1); up=v>.5; h=np.where(up,(1-v)*2,v*2); edge=ss(1.,.80,q+.35*np.maximum(h-.72,0)*2); gum=ss(.16,.10,h+.10*(1-q**2)); e=np.array([.62,.55,.43])*(edge*.85+.10)[...,None]*np.exp(-.5*a**2)[...,None]; e=e*(1-gum[...,None])+np.array([.30,.09,.08])*gum[...,None]; col=np.where(m3[...,None],e,col); rough=np.where(m3,.18,rough); bump=np.where(m3,0,bump)
     ex_=m|m2|m3; o['m']|=ex_; o['ao'][ex_]=1; o['ts'][ex_]=0; bump[ex_]=0; o['ao'][idd==4]=np.maximum(o['ao'][idd==4],.45)
     save('gear_col',srgb(fill(col,o['m']))); m0=o['m'].copy(); pack(o,None,rough,mask,'gear',None)

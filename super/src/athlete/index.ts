@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { PlayerView, Pose, Side, Skeleton, Temper } from '../contract.ts';
 import { Life } from './life.ts';
 import type { AthleteKit, Build } from './kit.ts';
-import { solvePalette, HEAD } from './palette.ts';
+import { solvePalette, HEAD, JOINTS } from './palette.ts';
 import type { Muscles } from './palette.ts';
 import { athleteDepthMaterial, athleteMaterial, athleteUniforms } from './shader.ts';
 import type { AthleteUniforms } from './shader.ts';
@@ -121,13 +121,15 @@ export class Athlete {
     this.object.castShadow = this.object.receiveShadow = true;
     this.object.frustumCulled = false;
     this.object.matrixAutoUpdate = false;
-    this.life = new Life(spec.number * 131 + spec.man * 17 + spec.team * 7 + 1, info.lids, spec.temper);
+    this.life = new Life(spec.number * 131 + spec.man * 17 + spec.team * 7 + 1, info.lids, spec.temper, info.blink);
     this.uniforms.uLife.value.w = spec.number * 0.37;
     this.uniforms.uFace.value = this.life.face;
     this.uniforms.uGaze.value = this.life.gaze;
+    this.uniforms.uSlit.value = this.life.slit;
     this.uniforms.uHairSway.value = this.life.hair.at;
     this.uniforms.uHemSway.value = this.life.hem.at;
     this.uniforms.uFolds.value = this.life.folds;
+    [this.uniforms.uArms.value.x, this.uniforms.uArms.value.y] = JOINTS.arms[0].map((j) => this.build.rest[j * 3]);
     this.reach = RANGE[kit.quality];
     this.shape(1);
   }
@@ -141,12 +143,15 @@ export class Athlete {
   /** `dt` is the time that passed for this athlete, so slow motion slows cloth and blinking too. */
   apply(pose: Pose, view: PlayerView, dt: number, camera: THREE.Camera): void {
     const u = this.uniforms, l = this.life;
-    solvePalette(pose, this.build.rest, this.muscles, this.size, u.uBones.value);
+    solvePalette(pose, this.build.rest, this.muscles, this.size, u.uBones.value.image.data as Float32Array);
+    u.uBones.value.needsUpdate = true;
     l.step(pose, view, dt);
     u.uLife.value.x = l.speed;
     u.uLife.value.y = l.clock;
     u.uLife.value.z = l.sweat;
     u.uFlush.value = l.flush;
+    u.uArms.value.z = l.arms.x;
+    u.uArms.value.w = l.arms.y;
     const lead = view.raider ? view.act === 'struggle' ? 1 : 0.5 : 0;
     u.uLead.value += (lead - u.uLead.value) * (1 - Math.exp(-8 * dt));
     const pulse = 0.5 + 0.5 * Math.sin(l.clock * 12);
@@ -198,5 +203,6 @@ export class Athlete {
     this.steam.dispose();
     this.object.customDepthMaterial?.dispose();
     this.label.dispose();
+    this.uniforms.uBones.value.dispose();
   }
 }

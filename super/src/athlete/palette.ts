@@ -1,7 +1,7 @@
 import { BONES } from '../contract.ts';
 import type { Bone, Pose } from '../contract.ts';
 
-export const PALETTE = 63;
+export const PALETTE = 81;
 export const FEATURES = 17;
 const index = (b: Bone): number => BONES.findIndex(([n]) => n === b);
 const PARENT = BONES.map(([, p]) => (p === null ? -1 : index(p)));

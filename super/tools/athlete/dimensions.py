@@ -7,7 +7,7 @@ ATTENTION=dict(upperArmL=(0,-8,-80),upperArmR=(0,8,80)); APART=dict(HANG,upperAr
 SELF=np.abs(L['base_shape'][:,0])<.05
 TWO=lambda q,a:100*np.ptp(q[:,a])
 eye=XR[np.linalg.norm(L['shape_vectors'][45+[i for i,n in enumerate(FE) if n.startswith('eyesClosed')][0]],axis=1)>.15].mean(0)[1]
-thumb=np.asarray(WS)[:,[BI[n+s] for n in('thumb1','thumb2') for s in 'LR']].sum(1)>.2
+thumb=np.asarray(WS)[:,[BI[n+s] for n in('thumb1','thumb2','thumb3') for s in 'LR']].sum(1)>.2
 def dims(b):
     J=B[b]['J']; X=stand(B[b]['X'],WS,b,pose=APART); X=X-[0,X[:,1].min(),0]; J=J*1; g=lambda n:J[BI[n]]; H=X[:,1].max(); S=stand(B[b]['X'],WS,b,pose=ATTENTION); S=S-[0,S[:,1].min(),0]; arm=np.asarray(WS)[:,[BI[n+s] for n in('upperArm','foreArm','hand') for s in 'LR']].sum(1)>.5
     trunk=np.abs(X[:,0])<g('upperArmL')[0]+.01; left=X[:,0]>.002; every=np.ones(len(X),bool); at=lambda y,k=trunk,P=X:ring(P,1,y,k); span=lambda a,z,n=11:np.linspace(a,z,n); d={}

@@ -241,7 +241,7 @@ export function readLod(bin: ArrayBuffer, manifest: Manifest, build: number, lev
 
 /** The captured joint each bone of the palette goes with. */
 export function carriers({ bones, muscles }: Manifest): number[] {
-  const joints: Readonly<Record<string, number>> = J, own = (n: string): number => joints[n.replace(/^(upper|fore)Twist/, '$1Arm').replace(/^(thumb|index|fingers)\d/, 'hand').replace('Twist', '').replace('jaw', 'head')];
+  const joints: Readonly<Record<string, number>> = J, own = (n: string): number => joints[n.replace(/^(upper|fore)Twist/, '$1Arm').replace(/^(thumb|index|fingers|ring|little)\d/, 'hand').replace('Twist', '').replace('jaw', 'head')];
   return bones.map((n, i) => own(i < BONE_COUNT ? n : bones[muscles.wiring[i - BONE_COUNT][0]]));
 }
 

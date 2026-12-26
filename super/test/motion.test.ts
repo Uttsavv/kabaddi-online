@@ -76,7 +76,7 @@ test('changing act does not pop', () => {
 test('strikes touch and holders hold', () => {
   const touch = all((g) => g.touch), grip = all((g) => g.grip);
   assert.ok(touch.length >= 10);
-  assert.ok(percentile(touch, 0.5) < 0.17 && percentile(touch, 0.95) < 0.32, `touch ${touch.map((x) => x.toFixed(2))}`);
+  assert.ok(percentile(touch, 0.5) < 0.17 && percentile(touch, 0.95) < 0.32, `touch ${touch.map((x) => x.toFixed(4))}`);
   assert.ok(percentile(grip, 0.5) < 0.03 && percentile(grip, 0.95) < 0.13, `grip ${percentile(grip, 0.95)}`);
 });
 
@@ -164,6 +164,11 @@ test('real raids: no arm or leg ever bends the wrong way', () => {
 
 test('real raids: a pile is bodies round a body', () => {
   for (const [who, list] of Object.entries(real.pile)) if (list.length > 200) under(who, list, 0.95, 0.155);
+});
+
+test('real raids: heads stay on necks and beaten men stand on their legs', () => {
+  for (const [name, most] of Object.entries({ 'watch side': 8, 'watch forward': 17, 'dejected side': 10, 'dejected forward': 36, 'celebrate side': 13, 'celebrate back': 28, 'move side': 12, 'move back': 32, 'ready back': 32, 'others side': 24 })) under(name, real.neck[name], 0.99, most);
+  under('beaten knee', real.stance['dejected knee'], 0.75, 60);
 });
 
 test('real raids: men who run into each other stay out of each other', () => {

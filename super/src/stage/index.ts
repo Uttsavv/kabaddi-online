@@ -468,7 +468,7 @@ export class Stage {
     uRimDirB.value.set(0.85 * this.split, 0.4, -0.42).normalize();
     uRimA.value.setRGB(1.5, 0.52, 0.12);
     uRimB.value.setRGB(0.16, 0.72, 1.6);
-    uRimStrength.value = 5;
+    uRimStrength.value = 1.2;
     uBounce.value.setRGB(0.30, 0.46, 1.05);
     uFill.value.setRGB(0.26, 0.29, 0.44);
   }

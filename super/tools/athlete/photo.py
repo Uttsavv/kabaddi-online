@@ -42,9 +42,12 @@ class Photo:
     def volume(s,P):
         d=P-C; t=np.interp(np.degrees(np.arctan2(d[...,1],d[...,0])),s.ANG,s.T); e=np.degrees(np.arctan2(d[...,1],np.hypot(d[...,0],d[...,2]))); side=min(s.T[0],s.T[-1]); bk=ss(.0,-.07,d[...,2])
         return t*(1-bk)+bk*(np.minimum(t,.026)*ss(-10,45,e)+min(side,.012)*(1-ss(-10,45,e)))
+    def razor(s,P):
+        """moustache and jaw, where any man's beard would grow"""
+        x,y,z=np.abs(P[...,0]),P[...,1],P[...,2]; return ss(1.556,1.562,y)*ss(.046,.036,x)*np.maximum(ss(1.581,1.575,y),ss(.018,.026,x)),ss(.034,.052,z+.55*np.clip(y-1.585,0,.04))*ss(1.496,1.510,y+.10*np.clip(.10-z,0,.1))
     def allowed(s,P):
         """where this style leaves hair on the face; elsewhere a dark picture is only shade"""
-        x,y,z=np.abs(P[...,0]),P[...,1],P[...,2]; mo=ss(1.556,1.562,y)*ss(.046,.036,x)*np.maximum(ss(1.581,1.575,y),ss(.018,.026,x)); st=s.p['beard']; jaw=ss(.034,.052,z+.55*np.clip(y-1.585,0,.04))*ss(1.496,1.510,y+.10*np.clip(.10-z,0,.1))
+        x,y=np.abs(P[...,0]),P[...,1]; mo,jaw=s.razor(P); st=s.p['beard']
         return mo*(st!='clean') if st in('walrus','chevron','pencil','clean') else np.maximum(mo,jaw*ss(.044,.032,x)*(y<1.565)) if st in('goatee','circle','anchor') else np.maximum(mo,jaw)
     def beard(s,P):
         """0..1 growth on the lower face, read from how dark the picture is there; lips stay clear"""
@@ -57,6 +60,8 @@ class Photo:
         b=s.beard(X)*BEARD.get(s.p['beard'],.0015)
         for _ in range(2): b=.5*b+.5*(A@b)
         return Y+N*b[:,None],np.maximum(t,b)
+# how much of the skin a few days' growth covers where the razor went
+STUBBLE=dict(shadow=.46,pencil=.30,walrus=.34,chevron=.36,goatee=.26,circle=.26,anchor=.26)
 BEARD=dict(full=.0042,round=.0040,boxed=.0026,short=.0025,taper=.0024,goatee=.0026,circle=.0030,anchor=.0028,walrus=.0040,chevron=.0032,pencil=.0012,chinstrap=.0014,shadow=.0010,clean=0)
 def place(p,X):
     """similarity that carries the rest head onto the head of an assembled body"""
