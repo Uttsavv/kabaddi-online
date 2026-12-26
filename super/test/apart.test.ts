@@ -7,7 +7,7 @@ import type { Manifest } from '../src/athlete/kit.ts';
 
 registerHooks({ resolve: (s, context, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, context) });
 const { solvePalette, PALETTE } = await import('../src/athlete/palette.ts');
-const { carriers, girthOf, POSITION_RANGE, readLod, readMuscles } = await import('../src/athlete/kit.ts');
+const { carriers, girthOf, POSITION_RANGE, readLod } = await import('../src/athlete/kit.ts');
 const { ROSTER } = await import('../src/athlete/roster.ts');
 const { alone, HANDS, moment, repertoire } = await import('../src/body/moves.ts');
 const { Body } = await import('../src/motion/body.ts');
@@ -16,7 +16,7 @@ const { Choreographer, loadMotion } = await import('../src/motion/index.ts');
 
 const read = (at: string): ArrayBuffer => { const f = readFileSync(new URL(at, import.meta.url)); return f.buffer.slice(f.byteOffset, f.byteOffset + f.length) as ArrayBuffer; };
 const manifest = JSON.parse(readFileSync(new URL('../assets/athletes/athletes.json', import.meta.url), 'utf8')) as Manifest;
-const bin = read('../assets/athletes/athletes.bin'), db = loadMotion(read('../assets/motion.bin')), muscles = readMuscles(bin, manifest), by = carriers(manifest);
+const bin = read('../assets/athletes/athletes.bin'), db = loadMotion(read('../assets/motion.bin')), by = carriers(manifest);
 const clips = repertoire(read('../src/body/moves.bin'), JSON.parse(readFileSync(new URL('../src/body/moves.json', import.meta.url), 'utf8')) as { clips: [] }, db);
 
 type Region = 'armL' | 'armR' | 'legL' | 'legR' | 'trunk';
@@ -58,7 +58,7 @@ class Man {
   /** The deepest point of any limb, in metres, and which. */
   deepest(pose: Pose): { deep: number; what: string } {
     const { rest, joint, weight, posed, palette } = this;
-    solvePalette(pose, this.skeleton.rest, muscles, this.skeleton.height / manifest.muscles.size, palette);
+    solvePalette(pose, this.skeleton.rest, palette);
     for (let v = 0; v < posed.length / 3; v++) for (let k = 0; k < 3; k++) {
       let s = 0;
       for (let w = 0; w < 4; w++) { const o = joint[v * 4 + w] * 12 + k * 4; s += (weight[v * 4 + w] / 255) * (palette[o] * rest[v * 3] + palette[o + 1] * rest[v * 3 + 1] + palette[o + 2] * rest[v * 3 + 2] + palette[o + 3]); }
@@ -117,7 +117,7 @@ const SETTLE = 8;
 
 test('no arm, hand or leg passes through the body, for any man in any move of the workbench', () => {
   const through: { deep: number; text: string }[] = [], rot = new Float64Array(JOINTS * 4), hips = new Float64Array(3), still = new Float64Array(JOINTS * 3);
-  for (let who = 0; who < ROSTER.length; who++) {
+  for (let who = 0; who < manifest.builds.length; who++) {
     const man = new Man(who), body = new Body(db, man.skeleton);
     const look = (pose: Pose, name: string, at: number): void => { const { deep, what } = man.deepest(pose); if (deep > (what.startsWith('t') && !what.startsWith('thumb') ? SQUEEZE : PRESS)) through.push({ deep, text: `${(deep * 100).toFixed(1)} cm ${ROSTER[who].id} ${name} at ${at}: ${what}` }); };
     for (const c of clips) {
