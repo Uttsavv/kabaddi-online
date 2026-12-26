@@ -364,7 +364,7 @@ if (page == 2) {
 
 /** Span of the slopes in the fold pictures. */
 const FOLD_RANGE = 1.0;
-const FOLD_DEPTH = 0.8;
+const FOLD_DEPTH = 1;
 const NORMAL_CODE = /* glsl */`
 vec3 normal = normalize(vNormal);
 float facing = isCloth ? (gl_FrontFacing || dot(normal, vViewPosition) > 0.0 ? 1.0 : -1.0) : (page == 3 || isHair) && dot(normal, vViewPosition) < 0.0 ? -1.0 : 1.0;
@@ -455,7 +455,7 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
   vec3 bent = vec3(nl);
   if (isSkin) bent = mix(bent, vec3(dot(softNormal, L)), vec3(0.66, 0.32, 0.18));
   vec3 lit = saturate((bent + scatter) / (1.0 + scatter));
-  lit = mix(lit, smoothstep(0.10, 0.46, lit) * (0.5 + 0.5 * lit), 0.65);
+  lit = mix(lit, smoothstep(0.10, 0.46, lit) * (0.5 + 0.5 * lit), isCloth ? 0.0 : 0.65);
   o.directDiffuse += light.color * lit * BRDF_Lambert(material.diffuseContribution);
   float ns = saturate(nl), nv = saturate(dot(N, V)) + 1e-4, nh = saturate(dot(N, H)), vh = saturate(dot(V, H));
   float a = pow2(material.roughness);
