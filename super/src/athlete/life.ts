@@ -5,7 +5,7 @@ import { HEAD, CHEST, HIPS, JOINTS, worldRotations } from './palette.ts';
 
 /** Focus, strain, roar and shock for each act. */
 const FACE: Record<Act, readonly [number, number, number, number]> = {
-  move: [0.28, 0, 0, 0], feint: [0.5, 0.75, 0, 0], strike: [0.35, 0.3, 0.7, 0], dodge: [0.5, 0.35, 0, 0.1], leap: [0.3, 0.6, 0.35, 0],
+  move: [0.5, 0, 0, 0], feint: [0.5, 0.75, 0, 0], strike: [0.35, 0.3, 0.7, 0], dodge: [0.5, 0.35, 0, 0.1], leap: [0.3, 0.6, 0.35, 0],
   struggle: [0.2, 1, 0.2, 0], burst: [0.2, 0.2, 1, 0], windup: [0.7, 0.25, 0, 0], tackle: [0.3, 0.45, 0.6, 0],
   whiff: [0, 0.2, 0, 0.7], hold: [0.35, 0.95, 0, 0], blown: [0, 0.1, 0.1, 1], stagger: [0, 0.35, 0, 0.8], down: [0, 0.7, 0, 0.1], rise: [0.4, 0.45, 0, 0],
   pinned: [0, 0.9, 0.1, 0], awaken: [0.35, 0.2, 1, 0], celebrate: [0.25, 0.3, 0.88, 0], dejected: [0, 0.3, 0, 0], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0], watch: [0.12, 0, 0, 0],
@@ -20,10 +20,10 @@ interface Nature {
   wander: number;
 }
 const NATURE: Record<Temper, Nature> = {
-  locked: { rest: [0.9, 0, 0, 0, 0, 0], joy: [0.5, 0, 0.85, 0, 0, 0], lids: 0.02, blink: 2.2, wander: 0.25 },
-  serious: { rest: [0.5, 0.05, 0, 0, 0, 0], joy: [0.4, 0, 0.6, 0, 0, 0], lids: 0.05, blink: 1.4, wander: 0.5 },
-  loose: { rest: [0.05, 0, 0, 0, 0.45, 0], joy: [0.45, 0.1, 0.5, 0, 0.08, 0.1], lids: 0.2, blink: 1.6, wander: 0.8 },
-  joker: { rest: [0.4, 0, 0, 0, 0.45, 0.1], joy: [0.55, 0, 0.65, 0, 0, 0.12], lids: 0.16, blink: 0.8, wander: 1.5 },
+  locked: { rest: [1, 0.08, 0, 0, 0, 0], joy: [0.5, 0, 0.85, 0, 0, 0], lids: 0.02, blink: 2.2, wander: 0.25 },
+  serious: { rest: [0.92, 0.04, 0, 0, 0, 0], joy: [0.4, 0, 0.6, 0, 0, 0], lids: 0.05, blink: 1.4, wander: 0.5 },
+  loose: { rest: [0.7, 0, 0, 0, 0.35, 0], joy: [0.45, 0.1, 0.5, 0, 0.08, 0.1], lids: 0.2, blink: 1.6, wander: 0.8 },
+  joker: { rest: [0.85, 0, 0, 0, 0.4, 0], joy: [0.55, 0, 0.65, 0, 0, 0.12], lids: 0.16, blink: 0.8, wander: 1.5 },
 };
 const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion();
 const V = new THREE.Vector3();
