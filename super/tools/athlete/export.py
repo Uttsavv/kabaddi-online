@@ -22,7 +22,7 @@ def cover(b):
     """which skin lies under cloth, and that skin drawn in so no bend brings it out"""
     X=sk['pos'][b]; N=sk['nrm'][b]; hit=np.full(len(X),9.); allw=np.zeros(len(X),bool)
     for p in PT:
-        if not p['name'].startswith(('jersey','shorts','tights','knee','elbowp','wrist','sock','shoe')) or p['only'] and b not in p['only']: continue
+        if not p['name'].startswith(('jersey','shorts','tights','knee','elbowp','sleeve','shin','wrist','sock','shoe')) or p['only'] and b not in p['only']: continue
         c=p['pos'][b]; t=BVHTree.FromPolygons([Vector(v) for v in c],p['F'].tolist()); q=((X>c.min(0)-.01)&(X<c.max(0)+.01)).all(1); lim=dict(jersey=.03,shorts=.06).get(p['name'],.02)
         for i in np.where(q)[0]:
             h=t.ray_cast(Vector(X[i]-N[i]*.012),Vector(N[i]),.012+lim)
@@ -43,7 +43,7 @@ def rim(p,f,use):
     """the edge of the cloth turned inward, so hems show thickness"""
     g=np.unique(f,return_inverse=True)[1].reshape(-1,3); k=key(p['pos'][REF][use])[g]; E=np.concatenate([k[:,[q,(q+1)%3]] for q in range(3)]); V=np.concatenate([g[:,[q,(q+1)%3]] for q in range(3)]); _,iv,ct=np.unique(np.sort(E,1),axis=0,return_inverse=True,return_counts=True); return V[ct[iv.ravel()]==1]
 def rimshape(P,N,e,d):
-    a,b=e.T; tg=unit(P[b]-P[a]); o=unit(np.cross(tg,(N[a]+N[b])/2)); ix=np.concatenate([a,b]); on=np.concatenate([o,o]); return np.concatenate([P[ix]+on*.0006,P[ix]-N[ix]*d-on*.001]),np.tile(.8*on-.3*N[ix],(2,1)),np.tile(np.concatenate([tg,tg]),(2,1))
+    a,b=e.T; tg=unit(P[b]-P[a]); o=unit(np.cross(tg,(N[a]+N[b])/2)); ix=np.concatenate([a,b]); on=np.concatenate([o,o]); k=key(P[ix]); s=np.zeros((k.max()+1,3)); np.add.at(s,k,on); on=unit(s[k]); return np.concatenate([P[ix],P[ix]-N[ix]*d-on*.001]),np.tile(.8*on-.3*N[ix],(2,1)),np.tile(np.concatenate([tg,tg]),(2,1))
 def tangent(p,b,f0,f1):
     P,N=p['pos'][b],p['nrm'][b]; t=tangents(P,N,p['uv'],f0); u=tangents(P,N,p['uv'],f1); v=np.c_[unit(np.cross(N,[.31,.2,.93])),np.ones(len(N))]; bad=lambda t:np.linalg.norm(t[:,:3],axis=1)<.5; t=np.where(bad(t)[:,None],u,t); return np.where(bad(t)[:,None],v,t)
 POS={b:[] for b in BUILDN}
@@ -54,7 +54,7 @@ for l in(0,1):
         if f is None: continue
         if i==0: f=f[~DEEP[f].all(1)]
         use,inv=np.unique(f,return_inverse=True); f2=inv.reshape(-1,3); cloth=p['name'] in('jersey','shorts'); e=rim(p,f,use) if cloth else None; m=0 if e is None else len(e); ix=None if e is None else np.tile(np.concatenate([e[:,0],e[:,1]]),2); ex=lambda a:a if ix is None else np.concatenate([a,a[ix]])
-        W=(WSK if i==0 else p['W'])[use]; page=p['vpage'][use] if 'vpage' in p else np.full(len(use),p['page']); lips=np.full(len(use),255) if p['kind']==4 else 255*ss(.0065,.0015,np.linalg.norm(p['pos'][REF][use][:,None]-B[REF]['X'][D['H']['mouth']][None],axis=2).min(1)) if i==0 else 255*p['under'][use] if 'under' in p else np.zeros(len(use))
+        W=(WSK if i==0 else p['W'])[use]; page=p['vpage'][use] if 'vpage' in p else np.full(len(use),p['page']); lips=np.full(len(use),255) if p['kind']==4 else 255*np.maximum(p['under'][use],ss(.0065,.0015,np.linalg.norm(p['pos'][REF][use][:,None]-B[REF]['X'][D['H']['mouth']][None],axis=2).min(1))) if i==0 else 255*p['under'][use] if 'under' in p else np.zeros(len(use))
         for b in BUILDN:
             P=(CV[b][0] if i==0 else p['pos'][b])[use]; N=unit(p['nrm'][b][use]); T=tangent(p,b,LOD[0][i],LOD[1][i])[use]
             if b==REF: sg=T[:,3]
@@ -72,7 +72,7 @@ for l in(0,1):
     for b in BUILDN:
         P,N,T=G[b]; h=HR[b,l]; nh=len(h['V']); src=cKDTree(P[:nm]).query(h['V'])[1] if nh else np.zeros(0,int)
         POS[b].append(dict(position=put(i16(P)),frame=put(np.c_[octa(N),octa(T)]),hair=dict(vertices=nh,triangles=len(h['F']),position=put(i16(h['V'])),frame=put(np.c_[octa(h['n']),octa(h['t'])] if nh else np.zeros((0,4),'i1')),uv=put(np.round(h['uv']*65535).astype('<u2')),source=put(src.astype('<u2')),flex=put(np.round(h['flex']*100).astype('u1')),cut=put(np.round(np.clip(h['thr'],0,1)*250).astype('u1')),index=put(h['F'].astype('<u2')))))
-EYE=dict(kiran=[.072,.036,.020],rohit=[.075,.038,.021],harsh=[.066,.034,.020])
+HAIR=dict(kiran=[.085,.055,.040],rohit=[.072,.050,.040],lakshay=[.060,.046,.042],aman=[.078,.052,.038],tej=[.046,.041,.046]); EYE=dict(kiran=[.072,.036,.020],rohit=[.075,.038,.021],harsh=[.066,.034,.020])
 for b in BUILDN:
     J=B[b]['J'].copy(); r=BY[b]
     for S in 'LR':
@@ -80,7 +80,7 @@ for b in BUILDN:
     lp=D['H']['eyeL']; P=B[b]['X'][lp]; mv=D['parts'][[p['name'] for p in PT].index('lidL')]['morph'][0][:len(lp)]*B[b]['k']; mid=np.abs(P[:,0]-P[:,0].mean())<.006; up=P[:,1]>P[:,1].mean(); gap=P[mid&up,1].mean()-P[mid&~up,1].mean(); close=mv[mid&~up,1].mean()-mv[mid&up,1].mean()
     g=lambda n:float(J[BI[n],1]); T=g('neck')-g('hips'); s=r['height']/1.83
     h=HR[b,0]['V']; Z=B[b]['J'][BI['head'],2]-.06*r['height']/1.83; h=h[(h[:,2]<Z)&(np.abs(h[:,0])<.05)] if len(h) else h
-    meta['builds'].append(dict(name=b,nape=round(float(h[:,1].min()),4) if len(h) else 0,height=r['height'],scale=round(float(B[b]['k']),5),blink=round(float(np.clip(gap/close*1.16,.7,1.7)),3),rest=[round(float(x),5) for x in J.ravel()],label=[round(v,4) for v in(g('hips')+T*.600,.400*s,g('upperArmL')-.098*s,.190*s)],shorts=[round(v,4) for v in(-.112*s,g('thighL')-.103*s,.087*s)],curl=float(r['cut'] in('curls','wave')),eyes=[[round(float(v),5) for v in D['eyeC'][b][q][0]] for q in 'LR'],tint=[round(float(v),4) for v in np.array(r['tone'])/TONE],hair=[.054,.045,.047],band=lin(r["band"]),iris=EYE.get(b,[.050,.026,.016]),shoe=lin(r['shoe']),lids=.04,lods=POS[b])); print(b,'blink',meta['builds'][-1]['blink'],'gap mm',round(1000*gap,1),'close',round(1000*close,1))
+    meta['builds'].append(dict(name=b,nape=round(float(h[:,1].min()),4) if len(h) else 0,height=r['height'],scale=round(float(B[b]['k']),5),blink=round(float(np.clip(gap/close*1.16,.7,1.7)),3),rest=[round(float(x),5) for x in J.ravel()],label=[round(v,4) for v in(g('hips')+T*.622,.400*s,g('upperArmL')-.098*s,.190*s)],shorts=[round(v,4) for v in(-.112*s,g('thighL')-.103*s,.087*s)],curl=float(r['cut'] in('curls','wave')),eyes=[[round(float(v),5) for v in D['eyeC'][b][q][0]] for q in 'LR'],tint=[round(float(v),4) for v in np.array(r['tone'])/TONE],hair=HAIR.get(b,[.054,.045,.047]),band=lin(r["band"]),iris=EYE.get(b,[.050,.026,.016]),shoe=lin(r['shoe']),lids=.04,lods=POS[b])); print(b,'blink',meta['builds'][-1]['blink'],'gap mm',round(1000*gap,1),'close',round(1000*close,1))
 from fontTools.ttLib import TTFont; from PIL import ImageDraw,ImageFont
 FT=O+'archivo.ttf'; f=TTFont(REPO+'/node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'); f.flavor=None; f.save(FT)
 CH='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-. '; cw,ch=96,112; ft=ImageFont.truetype(FT,104); ft.set_variation_by_axes([850,88] if ft.get_variation_axes()[0]['name'] in(b'Weight','Weight') else [88,850])

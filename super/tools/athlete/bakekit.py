@@ -24,43 +24,35 @@ if __name__=='__main__':
     # -------------------------------------------------- kit
     o=comp(['jersey','shorts']); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; jer=idd==0; fr=N[...,2]>0; ax=np.abs(x); aa=lambda d,w=.0009:np.clip(.5+d/(2*w),0,1); mix=lambda c,k,q:c*(1-k[...,None])+np.asarray(q)*k[...,None]
     crease_=np.clip((~jer)*ss(.060,.030,ax)*ss(thigh[1]+.02,thigh[1]-.02,y)+jer*ss(.07,.03,np.linalg.norm(np.stack([ax-.185,(y-arm[1]+.075),z*.5],2),axis=2)),0,1); o['ao']=np.maximum(o['ao'],.45*crease_+.55*jer+.86*(~jer)); o['ts']*=(1-.8*crease_)[...,None]; o['cv']*=(1-crease_)*np.where(jer,1,.4)
-    fold=np.exp(np.clip(o['cv']/2.5e-4,-1.5,1.5)*np.where(jer,.13,.10))*np.where(jer,1,.70+.30*o['ao']); bias=fbm(P,9,3,3); seam=np.where(jer,np.abs(z-.03)+(ax<.1)*9,np.abs(z+.012)+(ax<.05)*9)
-    def shield(cx,cy,h):
-        """crest: a shield with a pale rim and two chevrons"""
-        u,v=(x-cx)/h,(y-cy)/h; w=.40*np.clip(1-np.clip(-v-.12,0,1)**1.5*3.2,0,1); d=np.minimum(w-np.abs(u),np.minimum(.5-v+.10*np.abs(u),v+.52))*h; k=(z>0); ch=np.zeros_like(x)
-        for q in(.10,-.14): ch=np.maximum(ch,aa((.055-np.abs(v-q-.28*np.abs(u)+.03))*h)*aa((.27-np.abs(u))*h))
-        return aa(d)*k,aa(d-.0032)*k,ch*k
-    yt,yb=neck[1]+.004,arm[1]-.085; t=np.clip((yt-y)/(yt-yb),0,1); rag=aa(.0015-np.abs(ax-(.072+.086*t**.75))*.85)*(y>yb)*(y<yt-.004)*jer
-    INK=np.array([.016,.018,.026]); PALE=np.array([.76,.75,.72])
-    SPONSOR=dict(ember='VAYUKA',volt='DHRUVA'); SLEEVE=dict(ember=np.array([.020,.019,.024]),volt=np.array([.012,.030,.115]))
-    def words(text,cx,cy,cap,sleeve_=False):
-        """printed lettering, `cap` metres tall, across the chest or round the outside of the sleeves"""
-        from fontTools.ttLib import TTFont; from PIL import ImageDraw,ImageFont
-        ft=TTFont(REPO+'/node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'); ft.flavor=None; ft.save(O+'archivo.ttf'); face=ImageFont.truetype(O+'archivo.ttf',256); face.set_variation_by_axes([850,112])
-        l,t_,r_,b_=face.getbbox(text,anchor='ls'); im=Image.new('L',(r_-l+16,b_-t_+16)); ImageDraw.Draw(im).text((8-l,8-t_),text,font=face,fill=255,anchor='ls'); a=np.asarray(im)/255.; k=(b_-t_)/cap
-        u,v=((z-.0)*np.sign(-x),y-arm[1]-.045) if sleeve_ else (x-cx,y-cy); near=(np.abs(ax-cx)<.03) if sleeve_ else True
-        if sleeve_: u,v=(z-j('foreArmL')[2])*-np.sign(x),(cx-ax)
-        from scipy.ndimage import map_coordinates
-        return map_coordinates(gaussian_filter(a,2),[a.shape[0]/2-v*k,a.shape[1]/2+u*k],order=1,cval=0)*near*(1 if not sleeve_ else (N[...,1]>-.2))
-    for team,(main,trim,sh,line,ac) in dict(ember=((.86,.215,.030),INK,INK*1.15,INK,(.90,.22,.03)),volt=((.040,.19,.66),PALE,PALE,PALE,(.05,.21,.70))).items():
-        main,ac=np.array(main),np.array(ac); ember=team=='ember'
-        tone=.028*np.sign(np.sin((y+.55*ax)*2*np.pi/.030))*ss(arm[1]-.02,arm[1]-.12,y)*ss(hem,hem+.05,y); col=main*np.exp(tone)[...,None]*np.ones((S,S,1))
-        panel=ss(.0,.03,.055+.10*(y-1.1)-np.abs(z-.03))*ss(.10,.13,ax)*ss(arm[1]-.07,arm[1]-.10,y); col=mix(col,panel*.55,main*.50)
-        shard=np.zeros_like(x) # the printed pattern: blades that climb from the hem and thin out toward the chest
-        for q,(sl,st,w_) in enumerate(((.62,.071,.020),(-.55,.083,.017),(1.3,.109,.013))): shard=np.maximum(shard,aa(w_*np.clip((arm[1]-.10-y)/(arm[1]-.10-hem),0,1)-np.abs((x+sl*y+.017*q)%st-st/2),.0012)*(.55+.2*q))
-        col=mix(col,shard*.14*(1-panel),main*.42)
-        sleeve=aa(ax-(.072+.086*t**.75),.0012)*(y>yb-.03)*jer; sleeve=np.maximum(sleeve,(ax>arm[0]+.01)*jer); col=mix(col,sleeve,SLEEVE[team]); col=mix(col,rag,PALE if not ember else np.array([.95,.45,.05]))
-        for q,w_ in((.088,.0045),(.100,.0020)): col=mix(col,aa(w_-np.abs(ax-arm[0]-q))*jer,np.array([.95,.40,.04]) if ember else PALE)
-        col=mix(col,words(SPONSOR[team],0,arm[1]-.232,.032)*jer*fr,PALE); col=mix(col,words(SPONSOR[team],arm[0]+.055,0,.011,sleeve_=True)*jer,PALE)
-        cuff=(ax>arm[0]+.05)*jer; col=mix(col,cuff*aa(.0125-hd),trim); col=mix(col,cuff*aa(.0016-np.abs(hd-.0090)),PALE if ember else main); col=mix(col,(ax<arm[0]+.02)*(y<hem+.08)*jer*aa(.0012-np.abs(hd-.016)),main*.55); collar=(ax<.12)*(y>arm[1]-.07)*jer; col=mix(col,collar*aa(.0130-hd),trim); col=mix(col,collar*aa(.0016-np.abs(hd-.0095)),PALE if ember else main)
-        cy=arm[1]-.032; r_,i_,c_=shield(.078,cy,.052); col=mix(col,r_*jer,PALE); col=mix(col,i_*jer,INK); col=mix(col,i_*c_*jer,ac*1.05)
+    fold=np.exp(np.clip(o['cv']/2.5e-4,-1.5,1.5)*np.where(jer,.17,.14))*np.where(jer,1,.70+.30*o['ao']); bias=fbm(P,9,3,3); seam=np.where(jer,np.abs(z-.03)+(ax<.1)*9,np.abs(z+.012)+(ax<.05)*9)
+    INK=np.array([.016,.018,.026]); PALE=np.array([.76,.75,.72]); TAU=2*np.pi
+    round_=np.arctan2(x,z-.01)/TAU+.5; rough_=fbm(P,130,3,8)
+    def teeth(n,seed,least=.35,lean=.0):
+        """a ragged saw round the trunk: `n` teeth, each of its own height, 0 at the notches and 1 at the tallest tip"""
+        t=round_*n+lean*(y-hem)/.1; i=np.floor(t).astype(int)%n; f=t-np.floor(t); tall=least+(1-least)*np.random.default_rng(seed).random(n); knee=.35+.3*np.random.default_rng(seed+1).random(n); k=knee[i]
+        return np.where(f<k,f/k,(1-f)/(1-k))*tall[i]
+    slash=np.zeros_like(x) # three claw marks on the heart
+    for q in range(3): u,v=x-.070-.0145*q-.30*(y-arm[1]+.075),y-arm[1]+.075; slash=np.maximum(slash,aa(.0046*np.sqrt(np.clip(1-(v/.019)**2,0,1))-np.abs(u))*(np.abs(v)<.019)*(z>0))
+    WORN=np.clip(.5+.5*fbm(P,55,4,11)+.35*fbm(P,260,2,5),0,1) # where the print has rubbed off
+    for team in('ember','volt'):
+        ember=team=='ember'; main,deep,dark,line,ac=(np.array(c) for c in(((.80,.175,.018),(.50,.055,.008),(.014,.013,.017),(.92,.50,.045),(.86,.17,.018)) if ember else ((.020,.40,.60),(.012,.17,.42),(.010,.020,.085),(.62,.78,.82),(.02,.50,.72))))
+        fall_=ss(arm[1]-.05,hem+.05,y)[...,None]; col=(main*(1-.62*fall_)+deep*.62*fall_)*np.ones((S,S,1))
+        if ember: edge=hem+.095+.215*teeth(9,3,.35,.10); second=hem+.030+.120*teeth(17,8,.25,-.12)
+        else: edge=hem+.185+.115*teeth(8,5,.55); second=hem+.055+.045*teeth(12,9,.85)
+        edge=edge-.040*ss(.02,-.05,z); d=edge-y+.0025*rough_; col=mix(col,aa(d+.0052,.0010),line); col=mix(col,aa(d,.0010),dark)
+        if ember: col=mix(col,aa(second-y,.0010)*.85,deep*.32)
+        else: col=mix(col,aa(.0032-np.abs(second-y),.0009),ac); col=mix(col,aa(.0022-np.abs(edge-.024-y),.0009),line)
+        flank=aa(.040+.034*ss(arm[1]-.10,hem+.12,y)-np.abs(z-.01),.0012)*(ax>.09)*(y<arm[1]-.075); rim_=aa(.046+.034*ss(arm[1]-.10,hem+.12,y)-np.abs(z-.01),.0012)*(ax>.09)*(y<arm[1]-.075); col=mix(col,rim_,line); col=mix(col,flank,dark)
+        col=mix(col,slash*(.80+.20*ss(.20,.35,WORN)),dark if ember else PALE)
+        open_=jer*(y>arm[1]-.16); col=mix(col,open_*aa(.0150-hd),line); col=mix(col,open_*aa(.0118-hd),dark); col=mix(col,(1-open_)*jer*aa(.0016-np.abs(hd-.013)),line)
         # shorts
-        cs=np.asarray(sh)*np.ones((S,S,1)); zz=z+.012
-        for q in(-.0085,.0085): cs=mix(cs,aa(.0040-np.abs(zz-q))*(ax>.10),ac)
-        cs=mix(cs,aa(.0095-hd,.0020)*(y<thigh[1]),ac);
-        r_,i_,c_=shield(.112,thigh[1]-.125,.044); cs=mix(cs,r_,PALE if ember else INK); cs=mix(cs,i_,INK); cs=mix(cs,i_*c_,ac*1.05)
-        col=np.where(jer[...,None],col,cs)*np.exp(.012*bias)[...,None]*fold[...,None]; save('kit_'+team+'_col',srgb(fill(col,o['m'])))
+        cs=dark*np.ones((S,S,1)); round_leg=np.abs(np.arctan2(z+.012,ax-thigh[0]-.004)); saw=np.abs(((y-LEG)*13+.25)%1*2-1); blade=(.62+.34*np.clip((LEG+.16-y)/.26,0,1)+.36*saw-round_leg)*.085; cs=mix(cs,aa(blade+.0048,.0010),line); cs=mix(cs,aa(blade,.0010),main*.92)
+        low=(y<LEG-.030)*ss(.020,.034,ax); cs=mix(cs,aa(.0125-hd)*low,line); cs=mix(cs,aa(.0092-hd)*low,ac*.8)
+        col=np.where(jer[...,None],col,cs); grey=(col*[.3,.55,.15]).sum(2,keepdims=True); fade=.16*np.clip(np.clip(o['cv']/2.5e-4,0,1.5)+.8*ss(.55,.8,WORN),0,1.4)[...,None]; col=col*(1-fade)+(.55*col+.45*grey+.10*line)*fade
+        col=col*np.exp(.05*bias+.05*rough_)[...,None]*fold[...,None]; save('kit_'+team+'_col',srgb(fill(col,o['m'])))
     bump=-.0008*np.exp(-(seam/.0016)**2)-.0006*np.exp(-((hd-.0125)/.0012)**2)+.0006*(hd<.012)+.00007*fbm(P,240,2,6)
+    Q=P@np.array([[.94,.34,0],[-.34,.94,0],[0,0,1]])+.018*np.stack([fbm(P,16,2,q) for q in(61,62,63)],-1); ridge=lambda f,seed,s:(1-np.minimum(1,np.abs(fbm(Q*s,f,2,seed))*2.6))**1.6 # crumples: sharp crests that wander, longer across than up
+    lax=np.where(jer,.35+.65*ss(arm[1]-.08,hem+.10,y),.9); bump=bump+lax*(.0085*ridge(8,71,np.array([.7,1.8,.7]))+.0044*ridge(17,72,np.array([.8,1.5,.8]))+.0010*ridge(38,73,np.ones(3)))
     pack(o,None,.80+.05*fbm(P,30,2,2),0*bump,'kit',bump)
     # -------------------------------------------------- how the slopes change in each pose, two poses to a picture
     ch=[np.full((S,S),.5) for _ in range(8)]
@@ -72,11 +64,11 @@ if __name__=='__main__':
     ch=[fill(c,o['m']) for c in ch]
     for q,nm in enumerate('ab'): save('folds_'+nm,np.dstack(ch[4*q:4*q+3])); save('folds_'+nm+'m',np.dstack([ch[4*q+3]]*3))
     # -------------------------------------------------- gear
-    names=['kneepadL','elbowpadL','wristL','sockL','shoeL','tightsL']; o=comp(names); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; col=np.full((S,S,3),.02); mask=np.zeros((S,S)); rough=np.full((S,S),.7); bump=np.zeros((S,S)); aa=lambda d,w=.0008:np.clip(.5+d/(2*w),0,1)
+    names=['kneepadL','elbowpadL','wristL','sockL','shoeL','tightsL','sleeveL','shinL']; o=comp(names); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; col=np.full((S,S,3),.02); mask=np.zeros((S,S)); rough=np.full((S,S),.7); bump=np.zeros((S,S)); aa=lambda d,w=.0008:np.clip(.5+d/(2*w),0,1)
     knit=lambda t:.00016*np.sin(t*2*np.pi/.0021)
-    SLATE=np.array([.066,.074,.098]); heather=np.exp(.16*fbm(P*[1,.25,1],260,2,12))[...,None]
-    k=idd==0; at_=y-j('calfL')[1]; f=ss(.0,.55,N[...,2])*ss(.062,.048,np.abs(at_)); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0011*f-.0007*ring,bump); col=np.where(k[...,None],SLATE*heather**.5*(1+.08*f-.26*ring)[...,None],col); rib=aa(.010-hd); col=np.where(k[...,None],col*(1-.25*rib)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
-    k=idd==1; f=ss(.0,.55,-N[...,2])*ss(.058,.044,np.abs(x-j('foreArmL')[0])); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0010*f-.0006*ring+knit(x)*1.5,bump); col=np.where(k[...,None],SLATE*heather*(1-.20*f-.18*ring)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
+    SLATE=np.array([.026,.027,.034]); heather=np.exp(.16*fbm(P*[1,.25,1],260,2,12))[...,None]
+    k=idd==0; at_=y-j('calfL')[1]; f=ss(.0,.55,N[...,2])*ss(.062,.048,np.abs(at_)); ring=np.exp(-((f-.5)/.16)**2); quilt=np.abs(np.sin(at_*np.pi/.017))**.5*ss(.02,.3,f); bump=np.where(k,.0011*f-.0007*ring+.0022*quilt,bump); col=np.where(k[...,None],SLATE*heather**.5*((1+.08*f-.26*ring)*(1-.5*f*(1-quilt)))[...,None],col); rib=aa(.010-hd); col=np.where(k[...,None],col*(1-.25*rib)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
+    k=idd==1; f=ss(.0,.55,-N[...,2])*ss(.058,.044,np.abs(x-j('foreArmL')[0])); ring=np.exp(-((f-.5)/.16)**2); quilt=np.abs(np.sin((x-j('foreArmL')[0])*np.pi/.017))**.5*ss(.02,.3,f); bump=np.where(k,.0010*f-.0006*ring+knit(x)*1.5+.0022*quilt,bump); col=np.where(k[...,None],SLATE*heather*((1-.20*f-.18*ring)*(1-.5*f*(1-quilt)))[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
     k=idd==2; w=(x-(j('handL')[0]-.052)); bump=np.where(k,knit(w)*2.4,bump); col=np.where(k[...,None],np.array([.66,.66,.64]),col); col=mix(col,k*aa(.0030-np.abs(w-.014)),INK); rough=np.where(k,.85,rough)
     k=idd==3; sk=j('footL')[1]+.150; bump=np.where(k,knit(np.arctan2(x-j('footL')[0],z)*.035)*2.0+.0009*(y>sk-.022),bump); ring=aa(.0085-np.abs(y-sk+.010))+aa(.004-np.abs(y-sk+.033)); col=np.where(k[...,None],np.array([.66,.66,.65]),col)
     mask=np.where(k,0*ring,mask); rough=np.where(k,.86,rough)
@@ -86,6 +78,10 @@ if __name__=='__main__':
     c=mix(c,ss(.4,.6,o['par'][...,1]),np.array([.72,.72,.70]))
     col=np.where(k[...,None],c*(.35+.65*orm[...,:1]),col); mask=np.where(k,knit_,mask); rough=np.where(k,np.clip(orm[...,1],.35,.95),rough); bump=np.where(k,0,bump); lie=(at('normal')[...,:2]*2-1)*(1-ss(.4,.6,o['par'][...,:1])); o['ts']=np.where(k[...,None],np.clip(o['ts']+lie,-.9,.9),o['ts'])
     k=idd==5; col=np.where(k[...,None],INK*1.1,col); mask=np.where(k,0,mask); rough=np.where(k,.58,rough); bump=np.where(k,.00018*np.sin(y*2*np.pi/.0032)-.0006*np.exp(-((hd-.008)/.001)**2),bump)
+    for q,(u,v,hub) in {6:(x-j('foreArmL')[0],z-j('foreArmL')[2],.095),7:(y-j('calfL')[1]+.20,x-j('calfL')[0],0.)}.items():
+        k=idd==q; claws=np.zeros_like(x)
+        for n_ in range(3): s_=v-(n_-1)*.0125-.25*(u-hub); claws=np.maximum(claws,aa(.0034*np.sqrt(np.clip(1-((u-hub)/.034)**2,0,1))-np.abs(s_))*(np.abs(u-hub)<.034)*((N[...,1] if q==6 else N[...,2])>.1))
+        col=np.where(k[...,None],SLATE*heather,col); bump=np.where(k,knit(u)*1.6+.0009*(hd<.012),bump); mask=np.where(k,np.maximum(aa(.0016-np.abs(hd-.0135)),claws),mask); rough=np.where(k,.80,rough)
     col=col*(.55+.45*np.where(idd==3,np.maximum(o['ao'],.85),o['ao']))[...,None]*np.exp(.05*fbm(P,40,3,4))[...,None]
     yy,xx=np.mgrid[0:S,0:S]/S; R=D['rects']
     m=np.zeros((S,S),bool)

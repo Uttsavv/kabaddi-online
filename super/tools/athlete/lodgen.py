@@ -4,8 +4,8 @@ import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from geo import *; from shoes import PIECES; import pickle,json,subprocess,os
 O=LAB+'/out/'; W=O+'lod/'; os.makedirs(W,exist_ok=True)
 D=pickle.load(open(O+'parts.pkl','rb')); parts=D['parts']; J=load_builds()[REF]['J']
-T={'jersey':(4350,860),'shorts':(1700,380),'kneepad':(210,140),'elbowpad':(200,110),'wrist':(120,36),'sock':(220,60),'tights':(330,110),'eye':(140,60),'lid':(66,30),'lash':(54,16),'mouth':(190,40),'teeth':(56,28)}
-SK={'head':(5200,1250),'neck':(520,170),'arms':(2000,460),'hands':(2100,400),'legs':(1300,300)}
+T={'jersey':(3550,780),'shorts':(1580,380),'kneepad':(210,140),'elbowpad':(200,110),'wrist':(120,36),'sleeve':(480,110),'shin':(240,60),'sock':(220,60),'tights':(330,110),'eye':(140,60),'lid':(66,30),'lash':(54,16),'mouth':(190,40),'teeth':(56,28)}
+SK={'head':(5200,1250),'neck':(520,170),'arms':(2290,440),'hands':(2000,400),'legs':(1450,290)}
 jobs=[];meta=[]
 def job(n,p,F,targets,wn=.35,scale=1.,lock=None,flags=('LockBorder',),wt=None):
     A=np.concatenate([p['pos'][REF],p['pos']['imran'],p['pos']['kiran']],1); P=p['pos'][REF]
@@ -26,7 +26,7 @@ for i,p in enumerate(parts):
     elif 'piece' in p:
         for q in np.unique(p['piece']): job(p['name']+q,p,p['F'][p['piece']==q],PIECES[q.rstrip('0123456789')],wn=.02,flags=()); meta.append((i,p['name']+q))
     else:
-        k=[q for q in T if p['name'].startswith(q)][0]; job(p['name'],p,p['F'],T[k],wn=.012 if k in('jersey','shorts') else .02,flags=() if k in('jersey','shorts','kneepad','elbowpad','wrist','sock','tights') else ('LockBorder',) if k in('lid',) else ()); meta.append((i,p['name']))
+        k=[q for q in T if p['name'].startswith(q)][0]; job(p['name'],p,p['F'],T[k],wn=.012 if k in('jersey','shorts') else .02,flags=() if k in('jersey','shorts','kneepad','elbowpad','sleeve','shin','wrist','sock','tights') else ('LockBorder',) if k in('lid',) else ()); meta.append((i,p['name']))
 json.dump(jobs,open(W+'jobs.json','w')); print(subprocess.run(['node',__file__.rsplit('/',1)[0]+'/lod.mjs',W],capture_output=True,text=True,check=True).stdout)
 L=[{},{}]
 for k in(0,1):

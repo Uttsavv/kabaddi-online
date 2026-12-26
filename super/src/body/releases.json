@@ -10,5 +10,6 @@
   { "id": "scan7", "name": "New neck, torso and hands", "girdle": true, "ref": "6a54bbb" },
   { "id": "scan8", "name": "Flat back, leaner body", "girdle": true, "ref": "abf0dd5" },
   { "id": "scan9", "name": "Match kit, planted feet", "girdle": true, "ref": "b832334" },
-  { "id": "first", "name": "First players, today's movement", "girdle": true }
+  { "id": "first", "name": "First players, 14 heads", "girdle": true, "ref": "93a8b40" },
+  { "id": "next", "name": "New players, in the making", "girdle": true }
 ]

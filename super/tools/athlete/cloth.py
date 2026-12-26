@@ -69,6 +69,6 @@ if __name__=='__main__':
     man=lambda path:dict(man=(carried(Xb,Wb,path[0]),Fb,[carried(Xb,Wb,p) for p in path]))
     S1=simulate('shorts',S,Qs,cut(S,Fs,.004+.024*ss(TOP-.05,LEG,rs[:,1])*ss(.0,.05,np.abs(rs[:,0]))),Ws,1.*(rs[:,1]>TOP-.022),man,STIFF[0],pose); print('shorts',time.time()-t0,flush=True)
     shown=follow(S,S1,Ws,pose); both=lambda path:dict(man(path),shorts=(shown[0],Fs,shown))
-    ax=np.abs(rj[:,0]); loose=.002+(.009*ss(j('upperArmL')[1]-.05,j('upperArmL')[1]-.16,rj[:,1])+.004*ss(j('chest')[1],HEM,rj[:,1]))*ss(.24,.16,ax)+.010*ss(.21,.29,ax)
+    ax=np.abs(rj[:,0]); loose=.002+(.012*ss(j('upperArmL')[1]-.05,j('upperArmL')[1]-.16,rj[:,1])+.007*ss(j('chest')[1],HEM,rj[:,1]))*ss(.24,.16,ax)+.010*ss(.21,.29,ax)
     J1=simulate('jersey',J,Qj,cut(J,Fj,loose),Wj,.12*ss(.19,.24,ax)*(pose=='reach'),both,STIFF[1],pose); print('jersey',time.time()-t0,flush=True)
     np.savez(O+f"cloth_{pose}{os.environ.get('TAG','')}.npz",shorts=S1,jersey=J1,Fs=Fs,Fj=Fj,S=S,J=J,Xb=carried(Xb,Wb,MOVES[pose]),Fb=Fb)

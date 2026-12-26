@@ -89,12 +89,12 @@ def body(b):
     near=lambda n,r:np.exp(-((np.abs(P[...,0])-J_[BI[n+'L']][0])/r)**2-((P[...,2]-J_[BI[n+'L']][2])/.011)**4)*ss(.2,.7,nhi[...,1])
     creased=sum(near(n+q,.0075 if q<'3' else .005)*np.cos((np.abs(P[...,0])-J_[BI[n+q+'L']][0])*2*np.pi/.0048) for n in FINGERS for q in '123')*m
     hw=interp(W_[:,[BI[n] for s in 'LR' for n in HAND[s]]].sum(1),f,tri,bar); form=handform(P,nhi,hw,J_,W_,X)*m
-    gx,gy=grad_normal(gaussian_filter(fill(vh*.00045+.0001*creased+form+fbm(P,420,2,31)*.00007,m),.7),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]; red=np.zeros((S,S)); rough=.59+.05*fbm(P,40,3,40)
+    gx,gy=grad_normal(gaussian_filter(fill(vh*.0010+.0001*creased+form+fbm(P,420,2,31)*.00007,m),.7),fill(P,m),m); N=nhi+th*gx[...,None]+bh*gy[...,None]; red=np.zeros((S,S)); rough=.59+.05*fbm(P,40,3,40)
     palm=ss(.25,.75,-nhi[...,1])*ss(.4,.9,hw); kn=np.zeros((S,S))
     for n in('foreArmL','foreArmR'): kn+=np.exp(-(np.linalg.norm(P-(J_[BI[n]]+[0,0,-.045]),axis=2)/.03)**2)
     for n in FINGERS: kn+=.7*(near(n+'1',.008)+near(n+'2',.008))*ss(.4,.9,hw)
     red+=kn*.08; c=skinbase(P,nhi,np.where(hw>.4,ao_,1),cv_*1.25,red); c=c*(1-.06*np.clip(kn,0,1))[...,None]; c=c*(1-palm[...,None])+palm[...,None]*np.array([.52,.27,.18])*np.exp(.1*fbm(P,120,2,3))[...,None]
-    c=c*(1-vw[...,None]*np.array([.16,.10,.04])*.4)*np.exp(np.clip(form/.0008,-1.2,.7)*.16)[...,None]
+    c=c*(1-vw[...,None]*np.array([.16,.10,.04])*.7)*np.exp(np.clip(form/.0008,-1.2,.7)*.16)[...,None]
     # body hair, drawn along the limbs
     r=np.random.default_rng(3); im=Image.new('L',(2*S,2*S),0); dr=ImageDraw.Draw(im); rr,cc=np.where(m); sel=r.choice(len(rr),15000); gxP=np.gradient(P,axis=1); gyP=np.gradient(P,axis=0)
     for s_ in sel:
