@@ -159,3 +159,24 @@ test('secondary motion stays finite and bounded through teleports and stopped ti
   }
   assert.ok(life.sweat > 0.5);
 });
+
+test('eyes stay open enough to read, with the pupil clear of both lids, whatever he does and however his head tips', () => {
+  const acts = ['celebrate', 'dejected', 'move', 'ready', 'bench', 'struggle', 'burst', 'strike', 'blown'] as const, rot = new Float32Array(BONE_COUNT * 4);
+  for (const { rest, blink } of manifest.builds) for (const temper of ['locked', 'serious', 'loose', 'joker'] as const) for (const act of acts) for (const tip of [-0.7, 0, 0.5]) {
+    const pose = bind(rest), life = new Life(3, 0.04, temper, blink);
+    rot.set(pose.rot);
+    rot.set([Math.sin(tip / 2), 0, 0, Math.cos(tip / 2)], manifest.bones.indexOf('head') * 4);
+    pose.rot.set(rot);
+    solve(pose);
+    life.gazing = true;
+    life.target.set(3, 1, 4);
+    for (let i = 0; i < 90; i++) {
+      life.step(pose, { act, raider: false, stamina: 0.6, intent: 0, charge: 0, dirX: 0, dirZ: 1 } as PlayerView, 1 / 30);
+      if (i < 20 || life.closing) continue;
+      const { x: low, y: high } = life.slit, y = Math.sin(life.gaze.y), where = `${act} ${temper} ${tip}`;
+      assert.ok((high - low) * 13 > (act === 'dejected' ? 4.4 : 5), `${where}: ${((high - low) * 13).toFixed(1)} mm open`);
+      assert.ok(y - low > 0.1 && high - y > 0.1, `${where}: pupil at ${y.toFixed(2)} between ${low.toFixed(2)} and ${high.toFixed(2)}`);
+      assert.ok(life.face[0] >= -0.6 && life.face[0] <= 1);
+    }
+  }
+});
