@@ -121,10 +121,11 @@ export class Athlete {
     this.object.castShadow = this.object.receiveShadow = true;
     this.object.frustumCulled = false;
     this.object.matrixAutoUpdate = false;
-    this.life = new Life(spec.number * 131 + spec.man * 17 + spec.team * 7 + 1, info.lids, spec.temper);
+    this.life = new Life(spec.number * 131 + spec.man * 17 + spec.team * 7 + 1, info.lids, spec.temper, info.blink);
     this.uniforms.uLife.value.w = spec.number * 0.37;
     this.uniforms.uFace.value = this.life.face;
     this.uniforms.uGaze.value = this.life.gaze;
+    this.uniforms.uSlit.value = this.life.slit;
     this.uniforms.uHairSway.value = this.life.hair.at;
     this.uniforms.uHemSway.value = this.life.hem.at;
     this.uniforms.uFolds.value = this.life.folds;
