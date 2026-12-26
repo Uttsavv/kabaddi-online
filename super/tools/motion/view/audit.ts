@@ -55,6 +55,8 @@ export class Audit {
   readonly neck: Table = {};
   /** Degrees a planted man at ease bends his knees, and carries them off the line from hip to ankle. */
   readonly stance: Table = {};
+  /** Degrees the knees of a man on his planted feet point away from his toes, by act. */
+  readonly splay: Table = {};
   /** Degrees a joint is turned in a way no body allows: a shoulder rolled too far, an elbow or knee bent sideways or backwards. */
   readonly broken: Table = {};
   /** Metres by which a man holding another reaches behind his own shoulder. */
@@ -132,6 +134,16 @@ export class Audit {
             const bend = Math.acos(Math.min(1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v)))) * DEGREES;
             add(this.stance, `${p.act} knee`, bend); this.note(`stance ${p.act}`, bend, where);
           }
+        }
+        if (p.onMat && tick % 3 === 0 && (AFOOT.has(p.act) || p.act === 'celebrate') && Math.hypot(p.vx, p.vz) < 1) for (const e of [0, 1]) {
+          const { g, p: at3 } = a.body, shin = J.calfL + e * 4;
+          if (at3[(shin + 1) * 3 + 1] > a.body.ankle + 0.06) continue;
+          qrot(way, 0, g, shin * 4, 1, 0, 0);
+          const knee = Math.atan2(-way[2], way[0]);
+          qrot(way, 0, g, (shin + 1) * 4, 0, 0, 1);
+          const off = (knee - Math.atan2(way[0], way[2])) * DEGREES * (e ? -1 : 1), out = ((off % 360) + 540) % 360 - 180;
+          add(this.splay, `${p.act} out`, out); add(this.splay, `${p.act} in`, -out);
+          this.note(`splay ${p.act}`, Math.abs(out), where);
         }
         if (p.onMat && AFOOT.has(p.act)) {
           const bent = a.body.bow() * DEGREES;
@@ -242,6 +254,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'neck', 'stance', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }

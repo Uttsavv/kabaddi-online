@@ -31,10 +31,36 @@ def muscled(X,N,q):
     low=q['spine1'][1]; front=np.clip(M[:,2]*1.6,0,1)
     D[:,2]-=.010*front*g(P[:,0],.12)*np.clip((P[:,1]-low+.13)/.09,0,1)*np.clip((low+.20-P[:,1])/.12,0,1)
     return D
+DOWN=np.r_[.2,np.arange(.3,1.85,.1),1.95] # how far down the leg: 1 is the knee and 2 the ankle
+LIMB=dict(front=[None,124,118,112,104,94,84,76,68,52,44,43,41,39,36,33,31,None],back=[None,-72,-74,-75,-74,-70,-65,-62,-64,-74,-84,-87,-84,-76,-66,-57,-51,None],outer=[None,82,92,97,96,89,78,70,64,66,71,73,70,62,52,44,37,None],inner=[None,-96,-94,-89,-82,-76,-71,-66,-52,-49,-54,-58,-56,-49,-40,-33,-28,None]) # millimetres from the line through the joints on the reference man
+def down(X,q): h,k,a=q['thighL'][1],q['calfL'][1],q['footL'][1]; return np.where(X[:,1]>k,(h-X[:,1])/(h-k),1+(k-X[:,1])/(k-a))
+def extents(X,F,q,mine):
+    """how far a leg reaches to the front, back, outside and inside at each height"""
+    E=np.unique(np.sort(np.concatenate([F[:,:2],F[:,1:],F[:,[2,0]]]),1),axis=0); E=E[mine[E].all(1)]; t=down(X,q); out=[]
+    for u in DOWN: a,b=t[E[:,0]]-u,t[E[:,1]]-u; m=a*b<0; s=(a[m]/(a[m]-b[m]))[:,None]; p=X[E[m,0]]*(1-s)+X[E[m,1]]*s-q['calfL']; out.append((p[:,2].max(),p[:,2].min(),p[:,0].max(),p[:,0].min()))
+    return 1000*np.array(out)
+def straightened(ex):
+    """for each height the stretch and the shift that put a leg on the line of its joints, front to back and side to side"""
+    want=np.array([[h if w is None else w for w,h in zip(LIMB[n],ex[:,i])] for i,n in enumerate(LIMB)]).T; fit=[]
+    for i in(0,2): a=(want[:,i]-want[:,i+1])/(ex[:,i]-ex[:,i+1]); fit+=[a,(want[:,i]-a*ex[:,i])/1000]
+    return np.array(fit)
+def limbed(X,N,q,fit,size):
+    """the legs of a runner: straight from the side, slim from front to back, swept outside, a teardrop over a clear kneecap and a calf in two heads"""
+    from scipy.interpolate import PchipInterpolator
+    t=down(X,q); own=(t>DOWN[0])&(t<DOWN[-1])&(np.abs(X[:,0])<.3); sg=np.sign(X[:,0]+1e-9); k=q['calfL']; x,z=np.abs(X[:,0])-k[0],X[:,2]-k[2]; y=(X[:,1]-k[1])/size
+    ad,bd,aw,bw=[PchipInterpolator(DOWN,v)(np.clip(t,DOWN[0],DOWN[-1])) for v in fit]; x,z=aw*x+bw*size,ad*z+bd*size; Y=X.copy(); Y[own]=np.column_stack([sg*(x+k[0]),X[:,1],z+k[2]])[own]; x,z=x/size,z/size
+    ahead,behind,out=np.clip(N[:,2]*1.5,0,1),np.clip(-N[:,2]*1.5,0,1),np.clip(N[:,0]*sg*1.5,0,1); g=lambda v,s:np.exp(-(v/s)**2); r=np.hypot(x-.006,(y-.006)/1.15)
+    d=ahead*(.0042*g(r,.022)-.0022*g(r-.036,.012)+.0030*g(np.hypot(x-.005,y+.058),.014)+.0065*g(x+.036,.022)*g(y-.058,.034)+.0045*g(x-.044,.020)*g(y-.105,.055)-.0034*g(x-.004,.015)*g(y-.058,.024))
+    d+=behind*(.0050*g(x+.024,.020)*g(t-1.30,.13)+.0042*g(x-.030,.020)*g(t-1.24,.12)-.0030*g(x-.003,.010)*g(t-1.28,.16)-.0028*g(t-1.52,.045)-.0036*g(x,.017)*g(t-.98,.08))
+    d-=out*.0030*g(z+.012,.011)*np.clip((t-.3)/.15,0,1)*np.clip((.92-t)/.12,0,1); return Y,(d*own*size)[:,None]*N
 if __name__=='__main__':
     from geo import *; from posetest import solvepose; from weights import skinbones,flexed,roots
     O=LAB+'/out/'; Z=np.load(O+'weights.npz'); W,C=Z['W'],Z['C']; F=lod(1)['faces']; A=lap(F,len(W)); POSE=dict(upperArmL=(0,-8,-76),upperArmR=(0,8,76),foreArmL=(0,-14,0),foreArmR=(0,14,0),thighL=(0,0,5),thighR=(0,0,-5)); raw={b:dict(np.load(O+f'body_{b}.npz')) for b in BUILDN}; made={b:upright(z['worn'],z['J'][[JI[SRC[k]] for k in BN]],W) for b,z in raw.items()}
     X,J=made[REF]; G=solvepose(POSE,J); R,t=flexed(*skinbones(*G),C,None,1.); T=np.einsum('nb,bij->nij',W,R[0]); Y=np.einsum('nij,nj->ni',T,X)+W@(t[0]-np.einsum('bij,bj->bi',R[0],roots(J))); D=muscled(Y,vnorm(Y,F),{k:v[0] for k,v in G[1].items()})
     for _ in range(2): D=.6*D+.4*(A@D)
     D=np.linalg.solve(T,D[...,None])[...,0]
-    for b,z in raw.items(): X,J=made[b]; z.update(made=X+D*float(z['k'])/float(raw[REF]['k'])*(.85+.35*BY[b]['power']),joints=J); np.savez(O+f'body_{b}.npz',**z)
+    body={b:made[b][0]+D*float(z['k'])/float(raw[REF]['k'])*(.85+.35*BY[b]['power']) for b,z in raw.items()}; joints={b:{k:J[BI[k]] for k in('thighL','calfL','footL')} for b,(_,J) in made.items()}; fit=straightened(extents(body[REF],F,joints[REF],W[:,[BI[n] for n in('thighL','thighTwistL','calfL','footL')]].sum(1)>.3))
+    for b,z in raw.items():
+        J=made[b][1]; X,M=limbed(body[b],vnorm(body[b],F),joints[b],fit,BY[b]['height']/BY[REF]['height'])
+        for _ in range(2): M=.7*M+.3*(A@M)
+        z.update(made=X+M,joints=J); np.savez(O+f'body_{b}.npz',**z)
