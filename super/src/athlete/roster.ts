@@ -35,12 +35,12 @@ export const ROSTER: readonly Player[] = [
   ]),
   ...team(1, [
     ['Imran Qadri', 2, 'Corner', 2, 'serious', look(0, 0.5, null, 3, 1.5)],
-    ['Yash Gill', 8, 'Raider', 1, 'joker', look(3, 0.5, 0, null, 0.85)],
+    ['Yash Gill', 8, 'Raider', 1, 'joker', look(3, 0.5, null, null, 0.85)],
     ['Omkar Shinde', 12, 'Cover', 3, 'locked', look(4, 0.5, null, 1, 0.8)],
-    ['Lakshay Bedi', 15, 'Cover', 4, 'loose', look(2, 0.45, 4, 2, 0.75)],
-    ['Tej Rathore', 6, 'Corner', 3, 'serious', look(0, 0.55, 3, null, 1.35)],
+    ['Lakshay Bedi', 15, 'Cover', 4, 'loose', look(2, 0.45, 0, 2, 0.75)],
+    ['Tej Rathore', 6, 'Corner', 3, 'serious', look(0, 0.55, 4, null, 1.35)],
     ['Harsh Tomar', 1, 'All-rounder', 1, 'joker', look(2, 0.5, 3, 4, 0.62, 0)],
-    ['Aman Sodhi', 22, 'Raider', 2, 'locked', look(4, 0.5, 1, null, 1.9)],
+    ['Aman Sodhi', 22, 'Raider', 0, 'locked', look(4, 0.55, 1, 2, 0.8)],
   ]),
 ];
 

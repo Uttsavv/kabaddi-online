@@ -254,6 +254,7 @@ if (!isHair && !isEye) {
     float seed = uLife.w * 7.0, down = uLabel.z - vRest.y, side = abs(vRest.x), back = smoothstep(0.02, -0.03, vRest.z);
     float blot = noise31(vRest * vec3(17.0, 11.0, 17.0) + seed) * 0.65 + noise31(vRest * vec3(52.0, 34.0, 52.0) + seed) * 0.35;
     float spine = smoothstep(0.11, 0.0, side) * smoothstep(0.30, -0.02, down), chest = smoothstep(0.15, 0.0, side) * smoothstep(0.16, -0.08, down);
+    chest *= 0.7 + 0.5 * hash31(vec3(seed, 1.0, 4.0)); spine *= 0.75 + 0.45 * hash31(vec3(seed, 2.0, 7.0));
     float pit = smoothstep(0.13, 0.19, side) * smoothstep(0.17, 0.0, down), waist = smoothstep(0.07, 0.0, abs(down - 0.33)) * 0.7;
     float soak = max(max(mix(chest, spine, back), pit), waist) * (0.62 + 0.45 * uLife.z);
     float damp = smoothstep(0.48, 0.64, soak * 0.75 + (blot - 0.5) * 0.9 + 0.08) * (1.0 - 0.8 * smoothstep(0.25, 0.6, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))));
