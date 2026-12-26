@@ -271,7 +271,7 @@ if (isHair) {
     strandShade = h.x;
     cut += smoothstep(0.052, 0.034, vRest.z) * smoothstep(uNape + 0.045, uNape, vRest.y + 0.022 * (noise31(vRest * vec3(420.0, 90.0, 420.0)) - 0.5)) * 0.75;
     diffuseColor.a = clamp((h.y - cut) / max(fwidth(h.y), 0.16) + 0.5, 0.0, 1.0);
-    tex = vec4(uHairColor * (0.72 + 0.70 * h.x) * (0.55 + 0.65 * cut), 0.45 + 0.55 * cut);
+    tex = vec4(uHairColor * (0.42 + 0.62 * h.x) * (0.55 + 0.65 * cut), 0.45 + 0.55 * cut);
   }
   #ifdef SOLID
   if (diffuseColor.a < 0.5) discard;
@@ -448,7 +448,7 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
     float s1 = pow(max(0.0, 1.0 - th * th), 70.0), s2 = pow(max(0.0, 1.0 - th2 * th2), 14.0);
     float back = pow(saturate(dot(-V, L)), 3.0);
     o.directDiffuse += light.color * wrap * BRDF_Lambert(material.diffuseContribution);
-    o.directSpecular += light.color * wrap * wrap * athleteAo * (0.35 + strandShade) * (vec3(0.006) * s1 + material.diffuseContribution * (0.45 * s2 + 0.4 * back));
+    o.directSpecular += light.color * wrap * wrap * athleteAo * (0.35 + strandShade) * (vec3(0.004) * s1 + material.diffuseContribution * (0.45 * s2 + 0.4 * back));
     return;
   }
   float nl = dot(N, L);
@@ -477,7 +477,7 @@ const AO_CODE = /* glsl */`
 {
   float dotNV = saturate(dot(geometryNormal, geometryViewDir));
   reflectedLight.indirectDiffuse *= isSkin ? pow(vec3(athleteAo), vec3(0.85, 1.05, 1.12)) : vec3(athleteAo);
-  reflectedLight.indirectSpecular *= computeSpecularOcclusion(dotNV, athleteAo, material.roughness) * (isHair ? 0.35 : isCloth ? 0.30 : isSkin ? 0.85 - 0.7 * furry : kind == 5 ? 0.25 : 1.0);
+  reflectedLight.indirectSpecular *= computeSpecularOcclusion(dotNV, athleteAo, material.roughness) * (isHair ? 0.12 : isCloth ? 0.30 : isSkin ? 0.85 - 0.7 * furry : kind == 5 ? 0.25 : 1.0);
   reflectedLight.directDiffuse *= mix(1.0, athleteAo, 0.25);
   float down = 0.5 - 0.5 * inverseTransformDirection(geometryNormal, viewMatrix).y;
   reflectedLight.indirectDiffuse += material.diffuseContribution * athleteAo * RECIPROCAL_PI * (uBounce * (isSkin && vKind.y < 0.5 ? 0.55 : 1.0) * down * (0.35 + 0.65 * down) * (1.5 - 0.35 * min(vWorld.y, 2.0)) + uFill * dotNV);
@@ -493,7 +493,7 @@ if (isSkin && page == 0 && dot(vNormal, vViewPosition) < 0.0 && abs(vRest.x) < 0
 if (isSkin && page == 0) rimShape *= smoothstep(0.25, 0.70, athleteAo);
 if (page == 2) rimShape *= vRest.y < uShorts.y + uShorts.z ? smoothstep(0.03, 0.08, abs(vRest.x)) : 1.0;
 if (page == 2 && !gl_FrontFacing && dot(vNormal, vViewPosition) < 0.0) { rimShape = 0.0; outgoingLight *= 0.3; }
-float gloss = isSkin ? 0.44 - 0.34 * furry : isCloth ? 0.24 : isHair ? 0.07 * strandShade : isEye || kind == 5 ? 0.0 : 0.24;
+float gloss = isSkin ? 0.44 - 0.34 * furry : isCloth ? 0.24 : isHair ? 0.03 * strandShade : isEye || kind == 5 ? 0.0 : 0.24;
 outgoingLight *= 1.0 + 0.22 * uLead;
 vec3 rim = rimShape * gloss * uRimStrength * (1.0 + 1.5 * uLead) * (uRimA * smoothstep(0.05, 0.75, dot(rimN, uRimDirA)) + uRimB * smoothstep(0.05, 0.75, dot(rimN, uRimDirB)));
 outgoingLight += rim * (isSkin ? mix(vec3(1.0), vec3(1.15, 0.92, 0.8), 0.6) : vec3(1.0));

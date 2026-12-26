@@ -68,7 +68,7 @@ const FOLDS = 0.27;
 const CURLS = 0.12;
 /** What a hand does while it waits: open to catch, half shut, a loose fist, flat, the forefinger leading. */
 const FIGHTS: Neck = [40, 35, 22, 70], CALM: Neck = [14, 18, 6, 60], ALERT: Neck = [15, 30, 10, 65];
-const NECKS: Partial<Record<Act, Neck>> = { ready: ALERT, watch: CALM, bench: CALM, move: ALERT, feint: ALERT, windup: ALERT, dodge: ALERT, dejected: [34, 2, 7, 25], celebrate: [14, 20, 12, 40], awaken: [20, 25, 10, 40], strike: FIGHTS };
+const NECKS: Partial<Record<Act, Neck>> = { ready: ALERT, watch: CALM, bench: CALM, move: [15, 28, 7, 65], feint: ALERT, windup: ALERT, dodge: ALERT, dejected: [34, 2, 7, 25], celebrate: [14, 20, 12, 40], awaken: [20, 25, 10, 40], strike: FIGHTS };
 const IDLE_HANDS: readonly Required<Hand>[] = [{ curl: 0.28, spread: 0.6, thumb: 0.05, point: 0.2 }, { curl: 0.7, spread: 0.1, thumb: 0.4, point: 0.35 }, { curl: 1.15, spread: 0, thumb: 0.7, point: 0.1 }, { curl: 0.12, spread: 0.25, thumb: 0.25, point: 0 }, { curl: 0.85, spread: 0.2, thumb: 0.2, point: 0.35 }];
 /** How high a running foot comes up behind, in leg lengths. */
 const KICK = 0.5;
@@ -1540,7 +1540,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       for (let e = 0; e < 2; e++) {
         const t = J.thighL + e * 4, a = t + 2, k = t + 3;
         qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
-        const max = b.leg * lerp(0.965, 0.993, this.upright), h = t * 3, o = e * 3, l = Math.hypot(v0[0], v0[2]) || 1, wx = v0[2] / l, wz = -v0[0] / l;
+        const max = b.leg * lerp(0.965, 0.998, this.upright), h = t * 3, o = e * 3, l = Math.hypot(v0[0], v0[2]) || 1, wx = v0[2] / l, wz = -v0[0] / l;
         let roll = 0, short = 0;
         if (this.locked[e]) for (; roll <= TIPTOE; roll += 0.1) {
           qaxis(q0, 0, wx, 0, wz, roll);

@@ -164,13 +164,15 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
     for b in BUILDN:
         ge[b]=smooth_rim(pushout(ge[b],m.F,stand(B[b]['X'],WS,b),F0,.0085 if nme=='shorts' else .002,sm=1 if nme=='shorts' else 4),m.F,25,2)
         if nme=='jersey': low=ss(TOP+.04,TOP,y)[:,None]; ge[b]=ge[b]+(pushout(ge[b],m.F,*worn[b],.006,sm=1)-ge[b])*low
-    if nme=='shorts': ge={b:q+(smooth_rim(pushout(q,m.F,stand(B[b]['X'],WS,b),F0,.015,sm=1),m.F,25,2)-q)*ss(HEM-.02,HEM-.08,y)[:,None] for b,q in ge.items()} # the legs stand off the thigh, so it cannot come through the hem
+    if nme=='shorts': ge={b:q+(smooth_rim(pushout(q,m.F,stand(B[b]['X'],WS,b),F0,.015,sm=1),m.F,25,2)-q)*(ss(HEM-.02,HEM-.08,y)*(1-.35*ss(.5,.9,vnorm(q,m.F)[:,0]*np.sign(x))))[:,None] for b,q in ge.items()} # the legs stand off the thigh, least on the outside, so it cannot come through the hem
     if nme=='shorts': worn={b:(ge[b],m.F) for b in BUILDN}
     if nme=='shorts': tuck=ss(HEM+.012,HEM+.045,y); ge={b:q-vnorm(q,m.F)*(tuck*(.013+.009*ss(.10,.04,np.abs(m.C@XR)[:,0])))[:,None] for b,q in ge.items()}; shapes=shapes*(1-tuck)[None,:,None] # what the shirt hides stays clear of it
     if nme=='shorts':
         for _ in range(15): ge={b:q+.5*tuck[:,None]*(A@q-q) for b,q in ge.items()}
     ge={b:stand(ge[b],Wg,b,True) for b in BUILDN}
+    if nme=='shorts': apart=lambda q:np.where(y<j('thighL')[1]-.09,np.sign(x)*np.maximum(q[:,0]*np.sign(x),.001),q[:,0]); ge={b:np.column_stack([apart(q),q[:,1:]]) for b,q in ge.items()} # neither leg of them crosses into the other
     if nme=='jersey': near=ss(.13,.17,np.abs(x))[:,None]; ge={b:q+(iron(q,m.F)-q)*near for b,q in ge.items()}
+    if nme=='jersey': open_=ss(j('upperArmL')[0]+.05,j('upperArmL')[0]+.12,np.abs(x))[:,None]; ge={b:q+vnorm(q,m.F)*.0045*open_ for b,q in ge.items()} # the sleeve stands off a raised arm
     ge={b:smooth_rim(q,m.F,12,1) for b,q in ge.items()}
     src.insert(0,(nme,m.F,ge,Wg,m.lab,shapes))
 Fa=np.concatenate([src[0][1],src[1][1]+len(src[0][3])]); Xa=np.concatenate([q[2][REF] for q in src]); la=np.concatenate([src[0][4],src[1][4]+2])
@@ -214,7 +216,7 @@ for name,f,it,sub,cut,onL,onR in GEAR:
             if sd=='R': Q=Q*[-1,1,1]
             be=np.unique(bedges(m.F)); Q=smooth_rim(Q,m.F,40,2); N=vnorm(Q,m.F); refY=m.C@relax(XR,it); Q=Q+N*foff(name,refY,N)[:,None]
             Xq=Xb if sd=='L' else Xb*[-1,1,1]; Fq=F0 if sd=='L' else F0[:,::-1]
-            Q=smooth_rim(pushout(Q,m.F,Xq,Fq,.0034 if name=='tights' else .0026,it=5),m.F,8,1); N=vnorm(Q,m.F)
+            Q=smooth_rim(pushout(Q,m.F,Xq,Fq,.0014 if name=='tights' else .0026,it=5),m.F,8,1); N=vnorm(Q,m.F)
             if name=='sock': lo=.38*ss(.074,.054,refY[:,1])[:,None]*[1,0,1]; Q=Q-(Q-[abs(B[b]['J'][BI['foot'+sd],0]),0,B[b]['J'][BI['foot'+sd],2]+.012])*lo # runs down inside the shoe
             q=Q.copy(); bb=np.zeros(len(Q),bool); bb[be]=True; Q=np.where(bb[:,None],Q-N*.0014,Q)
             pos[sd,b]=Q if sd=='L' else Q*[-1,1,1]
@@ -233,7 +235,7 @@ for (name,m,pos,only) in glist:
         W_=under(pos[sd,REF],own*(1 if sd=='L' else -1)>0); W_=np.maximum(W_-np.sort(W_,1)[:,-5:-4],0); W_=(W_/W_.sum(1,keepdims=True))[s]
         part(name+sd,'gear','gear',Fs if sd=='L' else Fs[:,::-1],U,Pb,W_,only=only[sd] if only[sd]!=ALL else None)
 for p in parts:
-    if p['name'].startswith('tights'): p['under']=.6*ss(LEG-LONG-.006,LEG-LONG+.012,p['pos'][REF][:,1])
+    if p['name'].startswith('tights'): p['under']=np.full(len(p['uv']),.74)
     elif p['name'].startswith(('kneepad','elbowpad')): p['under']=np.ones(len(p['uv']))
 pickle.dump(dict(parts=parts,eyeC=eyeC,rects=gear_rect,H={k:v[1] for k,v in H.items()},expr=list(EXPR)),open(O+'parts.pkl','wb'))
 for p in parts: print(p['name'],'tris',len(p['F']),'verts',len(p['uv']))

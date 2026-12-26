@@ -32,7 +32,7 @@ def muscled(X,N,q):
     D[:,2]-=.010*front*g(P[:,0],.12)*np.clip((P[:,1]-low+.13)/.09,0,1)*np.clip((low+.20-P[:,1])/.12,0,1)
     return D
 DOWN=np.r_[.2,np.arange(.3,1.85,.1),1.95] # how far down the leg: 1 is the knee and 2 the ankle
-LIMB=dict(front=[None,124,118,112,104,94,84,76,68,52,44,43,41,39,36,33,31,None],back=[None,-72,-74,-75,-74,-70,-65,-62,-64,-74,-84,-87,-84,-76,-66,-57,-51,None],outer=[None,82,92,97,96,89,78,70,64,66,71,73,70,62,52,44,37,None],inner=[None,-96,-94,-89,-82,-76,-71,-66,-52,-49,-54,-58,-56,-49,-40,-33,-28,None]) # millimetres from the line through the joints on the reference man
+LIMB=dict(front=[None,124,118,112,104,94,84,76,68,52,44,43,41,39,36,33,31,None],back=[None,-72,-74,-75,-74,-70,-65,-62,-64,-74,-84,-87,-84,-76,-66,-57,-51,None],outer=[None,81,89,93,92,86,77,70,64,66,71,73,70,62,52,44,37,None],inner=[None,-89,-86,-82,-77,-72,-68,-64,-52,-49,-54,-58,-56,-49,-40,-33,-28,None]) # millimetres from the line through the joints on the reference man
 def down(X,q): h,k,a=q['thighL'][1],q['calfL'][1],q['footL'][1]; return np.where(X[:,1]>k,(h-X[:,1])/(h-k),1+(k-X[:,1])/(k-a))
 def extents(X,F,q,mine):
     """how far a leg reaches to the front, back, outside and inside at each height"""
