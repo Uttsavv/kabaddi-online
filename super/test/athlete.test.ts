@@ -57,7 +57,7 @@ test('meshes keep to their budgets with normalised weights and usable frames', (
 });
 
 test('every man has a head of his own, whole and with his hair on it', () => {
-  assert.equal(new Set(ROSTER.map(({ build, look: { tone, ...shape } }) => JSON.stringify([build, shape]))).size, ROSTER.length);
+  assert.equal(new Set(ROSTER.map(({ build, look: { tone, sides, ...shape } }) => JSON.stringify([build, shape]))).size, ROSTER.length);
   const crown = (p: THREE.TypedArray): number => { let top = 0; for (let i = 1; i < p.length; i += 4) top = Math.max(top, p[i]); return top; };
   for (const level of [0, 1] as const) {
     const barber = new Barber(bin, manifest, level);

@@ -10,6 +10,8 @@ export interface Look {
   hair: number | null;
   beard: number | null;
   band: number | null;
+  /** Hair at the sides, from shaved at 0 to full at 1. */
+  sides: number;
   /** How light his skin is beside the one he was sculpted with. */
   tone: number;
 }

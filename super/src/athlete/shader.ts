@@ -58,6 +58,8 @@ export interface AthleteUniforms {
   uTeam: THREE.IUniform<number>;
   uSkinTint: THREE.IUniform<THREE.Color>;
   uHairColor: THREE.IUniform<THREE.Color>;
+  /** Height and depth of the eyes at rest, then how full the hair is at the sides of the head and on the jaw. */
+  uSides: THREE.IUniform<THREE.Vector4>;
   uIris: THREE.IUniform<THREE.Color>;
   uAccent: THREE.IUniform<THREE.Color>;
   uPrint: THREE.IUniform<THREE.Color>;
@@ -72,7 +74,7 @@ export function athleteUniforms(maps: AthleteMaps, label: THREE.Texture, build: 
     uHairSway: u(new THREE.Vector3()), uHemSway: u(new THREE.Vector3()), uTailSway: u(new THREE.Vector3()),
     uLife: u(new THREE.Vector4()), uGaze: u(new THREE.Vector2()), uEnergy: u(new THREE.Vector4()), uEnergyColor: u(rgb(t.energy)), uEnergyCore: u(rgb(t.core)), uFolds: u(new THREE.Vector4()), uFlash: u(new THREE.Vector4(1, 1, 1, 0)), uLead: u(0),
     uColorMap: u(maps.color), uSmallMap: u(maps.small), uSurfaceMap: u(maps.surface), uHairMap: u(maps.hair), uEyeMap: u(maps.eye), uLabelMap: u(label), uLabel: u(new THREE.Vector4().fromArray(frame)),
-    uBuild: u(build), uTeam: u(team), uSkinTint: u(rgb(tint)), uHairColor: u(rgb(hair)), uIris: u(rgb(iris)), uAccent: u(rgb(t.accent)), uPrint: u(rgb(t.print)), uPrintEdge: u(rgb(t.edge)),
+    uBuild: u(build), uTeam: u(team), uSkinTint: u(rgb(tint)), uHairColor: u(rgb(hair)), uSides: u(new THREE.Vector4()), uIris: u(rgb(iris)), uAccent: u(rgb(t.accent)), uPrint: u(rgb(t.print)), uPrintEdge: u(rgb(t.edge)),
   };
 }
 
@@ -156,6 +158,7 @@ uniform sampler2D uLabelMap, uHairMap, uEyeMap;
 uniform vec4 uLabel, uLife, uEnergy, uFolds, uFlash, uFlashAll;
 uniform vec2 uGaze;
 uniform float uBuild, uTeam, uInk, uRimStrength, uLead;
+uniform vec4 uSides;
 uniform vec3 uSkinTint, uHairColor, uIris, uAccent, uPrint, uPrintEdge, uEnergyColor, uEnergyCore, uInkColor, uPaperColor, uRimDirA, uRimDirB, uRimA, uRimB;
 flat varying vec4 vKind;
 varying float vInner;
@@ -209,6 +212,19 @@ if (isHair) {
 } else {
   tex = page == 0 ? textureGrad(uColorMap, vec3(st, uBuild), stx, sty) : page == 2 ? textureGrad(uColorMap, vec3(st, ${COLOR.kit}.0 + uTeam), stx, sty) : textureGrad(uSmallMap, vec3(st, page == 1 ? 0.0 : 1.0), stx, sty);
   surf = textureGrad(uSurfaceMap, vec3(st, page == 0 ? uBuild : page == 1 ? ${SURFACE.body}.0 + uBuild : page == 2 ? ${SURFACE.kit}.0 : ${SURFACE.gear}.0), stx, sty);
+}
+if (isSkin && page == 0 && uSides.z + uSides.w > 0.0) {
+  vec2 from = vec2(vRest.z - uSides.y, vRest.y - uSides.x);
+  float ragged = (noise31(vRest * 160.0) - 0.5) * 0.012 + (noise31(vRest * 45.0) - 0.5) * 0.008;
+  float front = smoothstep(-0.074, -0.084, from.x + ragged), low = mix(-0.062, 0.012, smoothstep(-0.165, -0.115, from.x));
+  float ear = smoothstep(0.004, -0.004, abs(vRest.x) - 0.079) + smoothstep(0.022, 0.032, from.y);
+  float cheek = mix(-0.012, -0.066, smoothstep(-0.085, -0.02, from.x)), lips = length(vec2(vRest.x / 0.031, (from.y + 0.068) / 0.017));
+  float jaw = uSides.w * smoothstep(cheek + 0.004, cheek - 0.010, from.y + ragged) * smoothstep(-0.150, -0.130, from.y + ragged) * smoothstep(-0.083, -0.072, from.x + ragged) * smoothstep(0.95, 1.1, lips);
+  float grown = step(0.001, uSides.z) * front * smoothstep(low - 0.006, low + mix(0.055, 0.012, uSides.z), from.y + ragged) * min(ear, 1.0);
+  #ifdef NEAR
+  grown *= mix(1.0, 0.55 + 0.75 * noise31(vRest * vec3(900.0, 260.0, 900.0)), 1.0 - 0.6 * uSides.z);
+  #endif
+  tex.rgb = mix(tex.rgb, uHairColor * 1.6, clamp(max(grown * mix(0.55, 0.96, uSides.z), jaw * 0.94), 0.0, 1.0));
 }
 diffuseColor.rgb = tex.rgb;
 athleteAo = tex.a * (1.0 - 0.75 * vInner); athleteMask = surf.a; athleteRough = surf.b;

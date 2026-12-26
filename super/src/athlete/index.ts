@@ -87,6 +87,9 @@ function drawLabel(kit: AthleteKit, spec: AthleteSpec): THREE.DataTexture {
 /** Distance in metres at which defenders and the raider switch to the near mesh and shader. */
 const RANGE = { low: [0, 3.2], medium: [3, 5], high: [5, 7.5] } as const;
 
+/** The build whose beard covers the jaw. Its own skin has the roots painted on. */
+const FULL_BEARD = 2;
+
 export class Athlete {
   readonly object: THREE.Mesh;
   readonly skeleton: Skeleton;
@@ -118,6 +121,7 @@ export class Athlete {
     this.object.frustumCulled = false;
     this.object.matrixAutoUpdate = false;
     this.life = new Life(spec.number * 131 + spec.build * 17 + spec.team * 7 + 1, info.lids);
+    this.uniforms.uSides.value.set(info.eyes[0][1], info.eyes[0][2], spec.look.sides, spec.look.beard === FULL_BEARD && spec.build !== FULL_BEARD ? 1 : 0);
     this.uniforms.uLife.value.w = spec.number * 0.37;
     this.uniforms.uFace.value = this.life.face;
     this.uniforms.uGaze.value = this.life.gaze;
