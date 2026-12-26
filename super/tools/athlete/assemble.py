@@ -143,6 +143,10 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
     if nme=='shorts': over={b:(ge[b],m.F) for b in BUILDN}; pelvis=Wg
     else:
         d_,i_=cKDTree(over[REF][0]).query(ge[REF],k=6); w=1/(d_+.004)**2; w/=w.sum(1,keepdims=True); t=ss(TOP+.05,TOP-.02,y)[:,None]; Wg=Wg*(1-t)+(pelvis[i_]*w[...,None]).sum(1)*t; legs=[BI[q+S] for q in('thigh','thighTwist') for S in 'LR']; reach=t[:,0]*ss(TOP+.02,HEM,y); mass=Wg[:,legs].sum(1)*.75; Wg[:,legs]*=(1-reach)[:,None]; left=ss(-.15,.15,x); Wg[:,BI['thighTwistL']]+=reach*mass*left; Wg[:,BI['thighTwistR']]+=reach*mass*(1-left); Wg[:,BI['hips']]+=reach*mass/3; Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
+    if nme=='jersey': # the hem goes over a raised thigh in one sweep
+        low=.6*ss(HEM+.12,HEM+.02,y)[:,None]
+        for _ in range(60): Wg=(1-low)*Wg+low*(A@Wg)
+        Wg=np.maximum(Wg-np.sort(Wg,1)[:,-5:-4],0); Wg/=Wg.sum(1,keepdims=True)
     fell,shapes=fallen(nme,ge[REF],Wg)
     if nme=='jersey': # it lies where it was cut, and the creases are drawn on it
         at=m.C@XR; arm=j('upperArmL'); lines=lambda *q,**k:creased(at,arm,ge[REF],*q,**k)[:,None]; hung=lines(HANG_,SLEEVE_); n=vnorm(ge[REF],m.F); up=vnorm(at,m.F); fell=n*0
@@ -181,7 +185,7 @@ nj=len(src[0][1])
 for (nme,F,pos,Wg,lab,shapes),u in zip(src,(uvc[:nj],uvc[nj:])):
     Fs,U,s=split_uv(F,u,None); y=pos[REF][:,1]; up_=y-HEM
     fl=.16*ss(.20,.0,up_) if nme=='jersey' else .3*ss(j('thighL')[1]-.02,LEG-LONG,y)*ss(HEM+.01,HEM-.04,y)
-    part(nme,'cloth','kit',Fs,U,{b:p[s] for b,p in pos.items()},Wg[s],flex=fl[s]); parts[-1]['drape']=shapes[:,s]; parts[-1]['under']=np.maximum(ss(HEM-.075,HEM-.015,y)[s],.03)*(nme=='shorts')
+    part(nme,'cloth','kit',Fs,U,{b:p[s] for b,p in pos.items()},Wg[s],flex=fl[s]); parts[-1]['drape']=shapes[:,s]; parts[-1]['under']=np.maximum(ss(HEM-.105,HEM-.035,y)[s],.03)*(nme=='shorts')
 # ---------------------------------------------------------------- pads, socks, shoes, bands (left built, right mirrored)
 gF=[];gU=[]
 def band(f,it,sub,off,cut):

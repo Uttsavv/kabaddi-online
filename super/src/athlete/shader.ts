@@ -193,7 +193,7 @@ vTan = vec4(normalize((viewMatrix * vec4(turn(aTangent.xyz), 0.0)).xyz), aTangen
 /** Cloth beneath other cloth is drawn as if a little further off, so no bend brings it through; pads, marked in full, are drawn nearer than the skin they squeeze. */
 const TUCKED = /* glsl */`
 if (aKind.x > 0.5 && aKind.x < 3.5 && aKind.w > 0.0) {
-  vec4 behind = projectionMatrix * vec4(mvPosition.xyz * (1.0 + (aKind.x > 1.5 && vInner > 0.75 ? -0.012 : 0.030 * vInner) / max(0.1, length(mvPosition.xyz))), 1.0);
+  vec4 behind = projectionMatrix * vec4(mvPosition.xyz * (1.0 + (aKind.x > 1.5 && vInner > 0.75 ? -0.012 : 0.030 * (vInner + (aKind.x < 1.5 ? smoothstep(0.6, 1.0, vInner) : 0.0))) / max(0.1, length(mvPosition.xyz))), 1.0);
   gl_Position.z = behind.z / behind.w * gl_Position.w;
 }
 `;
@@ -305,7 +305,9 @@ if (isHair) {
 }
 diffuseColor.rgb = tex.rgb;
 athleteAo = isHair ? tex.a : tex.a * (1.0 - (isSkin || isEye ? 0.75 : isCloth ? 0.3 : 0.0) * vInner); athleteMask = surf.a; athleteRough = surf.b;
-furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4, 0.2))) : 0.0;
+float near = isSkin ? smoothstep(0.0022, 0.0006, length(fwidth(vRest))) : 0.0, whisker = 0.0;
+if (page == 0 && near > 0.0) whisker = (noise31(vRest * vec3(1000.0, 330.0, 1000.0) + vRest.yyy * 210.0) * 0.6 + noise31(vRest * vec3(520.0, 170.0, 520.0)) * 0.4 - 0.5) * near;
+furry = isSkin && page == 0 ? smoothstep(0.075, 0.03, dot(tex.rgb, vec3(0.4, 0.4, 0.2)) + whisker * 0.075) : 0.0;
 if (isSkin) diffuseColor.rgb *= mix(uSkinTint * (1.0 - uFlush * (page == 0 ? 1.0 : 0.4) * vec3(-0.10, 0.13, 0.08)), vec3(1.0), furry);
 if (isSkin) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.36, 0.52, 0.12))) * vec3(1.05, 0.98, 1.02), diffuseColor.rgb, mix(0.86, 1.0, furry));
 if (isSkin && page == 1) {
@@ -318,6 +320,10 @@ if (isSkin && page == 0) {
   diffuseColor.rgb *= 1.0 - 0.88 * nostril;
   athleteAo *= 1.0 - 0.80 * nostril;
   furry = max(furry, nostril);
+  float side = (1.0 - furry) * smoothstep(0.090, 0.060, vRest.z);
+  float mottle = noise31(vRest * 46.0) * 0.25 + noise31(vRest * 190.0) * 0.3 + mix(0.5, noise31(vRest * 620.0), near) * 0.45;
+  diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.86, 0.79, 0.78), vec3(1.10, 1.12, 1.11), smoothstep(0.25, 0.75, mottle)), side);
+  diffuseColor.rgb *= 1.0 + furry * whisker * 2.2;
   float jaw = furry * smoothstep(0.040, 0.056, vRest.z) * smoothstep(1.610, 1.590, vRest.y);
   diffuseColor.rgb = mix(diffuseColor.rgb, uSkinTint * vec3(0.26, 0.145, 0.105), jaw * 0.36);
 }

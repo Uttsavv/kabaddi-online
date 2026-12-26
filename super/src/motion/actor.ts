@@ -80,6 +80,8 @@ const BRACE = 0.013, WIDEST = 0.24, SINKS = 0.08;
 const TIPS = 0.35;
 /** Hip height, for a man of standard size, below which he could not spring. */
 const SPRUNG = 0.67;
+/** Radians a man low on guard keeps his trunk forward over his hips. */
+const OVER = 0.3;
 const warped = new Float64Array(2);
 const match: Match = { frame: -1, mirror: 0, cost: 0 };
 const query = new Float32Array(DIMS);
@@ -233,6 +235,7 @@ export class Actor {
   readonly gaze = new Float32Array(3);
   gazing = false;
 
+  private guarding = 0;
   private leanX = 0;
   private leanZ = 0;
   private coil = 0;
@@ -966,6 +969,9 @@ export class Actor {
     this.crouch += ((act === 'strike' && this.strikeFoot ? this.nerve.tension : 0) - this.crouch) * damp(0.05, dt);
     if (this.crouch > 0.02) b.shift(0, JOINTS, 0, -clamp(b.p[1] - 0.8 * b.scale, 0, 0.2) * this.crouch, 0);
     this.nerve.body(b, p, this.theta, dt);
+    this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
+    const short = this.guarding * (OVER - b.pitch(this.theta));
+    if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
 const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weight) * (1 - smooth(speed, 0.5, 1.5));
     this.upright += (ease - this.upright) * damp(ease < this.upright ? 0.03 : 0.15, dt);

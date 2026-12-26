@@ -86,12 +86,12 @@ const GRIPS: Readonly<Record<'fold' | 'under', Grip>> = {
   under: { from: 'chest', at: [-0.13, -0.17, 0.115], fingers: [-0.95, 0.1, -0.3], palm: [-0.2, 0.1, -1], elbow: [0.5, -1, -0.1] },
 };
 const TOUCHES: Readonly<Record<'thigh' | 'hip' | 'crown', Touch>> = {
-  thigh: { on: 'thigh', along: 0.68, round: 0.1, off: 0.016, fingers: [-0.42, -0.9, -0.06], palm: [0, 0, -1], elbow: [0.9, 0.2, -0.3] },
+  thigh: { on: 'thigh', along: 0.78, round: 0.25, off: 0.004, fingers: [-0.62, -0.78, -0.1], palm: [0, 0, -1], elbow: [0.9, 0.2, -0.3] },
   hip: { on: 'waist', along: 0.62, round: 1.25, off: -0.04, fingers: [-0.75, -0.5, 0.45], palm: [-0.35, -0.3, -0.9], elbow: [0.85, 0, -0.55] },
   crown: { on: 'skull', along: 0, round: 0.4, off: 0.016, fingers: [-0.93, 0.33, 0], palm: [-0.33, -0.93, 0], elbow: [1, 0.1, 0] },
 };
 const FLAT = 0.085, WRIST = 0.045;
-const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.3, hip: 1.15, fold: 0.65, under: 0.75, crown: 0.2 };
+const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.62, hip: 1.15, fold: 0.65, under: 0.75, crown: 0.2 };
 
 /** The hands of a man standing in his own way: on his hips, folded, on his knees. */
 export class Rest {

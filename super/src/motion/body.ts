@@ -166,6 +166,12 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     this.swing(J.head, J.clavL, q0);
   }
 
+  /** Radians the trunk leans the way he faces, from the hips to the neck. */
+  pitch(theta: number): number {
+    const n = J.neck * 3, x = this.p[n] - this.p[0], z = this.p[n + 2] - this.p[2];
+    return Math.atan2(x * Math.sin(theta) + z * Math.cos(theta), this.p[n + 1] - this.p[1]);
+  }
+
   shift(from: number, end: number, x: number, y: number, z: number) {
     for (let i = from; i < end; i++) { this.p[i * 3] += x; this.p[i * 3 + 1] += y; this.p[i * 3 + 2] += z; }
   }
