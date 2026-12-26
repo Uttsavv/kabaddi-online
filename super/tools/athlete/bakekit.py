@@ -8,9 +8,9 @@ def comp(names,b=REF,size=S):
     V,F,off,bvh=scene_ao(b)
     for q,n in enumerate(names):
         i=[k for k,p in enumerate(PT) if p['name']==n][0]; p=PT[i]; f=p['F']; tri,bar=raster(p['uv'],f,size); m=tri>=0; X=p['pos'][b]; A=ao(b,i,V,F,off,bvh) if i in off else np.ones(len(X)); nh=nrm(interp(p['nrm'][b],f,tri,bar)); lt=raster(p['uv'],LOD[i],size); ln,ltg,lb=lowframe(p,i,b,LOD[i],*lt); mm=m&(lt[0]>=0)
-        ts=np.stack([(nh*ltg).sum(2),(nh*lb).sum(2)],2); ts=fill(ts,mm); ml=lt[0]>=0; hi=lambda a,h=tri>=0:fill(a,h); P=hi(interp(X,f,tri,bar)); Pl=interp(X,LOD[i],*lt); P=np.where((ml&(np.linalg.norm(Pl-P,axis=2)<.005))[...,None],Pl,P); nh=hi(nh); m=m|ml # drawn where the near mesh puts each texel, so lines run straight over its larger triangles
+        ts=np.stack([(nh*ltg).sum(2),(nh*lb).sum(2)],2); ts=fill(ts,mm); ml=lt[0]>=0; hi=lambda a,h=tri>=0:fill(a,h); P=hi(interp(X,f,tri,bar)); Pl=interp(X,LOD[i],*lt); P=np.where((ml&(np.linalg.norm(Pl-P,axis=2)<.015))[...,None],Pl,P); nh=hi(nh); m=m|ml # drawn where the near mesh puts each texel, so lines run straight over its larger triangles
         k=np.unique(np.round(X*2e5).astype(np.int64),axis=0,return_inverse=True)[1].ravel(); Q=np.zeros((k.max()+1,3)); Q[k]=X; be=bedges(k[LOD[i]]); 
-        if len(be): ep=Q[be]; out['hd'][m]=cKDTree((ep[:,0,None]*(1-LS)+ep[:,1,None]*LS).reshape(-1,3)).query(P[m])[0]
+        if len(be): ep=Q[be]; out['hd'][m]=cKDTree((ep[:,0,None]*(1-LS)+ep[:,1,None]*LS).reshape(-1,3)).query(P[m])[0]; out['hd'][m]=np.where(~ml[m]&(out['hd'][m]<.02),0,out['hd'][m]) # past the near mesh's edge is still the edge
         if 'par' in p: out['par'][m]=hi(interp(p['par'],f,tri,bar))[m]
         kf=k[f]; c=curv(Q,kf,1)[k]; out['cv'][m]=hi(interp(c,f,tri,bar))[m]; out['m']|=m; out['P'][m]=P[m]; out['N'][m]=nh[m]; out['ts'][m]=ts[m]; out['ao'][m]=hi(interp(A,f,tri,bar))[m]; out['id'][m]=q
     return out
@@ -57,7 +57,7 @@ if __name__=='__main__':
         # shorts
         cs=np.asarray(sh)*np.ones((S,S,1)); zz=z+.012
         for q in(-.0085,.0085): cs=mix(cs,aa(.0040-np.abs(zz-q))*(ax>.10),ac)
-        cs=mix(cs,aa(.0020-np.abs(hd-.0085))*(y<thigh[1]),ac);
+        cs=mix(cs,aa(.0095-hd,.0020)*(y<thigh[1]),ac);
         r_,i_,c_=shield(.112,thigh[1]-.125,.044); cs=mix(cs,r_,PALE if ember else INK); cs=mix(cs,i_,INK); cs=mix(cs,i_*c_,ac*1.05)
         col=np.where(jer[...,None],col,cs)*np.exp(.012*bias)[...,None]*fold[...,None]; save('kit_'+team+'_col',srgb(fill(col,o['m'])))
     bump=-.0008*np.exp(-(seam/.0016)**2)-.0006*np.exp(-((hd-.0125)/.0012)**2)+.0006*(hd<.012)+.00007*fbm(P,240,2,6)
@@ -75,7 +75,7 @@ if __name__=='__main__':
     names=['kneepadL','elbowpadL','wristL','sockL','shoeL','tightsL']; o=comp(names); P,N,hd,idd=o['P'],o['N'],o['hd'],o['id']; x,y,z=P[...,0],P[...,1],P[...,2]; col=np.full((S,S,3),.02); mask=np.zeros((S,S)); rough=np.full((S,S),.7); bump=np.zeros((S,S)); aa=lambda d,w=.0008:np.clip(.5+d/(2*w),0,1)
     knit=lambda t:.00016*np.sin(t*2*np.pi/.0021)
     SLATE=np.array([.066,.074,.098]); heather=np.exp(.16*fbm(P*[1,.25,1],260,2,12))[...,None]
-    k=idd==0; at_=y-j('calfL')[1]; f=ss(.0,.55,N[...,2])*ss(.074,.058,np.abs(at_)); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0011*f-.0007*ring+knit(y)*1.5,bump); col=np.where(k[...,None],SLATE*heather*(1-.20*f-.18*ring)[...,None],col); rib=aa(.010-hd); col=np.where(k[...,None],col*(1-.25*rib)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
+    k=idd==0; at_=y-j('calfL')[1]; f=ss(.0,.55,N[...,2])*ss(.062,.048,np.abs(at_)); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0011*f-.0007*ring,bump); col=np.where(k[...,None],SLATE*heather**.5*(1+.08*f-.26*ring)[...,None],col); rib=aa(.010-hd); col=np.where(k[...,None],col*(1-.25*rib)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
     k=idd==1; f=ss(.0,.55,-N[...,2])*ss(.058,.044,np.abs(x-j('foreArmL')[0])); ring=np.exp(-((f-.5)/.16)**2); bump=np.where(k,.0010*f-.0006*ring+knit(x)*1.5,bump); col=np.where(k[...,None],SLATE*heather*(1-.20*f-.18*ring)[...,None],col); mask=np.where(k,aa(.0014-np.abs(hd-.0125)),mask); rough=np.where(k,.86,rough)
     k=idd==2; w=(x-(j('handL')[0]-.052)); bump=np.where(k,knit(w)*2.4,bump); col=np.where(k[...,None],np.array([.66,.66,.64]),col); col=mix(col,k*aa(.0030-np.abs(w-.014)),INK); rough=np.where(k,.85,rough)
     k=idd==3; sk=j('footL')[1]+.150; bump=np.where(k,knit(np.arctan2(x-j('footL')[0],z)*.035)*2.0+.0009*(y>sk-.022),bump); ring=aa(.0085-np.abs(y-sk+.010))+aa(.004-np.abs(y-sk+.033)); col=np.where(k[...,None],np.array([.66,.66,.65]),col)

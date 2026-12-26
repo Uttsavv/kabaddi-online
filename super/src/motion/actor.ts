@@ -126,6 +126,9 @@ export const budget = { searches: 0 };
 const FRONT = 0.22;
 /** Height of a knee that a man kneels on. */
 const KNEE = 0.07;
+/** Radians a knee may point away from the toes under it. */
+const TOES = 0.05;
+const TOED: ReadonlySet<Act> = new Set<Act>(['ready', 'watch', 'bench', 'dejected', 'celebrate', 'move', 'feint']);
 /** How far out a lowered arm hangs so that it lies on the ribs instead of in them. */
 const RIBS = 0.16;
 /** A sliding foot is kept this far off the mat. */
@@ -1512,9 +1515,26 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
+  private readonly toed = new Float64Array(2);
+
+  /** Turns each foot of a man who stands or strolls about its toes until they point where his knee does. */
+  private toeing(on: boolean, dt: number) {
+    const b = this.body, soon = damp(0.05, dt);
+    for (let e = 0; e < 2; e++) {
+      const shin = J.calfL + e * 4, a = shin + 1, k = a + 1;
+      qrot(v0, 0, b.g, shin * 4, 1, 0, 0); qrot(v1, 0, b.g, a * 4, 0, 0, 1);
+      const off = on ? wrap(Math.atan2(-v0[2], v0[0]) - Math.atan2(v1[0], v1[2])) : 0;
+      this.toed[e] += (clamp(off - clamp(off, -TOES, TOES), -0.8, 0.8) - this.toed[e]) * soon;
+      if (Math.abs(this.toed[e]) < 1e-3) continue;
+      qaxis(q0, 0, 0, 1, 0, this.toed[e]);
+      for (const j of [a, k]) qmul(b.g, j * 4, q0, 0, b.g, j * 4);
+    }
+  }
+
   private legs(grounded: boolean, dt: number) {
     const b = this.body, fx = Math.sin(this.facing), fz = Math.cos(this.facing);
     if (!grounded) this.dip = 0;
+    this.toeing(grounded && TOED.has(this.act), dt);
     if (grounded) {
       let need = 0;
       for (let e = 0; e < 2; e++) {

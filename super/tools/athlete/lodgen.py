@@ -5,7 +5,7 @@ from geo import *; from shoes import PIECES; import pickle,json,subprocess,os
 O=LAB+'/out/'; W=O+'lod/'; os.makedirs(W,exist_ok=True)
 D=pickle.load(open(O+'parts.pkl','rb')); parts=D['parts']; J=load_builds()[REF]['J']
 T={'jersey':(3000,760),'shorts':(1700,380),'kneepad':(210,140),'elbowpad':(200,110),'wrist':(120,36),'sock':(220,60),'tights':(330,110),'eye':(140,60),'lid':(66,30),'lash':(54,16),'mouth':(190,40),'teeth':(56,28)}
-SK={'head':(5200,1250),'neck':(520,170),'arms':(2000,460),'hands':(2100,400),'legs':(800,300)}
+SK={'head':(5200,1250),'neck':(520,170),'arms':(2000,460),'hands':(2100,400),'legs':(1300,300)}
 jobs=[];meta=[]
 def job(n,p,F,targets,wn=.35,scale=1.,lock=None,flags=('LockBorder',),wt=None):
     A=np.concatenate([p['pos'][REF],p['pos']['imran'],p['pos']['kiran']],1); P=p['pos'][REF]
