@@ -44,7 +44,6 @@ export interface Build {
   info: BuildInfo;
   rest: Float32Array;
   girth: Girth;
-  lods: readonly [Lod, Lod];
 }
 export interface AthleteMaps {
   /** Heads and kits. */
@@ -61,6 +60,7 @@ export interface AthleteKit {
   readonly maps: AthleteMaps;
   readonly glyphs: ImageBitmap;
   readonly manifest: Manifest;
+  readonly bin: ArrayBuffer;
   dispose(): void;
 }
 
@@ -217,14 +217,16 @@ export async function loadAthletes(baseUrl: string, quality: Quality): Promise<A
   for (const [n, i] of images) if (n !== 'glyphs' && n !== 'eye') i.close();
   const builds = manifest.builds.map((info, i): Build => {
     const far = readLod(bin, manifest, i, 1);
-    return { info, rest: new Float32Array(info.rest), girth: girthOf(manifest, i, far), lods: [readLod(bin, manifest, i, 0), far] };
+    const girth = girthOf(manifest, i, far);
+    far.geometry.dispose();
+    far.morphs.dispose();
+    return { info, rest: new Float32Array(info.rest), girth };
   });
   return {
-    quality, manifest, builds, maps, glyphs,
+    quality, manifest, bin, builds, maps, glyphs,
     dispose() {
       for (const t of Object.values(maps) as THREE.Texture[]) t.dispose();
       glyphs.close();
-      for (const b of builds) for (const l of b.lods) { l.geometry.dispose(); l.morphs.dispose(); }
     },
   };
 }

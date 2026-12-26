@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import type * as THREE from 'three';
 import { BONES, BONE_COUNT } from '../src/contract.ts';
 import type { PlayerView, Pose } from '../src/contract.ts';
 
@@ -10,6 +11,7 @@ registerHooks({
 });
 const { solvePalette, PALETTE, SKINNED } = await import('../src/athlete/palette.ts');
 const { readLod } = await import('../src/athlete/kit.ts');
+const { Barber } = await import('../src/athlete/looks.ts');
 const { ROSTER } = await import('../src/athlete/roster.ts');
 const { Life } = await import('../src/athlete/life.ts');
 type Manifest = import('../src/athlete/kit.ts').Manifest;
@@ -52,6 +54,23 @@ test('meshes keep to their budgets with normalised weights and usable frames', (
     }
     for (const v of index) assert.ok(v < info.vertices);
   }));
+});
+
+test('every man has a head of his own, whole and with his hair on it', () => {
+  assert.equal(new Set(ROSTER.map(({ build, look: { tone, ...shape } }) => JSON.stringify([build, shape]))).size, ROSTER.length);
+  const crown = (p: THREE.TypedArray): number => { let top = 0; for (let i = 1; i < p.length; i += 4) top = Math.max(top, p[i]); return top; };
+  for (const level of [0, 1] as const) {
+    const barber = new Barber(bin, manifest, level);
+    for (const { full, build, look } of ROSTER) {
+      const { lod: { geometry: g, morphs, morphCount, triangles }, eyes } = barber.make(build, look), index = g.index!.array, position = g.getAttribute('position').array, count = position.length / 4;
+      assert.ok(triangles > [15000, 5000][level] && triangles <= [22000, 6600][level], `${full} ${level}: ${triangles}`);
+      assert.ok(index.every((v) => v < count) && morphCount < count, full);
+      assert.ok(morphs.image.width * morphs.image.height >= morphCount * manifest.expressions.length, full);
+      const { height } = manifest.builds[build], top = (crown(position) / 32767) * 2.2;
+      assert.ok(top > height - 0.03 && top < height + 0.09, `${full} ${level}: ${top.toFixed(3)} m at the crown`);
+      for (const [i, eye] of eyes.entries()) assert.ok(Math.hypot(...[0, 1, 2].map((k) => eye[k] - manifest.builds[build].eyes[i][k])) < 0.03, `${full} eye ${eye}`);
+    }
+  }
 });
 
 test('everything fits in nine megabytes', () => {

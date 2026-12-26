@@ -118,7 +118,8 @@ vec3 athletePosition(vec3 rest) {
       float t = max(flex - 0.35, 0.0) / 1.9;
       p += uTailSway * (0.3 * t) + vec3(0.0, 0.30 * lift * t * t, 0.0) + turn(vec3(1.0, 0.0, 0.0)) * (sin(uLife.y * 11.0 - t * 6.5 + sign(rest.x) * 1.3) * 0.045 * t * min(1.0, 0.25 + uLife.x * 0.3));
     } else {
-      float a = atan(rest.x, rest.z);
+      float a = atan(rest.x, rest.z), s = uLife.w * 9.0;
+      p += turn(vec3(0.0, 1.0, 0.0)) * (flex * 0.011 * (sin(a * 2.0 + s) + 0.6 * sin(a * 5.0 - s * 1.7) + 0.35 * sin(a * 11.0 + s * 2.3)));
       p += uHemSway * flex + turn(normal) * (flex * min(uLife.x, 6.0) * 0.0032 * (sin(uLife.y * 17.0 + a * 3.0 + rest.y * 24.0) + 0.6));
       if (lift > 0.01) p += (vec3(0.0, 0.034, 0.0) + turn(normal) * 0.03) * flex * lift * (0.75 + 0.55 * sin(uLife.y * 19.0 + a * 4.0 + rest.y * 31.0));
     }
@@ -247,7 +248,20 @@ if (!isHair && !isEye) {
   vec2 n = (surf.rg * 2.0 - 1.0) * (isSkin ? (page == 0 ? 1.15 : 1.35) : 1.0);
   if (page == 2) {
     vec4 fa = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds}.0), stx, sty) * 2.0 - 1.0, fb = textureGrad(uSurfaceMap, vec3(st, ${SURFACE.folds + 1}.0), stx, sty) * 2.0 - 1.0;
-    n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 1.5;
+    n += (fa.xy * uFolds.x + fa.zw * uFolds.y + fb.xy * uFolds.z + fb.zw * uFolds.w) * 2.1;
+  }
+  if (page == 2) {
+    float seed = uLife.w * 7.0, down = uLabel.z - vRest.y, side = abs(vRest.x), back = smoothstep(0.02, -0.03, vRest.z);
+    float blot = noise31(vRest * vec3(17.0, 11.0, 17.0) + seed) * 0.65 + noise31(vRest * vec3(52.0, 34.0, 52.0) + seed) * 0.35;
+    float spine = smoothstep(0.11, 0.0, side) * smoothstep(0.30, -0.02, down), chest = smoothstep(0.15, 0.0, side) * smoothstep(0.16, -0.08, down);
+    float pit = smoothstep(0.13, 0.19, side) * smoothstep(0.17, 0.0, down), waist = smoothstep(0.07, 0.0, abs(down - 0.33)) * 0.7;
+    float soak = max(max(mix(chest, spine, back), pit), waist) * (0.62 + 0.45 * uLife.z);
+    float damp = smoothstep(0.48, 0.64, soak * 0.75 + (blot - 0.5) * 0.9 + 0.08) * (1.0 - 0.8 * smoothstep(0.25, 0.6, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))));
+    float grime = smoothstep(0.52, 0.78, noise31(vRest * vec3(7.0, 9.0, 7.0) - seed) * 0.7 + blot * 0.3) * smoothstep(0.02, 0.4, down);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2))) * vec3(0.80, 0.78, 0.76), 0.30 * grime);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.44, 0.46), damp);
+    athleteRough = mix(athleteRough, 0.42, damp * 0.6);
+    n *= 1.0 + 0.35 * damp;
   }
   #ifdef NEAR
   float distanceFade = 1.0 - smoothstep(1.6, 5.0, vViewPosition.z);

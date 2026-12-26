@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { PlayerView, Pose, Side, Skeleton, Temper } from '../contract.ts';
 import { Life } from './life.ts';
-import type { AthleteKit, Build } from './kit.ts';
+import type { AthleteKit, Build, Lod } from './kit.ts';
+import { groom } from './looks.ts';
+import type { Look } from './looks.ts';
 import { solvePalette, HEAD } from './palette.ts';
 import { athleteDepthMaterial, athleteMaterial, athleteUniforms } from './shader.ts';
 import type { AthleteUniforms } from './shader.ts';
@@ -17,6 +19,7 @@ export interface AthleteSpec {
   number: number;
   name: string;
   temper: Temper;
+  look: Look;
 }
 
 const LABEL = { width: 448, height: 300 };
@@ -90,6 +93,7 @@ export class Athlete {
   readonly uniforms: AthleteUniforms;
   readonly life: Life;
   private readonly build: Build;
+  private readonly lods: readonly [Lod, Lod];
   private readonly label: THREE.DataTexture;
   private readonly steam: Steam;
   private readonly material: THREE.MeshStandardMaterial;
@@ -100,11 +104,12 @@ export class Athlete {
   constructor(kit: AthleteKit, spec: AthleteSpec) {
     this.build = kit.builds[spec.build % kit.builds.length];
     const { info } = this.build;
+    this.lods = groom(kit, spec.build % kit.builds.length, spec.look).lods;
     this.skeleton = { rest: this.build.rest, height: info.height, temper: spec.temper, girth: this.build.girth };
     this.label = drawLabel(kit, spec);
-    this.uniforms = athleteUniforms(kit.maps, this.label, spec.build % kit.builds.length, spec.team, info);
+    this.uniforms = athleteUniforms(kit.maps, this.label, spec.build % kit.builds.length, spec.team, { ...info, tint: info.tint.map((c) => c * spec.look.tone) as typeof info.tint });
     this.material = athleteMaterial(this.uniforms, true, kit.quality === 'low');
-    this.object = new THREE.Mesh(this.build.lods[1].geometry, this.material);
+    this.object = new THREE.Mesh(this.lods[1].geometry, this.material);
     this.steam = new Steam(this.uniforms);
     this.object.add(this.steam.object);
     this.object.customDepthMaterial = athleteDepthMaterial(this.uniforms);
@@ -165,7 +170,7 @@ export class Athlete {
   }
 
   private shape(level: 0 | 1): void {
-    const lod = this.build.lods[level];
+    const lod = this.lods[level];
     this.object.geometry = lod.geometry;
     this.uniforms.uMorphs.value = lod.morphs;
     this.uniforms.uMorphCount.value = lod.morphCount;
@@ -186,5 +191,6 @@ export class Athlete {
     this.steam.dispose();
     this.object.customDepthMaterial?.dispose();
     this.label.dispose();
+    for (const l of this.lods) { l.geometry.dispose(); l.morphs.dispose(); }
   }
 }
