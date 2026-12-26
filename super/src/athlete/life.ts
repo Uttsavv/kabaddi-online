@@ -22,8 +22,8 @@ interface Nature {
 const NATURE: Record<Temper, Nature> = {
   locked: { rest: [0.9, 0, 0, 0, 0, 0], joy: [0.5, 0, 0.85, 0, 0, 0], lids: 0.02, blink: 2.2, wander: 0.25 },
   serious: { rest: [0.5, 0.05, 0, 0, 0, 0], joy: [0.4, 0, 0.6, 0, 0, 0], lids: 0.05, blink: 1.4, wander: 0.5 },
-  loose: { rest: [0.05, 0, 0, 0, 0.45, 0], joy: [0.15, 0, 0.12, 0, 0.45, 0.28], lids: 0.2, blink: 1.6, wander: 0.8 },
-  joker: { rest: [0.4, 0, 0, 0, 0.45, 0.1], joy: [0.2, 0, 0.42, 0, 0, 0.36], lids: 0.16, blink: 0.8, wander: 1.5 },
+  loose: { rest: [0.05, 0, 0, 0, 0.45, 0], joy: [0.45, 0.1, 0.5, 0, 0.08, 0.1], lids: 0.2, blink: 1.6, wander: 0.8 },
+  joker: { rest: [0.4, 0, 0, 0, 0.45, 0.1], joy: [0.55, 0, 0.65, 0, 0, 0.12], lids: 0.16, blink: 0.8, wander: 1.5 },
 };
 const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion();
 const V = new THREE.Vector3();

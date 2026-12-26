@@ -193,7 +193,7 @@ vTan = vec4(normalize((viewMatrix * vec4(turn(aTangent.xyz), 0.0)).xyz), aTangen
 /** Cloth beneath other cloth is drawn as if a little further off, so no bend brings it through; pads, marked in full, are drawn nearer than the skin they squeeze. */
 const TUCKED = /* glsl */`
 if (aKind.x > 0.5 && aKind.x < 3.5 && aKind.w > 0.0) {
-  vec4 behind = projectionMatrix * vec4(mvPosition.xyz * (1.0 + (aKind.x > 1.5 && vInner > 0.75 ? -0.012 : 0.030 * vInner) / max(0.1, length(mvPosition.xyz))), 1.0);
+  vec4 behind = projectionMatrix * vec4(mvPosition.xyz * (1.0 + (aKind.x > 1.5 && vInner > 0.75 ? -0.012 : 0.030 * (vInner + (aKind.x < 1.5 ? smoothstep(0.6, 1.0, vInner) : 0.0))) / max(0.1, length(mvPosition.xyz))), 1.0);
   gl_Position.z = behind.z / behind.w * gl_Position.w;
 }
 `;
