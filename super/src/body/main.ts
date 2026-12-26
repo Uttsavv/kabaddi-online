@@ -41,6 +41,15 @@ renderer.toneMapping = THREE.CustomToneMapping;
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `${FILM}\nvec3 CustomToneMapping( vec3 color ) { return film(color * toneMappingExposure); }`);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+/** Thinned hair leaves holes in the picture's alpha, which the page would shine through. */
+function solid(): void {
+  const gl = renderer.getContext();
+  gl.colorMask(false, false, false, true);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.colorMask(true, true, true, true);
+  renderer.resetState();
+}
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 0.1, 60), orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true;
 orbit.minDistance = 0.6;
@@ -224,6 +233,7 @@ function draw(dt: number): void {
   pose(dt);
   orbit.update();
   renderer.render(scene, camera);
+  solid();
   $<HTMLInputElement>('scrub').value = String(c.frames > 1 ? state.frame / (c.frames - 1) : 0);
   $('play').textContent = state.playing ? 'Pause' : 'Play';
   const { clientWidth: w, clientHeight: h } = renderer.domElement;

@@ -459,6 +459,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     }
   }
 
+  /** Metres each hand is pressed into what it rests on. */
+  readonly press = [0, 0];
+
   /** Arms and hands lie on the ribs and the legs and never in them. */
   private apart(girth: Girth, hands: readonly [Hand, Hand]) {
     const { p, frame } = this;
@@ -481,7 +484,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
         let moved = false;
         const straight = this.straight(a);
         for (const [t, far, r] of TOUCH) for (let i = 0; i < PART_COUNT; i++) {
-          const at = (k: number) => p[b + k] + (p[h + k] - p[b + k]) * t + (far ? reach[(far - 1) * 3 + k] : 0), d = sunk(this, girth, i, at(0), at(1), at(2), (r + (far === 1 ? fist : 0)) * this.scale) + (i < TRUNK ? bulge + 0.01 : 0.022);
+          const at = (k: number) => p[b + k] + (p[h + k] - p[b + k]) * t + (far ? reach[(far - 1) * 3 + k] : 0), d = sunk(this, girth, i, at(0), at(1), at(2), (r + (far === 1 ? fist : 0) - (far ? this.press[e] : 0)) * this.scale) + (i < TRUNK ? bulge + 0.01 : 0.022);
           if (d <= 0) continue;
           moved = true;
           const up = far ? 0 : 1.6 * (1 - t), down = far ? 1 : Math.max(straight, 0.35 + 0.65 * t);

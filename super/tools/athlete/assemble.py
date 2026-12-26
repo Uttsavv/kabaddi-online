@@ -170,7 +170,7 @@ for nme,f_,side,it,sub in(('shorts',f_shorts,side_s,12,1),('jersey',f_jersey,sid
     if nme=='shorts':
         for _ in range(15): ge={b:q+.5*tuck[:,None]*(A@q-q) for b,q in ge.items()}
     ge={b:stand(ge[b],Wg,b,True) for b in BUILDN}
-    if nme=='shorts': apart=lambda q:np.where(y<j('thighL')[1]-.09,np.sign(x)*np.maximum(q[:,0]*np.sign(x),.001),q[:,0]); ge={b:np.column_stack([apart(q),q[:,1:]]) for b,q in ge.items()} # neither leg of them crosses into the other
+    if nme=='shorts': apart=lambda q:np.where((y<j('thighL')[1]-.11)&(np.abs(x)>.004),np.sign(x)*np.maximum(q[:,0]*np.sign(x),.0005),q[:,0]); ge={b:np.column_stack([apart(q),q[:,1:]]) for b,q in ge.items()} # neither leg of them crosses into the other
     if nme=='jersey': near=ss(.13,.17,np.abs(x))[:,None]; ge={b:q+(iron(q,m.F)-q)*near for b,q in ge.items()}
     if nme=='jersey': open_=ss(j('upperArmL')[0]+.05,j('upperArmL')[0]+.12,np.abs(x))[:,None]; ge={b:q+vnorm(q,m.F)*.0045*open_ for b,q in ge.items()} # the sleeve stands off a raised arm
     ge={b:smooth_rim(q,m.F,12,1) for b,q in ge.items()}

@@ -87,11 +87,11 @@ const GRIPS: Readonly<Record<'fold' | 'under', Grip>> = {
 };
 const TOUCHES: Readonly<Record<'thigh' | 'hip' | 'crown', Touch>> = {
   thigh: { on: 'thigh', along: 0.68, round: 0.1, off: 0.016, fingers: [-0.42, -0.9, -0.06], palm: [0, 0, -1], elbow: [0.9, 0.2, -0.3] },
-  hip: { on: 'waist', along: 0.52, round: 1.05, off: -0.01, fingers: [-0.55, -0.4, 0.73], palm: [-0.8, 0, -0.6], elbow: [0.85, 0, -0.55] },
+  hip: { on: 'waist', along: 0.62, round: 1.25, off: -0.04, fingers: [-0.75, -0.5, 0.45], palm: [-0.35, -0.3, -0.9], elbow: [0.85, 0, -0.55] },
   crown: { on: 'skull', along: 0, round: 0.4, off: 0.016, fingers: [-0.93, 0.33, 0], palm: [-0.33, -0.93, 0], elbow: [1, 0.1, 0] },
 };
 const FLAT = 0.085, WRIST = 0.045;
-const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.3, hip: 0.3, fold: 0.65, under: 0.75, crown: 0.2 };
+const CLOSED: Readonly<Record<Hold, number>> = { hang: 0, thigh: 0.3, hip: 1.15, fold: 0.65, under: 0.75, crown: 0.2 };
 
 /** The hands of a man standing in his own way: on his hips, folded, on his knees. */
 export class Rest {
@@ -107,6 +107,7 @@ export class Rest {
       this.weight[e] += ((on ? 1 : 0) - this.weight[e]) * damp(on ? 0.13 : 0.07, dt);
       const w = this.weight[e], hold = this.held[e];
       this.grip[e] = w * CLOSED[hold];
+      b.press[e] = hold === 'hip' ? 0.04 * w : 0;
       this.spread[e] = hold === 'thigh' || hold === 'crown' ? w : 0;
       if (hold !== 'hang' && w > 0.02) this.place(b, e, hold, w);
     }
