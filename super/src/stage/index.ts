@@ -461,16 +461,14 @@ export class Stage {
 
   /** The orange end lights one edge of every man and the blue end the other, wherever the camera stands. */
   private edges(dt: number): void {
-    const { uRimDirA, uRimDirB, uRimA, uRimB, uRimStrength, uBounce, uFill } = athleteGlobals;
+    const { uRimDirA, uRimDirB, uRimA, uRimB, uRimStrength } = athleteGlobals;
     const right = this.camera.matrixWorld.elements[0]!;
     this.split = this.director.cut ? Math.sign(right) || 1 : damp(this.split, clamp(right * 4, -1, 1), 4, dt);
     uRimDirA.value.set(-0.85 * this.split, 0.4, -0.42).normalize();
     uRimDirB.value.set(0.85 * this.split, 0.4, -0.42).normalize();
     uRimA.value.setRGB(1.5, 0.52, 0.12);
     uRimB.value.setRGB(0.16, 0.72, 1.6);
-    uRimStrength.value = 1.2;
-    uBounce.value.setRGB(0.30, 0.46, 1.05);
-    uFill.value.setRGB(0.26, 0.29, 0.44);
+    uRimStrength.value = 0.8;
   }
 
   project(x: number, y: number, z: number, out: THREE.Vector2): boolean {

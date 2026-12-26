@@ -1112,11 +1112,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     out2.fill(0);
     this.flesh.wrap(b);
     this.flesh.press(others[this.holds].flesh, out2, 0.03);
+    const deep = Math.hypot(out2[0], out2[1]), cx = Math.cos(this.ring), cz = Math.sin(this.ring), across = out2[0] * cx + out2[1] * cz < 0, asideX = across ? cx * deep - out2[0] : 0, asideZ = across ? cz * deep - out2[1] : 0;
     for (let i = 0; i < this.index; i++) {
       const o = raid.players[i];
       if (o.act === 'hold') this.flesh.press(others[i].flesh, out2, 0.03);
     }
-    this.press[0] = this.press[0] * 0.985 + out2[0] * 0.35; this.press[1] = this.press[1] * 0.985 + out2[1] * 0.35;
+    this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.35; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.35;
     const l = Math.hypot(this.press[0], this.press[1]);
     if (l > 0.45) { this.press[0] *= 0.45 / l; this.press[1] *= 0.45 / l; }
     const h = damp(0.04, this.tick);

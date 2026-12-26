@@ -107,7 +107,7 @@ export class Rest {
       this.weight[e] += ((on ? 1 : 0) - this.weight[e]) * damp(on ? 0.13 : 0.07, dt);
       const w = this.weight[e], hold = this.held[e];
       this.grip[e] = w * CLOSED[hold];
-      b.press[e] = hold === 'hip' ? 0.04 * w : 0;
+      b.press[e] = hold === 'hip' ? 0.01 * w : 0;
       this.spread[e] = hold === 'thigh' || hold === 'crown' ? w : 0;
       if (hold !== 'hang' && w > 0.02) this.place(b, e, hold, w);
     }
