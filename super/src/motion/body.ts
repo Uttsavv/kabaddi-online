@@ -50,6 +50,9 @@ const JOINTED = (['L', 'R'] as const).map((s) => ({ thumb: ([1, 2, 3] as const).
 
 export interface Hand { curl: number; spread: number; thumb: number; point?: number }
 
+/** How many times a frame's turn the way round a shoulder's limit may cost before the arm waits where it is. */
+const FLIPS = 1.5;
+
 /** One athlete's proportions and scratch pose. Globals are on the capture skeleton's axes; output is corrected to the athlete's own rest directions. */
 export class Body {
   readonly off = new Float64Array(JOINTS * 3);
@@ -360,7 +363,10 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
         for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;
         qnorm(local, 0);
-        if (j === J.upperArmL || j === J.upperArmR) shoulder(local, j === J.upperArmR, ribs);
+        if ((j === J.upperArmL || j === J.upperArmR) && shoulder(local, j === J.upperArmR, ribs)) {
+          const near = Math.abs(local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3]);
+          if (2 * Math.acos(Math.min(1, near)) > most * FLIPS) qcopy(local, 0, shown, o);
+        }
         if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
         if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
         moved = true;
