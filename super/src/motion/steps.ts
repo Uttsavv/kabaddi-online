@@ -13,16 +13,16 @@ export interface Ask {
 /** Seconds a foot is in the air when the clip does not say, standing and running. */
 const EASY = 0.27, QUICK = 0.24;
 /** Metres a foot may stand from where the clip has it, standing and for each metre a second. */
-const SLACK = 0.13, GIVES = 0.045;
+const SLACK = 0.09, GIVES = 0.045;
 /** The share of a step by which the foot has come clear of the mat, and by which it is over its spot. */
 const OFF = 0.1;
-export const ON = 0.9;
+export const ON = 0.8;
 /** Metres a second a foot may swing at when he stands. */
 const SWINGS = 4;
 /** How far through its step the other foot is before this one may leave. */
-const PASSES = 0.5;
+const PASSES = 0.62;
 /** Speed from which both feet may be off the mat at once. */
-const RUNS = 3.2;
+const RUNS = 2;
 
 /** Two feet that either stand still on the mat or travel through the air to the next spot. */
 export class Steps {
@@ -63,7 +63,7 @@ export class Steps {
       if (this.done[e] === 1) { this.rest[e] *= Math.exp(-dt * 40); this.at[o + 1] = this.rest[e]; continue; }
       const from = this.done[e], to = Math.min(1, from + dt / this.span[e]);
       land(e, (1 - to) * this.span[e], spot);
-      const dx = spot.x - this.at[o], dz = spot.z - this.at[o + 2], most = (SWINGS + speed * 2.4) * dt;
+      const dx = spot.x - this.at[o], dz = spot.z - this.at[o + 2], most = (SWINGS + speed * 3.2) * dt;
       const k = from >= ON ? 0 : Math.min(to >= ON ? 1 : 1 - (1 - smooth(to, OFF, ON)) / Math.max(1e-6, 1 - smooth(from, OFF, ON)), most / (Math.hypot(dx, dz) || 1));
       this.at[o] += dx * k; this.at[o + 2] += dz * k;
       const arch = Math.sin(Math.PI * to);

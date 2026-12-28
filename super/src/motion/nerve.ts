@@ -136,9 +136,9 @@ export class Nerve {
     if (w < 0.02) return;
     const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.37 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * 0.018;
-      const shown = e === this.hand ? this.show : 0, poke = this.stab[e] * (1 - this.show), out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.46 + 0.1 * live + poke * 0.2, wide = p.raider ? 0.22 - poke * 0.12 : 0.34 + 0.1 * live;
-      const drop = p.raider ? 0.2 + 0.1 * live - poke * 0.16 : 0.5 - 0.14 * live - poke * 0.12;
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.5 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * 0.018;
+      const shown = e === this.hand ? this.show : 0, poke = this.stab[e] * (1 - this.show), out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.44 + 0.18 * live + poke * 0.2, wide = p.raider ? 0.22 - poke * 0.12 : 0.32 + 0.16 * live;
+      const drop = p.raider ? 0.2 + 0.1 * live - poke * 0.16 : 0.54 - 0.24 * live - poke * 0.12;
       const far = lerp(out, 0.96, shown), aside = wide * (1 - shown), low = lerp(drop, 0.08, shown);
       const x = b.p[a * 3] + (fx * far + lx * m * aside) * s, y = b.p[a * 3 + 1] - (low + shake) * s, z = b.p[a * 3 + 2] + (fz * far + lz * m * aside) * s, k = w * lerp(0.62 + 0.3 * poke, 1, shown);
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx * m * 0.8 - fx * 0.3, -0.8, lz * m * 0.8 - fz * 0.3, 0.45 * w, 0.97);

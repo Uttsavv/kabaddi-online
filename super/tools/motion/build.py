@@ -194,12 +194,29 @@ def borrowed(old, take):
     return dict(act='gait', style='fwd', take=take, loop=True, hit=half, axis=round(float(pace), 3)), rows[a:a + 2 * half + 1].copy()
 
 
+def unpack(rows):
+    """Joint rotations, hips and contacts of packed frames, about the clip's own root."""
+    q = rows[:, :66].reshape(len(rows), 22, 3).astype(int)
+    big = (q[..., 0] >> 15) | ((q[..., 1] >> 15) << 1)
+    three = ((q & 32767) - 16384) / 16383 / np.sqrt(2)
+    rot = np.zeros((len(rows), 22, 4))
+    np.put_along_axis(rot, np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])[big], three, -1)
+    np.put_along_axis(rot, big[..., None], np.sqrt(np.maximum(0, 1 - (three ** 2).sum(-1)))[..., None], -1)
+    hips = rows[:, 66:69].copy().view(np.int16) / 8000
+    hips[:, [0, 2]] += rows[:, 69:71].copy().view(np.int16) / 1000
+    return rot, hips, np.stack([rows[:, 72] & 1, rows[:, 72] >> 1 & 1], 1).astype(bool)
+
+
+def lies(g, p):
+    """Which way a man points: along his spine when he is laid out, where he faces when he is up."""
+    d = p[0, I['head']] - p[0, 0]
+    return np.arctan2(d[0], d[2]) if d[1] < 0.5 * np.linalg.norm(d) else facing(g)[0]
+
+
 def splice(a, b, n):
     ra, pa, ca = a
     rb, pb, cb = b
-    ga, _ = rt.fk(ra[-1:], pa[-1:])
-    gb, _ = rt.fk(rb[:1], pb[:1])
-    turn = quat.axis([0, 1.0, 0], np.array(facing(ga)[0] - facing(gb)[0]))
+    turn = quat.axis([0, 1.0, 0], np.array(lies(*rt.fk(ra[-1:], pa[-1:])) - lies(*rt.fk(rb[:1], pb[:1]))))
     rb = rb.copy()
     rb[:, 0] = quat.mul(turn, rb[:, 0])
     pb = quat.rot(turn, pb - pb[0] * [1, 0, 1]) + pa[-1] * [1, 0, 1]
@@ -219,7 +236,10 @@ def action(spec):
     spec = dict(spec)
     late = spec.pop('hit2', None)
     take, s, h, e = spec['take'], spec['start'], spec['hit'], spec['end']
-    rot, root, con = rt.cached(take)
+    part = spec.pop('shipped', None)
+    rot, root, con = rt.cached(take) if part is None else unpack(part)
+    if part is not None:
+        s, h, e = 0, h - s, e - s
     auto = spec.pop('auto', None)
     if auto == 'air':
         h = int(np.argmax(root[:, 1]))
@@ -309,11 +329,19 @@ def shipped():
 def main():
     """Clips whose capture is not on this machine are carried over from the shipped file."""
     old = shipped()
-    here = [s for s in specs() if os.path.exists(rt.path_of(s[0]))], [s for s in clips.ACTIONS if os.path.exists(rt.path_of(s['take']))]
-    fresh = {s[0] for s in here[0]} | {s['take'] for s in here[1]}
-    parts = [({k: v for k, v in c.items() if k not in ('at', 'n')}, old[1][c['at']:c['at'] + c['n']]) for c in old[0]['clips'] if c['take'] not in fresh and c['act'] != 'gait']
+    on_disk = lambda take: os.path.exists(rt.path_of(take))
+    moves = [s for s in clips.ACTIONS if on_disk(s['take'])]
+    for s in clips.ACTIONS:
+        if s not in moves and 'then' in s and on_disk(s['then'][0]):
+            c = next(c for c in old[0]['clips'] if (c['act'], c['take'], c.get('hit')) == (s['act'], s['take'], s['hit'] - s['start']))
+            moves.append(s | {'shipped': old[1][c['at']:c['at'] + s['end'] - s['start']]})
+    ways = [s for s in specs() if on_disk(s[0])]
+    still = {(s['act'], s['take'], s.get('style', '')) for s in clips.ACTIONS if not any(m['take'] == s['take'] and m['start'] == s['start'] and m['act'] == s['act'] for m in moves)}
+    kept = [c for c in old[0]['clips'] if c['act'] != 'gait' and (not on_disk(c['take']) if c['act'] == 'loco' else (c['act'], c['take'], c['style']) in still)]
+    remade = {(m['act'], m['take'], m['hit'] - m['start']) for m in moves if 'shipped' in m}
+    parts = [({k: v for k, v in c.items() if k not in ('at', 'n')}, old[1][c['at']:c['at'] + c['n']]) for c in kept if (c['act'], c['take'], c.get('hit')) not in remade]
     with Pool(3) as pool:
-        parts += pool.map(locomotion, here[0], 4) + pool.map(action, here[1], 4)
+        parts += pool.map(locomotion, ways, 4) + pool.map(action, moves, 4)
     parts += [borrowed(old, take) if way == 'run' else stride(take, way, pace) for take, way, pace in clips.GAITS]
     at, heads = 0, []
     for h, f in parts:
