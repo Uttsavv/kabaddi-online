@@ -154,6 +154,8 @@ const THROWS: Record<PlayerView['tackle'], number> = { ankle: 0.1, thigh: 0.35, 
 const TWISTS = 3;
 /** The lean past which a tackler's trunk would point into the mat. */
 const DIPS = 1.35;
+/** How much of his strength a pinned man still struggles with. */
+const SPENT = 0.55;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -636,7 +638,9 @@ export class Actor {
         this.lie('down', this.supine());
         break;
       case 'rise': this.lie('rise', this.supine()); break;
-      case 'pinned': this.lie('pinned', false); break;
+      case 'pinned':
+        if (this.clip.act === 'crawl' && this.clip.style === 'flat') this.facingFree = 1; else this.lie('pinned', false);
+        break;
       case 'watch':
         if (speed > STROLL) this.searchIn = 0; else this.standEasy(p.intent, others);
         break;
@@ -878,6 +882,7 @@ export class Actor {
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
         if (this.time >= c.n - 1.1) { const next = this.pick('celebrate', () => 0); this.play(next, 0, 0.18); }
         return;
+      case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       default: this.settle(dt); this.cycle(dt); if (!LYING.has(p.act)) this.facing = this.theta;
     }
   }
@@ -1029,7 +1034,7 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(act === 'whiff' && SPRAWL.has(this.clip.style)) && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.8 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;

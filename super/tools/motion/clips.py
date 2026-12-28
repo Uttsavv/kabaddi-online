@@ -187,7 +187,7 @@ ACTIONS = [
     c('rise', '139_16', 50, 80, 108, lie='prone'),
     c('rise', 'Male2_A10_LieToCrouch', 36, 60, 90, lie='prone'),
 
-    c('pinned', '140_03', 0, 10, 60, loop=True, lie='prone'),
+    c('pinned', '139_16', 4, 12, 40, loop=True, lie='prone'),
     c('pinned', '140_01', 20, 30, 64, loop=True, lie='prone'),
 
     c('awaken', '118_01', 60, 97, 98, then=('113_23', 58, 140)),
