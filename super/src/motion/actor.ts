@@ -580,7 +580,7 @@ export class Actor {
         if (speed < 0.6) this.play(c, Math.max(0, c.hit - 9), 0.07); else this.searchIn = 0;
         break;
       }
-      case 'strike': this.enterStrike(raid, p, target); break;
+      case 'strike': this.enterStrike(p, target); break;
       case 'dodge': {
         if (!p.raider) { this.searchIn = 0; this.halflife = 0.1; break; }
         const spin = p.actSpan > 0.4 && was !== 'dodge', a = wrap(this.bearing(p) - this.theta);
@@ -664,7 +664,7 @@ export class Actor {
     }
   }
 
-  private enterStrike(raid: RaidView, p: PlayerView, target: number) {
+  private enterStrike(p: PlayerView, target: number) {
     this.strikeSide = p.limb.endsWith('L') ? 0 : 1;
     this.strikeFoot = p.limb.startsWith('foot');
     const dash = p.actHit < 0.02;
