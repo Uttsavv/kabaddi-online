@@ -157,6 +157,8 @@ const DIPS = 1.35;
 const SPENT = 0.8;
 /** How hard each tackle knocks the raider as it lands. */
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 1.8, thigh: 2.6, waist: 3, block: 3.2, dash: 3.6 };
+/** How hard a man lurches on as the hold on him gives. */
+const BOLTS = 3.4;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -561,6 +563,7 @@ export class Actor {
         this.searchIn = 0;
         this.halflife = 0.1;
         this.dodged = was === 'dodge';
+        if (was === 'struggle') this.nerve.hit(p.dirX, p.dirZ, BOLTS, false);
         if (p.act === 'feint' && was === 'strike') { this.overlay = this.clip; this.overlayMirror = this.mirror; this.overlayTime = Math.min(this.time, this.clip.hit); this.overlayGoal = this.overlayWeight = 1; }
         break;
       case 'ready': {
