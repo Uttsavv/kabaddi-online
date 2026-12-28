@@ -167,6 +167,8 @@ const LEAPS = 0.55, CROUCHES = 0.14, GRAVITY = 11;
 const COILS = 0.2;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
 const PITCHED = 0.3, DRIVES = 0.015;
+/** Radians a man on guard bows at most, and a held man on his feet arches back. */
+const STOOPS = 1, ARCHES = 0.12;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -310,7 +312,7 @@ export class Actor {
   private readonly strikePoint = new Float64Array(3);
   private strikeWeight = 0;
   private strikeFrozen = 0;
-  /** Radians by which a runner holds his trunk back from the captured lean. */
+  /** Radians by which he holds his trunk back from the captured lean. */
   private rears = 0;
   private strikeSide = 0;
   private strikeFoot = false;
@@ -1121,9 +1123,9 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, b.pitch(this.theta) - PITCHED - DRIVES * push) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch + ARCHES) * (1 - this.low) : 0;
     this.rears += (excess - this.rears) * damp(0.06, dt);
-    if (this.rears > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
+    if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
 const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weight) * (1 - smooth(speed, 0.5, 1.5));
     this.upright += (ease - this.upright) * damp(ease < this.upright ? 0.03 : 0.15, dt);
