@@ -17,6 +17,9 @@ SAD = [('Depressed_FW', 'FW', 420)]
 MOPE = [('82_10', 0, 141), ('91_13', 60, 620), ('111_14', 0, 322)]
 PROWL = [('142_22', 60, 1290)]
 SPAR = [('13_17', 90, 560), ('13_17', 640, 1090), ('17_10', 0, 180), ('17_10', 220, 520), ('14_01', 600, 700)]
+GAITS = [('Crouched_FW', 'fwd', 0.7), ('OnToesCrouched_FR', 'fwd', 1.4), ('Rushed_FR', 'fwd', 2.6), ('Male2_C3_Run', 'fwd', 3.7), ('127_08', 'run', 4.8), ('143_01', 'run', 6.9),
+         ('OnToesCrouched_SW', 'side', 0.6), ('Crouched_SR', 'side', 1.3), ('Rushed_SR', 'side', 1.9),
+         ('Crouched_BW', 'back', 0.55), ('Crouched_BR', 'back', 1.1), ('Rushed_BR', 'back', 1.7), ('Male1_C07_RunBack', 'back', 3)]
 STANCE = [('140_06', 126, 700), ('140_07', 126, 700)]
 
 

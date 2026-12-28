@@ -15,7 +15,7 @@ export const MIRROR: readonly number[] = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 6, 7
 export const LOW_JOINTS = [J.toeL, J.footL, J.toeR, J.footR] as const;
 
 export interface Clip {
-  readonly act: Act | 'loco' | 'fall' | 'crawl' | 'grapple';
+  readonly act: Act | 'loco' | 'gait' | 'fall' | 'crawl' | 'grapple';
   readonly group: string;
   readonly style: string;
   readonly take: string;
@@ -40,6 +40,12 @@ const BLOCK = 16;
 export const GROUPS = ['run', 'court', 'guard', 'stance', 'PendulumHands', 'OnToesCrouched', 'sad', 'prowl', 'spar'] as const;
 
 export interface Match { frame: number; mirror: number; cost: number }
+
+/** Part of a take in which a man on guard keeps to one spot. */
+export interface Stretch { clip: Clip; from: number; to: number }
+/** Metres between the feet of a man who is ready to go either way. */
+const WIDE = 0.34;
+const WATCHFUL: ReadonlySet<string> = new Set(['stance', 'prowl']);
 
 const DEG = Math.PI / 180;
 /** How far a shoulder rolls the arm inward, and outward with the arm level; one hanging straight down rolls outward less by LOWERED. */
@@ -66,6 +72,7 @@ export class MotionDb {
   readonly contact: Uint8Array;
   /** Where each foot is in the root frame, left then right. */
   readonly toes: Float32Array;
+  readonly stands: readonly Stretch[];
   readonly clipOf: Uint16Array;
   readonly frames: number;
   readonly features: Float32Array;
@@ -144,6 +151,7 @@ export class MotionDb {
 
     this.seatShoulders();
     const toes = this.toes = this.plantFeet();
+    this.stands = this.clips.filter((c) => c.act === 'loco' && WATCHFUL.has(c.group)).flatMap((clip) => this.still(clip));
     const loco = byAct.get('loco') ?? [];
     const kept = loco.map((c) => Math.max(0, c.n - 9));
     const half = kept.reduce((a, b) => a + b, 0);
@@ -215,6 +223,20 @@ export class MotionDb {
         if (v > this.hi[b + d]) this.hi[b + d] = v;
       }
     }
+  }
+
+  private spread(f: number) { const t = this.toes, o = f * 6; return Math.hypot(t[o] - t[o + 3], t[o + 2] - t[o + 5]); }
+
+  private still(clip: Clip): Stretch[] {
+    const out: Stretch[] = [];
+    let from = 0;
+    for (let i = 0; i <= clip.n; i++) {
+      const v = (clip.at + i) * 3;
+      if (i < clip.n && Math.hypot(this.vel[v], this.vel[v + 1]) < 0.45 && Math.abs(this.vel[v + 2]) < 1) continue;
+      if (i - from > 40 && this.spread(clip.at + ((from + i) >> 1)) > WIDE) out.push({ clip, from, to: i - 2 });
+      from = i + 1;
+    }
+    return out;
   }
 
   private pitch(f: number) {

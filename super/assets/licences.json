@@ -35,6 +35,13 @@
     "changes": "Selected takes retargeted to the game skeleton, trimmed, foot contacts cleaned, resampled to 30 Hz and quantised"
   },
   {
+    "asset": "motion.bin (ACCAD takes)",
+    "source": "Open Motion Project by ACCAD, The Ohio State University",
+    "licence": "CC-BY-3.0",
+    "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+    "changes": "Selected takes retargeted to the game skeleton, trimmed, foot contacts cleaned, resampled to 30 Hz and quantised"
+  },
+  {
     "asset": "athletes (body rig, head identities, expressions)",
     "source": "Meta MHR (Momentum Human Rig) v1 body model",
     "licence": "Apache-2.0",

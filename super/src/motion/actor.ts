@@ -4,8 +4,9 @@ import type { Act, Limb, PlayerView, RaidView, Skeleton, Temper } from '../contr
 import { Body } from './body.ts';
 import type { Hand, Neck } from './body.ts';
 import { DIMS, GROUPS, J, JOINTS, PARENT } from './db.ts';
-import type { Clip, Match, MotionDb } from './db.ts';
+import type { Clip, Match, MotionDb, Stretch } from './db.ts';
 import { Flesh } from './flesh.ts';
+import { Gait } from './gait.ts';
 import { Bearing } from './manner.ts';
 import { Rest } from './stances.ts';
 import { Nerve } from './nerve.ts';
@@ -95,6 +96,10 @@ const upHips = new Float64Array(3);
 const oldRot = new Float64Array(JOINTS * 4);
 const oldHips = new Float64Array(3);
 const grip = new Float64Array(6);
+const stood = new Float64Array(4);
+const stood3 = new Float64Array(3);
+/** Metres a second at which a standing man starts to run in strides, and below which he stands again. */
+const SETS_OFF = 0.45, PULLS_UP = 0.25;
 
 const spring = (x: Float64Array, v: Float64Array, i: number, halflife: number, dt: number) => {
   const y = (2 * 0.6931) / halflife, j = v[i] + x[i] * y, e = Math.exp(-y * dt);
@@ -276,6 +281,7 @@ export class Actor {
     this.db = db;
     this.index = index;
     this.body = new Body(db, skel);
+    this.gait = new Gait(db);
     this.rng = new Random(index + 11 + seed * 131);
     this.seed = this.rng.next();
     this.nerve = new Nerve(this.rng, this.seed);
@@ -304,7 +310,53 @@ export class Actor {
     return clip;
   }
 
+  /** Whether he is on his feet and going about, not in the middle of a move. */
+  private get afoot() { return this.striding || this.clip.act === 'loco'; }
+
+  /** The captured pose so many frames ago. */
+  private draw(ago: number, rot: Float64Array, hips: Float64Array) {
+    if (this.striding) this.gait.sample(ago / FPS, rot, hips); else this.db.sample(this.clip, Math.max(0, this.time - ago), this.mirror, rot, hips);
+  }
+
+  /** Runs in whole strides. */
+  private run(lvx: number, lvz: number, dt: number) {
+    const { gait, foot, body: b } = this, k = b.legScale, s = Math.sin(this.theta), c = Math.cos(this.theta);
+    if (!this.striding) {
+      this.striding = this.fresh = true;
+      this.halflife = 0.1;
+      for (let e = 0; e < 2; e++) { const x = foot[e * 3] - this.x, z = foot[e * 3 + 2] - this.z; stood[e * 2] = (x * c - z * s) / k; stood[e * 2 + 1] = (x * s + z * c) / k; }
+      gait.start(lvx / k, lvz / k, stood);
+    } else gait.update(lvx / k, lvz / k, dt);
+    this.clip = gait.main; this.time = gait.frame; this.mirror = 0;
+    this.rate = 1; this.stride = gait.stretch; this.skew = 0;
+    this.facing = this.theta;
+  }
+  private striding = false;
+  private readonly gait: Gait;
+
+  /** Stands on guard in one long captured take, and takes up another when it runs out. */
+  private guard(dt: number) {
+    const { foot, body: b, db } = this, k = b.legScale, s = Math.sin(this.theta), c = Math.cos(this.theta), at = this.watching;
+    this.time += dt * FPS;
+    this.rate = this.stride = 1; this.skew = 0;
+    this.facing = this.theta;
+    if (at && this.clip === at.clip && this.time < at.to) return;
+    let best = Infinity;
+    for (const w of db.stands) for (let i = 0; i < 3; i++) {
+      const t = this.rng.range(w.from, Math.max(w.from, w.to - 30)), m = this.rng.next() < 0.5 ? 1 : 0, a = (w.clip.at + Math.round(t)) * 6;
+      let far = this.rng.next() * 0.15 + (w === at ? 0.15 : 0);
+      for (let e = 0; e < 2; e++) {
+        const o = a + (m ? 1 - e : e) * 3, x = foot[e * 3] - this.x, z = foot[e * 3 + 2] - this.z;
+        far += Math.hypot((x * c - z * s) / k - db.toes[o] * (m ? -1 : 1), (x * s + z * c) / k - db.toes[o + 2]);
+      }
+      if (far >= best) continue;
+      best = far; this.watching = w; this.play(w.clip, t, 0.16); this.mirror = m;
+    }
+  }
+  private watching: Stretch | undefined;
+
   private play(clip: Clip, time: number, halflife: number) {
+    this.striding = false;
     this.clip = clip;
     this.time = time;
     this.halflife = halflife;
@@ -349,7 +401,7 @@ export class Actor {
     this.frights(raid, p, dt);
     this.advance(raid, p, others, dt);
 
-    this.db.sample(this.clip, this.time, this.mirror, this.want, this.wantHips);
+    this.draw(0, this.want, this.wantHips);
     this.blendOverlay(dt);
     this.toWorld();
     this.inertialise(dt, jumped);
@@ -624,6 +676,8 @@ export class Actor {
     const sad = gait === 'sad', walk = gait === 'walk';
     const db = this.db, s = Math.sin(this.theta), c = Math.cos(this.theta);
     const vx = p.vx + this.strayX, vz = p.vz + this.strayZ, lvx = vx * c - vz * s, lvz = vx * s + vz * c, speed = Math.hypot(lvx, lvz);
+    if (gait === 'guard' && speed > (this.striding ? PULLS_UP : SETS_OFF)) { this.run(lvx, lvz, dt); return; }
+    if (gait === 'guard') { this.guard(dt); return; }
     const lax = this.ax * c - this.az * s, laz = this.ax * s + this.az * c;
     this.searchIn -= dt;
     const inLoco = this.clip.act === 'loco';
@@ -694,18 +748,18 @@ export class Actor {
     switch (p.act) {
       case 'move': case 'feint': this.locomotion(p, dt, 'guard'); return;
       case 'watch':
-        if (speed > (this.clip.act === 'loco' ? STROLL * 0.6 : STROLL)) { this.strollArms(dt); this.locomotion(p, dt, 'walk'); return; }
+        if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { this.strollArms(dt); this.locomotion(p, dt, 'walk'); return; }
         this.overlayGoal = 0;
         this.easeIn -= dt;
-        if (this.clip.act === 'loco' || this.easeIn <= 0 || this.tense !== p.intent > (this.tense ? 0.35 : 0.55)) this.standEasy(p.intent, others);
+        if (this.afoot || this.easeIn <= 0 || this.tense !== p.intent > (this.tense ? 0.35 : 0.55)) this.standEasy(p.intent, others);
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
         return;
       case 'windup':
-        if (speed > 0.6 || this.clip.act === 'loco') { this.locomotion(p, dt, 'guard'); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
+        if (speed > 0.6 || this.afoot) { this.locomotion(p, dt, 'guard'); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
         this.settle(dt); this.cycle(dt, 1); this.overlayTime = this.time; return;
       case 'dejected':
-        if (speed > (this.clip.act === 'loco' ? STROLL * 0.6 : STROLL)) { this.locomotion(p, dt, 'sad'); return; }
-        if (this.clip.act === 'loco') { const next = this.pick('dejected', () => 0); this.play(next, 0, 0.3); }
+        if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { this.locomotion(p, dt, 'sad'); return; }
+        if (this.afoot) { const next = this.pick('dejected', () => 0); this.play(next, 0, 0.3); }
         this.settle(dt); this.cycle(dt); return;
       case 'strike': {
         this.settle(dt);
@@ -830,10 +884,10 @@ export class Actor {
     }
     if (this.fresh) {
       this.fresh = false;
-      const clip = this.clip, back = 0.5;
-      this.db.sample(clip, Math.max(0, this.time - back), this.mirror, oldRot, oldHips);
-      this.db.sample(clip, Math.max(0, this.time - back) + back, this.mirror, upRot, upHips);
-      const cd = (FPS / back) * this.rate, pd = this.beforeDt > 1e-4 ? 1 / this.beforeDt : 0;
+      const back = 0.5;
+      this.draw(back, oldRot, oldHips);
+      this.draw(this.striding ? 0 : Math.min(0, this.time - back), upRot, upHips);
+      const cd = (FPS / back) * (this.striding ? 1 : this.rate), pd = this.beforeDt > 1e-4 ? 1 / this.beforeDt : 0;
       for (let j = 0; j < JOINTS; j++) {
         const o = j * 4, r = j * 3;
         qset(q0, 0, -want[o], -want[o + 1], -want[o + 2], want[o + 3]);
@@ -936,7 +990,7 @@ export class Actor {
     b.fk(this.now, hx, hy, hz);
     this.lean(p, dt, jumped);
 
-    const sinks = this.coil * 0.11 * (this.clip.act === 'loco' || act === 'burst' ? 1 : 0.9) + SINKS * smooth(Math.hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
+    const sinks = this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + SINKS * smooth(Math.hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.stretch) * b.scale;
     if (lean > 1e-4 || drop > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
@@ -960,7 +1014,7 @@ export class Actor {
     if (this.coil > 0.02) {
       qrot(v0, 0, b.g, 0, 1, 0, 0);
       const f = Math.hypot(v0[0], v0[2]) || 1;
-      qaxis(q0, 0, v0[0] / f, 0, v0[2] / f, this.coil * (act === 'burst' ? 0 : this.clip.act === 'loco' ? 0.28 : 0.12));
+      qaxis(q0, 0, v0[0] / f, 0, v0[2] / f, this.coil * (act === 'burst' ? 0 : this.afoot ? 0.28 : 0.12));
       b.swing(J.spine1, J.thighL, q0);
     }
     const idle = act === 'ready' ? 1 : 0;
@@ -1384,7 +1438,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const warp = (x: number, z: number) => {
       const rx = x * c + z * s, rz = z * c - x * s, along = (rx * ux + rz * uz) * (this.stride - 1) * smooth(speed, 0.03, 0.25);
       warped[0] = rx + ux * along; warped[1] = rz + uz * along;
-      const wide = this.coil * 0.16 * (this.clip.act === 'loco' ? 1 : 0);
+      const wide = this.coil * 0.16 * (this.afoot ? 1 : 0);
       warped[0] += this.brace[0]; warped[1] += this.brace[1];
       if (wide > 0.001) { const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), w = (warped[0] * lx + warped[1] * lz) * wide; warped[0] += lx * w; warped[1] += lz * w; }
     };
@@ -1472,13 +1526,19 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const t = J.toeL + e * 4, a = asks[e], bit = this.mirror ? 1 - e : e;
       warp(b.p[t * 3] - this.x, b.p[t * 3 + 2] - this.z);
       a.x = warped[0] + this.x; a.z = warped[1] + this.z; a.lift = clamp(b.p[t * 3 + 1] - b.toe, 0, KICK * b.leg);
+      if (this.striding) { a.down = this.gait.lands(e); a.air = a.down > 0; } else {
       let f = now;
       while (f < clip.n - 1 && f - now < 16 && !((db.contact[clip.at + f] >> bit) & 1)) f++;
       a.air = f > now; a.down = (f - now) / pace;
+      }
       a.taut = Math.hypot(steps.at[e * 3] - b.p[(t - 3) * 3], steps.at[e * 3 + 2] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle) / b.leg + (this.strained[e] ? 0.1 : 0);
     }
     steps.update(asks, speed, dt, (e, seconds, out) => {
-      const f = clip.loop ? (this.time + seconds * pace) % (clip.n - 1) : Math.min(clip.n - 1, this.time + seconds * pace), i = (clip.at + Math.round(f)) * 6 + (this.mirror ? 1 - e : e) * 3, x = db.toes[i] * (this.mirror ? -k : k), z = db.toes[i + 2] * k;
+      let x: number, z: number;
+      if (this.striding) { this.gait.foot(e, this.gait.after(seconds), stood3); x = stood3[0] * k; z = stood3[2] * k; } else {
+        const f = clip.loop ? (this.time + seconds * pace) % (clip.n - 1) : Math.min(clip.n - 1, this.time + seconds * pace), i = (clip.at + Math.round(f)) * 6 + (this.mirror ? 1 - e : e) * 3;
+        x = db.toes[i] * (this.mirror ? -k : k); z = db.toes[i + 2] * k;
+      }
       warp(x * cos + z * sin, z * cos - x * sin);
       const h = (J.thighL + e * 4) * 3, gx = (p.vx + this.strayX) * seconds, gz = (p.vz + this.strayZ) * seconds, tall = b.p[h + 1] - b.ankle, most = Math.sqrt(Math.max(0.01, b.leg * b.leg * 0.98 - tall * tall));
       const wx = this.x + warped[0] - b.p[h], wz = this.z + warped[1] - b.p[h + 2], near = Math.min(1, most / (Math.hypot(wx, wz) || 1));

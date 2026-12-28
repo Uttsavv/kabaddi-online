@@ -19,7 +19,10 @@ LEG = np.linalg.norm(OFFSET[IDX['calfL']]) + np.linalg.norm(OFFSET[IDX['footL']]
 _SIDE = {'L': 'Left', 'R': 'Right'}
 CMU = {'hips': 'Hips', 'spine1': 'LowerBack', 'spine2': 'Spine', 'chest': 'Spine1', 'neck': 'Neck1', 'head': 'Head'}
 STYLE = {'hips': 'Hips', 'spine1': 'Chest', 'spine2': 'Chest2', 'chest': 'Chest4', 'neck': 'Neck', 'head': 'Head'}
+ACCAD = {'hips': 'Hips', 'spine1': 'ToSpine', 'spine2': 'Spine', 'chest': 'Spine1', 'neck': 'Neck', 'head': 'Head'}
 for s, w in _SIDE.items():
+    ACCAD |= {f'clav{s}': f'{w}Shoulder', f'upperArm{s}': f'{w}Arm', f'foreArm{s}': f'{w}ForeArm', f'hand{s}': f'{w}Hand',
+              f'thigh{s}': f'{w}UpLeg', f'calf{s}': f'{w}Leg', f'foot{s}': f'{w}Foot', f'toe{s}': f'{w}ToeBase'}
     CMU |= {f'clav{s}': f'{w}Shoulder', f'upperArm{s}': f'{w}Arm', f'foreArm{s}': f'{w}ForeArm', f'hand{s}': f'{w}Hand',
             f'thigh{s}': f'{w}UpLeg', f'calf{s}': f'{w}Leg', f'foot{s}': f'{w}Foot', f'toe{s}': f'{w}ToeBase'}
     STYLE |= {f'clav{s}': f'{w}Collar', f'upperArm{s}': f'{w}Shoulder', f'foreArm{s}': f'{w}Elbow', f'hand{s}': f'{w}Wrist',
@@ -168,13 +171,26 @@ def clean_feet(rot, root, con):
     return to_local(g)
 
 
+def standing(path, parents, off, names):
+    """The same man standing still, turned to face +Z: the pose his joints are measured from."""
+    folder, take = os.path.split(path)
+    _, _, _, rot, _, _ = bvh.load(f'{folder}/{take.split("_")[0]}_A1_Stand.bvh')
+    rot = rot[len(rot) // 2:][:1]
+    _, p = bvh.fk(parents, off, rot, np.zeros((1, 3)))
+    across = p[0, names.index('LeftUpLeg')] - p[0, names.index('RightUpLeg')]
+    rot[:, 0] = quat.mul(quat.axis([0, 1.0, 0], np.arctan2(across[2], across[0])), rot[:, 0])
+    return rot
+
+
 def load(path):
     names, parents, off, rot, root, fps = bvh.load(path)
-    cmu = 'LHipJoint' in names
-    table = CMU if cmu else STYLE
+    cmu, accad = 'LHipJoint' in names, 'ToSpine' in names
+    table = CMU if cmu else ACCAD if accad else STYLE
     src = [names.index(table[n]) for n in NAMES]
     if cmu:
         t_rot, rot, root = rot[:1], rot[1:], root[1:]
+    elif accad:
+        t_rot = standing(path, parents, off, names)
     else:
         t_rot = np.zeros((1, len(names), 4))
         t_rot[..., 3] = 1
@@ -193,6 +209,8 @@ def load(path):
         if n[:-1] in chain:
             k = IDX[chain[n[:-1]] + n[-1]]
             d = quat.mul(d, quat.between(OFFSET[k], p0[0, src[k]] - p0[0, src[i]]))
+        elif accad and n[:-1] == 'hand':
+            d = quat.mul(d, quat.between(OFFSET[i], p0[0, src[i]] - p0[0, src[PARENT[i]]]))
         out[:, i] = d
     def seg(a, b):
         return np.linalg.norm(p0[0, src[IDX[a]]] - p0[0, src[IDX[b]]])
@@ -217,6 +235,8 @@ def load(path):
 def path_of(take):
     if take[0].isdigit():
         return f'{LAB}/cmu/bvh/{take}.bvh'
+    if take.startswith(('Male', 'Female')):
+        return f'{LAB}/accad/{take}.bvh'
     return f'{LAB}/style/x/100STYLE/{take.rsplit("_", 1)[0]}/{take}.bvh'
 
 
