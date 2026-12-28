@@ -238,7 +238,7 @@ export class Post {
           // In the Zone the men stay in full light and the hall goes black, all but the lines and the lamps.
           vec3 hall = mix(vec3(0.045, 0.055, 0.11) * min(l, 1.6), c * 0.9, paint);
           cold = mix(cold, mix(hall, c * 0.92, fig), uZone);
-          c = mix(c, cold, uPhantom * (1.0 - keep) * mix(0.93, 1.0, uZone));
+          c = mix(c, cold, uPhantom * (1.0 - keep) * mix(mix(0.8, 0.22, fig), 1.0, uZone));
           float halo = smoothstep(uMaskR * 2.6, uMaskR * 0.7, d) * (1.0 - keep);
           c += vec3(0.42, 0.16, 1.0) * halo * uPhantom * mix(0.20, 0.05, uZone);
         }

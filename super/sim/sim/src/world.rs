@@ -120,6 +120,7 @@ wire! {
         pub sort_t: f32,
         pub join_t: f32,
         pub turn_t: f32,
+        pub trap_t: f32,
         pub quiet: f32,
         pub guard: Guard,
         pub thin: f32,
@@ -346,15 +347,20 @@ impl World {
     pub fn room(&self) -> f32 {
         self.side_line() - self.r().pos.z.abs()
     }
-    /// The man a person on `side` should be steering in defence: `current` while he is up, then whoever can best cut the raider off.
+    /// The man a person on `side` should be steering in defence: `current` while he is up, the man who has hold of the raider if `current` is out of it, then whoever can best cut the raider off.
     pub fn best_placed(&self, side: u8, current: i8) -> i8 {
         let able = |p: &Player| p.active() && !matches!(p.act, Act::Blown | Act::Down | Act::Rise);
         let own = side as usize * TEAM..(side as usize + 1) * TEAM;
         if side == self.raiding {
             return self.raider as i8;
         }
-        if usize::try_from(current).is_ok_and(|c| own.contains(&c) && able(&self.p[c])) {
+        let holder = own.clone().find(|&i| self.p[i].act == Act::Hold).filter(|_| self.r().act == Act::Struggle);
+        let late = |c: usize| self.p[c].act != Act::Hold && (matches!(self.p[c].act, Act::Whiff | Act::Stagger) || (self.p[c].pos - self.r().pos).len() > T.reach_hold);
+        if usize::try_from(current).is_ok_and(|c| own.contains(&c) && able(&self.p[c]) && !(holder.is_some() && late(c))) {
             return current;
+        }
+        if let Some(i) = holder {
+            return i as i8;
         }
         let r = self.r();
         let cut = r.pos + v2(if self.tags > 0 { -1.4 } else { 0.0 }, 0.0) + r.vel * 0.25;

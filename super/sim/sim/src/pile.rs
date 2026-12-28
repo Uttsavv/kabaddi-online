@@ -6,7 +6,6 @@ use crate::world::*;
 impl Sim {
     pub(crate) fn grab(&mut self, i: usize) {
         let first = self.holders() == 0;
-        let late = self.last_line();
         let room = self.room();
         let open = self.raider_open();
         self.touch(i);
@@ -28,7 +27,7 @@ impl Sim {
         p.buf_attack = 0;
         p.start(Act::Hold, 0.0, 0.0);
         let out = r.pos.z.signum();
-        let edge = p.tackle == TackleKind::Block && room < T.trap_room && p.dir.z * out > 0.35;
+        let edge = p.tackle == TackleKind::Block && room < T.shove_room && p.dir.z * out > 0.35;
         let own = p.human;
         let shove = if edge {
             v2(p.dir.x * 1.5, out * T.trap_shove)
@@ -39,7 +38,8 @@ impl Sim {
         };
         let e = Event { kind: EventKind::Grab, actor: i as i8, target: ri as i8, tackle: p.tackle, count: 0, pos: p.pos.lerp(r.pos, 0.6), y: hold.height, ..Event::default() };
         if first {
-            self.grip = T.grip_start + firm - if late { 0.1 } else { 0.0 };
+            self.grip = T.grip_start + firm;
+            self.grip = self.grip.max(T.grip_least);
             self.held_t = 0.0;
             self.flat = 0.0;
             self.hang();
@@ -77,10 +77,6 @@ impl Sim {
         if off < T.heave_width { 1.0 - 0.4 * off / T.heave_width } else { 0.0 }
     }
 
-    fn last_line(&self) -> bool {
-        self.r().pos.x < T.doubt_line
-    }
-
     /// A block can drive a held man over a boundary. A grip cannot put him out.
     pub(crate) fn dashed(&self) -> bool {
         self.defenders().any(|i| self.p[i].act == Act::Hold && matches!(self.p[i].tackle, TackleKind::Block | TackleKind::Dash))
@@ -115,6 +111,7 @@ impl Sim {
         }
         let beat = self.beat();
         let mut clinch = 0.0;
+        let led = foes.clone().any(|i| self.p[i].human && self.p[i].act == Act::Hold);
         for i in foes.clone() {
             let p = &mut self.w.p[i];
             if p.act != Act::Hold {
@@ -122,7 +119,12 @@ impl Sim {
             }
             p.stamina = (p.stamina - 0.1 * dt).max(0.0);
             let h = T.hold(p.tackle);
-            hold_rate += h.grip * (0.6 + 0.4 * p.stamina) * [1.0, 0.8, 0.6, 0.5][(n as usize).min(3)];
+            let will = match (led, p.human) {
+                (true, true) => T.own_grip,
+                (true, false) => T.own_help,
+                _ => 1.0,
+            };
+            hold_rate += will * h.grip * (0.6 + 0.4 * p.stamina) * [1.0, 0.8, 0.6, 0.5][(n as usize).min(3)];
             drag *= if n == 0.0 { h.drag } else { 0.9 };
             centre += p.offset;
             clinch += T.clinch * tug(p, beat, dt);
@@ -158,6 +160,10 @@ impl Sim {
         }
         let ramp = 1.0 + T.grip_ramp * self.held_t;
         self.grip += (T.grip_rate * hold_rate * stand * ramp / lerp(1.0, awake, 0.6) - effort * awake) * dt;
+
+        if led {
+            self.grip += T.settle_rate * (self.held_t - T.settle_from).max(0.0) * (self.grip - 0.5) * dt;
+        }
 
         if self.held_t > self.fall_at {
             let was = self.low;
@@ -209,7 +215,7 @@ impl Sim {
                     continue;
                 }
                 let d = w.p[j].offset - w.p[i].offset;
-                if d.len() < 0.5 {
+                if d.len() < T.abreast {
                     let n = d.norm_or(w.p[i].offset.right().norm_or(v2(0.0, 1.0))) * 0.02;
                     w.p[i].offset = w.p[i].offset - n;
                     w.p[j].offset += n;

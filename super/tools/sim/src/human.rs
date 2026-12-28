@@ -298,6 +298,22 @@ impl Human {
         }
     }
 
+    /// A press on each beat of a struggle, whichever side of it he is on.
+    fn pull(&mut self, s: &Sim) {
+        let h = self.style.hands();
+        // Only somebody who has read the ring waits for it; a new hand hammers.
+        let due = if self.style == Style::First {
+            self.rest <= 0
+        } else {
+            s.heave_t > 0.1 && s.heave_t >= T.heave_period + self.late
+        };
+        if due && self.attack_for <= 0 {
+            self.attack_for = 4;
+            self.rest = self.pick(h.mash) as i32;
+            self.late = self.normal() * h.timing * TICK * if h.skilled { 1.0 } else { 1.6 };
+        }
+    }
+
     fn raid(&mut self, s: &Sim, old: &World) -> V2 {
         let h = self.style.hands();
         let r = *s.r();
@@ -318,17 +334,7 @@ impl Human {
             }
         }
         if old.r().act == Act::Struggle && r.act == Act::Struggle {
-            // Only somebody who has read the ring waits for it; a new hand hammers.
-            let due = if self.style == Style::First {
-                self.rest <= 0
-            } else {
-                s.heave_t > 0.1 && s.heave_t >= T.heave_period + self.late
-            };
-            if due && self.attack_for <= 0 {
-                self.attack_for = 4;
-                self.rest = self.pick(h.mash) as i32;
-                self.late = self.normal() * h.timing * TICK * if skilled { 1.0 } else { 1.6 };
-            }
+            self.pull(s);
             return HOME;
         }
         self.watch(s, old);
@@ -509,6 +515,7 @@ impl Human {
             self.awaken_for = 6;
         }
         if me.act == Act::Hold {
+            self.pull(s);
             return v2(1.0, 0.0);
         }
         if r.act == Act::Struggle {

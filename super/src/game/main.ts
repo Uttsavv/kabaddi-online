@@ -205,6 +205,8 @@ class Game {
     stage.target = cue?.target ?? -1;
     const foe = v.players[v.raider]!, up = (poses[v.raider]?.world[JOINT.head + 1] ?? 1.6) + 0.42;
     this.hud.follow(cue !== null && v.phase === 'raid' && !foe.human && stage.project(foe.x, up, foe.z, this.spot) ? this.spot : null, this.width, this.height);
+    const own = v.players[raid.controlled];
+    this.hud.hail(cue && own && stage.project(own.x, (poses[own.id]?.world[JOINT.head + 1] ?? 1.6) + 0.3, own.z, this.spot) ? this.spot : null, this.width, this.height);
     for (const e of this.happened) if (e.kind === 'tag' && cue && v.players[e.actor]?.human) { this.touched = e.target; this.hud.pop(); }
     const hit = v.players[this.touched];
     if (hit) {

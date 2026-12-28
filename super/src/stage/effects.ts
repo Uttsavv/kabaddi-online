@@ -21,7 +21,7 @@ const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
 /** How long the picture of a beaten man holds. */
-const STILL = 13 * FRAME;
+const STILL = 5 * FRAME;
 /** From the head joint to just outside each eye, in the head's own axes. */
 const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 0.075, 0.085)] as const;
 const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
@@ -220,10 +220,10 @@ export class Effects {
         this.phantomOn = actor?.raider === true;
         this.phantomFor = 0;
         this.ghosts.spawn(at, PHANTOM, 1.0, 1, true);
-        this.ring(e.x, e.z, PHANTOM.main, 0.35, 7, 0.9, 0.7);
+        this.ring(e.x, e.z, PHANTOM.main, 0.35, 5, 0.6, 0.35);
         p.emit(K.arcUp, PHANTOM.main, e.x, 1.4, e.z, 0.5, 0.42, 0, 0, 0, this.r(0, 6), 4);
         this.shock(e.x, 1, e.z, 0.7, 1.1, 1.1);
-        this.wave(e.x, e.z, PHANTOM.main, 1);
+        this.wave(e.x, e.z, PHANTOM.main, 0.5);
         this.flash = Math.max(this.flash, 0.25);
         for (let i = 0; i < 14; i++) p.emit(K.mote, PHANTOM.hot, e.x + this.r(-0.8, 0.8), this.r(0.2, 1.8), e.z + this.r(-0.8, 0.8), this.r(0.015, 0.04), 1.3, this.r(-0.3, 0.3), this.r(0.1, 0.5), this.r(-0.3, 0.3), 0, this.r(-2, 2));
         this.excite = Math.min(1.1, this.excite + 0.3);

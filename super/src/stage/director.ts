@@ -25,10 +25,10 @@ const CLINCH = { height: 1.8, look: 0.45 } as const;
 const STILL = { drop: 0.75, near: 0.5, lift: 0.35 } as const;
 
 /** Behind a defender the lens stands off further, so the whole line, the raider and the way home are in one picture. */
-const GUARD = { back: 3.5, height: 2.15, ahead: 2.6, look: 0.5, lens: 52 } as const;
+const GUARD = { back: 4.1, height: 2.55, ahead: 3.0, look: 0.5, lens: 54 } as const;
 
 /** The lens slides over to hold the raider and the man in his reach together, clear of the thumbs. */
-const PAIR = { share: 0.55, most: 1.1, back: 0.3, pace: 3.5 } as const;
+const PAIR = { share: 0.55, most: 1.1, back: 0.3, pace: 3.5, under: 0.7 } as const;
 
 /** As the Zone opens the lens leans in through the dark, and is thrown back when the light returns. */
 const OPENING = { near: 0.7, lens: -9, throw: 5.5, wide: 210 } as const;
@@ -136,6 +136,7 @@ export class Director {
   private readonly shoulder = new Spring(0);
   private readonly ahead = new Spring(PLAY.ahead);
   private readonly pair = new Spring(0);
+  private readonly under = new Spring(0);
   private readonly lookY = new Spring(1);
   private readonly sink = new Spring(0);
   private readonly loft = new Spring(0);
@@ -323,7 +324,7 @@ export class Director {
   /** Cuts to the struggle once the grip has been seen to land, and back once he has been seen to break loose. */
   private clinch(raid: RaidView, r: PlayerView, me: PlayerView | null, dt: number): void {
     this.low = raid.low;
-    const held = r.act === 'struggle' && raid.phase === 'raid' && (!me || me.act === 'hold');
+    const held = r.act === 'struggle' && raid.phase === 'raid' && !me;
     this.heldFor = held ? this.heldFor + dt : 0;
     this.looseFor = held || r.act === 'burst' ? 0 : this.looseFor + dt;
     if (this.heldFor > SIDE.after) this.play('clinch', r, raid);
@@ -447,7 +448,7 @@ export class Director {
     this.base = this.controlYaw = this.heading = this.attack > 0 ? 0 : Math.PI;
     this.swing = this.swingRate = this.aim_ = 0;
     const set = (s: Spring, x: number) => { s.x = x; s.v = 0; };
-    set(this.fx, r.x); set(this.fz, r.z); set(this.dist, PLAY.back); set(this.height, PLAY.height); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, PLAY.shoulder); set(this.pair, 0); set(this.ahead, PLAY.ahead); set(this.lookY, PLAY.look);
+    set(this.fx, r.x); set(this.fz, r.z); set(this.dist, PLAY.back); set(this.height, PLAY.height); set(this.lens, 50); set(this.tilt, 0); set(this.shoulder, PLAY.shoulder); set(this.pair, 0); set(this.under, 0); set(this.ahead, PLAY.ahead); set(this.lookY, PLAY.look);
     this.started = true;
     this.cut = true;
     const me = this.guard(raid, r);
@@ -509,11 +510,12 @@ export class Director {
     const lateral = r.vx * rtX + r.vz * rtZ;
     this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025), 4, dt);
     const prey = held || run > 0.5 ? undefined : raid.players[this.target];
+    const low = this.under.to(prey ? clamp((r.x - prey.x) * attack, 0, 1.8) : 0, PAIR.pace, dt);
     const slid = this.pair.to(prey ? clamp(((prey.x - r.x) * rtX + (prey.z - r.z) * rtZ) * PAIR.share, -PAIR.most, PAIR.most) : 0, PAIR.pace, dt);
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
     const kx = this.kickX.to(0, 12, dt), kz = this.kickZ.to(0, 12, dt);
 
-    const d = Math.max(1.9, this.dist.x + kd - STILL.near * sink - OPENING.near * lean + OVER.back * loft + PAIR.back * Math.abs(slid)), off = this.shoulder.x + slid, y = Math.max(0, r.y) * 0.5;
+    const d = Math.max(1.9, this.dist.x + kd - STILL.near * sink - OPENING.near * lean + OVER.back * loft + PAIR.back * Math.abs(slid) + PAIR.under * low), off = this.shoulder.x + slid, y = Math.max(0, r.y) * 0.5;
     this.position.set(this.fx.x - fwX * d + rtX * off, this.height.x + y - STILL.drop * sink + OVER.rise * loft, this.fz.x - fwZ * d + rtZ * off);
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
