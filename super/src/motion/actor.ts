@@ -1022,7 +1022,7 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.aloft < 0.02 && !(act === 'whiff' && SPRAWL.has(this.clip.style)) && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? (p.raider ? 1.1 : 1.8) : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
@@ -1128,6 +1128,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
+    this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
@@ -1992,7 +1993,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const reach = b.arm * (prone ? 0.72 : 0.38);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.42 : 0.38;
+    const lim = prone ? 0.55 : 0.4;
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
@@ -2112,6 +2113,21 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** Hands and elbows rest on the mat, never under it. */
+  /** Hands go out to the mat before the chest gets there. */
+  private breakFall(p: PlayerView, dt: number) {
+    const b = this.body, going = p.act === 'down' ? smooth(b.p[1] / b.scale, 0.28, 0.45) * smooth(b.pitch(this.theta), 0.4, 0.9) : 0;
+    this.falls += (going - this.falls) * damp(going > this.falls ? 0.06 : 0.09, dt);
+    if (this.falls < 0.02) return;
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, w = this.falls, ahead = b.arm * 0.5, aside = b.arm * 0.16 * m;
+      const y = Math.max(0.05, b.p[s + 1] - b.arm * 0.85);
+      b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + fz * aside, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead - fx * aside, w), fz * m, 0.2, -fx * m, 0.4 * w, 0.96);
+    }
+  }
+
+  private falls = 0;
+
   private palms() {
     const b = this.body;
     for (let e = 0; e < 2; e++) {
