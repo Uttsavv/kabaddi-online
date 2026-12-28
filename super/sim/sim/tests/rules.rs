@@ -21,6 +21,12 @@ fn quiet(mode: Mode, defenders: u8) -> Sim {
     s
 }
 
+/// The same hands, but this man plays himself.
+fn robot(who: usize, mut inputs: [Option<Input>; PLAYERS]) -> [Option<Input>; PLAYERS] {
+    inputs[who] = None;
+    inputs
+}
+
 fn put(s: &mut Sim, who: usize, at: V2) {
     s.w.p[who].pos = at;
     s.w.p[who].vel = V2::ZERO;
@@ -221,7 +227,7 @@ fn a_super_tackle_needs_three_or_fewer() {
         let who = (7..14).find(|&i| s.p[i].on_mat).unwrap();
         put(&mut s, 0, v2(3.2, 1.8));
         wind_up(&mut s, who, v2(4.3, 1.8));
-        let events = run(&mut s, &STILL, 400);
+        let events = run(&mut s, &robot(who, STILL), 400);
         assert!(has(&events, EventKind::Grab));
         let end = events.iter().find(|e| e.kind == EventKind::RaidEnd).unwrap();
         assert_eq!((end.outcome, end.count, end.super_tackle), (Outcome::Caught, points, points == 2));
@@ -254,7 +260,7 @@ fn a_grip_cannot_put_a_held_man_out_over_a_line() {
     put(&mut s, 0, v2(T.court.half_length - 0.2, 0.0));
     let mut away = STILL;
     away[0] = Some(Input { stick: v2(1.0, 0.0), ..Input::default() });
-    let events = run(&mut s, &away, 400);
+    let events = run(&mut s, &robot(9, away), 400);
     let end = events.iter().find(|e| e.kind == EventKind::RaidEnd).unwrap();
     assert_ne!(end.outcome, Outcome::Out);
 }
@@ -550,7 +556,7 @@ fn a_twist_on_the_beat_frees_him_and_hammering_does_not() {
         let mut events = vec![];
         for t in 0..240 {
             let attack = s.r().act == Act::Struggle && tap(&s, t);
-            events.extend(run(&mut s, &hold(0, v2(-1.0, 0.0), attack), 1));
+            events.extend(run(&mut s, &robot(9, hold(0, v2(-1.0, 0.0), attack)), 1));
         }
         assert!(has(&events, EventKind::Grab));
         has(&events, EventKind::BreakFree)
@@ -873,6 +879,17 @@ fn the_seat_moves_on_only_when_its_man_is_done() {
 }
 
 #[test]
+fn a_person_who_missed_takes_over_the_man_with_the_grip() {
+    let mut s = clinched();
+    assert_eq!(s.best_placed(1, 9), 9);
+    let near = s.p[0].pos + v2(0.0, 1.2);
+    put(&mut s, 8, near);
+    assert_eq!(s.best_placed(1, 8), 8);
+    s.w.p[8].start(Act::Whiff, 0.8, 0.0);
+    assert_eq!(s.best_placed(1, 8), 9);
+}
+
+#[test]
 fn men_join_the_person_they_play_for() {
     let mut joined = 0;
     for seed in 0..30 {
@@ -977,6 +994,7 @@ fn a_held_man_goes_down_within_two_seconds_and_crawls_for_the_line() {
         home[0] = Some(Input { stick: v2(-1.0, 0.0), ..Input::default() });
         let caught = (0..60).find(|_| has(&run(&mut s, &STILL, 1), EventKind::Grab)).is_some();
         assert!(caught && s.low == 0.0, "from {z}: grabbed on his feet");
+        let home = robot(9, home);
         run(&mut s, &home, 96);
         assert_eq!((s.p[0].act, s.p[9].act, s.low), (Act::Struggle, Act::Hold, 1.0), "from {z}");
         let from = s.p[0].pos.x;
@@ -1605,7 +1623,7 @@ fn a_balanced_man_slips_a_touch_unless_he_is_off_balance_or_looking_away() {
 }
 
 #[test]
-fn only_one_man_warns_at_a_time_on_the_gentle_levels() {
+fn before_a_touch_only_one_man_warns_at_a_time_on_the_gentle_levels() {
     for difficulty in [Difficulty::First, Difficulty::Easy] {
         for seed in 0..30 {
             let mut s = Sim::new(Config { difficulty, ..config(seed, Mode::Match, 7) });
@@ -1613,7 +1631,7 @@ fn only_one_man_warns_at_a_time_on_the_gentle_levels() {
             let mut loose = 0;
             while s.phase != Phase::Over {
                 s.step(&ROBOTS);
-                loose = if s.phase == Phase::Raid && s.r().act != Act::Struggle { loose + 1 } else { 0 };
+                loose = if s.phase == Phase::Raid && s.r().act != Act::Struggle && s.tags == 0 { loose + 1 } else { 0 };
                 let warning = s.defenders().filter(|&i| s.p[i].act == Act::Windup && !s.p[i].bit).count();
                 assert!(loose < 60 || warning < 2, "{difficulty:?} seed {seed} tick {}", s.tick);
             }
@@ -1699,4 +1717,60 @@ fn a_pull_on_the_beat_loosens_the_grip_and_a_squeeze_tightens_it() {
     let idle = after(None, true);
     assert!(after(Some(0), true) < after(Some(0), false) - 0.1);
     assert!(after(Some(9), true) > idle + 0.05);
+}
+
+#[test]
+fn a_persons_hold_is_won_by_squeezing_and_lost_by_watching() {
+    let ends = |squeeze: bool| {
+        let mut s = clinched();
+        let mut events = vec![];
+        for _ in 0..360 {
+            let press = squeeze && (s.heave_t - T.heave_period).abs() < 0.03;
+            events.extend(run(&mut s, &robot(0, hold(9, V2::ZERO, press)), 1));
+            if has(&events, EventKind::BreakFree) || has(&events, EventKind::RaidEnd) {
+                break;
+            }
+        }
+        (has(&events, EventKind::BreakFree), events.iter().any(|e| e.kind == EventKind::RaidEnd && e.outcome == Outcome::Caught))
+    };
+    assert_eq!((ends(false), ends(true)), ((true, false), (false, true)));
+}
+
+#[test]
+fn a_touch_brings_a_lunge_before_he_is_home() {
+    let (mut touched, mut chased) = (0, 0);
+    for seed in 0..40 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::Easy, ..config(seed, Mode::Match, 7) });
+        let (mut owed, mut met) = (false, false);
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase == Phase::Raid && s.tags > 0 {
+                owed = true;
+                met |= has(&s.events[..s.event_count], EventKind::Telegraph);
+            } else if owed {
+                (touched, chased) = (touched + 1, chased + met as u32);
+                (owed, met) = (false, false);
+            }
+        }
+    }
+    assert!(touched > 300 && chased * 100 > touched * 72, "{chased} of {touched}");
+}
+
+#[test]
+fn a_press_moves_a_finished_raid_on() {
+    let wait = |press: bool| {
+        let mut s = quiet(Mode::Match, 7);
+        cross(&mut s);
+        touch(&mut s, 1);
+        put(&mut s, 0, v2(0.2, 0.0));
+        run(&mut s, &hold(0, v2(-1.0, 0.0), false), 30);
+        assert_eq!(s.phase, Phase::Result);
+        (0..600)
+            .take_while(|t| {
+                s.step(&hold(0, V2::ZERO, press && t % 8 < 4));
+                s.phase == Phase::Result
+            })
+            .count()
+    };
+    assert!(wait(true) + 20 < wait(false));
 }

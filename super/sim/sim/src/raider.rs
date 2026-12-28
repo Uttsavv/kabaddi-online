@@ -2,7 +2,7 @@ use crate::defender::{hop, hop_way};
 use crate::kinds::*;
 use crate::math::*;
 use crate::sense::in_sight;
-use crate::step::{locomote, slide_to_rest};
+use crate::step::{drive, locomote, slide_to_rest};
 use crate::tune::{Evade, T, TICK, shared};
 use crate::world::*;
 
@@ -41,7 +41,7 @@ impl World {
             }
             let Incoming { from, eta } = self.incoming()?;
             let d = &self.p[from];
-            let lands = d.act_t + f32::from(T.tap_startup_ticks) * TICK + T.tap_active * 0.5;
+            let lands = d.act_t + f32::from(T.tap_startup_ticks) * TICK + T.tap_active * 0.35;
             let beat = self.mark == from as i8 && d.act == Act::Windup && lands < d.act_span * T.set_late;
             return Some(Warning { from, eta, clean: eta <= window && r.stamina >= T.evade_stamina * 0.9 && r.stale_t == 0.0, beat });
         }
@@ -548,7 +548,7 @@ impl Sim {
             if !self.rng.chance(odds) {
                 continue;
             }
-            if !lunged && self.rng.chance(0.4 + 0.6 * T.person(d.temper).aggression) {
+            if !lunged && self.rng.chance(0.15 + 0.6 * T.person(d.temper).aggression) {
                 lunged = true;
                 self.start_windup(i);
                 let p = &mut self.p[i];
@@ -600,22 +600,30 @@ impl Sim {
         } else {
             let r = self.rm();
             let after = r.act_t - r.act_hit;
-            slide_to_rest(r, 20.0, dt);
+            // The arm follows through while the legs already answer.
+            let runs = after > T.tap_free[1] && input.stick.len() > 0.3;
+            if !runs {
+                slide_to_rest(r, 20.0, dt);
+            }
             let hit = r.hits != 0;
             let done = r.act_t >= r.act_span;
-            if done || hit && after > 0.05 {
+            if done || hit && after > T.tap_free[0] {
                 r.charge = 0.0;
                 if r.buf_evade > 0 || r.buf_attack > 0 {
                     r.go(Act::Move);
                     self.raider_choices();
-                } else if done || input.stick.len() > 0.4 && after > 0.1 {
+                } else if done {
                     r.go(Act::Move);
                 }
-            } else if r.buf_evade > 0 && after > 0.09 {
+            } else if r.buf_evade > 0 && after > T.tap_free[2] {
                 r.charge = 0.0;
                 self.start_evade();
             }
-            self.glide(dt);
+            if runs {
+                self.raider_run(input, 1.0, dt);
+            } else {
+                self.glide(dt);
+            }
         }
     }
 
@@ -643,7 +651,7 @@ impl Sim {
         r.travel = run;
         r.live = true;
         r.launched = true;
-        r.vel = dir * (run / 0.085).clamp(3.0, T.tap_speed * 1.3);
+        r.vel = dir * r.vel.dot(dir).max(0.0);
         if let Some(t) = target {
             self.maybe_slip(t);
             if self.r().human && self.tags == 0 {
@@ -678,6 +686,10 @@ impl Sim {
             rm.dir = V2::from_yaw(turn(r.dir.yaw(), to, 8.0 * dt));
             rm.vel = rm.dir * r.vel.len();
         }
+        let r = self.rm();
+        let slowing = libm::sqrtf(9.0 + 2.0 * T.land * r.travel.max(0.0));
+        let want = r.dir * slowing.min(T.tap_speed);
+        drive(r, want, dt);
         let line = self.side_line();
         let r = self.rm();
         r.yaw = turn(r.yaw, r.dir.yaw(), 22.0 * dt);
@@ -729,7 +741,7 @@ impl Sim {
             r.stamina = sat(r.stamina + if hit { T.tap_stamina } else { 0.0 });
             r.act_hit = r.act_t;
             r.act_span = r.act_t + if hit { T.tap_recover_hit } else { T.tap_recover_miss };
-            r.vel = r.dir * if hit { 1.6 } else { 2.4 };
+            r.vel = r.vel.clamp_len(if hit { 3.0 } else { 4.0 });
             if !hit {
                 self.pounce();
             }
@@ -840,7 +852,7 @@ impl Sim {
     pub(crate) fn slip_past(&mut self, i: usize) {
         self.p[i].safe_t = T.phantom_safe;
         self.read(i);
-        self.slow_to(T.slip_ticks, T.slip_flow, T.slip_flow);
+        self.slow_to(T.slip_ticks, T.slip_flow);
         let pos = self.p[i].pos;
         self.emit(Event { kind: EventKind::Phantom, actor: i as i8, target: self.raider as i8, pos, ..Event::default() });
     }
@@ -877,7 +889,7 @@ impl Sim {
     fn start_phantom(&mut self, from: usize) {
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_phantom);
-        self.phantom = T.phantom_ticks;
+        self.phantom = if self.tags > 0 { T.phantom_ticks } else { T.phantom_early };
         self.slow = 0;
         self.broke = 0;
         self.hit_stop(T.stop_phantom);
@@ -903,7 +915,8 @@ impl Sim {
         let shape = evade_shape(r.evade);
         let t = sat(r.act_t / r.act_span);
         let glide = if r.evade == EvadeKind::Leap { 1.0 } else { 1.7 - 1.4 * t };
-        r.vel = r.dir * (shape.distance / shape.span * glide * r.power);
+        let want = r.dir * (shape.distance / shape.span * glide * r.power);
+        drive(r, want, dt);
         r.y = 4.0 * shape.height * t * (1.0 - t);
         let act_out = r.buf_attack > 0 && t > 0.62 || r.buf_evade > 0 && t > 0.88;
         if t >= 1.0 || act_out {

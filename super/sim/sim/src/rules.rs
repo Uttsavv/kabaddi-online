@@ -176,7 +176,7 @@ impl Sim {
                 }
             }
             Phase::Raid => self.raid_rules(dt, lead_dt),
-            Phase::Result if self.phase_t >= T.result => {
+            Phase::Result if self.phase_t >= self.applause() || self.waved_on() => {
                 if self.config.mode == Mode::Raid || self.raid_no >= self.raids() {
                     self.phase = Phase::Over;
                     if self.config.mode == Mode::Match {
@@ -190,6 +190,20 @@ impl Sim {
             Phase::Result if self.outcome == Outcome::Caught && self.phase_t >= T.tackler_up && self.phase_t - dt < T.tackler_up => self.tackler_up(),
             _ => {}
         }
+    }
+
+    /// A great raid or a last man's catch is worth a longer look.
+    fn applause(&self) -> f32 {
+        match self.outcome {
+            Outcome::Empty => T.result_empty,
+            _ if self.points >= 3 => T.result_super,
+            _ => T.result,
+        }
+    }
+
+    /// A person who has seen enough presses on to the next raid.
+    fn waved_on(&self) -> bool {
+        self.phase_t > T.wave_on && self.p.iter().any(|p| p.human && (p.buf_attack == T.buffer_ticks || p.buf_evade == T.buffer_ticks))
     }
 
     /// The man who made the catch gets up to enjoy it; those who joined him stay on the raider.
@@ -214,7 +228,7 @@ impl Sim {
         } else {
             1.0
         };
-        let burn = if self.phantom > 0 || !self.crossed && self.time < T.count_from {
+        let burn = if !self.crossed && self.time < T.count_from {
             0.0
         } else if self.zone > 0 {
             T.zone_burn
@@ -300,7 +314,7 @@ impl Sim {
             self.doubted = true;
             self.slow = T.doubt_ticks;
             self.slow_flow = T.doubt_flow;
-            self.slow_pace = T.doubt_flow;
+            self.slow_pace = T.lead_pace;
         }
     }
 
@@ -355,7 +369,7 @@ impl Sim {
         if matches!(outcome, Outcome::Escape | Outcome::Caught) {
             w.slow = T.finish_ticks;
             w.slow_flow = T.finish_flow;
-            w.slow_pace = T.finish_flow;
+            w.slow_pace = T.lead_pace;
         }
         for i in 0..PLAYERS {
             let p = &mut w.p[i];

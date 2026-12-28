@@ -5,7 +5,7 @@ import { Arena, parseArena } from './arena';
 import { Crowd } from './crowd';
 import { Director } from './director';
 import { Effects } from './effects';
-import { Floor } from './floor';
+import { CLOSING, Floor } from './floor';
 import { Ghosts } from './ghosts';
 import { Pacer } from './pace';
 import { Particles } from './particles';
@@ -29,8 +29,8 @@ interface Body {
   meshes: THREE.Mesh[];
   sphere: THREE.Sphere;
   veil: THREE.IUniform<number>;
-  /** Gold on his outline once he is touched, the flash of the touch itself, and how far he steps back out of the light. */
-  tell: THREE.IUniform<THREE.Vector3>;
+  /** Gold on his outline once he is touched, the flash of the touch itself, how far he steps back out of the light, and red while he comes for the player. */
+  tell: THREE.IUniform<THREE.Vector4>;
   lead: boolean;
 }
 
@@ -263,7 +263,7 @@ export class Stage {
 
   /** Athletes go in the same order as `raid.players`. */
   addAthlete(object: THREE.Object3D, team: Side): void {
-    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector3()), lead: false };
+    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), lead: false };
     object.userData.team = team;
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -299,7 +299,7 @@ export class Stage {
         const shaped = s.fragmentShader.includes('#include <normal_pars_fragment>');
         const rim = shaped ? '0.30 * smoothstep(0.55, 0.95, 1.0 - abs(normalize(vNormal).z)) * step(uVeil, 0.97)' : '0.0';
         s.fragmentShader = s.fragmentShader.replace('void main() {', () => `uniform float uVeil;
-          uniform vec3 uTell;
+          uniform vec4 uTell;
           void main() {
             if (uVeil > 0.004) {
               float dots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
@@ -309,7 +309,8 @@ export class Stage {
         s.fragmentShader = s.fragmentShader.replace(/}\s*$/, () => `
             gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.25, 0.65, 0.10))) * 0.35, uTell.z);
             float tell = ${edge};
-            gl_FragColor.rgb += vec3(1.0, 0.62, 0.05) * (tell * (1.5 * uTell.x + 1.6 * uTell.y) + 0.03 * uTell.y);
+            gl_FragColor.rgb += vec3(1.0, 0.62, 0.05) * (tell * (1.5 * uTell.x * (1.0 - uTell.w) + 1.6 * uTell.y) + 0.03 * uTell.y);
+            gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * (tell * 3.2 + 0.07) * uTell.w;
           }`);
       };
     }
@@ -379,9 +380,11 @@ export class Stage {
     for (let i = 0; i < this.athletes.length && i < raid.players.length; i++) {
       const q = raid.players[i]!, t = this.athletes[i]!.tell.value;
       const apart = raid.still && this.hit >= 0 && !q.raider && i !== this.hit ? 0.75 : 0;
-      t.x = damp(t.x, live && q.touched ? (caught ? 0.2 : 0.5) : 0, live ? 8 : 4, dt);
+      t.x = damp(t.x, live && q.touched ? (caught ? 0.12 : 0.28) : 0, live ? 8 : 4, dt);
       t.y = damp(t.y, 0, 5, dt);
       t.z = damp(t.z, apart, apart > t.z ? 22 : 4, dt);
+      const comes = live && !caught && raid.warning?.by === i && raid.warning.eta < CLOSING[1] ? 1 : 0;
+      t.w = damp(t.w, comes, comes ? 25 : 8, dt);
     }
   }
 

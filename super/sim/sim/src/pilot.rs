@@ -18,8 +18,8 @@ struct Craft {
 
 const CRAFT: [Craft; 4] = [
     Craft { reaction: 9.0, respond: 0.0, evade_eta: [0.0, 0.0], greed: [1.0, 1.0], tap_gap: [9.0, 9.0], beat: [9.0, 9.0], feints: 0.0, margin: 0.0, wait: [0.0, 0.0] },
-    Craft { reaction: 0.3, respond: 0.22, evade_eta: [0.0, 0.4], greed: [0.6, 1.9], tap_gap: [0.25, 0.55], beat: [-0.34, 0.12], feints: 0.1, margin: 1.5, wait: [3.5, 9.0] },
-    Craft { reaction: 0.23, respond: 0.62, evade_eta: [0.06, 0.32], greed: [0.9, 2.9], tap_gap: [0.2, 0.4], beat: [-0.18, 0.12], feints: 0.4, margin: 2.5, wait: [3.5, 9.0] },
+    Craft { reaction: 0.3, respond: 0.22, evade_eta: [0.0, 0.4], greed: [0.6, 1.9], tap_gap: [0.25, 0.55], beat: [-0.12, 0.1], feints: 0.1, margin: 1.5, wait: [3.5, 9.0] },
+    Craft { reaction: 0.23, respond: 0.62, evade_eta: [0.06, 0.32], greed: [0.9, 2.9], tap_gap: [0.2, 0.4], beat: [-0.1, 0.07], feints: 0.4, margin: 2.5, wait: [3.5, 9.0] },
     Craft { reaction: 0.17, respond: 0.86, evade_eta: [0.05, 0.2], greed: [1.2, 4.2], tap_gap: [0.16, 0.26], beat: [-0.09, 0.08], feints: 0.7, margin: 3.0, wait: [3.5, 9.0] },
 ];
 

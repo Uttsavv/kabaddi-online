@@ -149,6 +149,7 @@ impl Sim {
         let s = &mut self.w.squad;
         s.cool = (s.cool - dt).max(0.0);
         s.turn_t = (s.turn_t - dt).max(0.0);
+        s.trap_t = (s.trap_t - dt).max(0.0);
         if self.r().act == Act::Struggle {
             self.squad.quiet = 0.0;
             self.pile_in(level, dt);
@@ -190,7 +191,7 @@ impl Sim {
             _ => 1.0,
         };
         let gain = gain * mood * if self.tags == 0 { T.untested } else { 1.0 } * (1.0 + T.anger * self.tags as f32);
-        self.squad.heat += gain * dt * if self.awake() && !self.stood { 0.6 } else { 1.0 } * if led.is_some() { 0.45 } else { 1.0 };
+        self.squad.heat += gain * dt * if self.awake() && !self.stood { 0.6 } else { 1.0 } * if led.is_some() { 0.6 } else { 1.0 };
         let ripe = self.squad.heat > self.squad.trigger && (self.squad.cool == 0.0 || idle >= 1.0 || fleeing || g.open > 0.8 && hard > 0.4);
         // Nobody leaves the line to chase a man who is not really in yet.
         if ripe && (g.pos.x > 1.4 || g.pos.x > 0.35 && self.tags > 0) {
@@ -442,6 +443,23 @@ impl Sim {
             self.send(touched, Plan::Close, level.reaction_ticks as f32 * TICK * 2.0);
         }
         self.squad.cool = 0.0;
+        self.squad.trap_t = T.trap_time;
+        self.squad.turn_t = self.squad.turn_t.min(level.second);
+        self.spring(level);
+    }
+
+    /// The two men with the shortest way across his path home run to it, whatever they were doing.
+    fn spring(&mut self, level: &Level) {
+        let at = self.r().pos;
+        for k in 0..2 {
+            let next = self.defenders().filter(|&i| self.robots_ready(i) && !self.p[i].touched && self.p[i].pos.x < at.x + 1.2).min_by(|&a, &b| {
+                let gate = v2((at.x - 1.8).max(0.6), at.z);
+                (self.p[a].pos - gate).len().total_cmp(&(self.p[b].pos - gate).len())
+            });
+            if let Some(i) = next {
+                self.send(i, Plan::Close, level.second * k as f32);
+            }
+        }
     }
 
     pub(crate) fn defender_think(&mut self, i: usize, dt: f32) -> Input {
@@ -550,7 +568,7 @@ impl Sim {
             to = me.pos + (away * (1.0 - pinned) + round * (0.35 + pinned)) * 1.6;
         }
         // They hold their set-up and let him walk into it; the bag only closes behind a man who is properly in.
-        let set = if self.tags == 0 && !fleeing && !hunted { ramp(g.pos.x, 2.6, 1.7) * ramp(g.vel.x, 4.4, 3.2) } else { 0.0 };
+        let set = if self.tags == 0 && !fleeing && !hunted { ramp(g.pos.x, 2.6, 1.7) * ramp(g.vel.x, 4.4, 3.2) * ramp(front_man, T.back_up[0], T.back_up[1]) } else { 0.0 };
         let beat = self.time * 1.9 + me.slot as f32 * 0.5;
         let sway = v2(sin(beat * 0.7) * 0.6, sin(beat)) * T.guard_sway;
         to = to.lerp(b.post + v2(0.0, g.pos.z * T.guard_slide) + sway, set);
@@ -573,7 +591,8 @@ impl Sim {
         let ease = if fleeing || hunted { T.spot_snap } else { T.spot_ease };
         let spot = if b.plan_t < dt * 1.5 { to } else { b.spot + (to - b.spot) * (1.0 - libm::expf(-dt / ease)) };
         let err = spot - me.pos;
-        let pace = if fleeing || me.touched { 1.0 } else { T.stalk_pace };
+        let scramble = self.squad.trap_t > 0.0;
+        let pace = if fleeing || me.touched || scramble { 1.0 } else { T.stalk_pace };
         let settled = !fleeing
             && err.len()
                 < if !b.settled {
@@ -584,7 +603,7 @@ impl Sim {
                     T.leave_spot
                 };
         let want = if settled { V2::ZERO } else { (err * 1.5).clamp_len(pace) };
-        let stick = b.stick + (want - b.stick).clamp_len(if fleeing || hunted { T.chase_shift } else { T.stalk_shift } * dt);
+        let stick = b.stick + (want - b.stick).clamp_len(if fleeing || hunted || scramble { T.chase_shift } else { T.stalk_shift } * dt);
         let mood = 0.1 + 0.3 * b.nerve * ramp(dist, 4.2, 2.2) + if hidden { 0.18 * person.creep } else { 0.0 };
         let p = &mut self.p[i];
         p.intent = toward(p.intent, mood, 1.6 * dt);
