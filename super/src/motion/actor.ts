@@ -154,9 +154,11 @@ const TWISTS = 3;
 /** The lean past which a tackler's trunk would point into the mat. */
 const DIPS = 1.35;
 /** How much of his strength a pinned man still struggles with. */
-const SPENT = 0.55;
+const SPENT = 0.8;
 /** How hard each tackle knocks the raider as it lands. */
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 1.8, thigh: 2.6, waist: 3, block: 3.2, dash: 3.6 };
+/** How hard a man lurches on as the hold on him gives. */
+const BOLTS = 3.4;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -165,6 +167,8 @@ const LEAPS = 0.55, CROUCHES = 0.14, GRAVITY = 11;
 const COILS = 0.2;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
 const PITCHED = 0.3, DRIVES = 0.015;
+/** Radians a man on guard bows at most, and a held man on his feet arches back. */
+const STOOPS = 1, ARCHES = 0.12;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -308,7 +312,7 @@ export class Actor {
   private readonly strikePoint = new Float64Array(3);
   private strikeWeight = 0;
   private strikeFrozen = 0;
-  /** Radians by which a runner holds his trunk back from the captured lean. */
+  /** Radians by which he holds his trunk back from the captured lean. */
   private rears = 0;
   private strikeSide = 0;
   private strikeFoot = false;
@@ -561,6 +565,7 @@ export class Actor {
         this.searchIn = 0;
         this.halflife = 0.1;
         this.dodged = was === 'dodge';
+        if (was === 'struggle') this.nerve.hit(p.dirX, p.dirZ, BOLTS, false);
         if (p.act === 'feint' && was === 'strike') { this.overlay = this.clip; this.overlayMirror = this.mirror; this.overlayTime = Math.min(this.time, this.clip.hit); this.overlayGoal = this.overlayWeight = 1; }
         break;
       case 'ready': {
@@ -578,7 +583,7 @@ export class Actor {
       case 'strike': this.enterStrike(raid, p, target); break;
       case 'dodge': {
         if (!p.raider) { this.searchIn = 0; this.halflife = 0.1; break; }
-        const spin = p.actSpan > 0.4, a = wrap(this.bearing(p) - this.theta);
+        const spin = p.actSpan > 0.4 && was !== 'dodge', a = wrap(this.bearing(p) - this.theta);
         const c = this.pick('dodge', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))) * 1.6 + ((k.style === 'spin') === spin ? 0 : 50));
         const own = this.mirror ? -c.dir : c.dir;
         this.facing = this.theta + clamp(wrap(a - own), -0.9, 0.9);
@@ -1118,9 +1123,9 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, b.pitch(this.theta) - PITCHED - DRIVES * push) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch + ARCHES) * (1 - this.low) : 0;
     this.rears += (excess - this.rears) * damp(0.06, dt);
-    if (this.rears > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
+    if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
 const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weight) * (1 - smooth(speed, 0.5, 1.5));
     this.upright += (ease - this.upright) * damp(ease < this.upright ? 0.03 : 0.15, dt);
@@ -1850,6 +1855,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (tagged) { goal = this.strikeFrozen > 0.075 ? 0 : 1; this.strikeFrozen += dt; quick = 0; }
       else goal = smooth(d, len + 0.75 + speed * 0.05, len + 0.3 + speed * 0.02) * smooth(p.actTime, Math.max(0, p.actHit - 0.06), p.actHit + 0.01);
       goal *= front;
+    }
+    if (on && this.strikeFoot && goal < 0.05 && this.strikeFrozen <= 0) {
+      const h = (J.thighL + this.strikeSide * 4) * 3, far = b.leg * 0.86;
+      this.strikePoint[0] = b.p[h] + Math.sin(this.reachYaw) * far; this.strikePoint[1] = b.p[h + 1] - b.leg * 0.45; this.strikePoint[2] = b.p[h + 2] + Math.cos(this.reachYaw) * far;
+      goal = smooth(p.actTime, Math.max(0, p.actHit - 0.05), p.actHit + 0.01) * (1 - smooth(p.actTime, p.actHit + 0.06, p.actHit + 0.2));
     }
     this.strikeWeight += (goal - this.strikeWeight) * (goal > this.strikeWeight ? damp(quick || 0.004, quick ? dt : real) : damp(0.07, dt));
     if (this.strikeWeight < 0.01) { this.lunge(b, 0, 0, real, others[at]); return; }
