@@ -120,8 +120,6 @@ ACTIONS = [
     c('tackle', '78_33', 0, 10, 20, 'travel', style='dash'),
     c('tackle', '90_16', 97, 107, 120, 'reach', style='dash'),
 
-    c('whiff', '127_23', 19, 30, 58, 'travel', style='low'),
-    c('whiff', '128_10', 21, 34, 72, 'travel', style='low'),
     c('whiff', '90_16', 107, 114, 120, 'reach', then=('140_01', 60, 128), style='flat'),
     c('whiff', '90_16', 105, 114, 119, 'reach', then=('Male2_A10_LieToCrouch', 40, 90), style='flat'),
     c('whiff', '127_37', 53, 57, 84, 'travel', style='mid'),
