@@ -203,7 +203,7 @@ test('real raids: a man under a pile lies on the mat', () => {
 });
 
 test('real raids: whoever holds a man down lies on the mat himself', () => {
-  for (const [tackle, list] of Object.entries(real.hung)) under(`${tackle} hips`, list, 0.5, tackle === 'ankle' ? 0.19 : 0.17);
+  for (const [tackle, list] of Object.entries(real.hung)) under(`${tackle} hips`, list, 0.5, 0.17);
 });
 
 test('real raids: linked men have hold of each other', () => {

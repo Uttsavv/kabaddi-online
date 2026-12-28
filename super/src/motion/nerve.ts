@@ -57,7 +57,7 @@ export class Nerve {
     this.guard += ((p.act === 'feint' ? 1 : p.act === 'move' ? this.weight : 0) - this.guard) * damp(p.act === 'feint' ? 0.03 : 0.08, dt);
     if (p.act === 'feint') this.hand = p.limb.endsWith('L') ? 0 : 1;
     this.show += ((p.act === 'feint' ? 0.55 + 0.45 * p.charge : 0) - this.show) * damp(p.act === 'feint' ? 0.045 : 0.06, dt);
-    this.beat += dt * ((p.raider ? 14.5 : 11.5) + p.intent * 4 + this.phase * 1.6);
+    this.beat += dt * ((p.raider ? 14.5 : 13) + p.intent * 4 + this.phase * 1.6);
     this.feintIn -= dt * (0.4 + this.weight);
     if (watching && watching.feints !== this.seen) {
       this.seen = watching.feints;
@@ -137,8 +137,8 @@ export class Nerve {
     const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, live = 0.5 + 0.5 * Math.sin(this.beat * 0.5 + e * 2.2 + this.phase * 5), shake = Math.sin(this.beat * 1.7 + e * 1.9) * 0.018;
-      const shown = e === this.hand ? this.show : 0, poke = this.stab[e] * (1 - this.show), out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.44 + 0.18 * live + poke * 0.2, wide = p.raider ? 0.22 - poke * 0.12 : 0.32 + 0.16 * live;
-      const drop = p.raider ? 0.2 + 0.1 * live - poke * 0.16 : 0.54 - 0.24 * live - poke * 0.12;
+      const shown = e === this.hand ? this.show : 0, poke = this.stab[e] * (1 - this.show), out = p.raider ? 0.5 + 0.12 * live + poke * 0.36 : 0.43 + 0.21 * live + poke * 0.2, wide = p.raider ? 0.22 - poke * 0.12 : 0.32 + 0.16 * live;
+      const drop = p.raider ? 0.2 + 0.1 * live - poke * 0.16 : 0.55 - 0.28 * live - poke * 0.12;
       const far = lerp(out, 0.96, shown), aside = wide * (1 - shown), low = lerp(drop, 0.08, shown);
       const x = b.p[a * 3] + (fx * far + lx * m * aside) * s, y = b.p[a * 3 + 1] - (low + shake) * s, z = b.p[a * 3 + 2] + (fz * far + lz * m * aside) * s, k = w * lerp(0.62 + 0.3 * poke, 1, shown);
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx * m * 0.8 - fx * 0.3, -0.8, lz * m * 0.8 - fz * 0.3, 0.45 * w, 0.97);
