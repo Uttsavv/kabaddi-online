@@ -156,6 +156,8 @@ const TWISTS = 3;
 const DIPS = 1.35;
 /** How much of his strength a pinned man still struggles with. */
 const SPENT = 0.55;
+/** How hard each tackle knocks the raider as it lands. */
+const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 1.8, thigh: 2.6, waist: 3, block: 3.2, dash: 3.6 };
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -531,7 +533,7 @@ export class Actor {
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (1.5 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') this.nerve.hit(dx / d, dz / d, 1.6 * smooth(d, 2.2, 0.7), true);
       else if (foe && o.act === 'burst' && fresh) this.nerve.hit(dx / d, dz / d, 2.6 * smooth(d, 2.4, 0.8), false);
-      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.hit(o.dirX, o.dirZ, 1.6, false);
+      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.hit(o.dirX, o.dirZ, SLAMS[o.tackle], false);
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
         const close = ((o.vx - p.vx) * dx + (o.vz - p.vz) * dz) / d;
         if (close > 1.2) this.nerve.hit(dx / d, dz / d, Math.min(1.2, close * 0.25) * dt * 12, false);
