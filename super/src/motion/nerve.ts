@@ -51,7 +51,7 @@ export class Nerve {
     const live = raid.phase === 'raid' && p.onMat;
     const goal = !live ? 0 : p.raider ? Math.max(1 - smooth(near, 3.4, 5.6), raid.danger) : near < 90 ? Math.max(0.55, 1 - smooth(near, 3.2, 5.5)) : 0;
     this.tension += (goal - this.tension) * damp(0.14, dt);
-    const slow = 1 - smooth(speed, 2, 4.8);
+    const slow = 1 - smooth(speed, 1.6, 3.8);
     const want = p.act === 'move' || p.act === 'feint' ? this.tension * slow : p.act === 'windup' ? 0.35 * this.tension : SETTLING.has(p.act) && p.actSpan > 0 ? 0.85 * this.tension * slow * smooth(p.actTime / p.actSpan, 0.45, 0.9) : 0;
     this.weight += (want - this.weight) * damp(want > this.weight ? 0.07 : 0.05, dt);
     this.guard += ((p.act === 'feint' ? 1 : p.act === 'move' ? this.weight : 0) - this.guard) * damp(p.act === 'feint' ? 0.03 : 0.08, dt);

@@ -72,7 +72,6 @@ ACTIONS = [
     c('dodge', '78_29', 2, 8, 20, 'travel'),
     c('dodge', '78_27', 18, 26, 42, 'travel'),
     c('dodge', '83_05', 26, 46, 68, 'travel'),
-    c('dodge', '143_07', 28, 40, 54, 'travel'),
     c('dodge', '78_28', 28, 36, 50, 'travel', style='back'),
     c('dodge', 'Male1_C06_StandToRunBack', 130, 141, 153, 'travel', style='back'),
     c('dodge', 'Male2_E6_QuickRetreat', 84, 91, 104, 'travel', style='back'),
