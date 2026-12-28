@@ -154,7 +154,7 @@ const TWISTS = 3;
 /** The lean past which a tackler's trunk would point into the mat. */
 const DIPS = 1.35;
 /** How much of his strength a pinned man still struggles with. */
-const SPENT = 0.55;
+const SPENT = 0.8;
 /** How hard each tackle knocks the raider as it lands. */
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 1.8, thigh: 2.6, waist: 3, block: 3.2, dash: 3.6 };
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
@@ -578,7 +578,7 @@ export class Actor {
       case 'strike': this.enterStrike(raid, p, target); break;
       case 'dodge': {
         if (!p.raider) { this.searchIn = 0; this.halflife = 0.1; break; }
-        const spin = p.actSpan > 0.4, a = wrap(this.bearing(p) - this.theta);
+        const spin = p.actSpan > 0.4 && was !== 'dodge', a = wrap(this.bearing(p) - this.theta);
         const c = this.pick('dodge', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))) * 1.6 + ((k.style === 'spin') === spin ? 0 : 50));
         const own = this.mirror ? -c.dir : c.dir;
         this.facing = this.theta + clamp(wrap(a - own), -0.9, 0.9);
@@ -1850,6 +1850,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (tagged) { goal = this.strikeFrozen > 0.075 ? 0 : 1; this.strikeFrozen += dt; quick = 0; }
       else goal = smooth(d, len + 0.75 + speed * 0.05, len + 0.3 + speed * 0.02) * smooth(p.actTime, Math.max(0, p.actHit - 0.06), p.actHit + 0.01);
       goal *= front;
+    }
+    if (on && this.strikeFoot && goal < 0.05 && this.strikeFrozen <= 0) {
+      const h = (J.thighL + this.strikeSide * 4) * 3, far = b.leg * 0.86;
+      this.strikePoint[0] = b.p[h] + Math.sin(this.reachYaw) * far; this.strikePoint[1] = b.p[h + 1] - b.leg * 0.45; this.strikePoint[2] = b.p[h + 2] + Math.cos(this.reachYaw) * far;
+      goal = smooth(p.actTime, Math.max(0, p.actHit - 0.05), p.actHit + 0.01) * (1 - smooth(p.actTime, p.actHit + 0.06, p.actHit + 0.2));
     }
     this.strikeWeight += (goal - this.strikeWeight) * (goal > this.strikeWeight ? damp(quick || 0.004, quick ? dt : real) : damp(0.07, dt));
     if (this.strikeWeight < 0.01) { this.lunge(b, 0, 0, real, others[at]); return; }
