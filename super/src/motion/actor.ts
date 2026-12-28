@@ -28,6 +28,8 @@ const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = {
 const FLAT_DIVE = '90_16';
 /** The lean from which a missed tackle can only end on the chest. */
 const DIVES = 1.25;
+/** The lean from which he can go into a roll; short of it he stumbles on. */
+const ROLLS = 0.95;
 /** Hips of a man lying on his front. */
 const LAID = 0.13;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
@@ -424,7 +426,8 @@ export class Actor {
     }
     this.vx = p.vx; this.vz = p.vz; this.theta = rootTheta;
 
-    const changed = p.act !== this.act || p.actTime < this.actTime - 0.03 || (p.act === 'strike' && this.strikeFoot !== p.limb.startsWith('foot') && this.strikeWeight < 0.3);
+    const flying = this.act === 'leap' && p.act === 'dodge' && this.height > 0.02;
+    const changed = !flying && (p.act !== this.act || p.actTime < this.actTime - 0.03 || (p.act === 'strike' && this.strikeFoot !== p.limb.startsWith('foot') && this.strikeWeight < 0.3));
     const was = this.act;
     if (changed || jumped) {
       this.act = p.act;
@@ -594,9 +597,9 @@ export class Actor {
         break;
       }
       case 'whiff': {
-        const last = this.clip, laid = this.body.pitch(this.facing) > DIVES;
-        const styles = laid ? ['flat'] : MISS[p.tackle];
-        const c = this.pick('whiff', (k) => (k.take === last.take ? -3 : styles.includes(k.style) ? 0 : 2.5));
+        const last = this.clip, tilt = this.tilt(), piling = raid.players.some((q) => q.act === 'struggle' || q.act === 'pinned');
+        const styles = tilt > DIVES ? ['flat'] : MISS[p.tackle].map((style) => (style === 'low' && tilt < ROLLS ? 'mid' : style === 'low' && piling ? 'flat' : style));
+        const c = this.pick('whiff', (k) => (!styles.includes(k.style) ? 2.5 : k.take === last.take ? -3 : 0));
         this.heading(p, 0);
         this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.09);
         break;
@@ -687,6 +690,12 @@ export class Actor {
   private heading(p: PlayerView, own: number) {
     this.facingFree = 1;
     this.facing = Math.hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) - own : this.theta;
+  }
+
+  /** Radians between his trunk and upright. */
+  private tilt() {
+    const g = this.body.p, h = J.head * 3, up = g[h + 1] - g[1];
+    return Math.acos(clamp(up / Math.hypot(g[h] - g[0], up, g[h + 2] - g[2]), -1, 1));
   }
 
   private supine() {
@@ -836,6 +845,7 @@ export class Actor {
       }
       case 'dodge':
         if (!p.raider) { this.locomotion(p, dt, 'guard'); return; }
+        if (this.act === 'leap') { this.settle(dt); this.time = Math.min(c.n - 1.05, this.time + dt * FPS); return; }
         this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * (c.style === 'spin' ? 1.02 : 1.25)); this.facing += wrap(this.theta - this.facing) * smooth(t / p.actSpan, 0.4, 1) * damp(0.08, dt); return;
       case 'leap': this.settle(dt); this.turnHome(t, p.actSpan, dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
       case 'tackle': this.settle(dt); if (t < p.actSpan * 0.7) this.until(t, dt, c.hit, p.actSpan * 0.7, 2.6); else this.time = Math.min(Math.max(this.time, Math.min(c.n - 1, c.hit + 2)), this.time + dt * FPS * 0.8); return;
@@ -1085,7 +1095,7 @@ export class Actor {
       b.swing(J.spine1, J.thighL, q0);
     }
     if (this.stretch > 0.02) {
-      qaxis(q0, 0, Math.cos(this.reachYaw), 0, -Math.sin(this.reachYaw), Math.min(0.72 * this.stretch, Math.max(0, BENDS - b.pitch(this.reachYaw))));
+      qaxis(q0, 0, Math.cos(this.reachYaw), 0, -Math.sin(this.reachYaw), Math.min(0.72 * this.stretch, Math.max(0, BENDS - b.pitch(this.reachYaw))) * smooth(Math.cos(this.reachYaw - this.facing), -0.4, 0.4));
       b.swing(J.spine1, J.thighL, q0);
     }
     if (this.coil > 0.02) {
