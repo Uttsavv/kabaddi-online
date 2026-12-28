@@ -142,12 +142,13 @@ const landing = (span: number) => (span > 0.62 ? 0.58 : 1);
 export const budget = { searches: 0 };
 
 /** A hand holds on no further back than this share of an arm in front of the chest. */
-const FRONT = 0.22;
+const FRONT = 0.1;
 /** Height at which each tackle takes hold, for a raider of ordinary size. */
 const SEIZES: Record<PlayerView['tackle'], number> = { ankle: 0.16, thigh: 0.58, waist: 0.95, block: 1.0, dash: 0.85 };
 /** Radians a tackler throws his chest down and forward behind his hands. */
 const THROWS: Record<PlayerView['tackle'], number> = { ankle: 0.1, thigh: 0.35, waist: 0.3, block: 0.12, dash: 0.4 };
 /** Radians a man bends into a reach at most, or his arm has to go up past his ear. */
+const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
 const LEAPS = 0.55, CROUCHES = 0.14, GRAVITY = 11;
@@ -451,6 +452,7 @@ export class Actor {
   }
 
   private pointed = 0;
+  private landed = 0;
 
   /** Where the body stands: the simulated root, plus what the pile or a planted limb asks for. */
   private settleRoot(p: PlayerView, others: readonly Actor[], dt: number) {
@@ -565,7 +567,8 @@ export class Actor {
         break;
       }
       case 'leap': {
-        this.heading(p, 0);
+        this.facingFree = 1;
+        this.facing = this.theta + clamp(wrap(this.bearing(p) - this.theta), -VEERS, VEERS);
         const c = this.pick('leap', () => 0);
         this.play(c, Math.max(0, c.hit - 14), 0.06);
         break;
@@ -812,15 +815,18 @@ export class Actor {
         else this.until(t, dt, c.n - 2, Math.max(p.actSpan, hit + 0.16), 1.5);
         const target = p.target >= 0 ? raid.players[p.target] : undefined;
         const aim = target && this.strikeFrozen <= 0 ? Math.atan2(target.x - p.x, target.z - p.z) : Math.hypot(p.dirX, p.dirZ) > 0.1 && t > p.actHit ? this.bearing(p) : this.theta;
-        this.facing += clamp(wrap(aim - this.facing) * damp(0.025, dt), -24 * dt, 24 * dt);
+        this.facing += clamp(wrap(aim - this.facing) * damp(0.025, dt), -SQUARES * dt, SQUARES * dt);
         return;
       }
       case 'dodge':
         if (!p.raider) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * (c.style === 'spin' ? 1.02 : 1.25)); this.facing += wrap(this.theta - this.facing) * smooth(t / p.actSpan, 0.4, 1) * damp(0.08, dt); return;
-      case 'leap': this.settle(dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
+      case 'leap': this.settle(dt); this.turnHome(t, p.actSpan, dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
       case 'tackle': this.settle(dt); if (t < p.actSpan * 0.7) this.until(t, dt, c.hit, p.actSpan * 0.7, 2.6); else this.time = Math.min(Math.max(this.time, Math.min(c.n - 1, c.hit + 2)), this.time + dt * FPS * 0.8); return;
-      case 'whiff': case 'stagger': case 'burst': this.settle(dt); this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.2); this.turnHome(t, p.actSpan, dt); return;
+      case 'whiff': case 'stagger': case 'burst':
+        this.settle(dt);
+        if (p.act === 'whiff' && SPRAWL.has(c.style) && t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS); return; }
+        this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.2); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
@@ -1016,10 +1022,12 @@ export class Actor {
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
     const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
-    this.stretch += (out - this.stretch) * damp(0.025, dt);
+    const near = p.raider && (act === 'move' || act === 'feint') && !this.landed ? this.probes(raid, p) : 0;
+    this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.025 : 0.09, dt);
     if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
 
-    const lk = damp(0.05, dt), free = grounded && !holding && act !== 'struggle' ? 1 : 0;
+    if (this.aloft > 0.02) this.landed = ABSORBS; else if (this.landed > 0) this.landed = Math.max(0, this.landed - dt);
+    const lk = damp(0.05, dt), free = grounded && !holding && act !== 'struggle' ? 1 - this.landed / ABSORBS : 0;
     const run = speed / 7;
     let gx = clamp(this.ax * 0.011, -0.3, 0.3) * free, gz = clamp(this.az * 0.011, -0.3, 0.3) * free;
     if (act === 'move' && speed > 2) { gx += (p.vx / 7) * 0.11 * run; gz += (p.vz / 7) * 0.11 * run; }
@@ -1035,7 +1043,7 @@ export class Actor {
     this.lean(p, dt, jumped);
 
     const sinks = this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + SINKS * smooth(Math.hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
-    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.stretch) * b.scale;
+    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.stretch + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS))) * b.scale;
     if (lean > 1e-4 || drop > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -1128,6 +1136,18 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const panting = p.raider && raid.phase === 'raid' ? 0.04 + 0.03 * Math.sin(this.clock * 7) : 0;
     const roar = act === 'awaken' || act === 'burst' ? 0.42 : act === 'struggle' ? 0.2 : 0;
     b.write(this.hands, Math.max(panting, roar));
+  }
+
+  /** How far he leans his reach toward a man he could touch next. */
+  private probes(raid: RaidView, p: PlayerView): number {
+    let best = 0;
+    for (const q of raid.players) {
+      if (q.side === p.side || !q.onMat || LYING.has(q.act)) continue;
+      const dx = q.x - p.x, dz = q.z - p.z, far = Math.hypot(dx, dz), front = (dx * Math.sin(this.theta) + dz * Math.cos(this.theta)) / (far || 1);
+      const w = PROBES * (1 - smooth(far, 1.4, 2.6)) * smooth(front, 0.3, 0.8);
+      if (w > best) { best = w; this.reachYaw = Math.atan2(dx, dz); }
+    }
+    return best;
   }
 
   /** Keeps whatever limb is on the mat where it is and lets the body move over it. */
@@ -1967,7 +1987,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const reach = b.arm * (prone ? 0.72 : 0.38);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.4 : 0.34;
+    const lim = prone ? 0.5 : 0.44;
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
