@@ -10,19 +10,26 @@ export interface Ask {
   taut: number;
 }
 
+/** Where the hips are and which way they go. */
+export interface Going { x: number; z: number; ux: number; uz: number }
+
+/** Metres a swinging foot may be behind the hips as it leaves the mat, and once its knee has come through, by which share of the step. */
+const TRAILS = 0.75, LEADS = -0.05, KNEED = 0.6;
+/** Seconds left at least to a foot that is late, and the shortest whole step. */
+const HURRIES = 0.05, BRISK = 0.17;
 /** Seconds a foot is in the air when the clip does not say, standing and running. */
 const EASY = 0.27, QUICK = 0.24;
 /** Metres a foot may stand from where the clip has it, standing and for each metre a second. */
-const SLACK = 0.13, GIVES = 0.045;
+const SLACK = 0.135, GIVES = 0.045;
 /** The share of a step by which the foot has come clear of the mat, and by which it is over its spot. */
 const OFF = 0.1;
-export const ON = 0.9;
+export const ON = 0.8;
 /** Metres a second a foot may swing at when he stands. */
 const SWINGS = 4;
 /** How far through its step the other foot is before this one may leave. */
-const PASSES = 0.5;
+const PASSES = 0.62;
 /** Speed from which both feet may be off the mat at once. */
-const RUNS = 3.2;
+const RUNS = 2;
 
 /** Two feet that either stand still on the mat or travel through the air to the next spot. */
 export class Steps {
@@ -44,7 +51,7 @@ export class Steps {
   }
 
   /** `land` gives the spot foot `e` will be wanted on after so many seconds. */
-  update(asks: readonly [Ask, Ask], speed: number, dt: number, land: (e: number, seconds: number, out: { x: number; z: number }) => void): void {
+  update(asks: readonly [Ask, Ask], hips: Going, speed: number, dt: number, land: (e: number, seconds: number, out: { x: number; z: number }) => void): void {
     const far = asks.map((a, e) => Math.hypot(a.x - this.at[e * 3], a.z - this.at[e * 3 + 2])), most = SLACK + GIVES * speed;
     for (const e of far[0] > far[1] ? [0, 1] : [1, 0]) {
       const a = asks[e], other = 1 - e;
@@ -61,11 +68,15 @@ export class Steps {
     for (let e = 0; e < 2; e++) {
       const o = e * 3;
       if (this.done[e] === 1) { this.rest[e] *= Math.exp(-dt * 40); this.at[o + 1] = this.rest[e]; continue; }
+      const left = Math.max(HURRIES, asks[e].air ? asks[e].down : 0);
+      if (speed > 2 && (1 - this.done[e]) * this.span[e] > left) this.span[e] = Math.max(BRISK, left / (1 - this.done[e]));
       const from = this.done[e], to = Math.min(1, from + dt / this.span[e]);
       land(e, (1 - to) * this.span[e], spot);
-      const dx = spot.x - this.at[o], dz = spot.z - this.at[o + 2], most = (SWINGS + speed * 2.4) * dt;
+      const dx = spot.x - this.at[o], dz = spot.z - this.at[o + 2], most = (SWINGS + speed * 3.2) * dt;
       const k = from >= ON ? 0 : Math.min(to >= ON ? 1 : 1 - (1 - smooth(to, OFF, ON)) / Math.max(1e-6, 1 - smooth(from, OFF, ON)), most / (Math.hypot(dx, dz) || 1));
       this.at[o] += dx * k; this.at[o + 2] += dz * k;
+      const back = (hips.x - this.at[o]) * hips.ux + (hips.z - this.at[o + 2]) * hips.uz, late = Math.min(back - lerp(TRAILS, LEADS, smooth(to, OFF, KNEED)), Math.max(0, (spot.x - this.at[o]) * hips.ux + (spot.z - this.at[o + 2]) * hips.uz)) * smooth(speed, 1, 3);
+      if (late > 0 && to < ON) { const pull = Math.min(late, most); this.at[o] += hips.ux * pull; this.at[o + 2] += hips.uz * pull; }
       const arch = Math.sin(Math.PI * to);
       this.at[o + 1] = Math.max(this.clear[e] * Math.pow(arch, 0.6), asks[e].lift * Math.sqrt(arch)) + this.rest[e] * (1 - to) ** 3;
       this.done[e] = to;

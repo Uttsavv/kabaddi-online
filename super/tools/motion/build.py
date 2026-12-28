@@ -1,6 +1,7 @@
 """build.py [out] : captured takes -> super/assets/motion.bin"""
 import csv
 import json
+import os
 import sys
 from multiprocessing import Pool
 import numpy as np
@@ -120,12 +121,102 @@ def cycle(take):
     return dict(act='loco', group='run', take=take, loop=True), pack(rot, hips, origin, np.zeros(len(rot)), con)
 
 
+def stride(take, way, pace):
+    """One whole stride, left foot landing to left foot landing, that ends as it began. Forward and backward ones are evened out left to right."""
+    rot, root, con = rt.cached(take)
+    if '_' in take and take.split('_')[1] in ('FW', 'BW', 'SW', 'FR', 'BR', 'SR'):
+        a, b = cuts(*take.split('_'))
+        rot, root, con = rot[a:b], root[a:b], con[a:b]
+    if way == 'side':
+        g, _ = rt.fk(rot, root)
+        th, v = facing(g), np.gradient(pad_smooth(root[:, [0, 2]], 6), axis=0)
+        if way == 'side' and np.median(v[:, 0] * np.cos(th) - v[:, 1] * np.sin(th)) < 0:
+            rot, root, con = rot[:, MIRROR] * [1, -1, -1, 1], root * [-1, 1, 1], con[:, ::-1]
+    g, _ = rt.fk(rot, root)
+    theta, origin = pad_smooth(facing(g), 6), pad_smooth(root[:, [0, 2]], 5)
+    want = np.array({'fwd': [0, 1], 'side': [1, 0], 'back': [0, -1]}[way]) * pace
+    lands = [np.flatnonzero(np.diff(con[:, k].astype(int)) == 1) + 1 for k in (0, 1)]
+    best = None
+    for a, b in zip(lands[0][:-1], lands[0][1:]):
+        mid = lands[1][(lands[1] > a) & (lands[1] < b)]
+        if not 11 <= b - a <= 48 or len(mid) == 0 or a < 2 or b + 2 >= len(rot) or (way != 'side' and not 0.38 < (mid[0] - a) / (b - a) < 0.62):
+            continue
+        d, m = (origin[b] - origin[a]) / (b - a) * FPS, theta[a:b].mean()
+        v = np.array([d[0] * np.cos(m) - d[1] * np.sin(m), d[0] * np.sin(m) + d[1] * np.cos(m)])
+        seam = np.linalg.norm(quat.log(quat.mul(rot[b, 1:], quat.inv(rot[a, 1:]))), axis=-1).sum()
+        cost = seam + 5 * np.linalg.norm(v - want) + 4 * np.abs(theta[a:b] - m).max()
+        if best is None or cost < best[0]:
+            best = (cost, a, b, mid[0], np.linalg.norm(v), m)
+    _, a, b, mid, pace, m = best
+    n = b - a
+    r, h = rooted(rot, root, np.full(len(rot), np.arctan2(*(origin[b] - origin[a])) - np.arctan2(*want)), origin)
+    r, h, cs = close(r[a:b + 1]), h[a:b + 1] - (h[b] - h[a]) * (np.arange(n + 1)[:, None] / n), con[a:b]
+    if way != 'side':
+        r, h, cs, mid = even(r, h, cs, mid - a)
+    else:
+        mid -= a
+    drift = want / np.linalg.norm(want) * pace / FPS
+    head = dict(act='gait', style=way, take=take, loop=True, hit=int(mid), axis=round(float(pace), 3))
+    return head, pack(r, h, drift * np.arange(n + 1)[:, None], np.zeros(n + 1), np.r_[cs, cs[:1]])
+
+
+def close(r):
+    ease = (np.arange(len(r)) / (len(r) - 1))[:, None, None]
+    return quat.mul(quat.exp(quat.log(quat.mul(r[:1], quat.inv(r[-1:]))) * ease), r)
+
+
+def even(r, h, cs, mid):
+    """Averages a stride with its own mirror image half a stride later."""
+    n = len(r) - 1
+    here = np.interp(np.arange(n + 1), [0, n / 2, n], [0, mid, n])
+    there = (np.interp((np.arange(n + 1) + n / 2) % n, [0, n / 2, n], [0, mid, n]))
+
+    def at(x, t):
+        i = np.minimum(t.astype(int), n - 1)
+        u = (t - i).reshape(-1, *[1] * (x.ndim - 1))
+        return x[i] * (1 - u) + x[i + 1] * u
+    steady = np.stack([quat.unroll(r[:, j]) for j in range(r.shape[1])], 1)
+    p, q = quat.norm(at(steady, here)), quat.norm(at(steady, there))[:, MIRROR] * [1, -1, -1, 1]
+    c = np.r_[cs, cs[:1]]
+    near = lambda t: c[np.round(t).astype(int) % n]
+    con = near(here) & near(there)[:, ::-1] | (near(here) | near(there)[:, ::-1]) & near(np.minimum(here + 1, n))
+    return quat.slerp(p, q, np.full((n + 1, p.shape[1]), 0.5)), (at(h, here) + at(h, there) * [-1, 1, 1]) / 2, con[:n], n // 2
+
+
+def borrowed(old, take):
+    """A stride out of a run that was already evened out."""
+    head, data = old
+    c = next(c for c in head['clips'] if c.get('group') == 'run' and c.get('loop') and c['take'] == take)
+    rows, half = data[c['at']:c['at'] + c['n']], c['n'] // 8
+    a = int(np.flatnonzero(np.diff((rows[:, 72] & 1).astype(int)) == 1)[0]) + 1
+    along = rows[:, 70].astype(np.int16) / 1000
+    pace = (along[-1] - along[0]) / (len(rows) - 1) * FPS
+    return dict(act='gait', style='fwd', take=take, loop=True, hit=half, axis=round(float(pace), 3)), rows[a:a + 2 * half + 1].copy()
+
+
+def unpack(rows):
+    """Joint rotations, hips and contacts of packed frames, about the clip's own root."""
+    q = rows[:, :66].reshape(len(rows), 22, 3).astype(int)
+    big = (q[..., 0] >> 15) | ((q[..., 1] >> 15) << 1)
+    three = ((q & 32767) - 16384) / 16383 / np.sqrt(2)
+    rot = np.zeros((len(rows), 22, 4))
+    np.put_along_axis(rot, np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])[big], three, -1)
+    np.put_along_axis(rot, big[..., None], np.sqrt(np.maximum(0, 1 - (three ** 2).sum(-1)))[..., None], -1)
+    hips = rows[:, 66:69].copy().view(np.int16) / 8000
+    hips[:, [0, 2]] += rows[:, 69:71].copy().view(np.int16) / 1000
+    return rot, hips, np.stack([rows[:, 72] & 1, rows[:, 72] >> 1 & 1], 1).astype(bool)
+
+
+def lies(g, p):
+    """Which way a man points: along his spine when he is laid out, where he faces when he is up."""
+    d = p[0, I['head']] - p[0, 0]
+    return np.arctan2(d[0], d[2]) if d[1] < 0.5 * np.linalg.norm(d) else facing(g)[0]
+
+
 def splice(a, b, n):
     ra, pa, ca = a
     rb, pb, cb = b
-    ga, _ = rt.fk(ra[-1:], pa[-1:])
-    gb, _ = rt.fk(rb[:1], pb[:1])
-    turn = quat.axis([0, 1.0, 0], np.array(facing(ga)[0] - facing(gb)[0]))
+    turn = quat.axis([0, 1.0, 0], np.array(lies(*rt.fk(ra[-1:], pa[-1:])) - lies(*rt.fk(rb[:1], pb[:1]))))
     rb = rb.copy()
     rb[:, 0] = quat.mul(turn, rb[:, 0])
     pb = quat.rot(turn, pb - pb[0] * [1, 0, 1]) + pa[-1] * [1, 0, 1]
@@ -145,7 +236,10 @@ def action(spec):
     spec = dict(spec)
     late = spec.pop('hit2', None)
     take, s, h, e = spec['take'], spec['start'], spec['hit'], spec['end']
-    rot, root, con = rt.cached(take)
+    part = spec.pop('shipped', None)
+    rot, root, con = rt.cached(take) if part is None else unpack(part)
+    if part is not None:
+        s, h, e = 0, h - s, e - s
     auto = spec.pop('auto', None)
     if auto == 'air':
         h = int(np.argmax(root[:, 1]))
@@ -225,9 +319,30 @@ def specs():
     return out
 
 
+def shipped():
+    with open(f'{rt.HERE}/../../assets/motion.bin', 'rb') as f:
+        data = f.read()
+    n = int.from_bytes(data[4:8], 'little')
+    return json.loads(data[8:8 + n]), np.frombuffer(data, np.uint16, offset=8 + n).reshape(-1, 73)
+
+
 def main():
+    """Clips whose capture is not on this machine are carried over from the shipped file."""
+    old = shipped()
+    on_disk = lambda take: os.path.exists(rt.path_of(take))
+    moves = [s for s in clips.ACTIONS if on_disk(s['take'])]
+    for s in clips.ACTIONS:
+        if s not in moves and 'then' in s and on_disk(s['then'][0]):
+            c = next(c for c in old[0]['clips'] if (c['act'], c['take'], c.get('hit')) == (s['act'], s['take'], s['hit'] - s['start']))
+            moves.append(s | {'shipped': old[1][c['at']:c['at'] + s['end'] - s['start']]})
+    ways = [s for s in specs() if on_disk(s[0])]
+    still = {(s['act'], s['take'], s.get('style', '')) for s in clips.ACTIONS if not any(m['take'] == s['take'] and m['start'] == s['start'] and m['act'] == s['act'] for m in moves)}
+    kept = [c for c in old[0]['clips'] if c['act'] != 'gait' and (not on_disk(c['take']) if c['act'] == 'loco' else (c['act'], c['take'], c['style']) in still)]
+    remade = {(m['act'], m['take'], m['hit'] - m['start']) for m in moves if 'shipped' in m}
+    parts = [({k: v for k, v in c.items() if k not in ('at', 'n')}, old[1][c['at']:c['at'] + c['n']]) for c in kept if (c['act'], c['take'], c.get('hit')) not in remade]
     with Pool(3) as pool:
-        parts = pool.map(locomotion, specs(), 4) + pool.map(action, clips.ACTIONS, 4)
+        parts += pool.map(locomotion, ways, 4) + pool.map(action, moves, 4)
+    parts += [borrowed(old, take) if way == 'run' else stride(take, way, pace) for take, way, pace in clips.GAITS]
     at, heads = 0, []
     for h, f in parts:
         heads.append(h | {'at': at, 'n': len(f)})

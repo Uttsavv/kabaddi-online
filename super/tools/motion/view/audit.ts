@@ -91,7 +91,7 @@ export class Audit {
   }
 
   watch(raid: RaidView, troupe: Choreographer, skels: readonly Skeleton[], label: string, range: Range) {
-    const n = skels.length, rot = skels.map(() => new Float32Array(BONES.length * 4)), world = skels.map(() => new Float32Array(BONES.length * 3)), was = skels.map(() => ({ x: 1e9, z: 0, act: '' })), joined = new Map<number, number>(), clip = skels.map(() => -1);
+    const n = skels.length, rot = skels.map(() => new Float32Array(BONES.length * 4)), world = skels.map(() => new Float32Array(BONES.length * 3)), was = skels.map(() => ({ x: 1e9, z: 0, act: '' })), joined = new Map<number, number>(), clip = skels.map(() => -1), strode = skels.map(() => false);
     const meat = skels.map((s, i) => flesh(troupe.actors[i].body.pose, s.height / 1.8));
     return (tick: number) => {
       this.ticks++;
@@ -153,11 +153,12 @@ export class Audit {
             const speed = Math.hypot(p.vx, p.vz), g = (this.gait[speed > 3 ? 'run' : speed > 0.3 ? 'walk' : 'stand'] ??= { time: 0, clips: 0, steps: 0, air: 0 });
             const up = (['toeL', 'toeR'] as const).map((b) => { const k = at[b] * 3 + 1, floor = skels[i].rest[k] + 0.012; return [w[k] >= floor, o[k] >= floor]; });
             g.time += dt;
-            if (a.clip.id !== clip[i]) g.clips++;
+            if (a.clip.id !== clip[i] && !(a.clip.act === 'gait' && strode[i])) g.clips++;
             for (const [now, before] of up) if (now && !before) g.steps++;
             if (up[0][0] && up[1][0]) g.air += dt;
           }
           clip[i] = a.clip.id;
+          strode[i] = a.clip.act === 'gait';
         }
         if (p.onMat && Math.hypot(p.x - w0.x, p.z - w0.z) < 0.6) {
           let most = 0, which = '';

@@ -17,6 +17,9 @@ SAD = [('Depressed_FW', 'FW', 420)]
 MOPE = [('82_10', 0, 141), ('91_13', 60, 620), ('111_14', 0, 322)]
 PROWL = [('142_22', 60, 1290)]
 SPAR = [('13_17', 90, 560), ('13_17', 640, 1090), ('17_10', 0, 180), ('17_10', 220, 520), ('14_01', 600, 700)]
+GAITS = [('Crouched_FW', 'fwd', 0.7), ('OnToesCrouched_FR', 'fwd', 1.4), ('Rushed_FR', 'fwd', 2.6), ('Male2_C3_Run', 'fwd', 3.7), ('127_08', 'run', 4.8), ('143_01', 'run', 6.9),
+         ('OnToesCrouched_SW', 'side', 0.6), ('Crouched_SR', 'side', 1.3), ('Rushed_SR', 'side', 1.9),
+         ('Crouched_BW', 'back', 0.55), ('Crouched_BR', 'back', 1.1), ('Rushed_BR', 'back', 1.7), ('Male1_C07_RunBack', 'back', 3)]
 STANCE = [('140_06', 126, 700), ('140_07', 126, 700)]
 
 
@@ -69,9 +72,13 @@ ACTIONS = [
     c('dodge', '78_29', 2, 8, 20, 'travel'),
     c('dodge', '78_27', 18, 26, 42, 'travel'),
     c('dodge', '83_05', 26, 46, 68, 'travel'),
-    c('dodge', '143_07', 28, 40, 54, 'travel'),
     c('dodge', '78_28', 28, 36, 50, 'travel', style='back'),
-    c('dodge', 'PendulumHands_BR', BR + 72, BR + 80, BR + 95, 'travel', style='back'),
+    c('dodge', 'Male1_C06_StandToRunBack', 130, 141, 153, 'travel', style='back'),
+    c('dodge', 'Male2_E6_QuickRetreat', 84, 91, 104, 'travel', style='back'),
+    c('dodge', 'Male1_C24_QuickSideStepLeft', 33, 45, 60, 'travel'),
+    c('dodge', 'Male1_C25_QuickSideStepRight', 36, 47, 64, 'travel'),
+    c('dodge', 'Male2_C24_QuickSidestepLeft', 7, 15, 28, 'travel'),
+    c('dodge', 'Male2_C25_QuickSidestepRight', 7, 15, 28, 'travel'),
     c('dodge', '78_13', 2, 9, 32, 'travel', style='spin'),
     c('dodge', '78_14', 2, 9, 28, 'travel', style='spin'),
     c('dodge', '78_17', 4, 12, 32, 'travel', style='spin'),
@@ -81,6 +88,8 @@ ACTIONS = [
     c('leap', '49_05', 6, 18, 33, 'travel'),
     c('leap', '75_03', 17, 25, 36, 'travel'),
     c('leap', '127_33', 18, 30, 44, 'travel'),
+    c('leap', 'Male1_C20_Run2Jump2Walk', 24, 40, 58, 'travel'),
+    c('leap', 'Male1_C19_Run2Hop2Walk', 13, 23, 36, 'travel'),
 
     c('slide', '90_18', 19, 30, 34, 'face', then=('127_23', 35, 56), style='feet'),
     c('slide', '127_29', 11, 20, 34, 'travel', style='duck'),
@@ -114,7 +123,7 @@ ACTIONS = [
     c('whiff', '127_23', 19, 30, 58, 'travel', style='low'),
     c('whiff', '128_10', 21, 34, 72, 'travel', style='low'),
     c('whiff', '90_16', 107, 114, 120, 'reach', then=('140_01', 60, 128), style='flat'),
-    c('whiff', '90_16', 105, 114, 119, 'reach', then=('139_16', 44, 107), style='flat'),
+    c('whiff', '90_16', 105, 114, 119, 'reach', then=('Male2_A10_LieToCrouch', 40, 90), style='flat'),
     c('whiff', '127_37', 53, 57, 84, 'travel', style='mid'),
     c('whiff', '78_18', 20, 26, 46, 'travel', style='mid'),
     c('whiff', '127_05', 0, 0, 0, 'travel', auto='stop', style='high'),
@@ -132,7 +141,7 @@ ACTIONS = [
     c('struggle', '18_05', 56, 62, 108, 'travel', loop=True),
     c('struggle', '18_04', 60, 66, 140, 'travel', loop=True),
 
-    c('fall', '77_17', 156, 90, 74, 'travel', style='hands'),
+    c('fall', 'Male2_A8_CrouchToLie', 46, 74, 90, 'reach', style='hands'),
     c('crawl', '111_03', 146, 152, 292, 'travel', loop=True, style='knees'),
     c('crawl', '140_01', 0, 5, 45, 'reach', loop=True, style='flat'),
     c('crawl', '139_16', 0, 5, 40, 'reach', loop=True, style='flat'),
@@ -146,6 +155,9 @@ ACTIONS = [
     c('burst', '75_09', 34, 43, 60),
     c('burst', '127_31', 88, 96, 122),
     c('burst', '124_07', 252, 272, 300),
+    c('burst', 'Male1_C27_CrouchToRun', 34, 48, 62),
+    c('burst', 'Male2_C27_CrouchToRun', 21, 34, 50),
+    c('burst', 'Male2_D6_ReadyToRun', 24, 36, 54),
 
     c('blown', '90_18', 18, 33, 46, 'travel', dir=3.1416, style='flat', lie='supine'),
     c('blown', '90_17', 87, 106, 122, 'travel', dir=3.1416, style='flat', lie='supine'),
@@ -173,6 +185,7 @@ ACTIONS = [
     c('rise', '113_08', 322, 370, 402, lie='supine'),
     c('rise', '140_01', 64, 100, 128, lie='prone'),
     c('rise', '139_16', 50, 80, 108, lie='prone'),
+    c('rise', 'Male2_A10_LieToCrouch', 36, 60, 90, lie='prone'),
 
     c('pinned', '140_03', 0, 10, 60, loop=True, lie='prone'),
     c('pinned', '140_01', 20, 30, 64, loop=True, lie='prone'),
