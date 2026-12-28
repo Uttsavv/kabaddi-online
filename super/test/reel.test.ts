@@ -15,7 +15,7 @@ await build({
   stdin: { contents: `export * from './src/game/reel'; export * from './src/sim';`, resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: join(out, 'kit.mjs'), logLevel: 'error',
 });
-const { Raid, Reel, REEL, loadSim } = (await import(pathToFileURL(join(out, 'kit.mjs')).href)) as Kit;
+const { CUTS, Raid, Reel, REEL, loadSim } = (await import(pathToFileURL(join(out, 'kit.mjs')).href)) as Kit;
 const sim = await loadSim(readFileSync(join(root, 'assets/sim.wasm')));
 const reel = new Reel(sim);
 reel.scout(150_000);
@@ -43,4 +43,11 @@ test('a highlight replays the raid it was cut from', () => {
     }
     raid.dispose();
   }
+});
+
+test('a cut nobody ever plays is left out instead of holding up the game', () => {
+  const thin = new Reel(sim, { ...CUTS, zone: { ...CUTS.zone, after: 1e6 } });
+  for (let n = 0; n < 400 && !thin.done; n++) thin.scout(1000);
+  assert.ok(thin.done);
+  assert.deepEqual(Array.from({ length: REEL.length - 1 }, () => thin.next().name), REEL.filter((n) => n !== 'zone'));
 });

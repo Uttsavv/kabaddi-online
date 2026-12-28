@@ -1,6 +1,6 @@
 use crate::kinds::*;
 use crate::math::*;
-use crate::step::{locomote, slide_to_rest};
+use crate::step::{drive, locomote, slide_to_rest};
 use crate::tune::T;
 use crate::world::*;
 
@@ -158,7 +158,7 @@ impl Sim {
             }
             Act::Tackle => self.tackle_step(i, dt),
             Act::Whiff | Act::Stagger => {
-                slide_to_rest(p, 13.0, dt);
+                slide_to_rest(p, if p.act == Act::Whiff { T.dive_slide } else { 13.0 }, dt);
                 p.pos += p.vel * dt;
                 p.intent = toward(p.intent, 0.0, 3.0 * dt);
                 let flat = p.act == Act::Whiff && !matches!(p.tackle, TackleKind::Waist | TackleKind::Block);
@@ -174,7 +174,8 @@ impl Sim {
             }
             Act::Dodge => {
                 let t = sat(p.act_t / p.act_span);
-                p.vel = p.dir * (T.step.distance * 0.75 / p.act_span * (1.6 - 1.2 * t));
+                let want = p.dir * (T.step.distance * 0.75 / p.act_span * (1.6 - 1.2 * t));
+                drive(p, want, dt);
                 p.pos += p.vel * dt;
                 if t >= 1.0 {
                     p.go(Act::Move);
@@ -223,7 +224,8 @@ impl Sim {
         let robot = !p.human;
         let e = Event { kind: EventKind::Telegraph, actor: i as i8, target: r, tackle: kind, pos: p.pos, ..Event::default() };
         if robot {
-            self.squad.turn_t = span + level.beat;
+            // Once he has touched somebody a second man may come before the first is done.
+            self.squad.turn_t = if self.tags > 0 { level.second } else { span + level.beat };
         }
         self.emit(e);
     }
@@ -258,7 +260,7 @@ impl Sim {
         self.commit(i, aim);
         let p = &mut self.p[i];
         if dive {
-            p.act_span = p.act_span.max(far / p.vel.len() + 0.06);
+            p.act_span = p.act_span.max(far / p.travel + 0.08);
         }
     }
 
@@ -269,7 +271,7 @@ impl Sim {
         self.rally_t = T.rally_time;
         self.slow = T.stand_ticks;
         self.slow_flow = T.stand_flow;
-        self.slow_pace = T.stand_flow;
+        self.slow_pace = T.lead_pace;
         for j in self.defenders() {
             self.p[j].brain.nerve = 1.0;
             self.p[j].stamina = 1.0;
@@ -291,11 +293,12 @@ impl Sim {
         p.dir = aim.norm_or(p.facing());
         p.yaw = p.dir.yaw();
         let spent = if p.human && p.stamina <= 0.0 { T.spent } else { 1.0 };
-        p.vel = p.dir * (hold.speed * reach * spent);
+        p.travel = hold.speed * reach * spent;
+        p.vel = p.dir * p.vel.dot(p.dir).max(0.0);
         p.intent = 1.0;
         p.live = true;
         p.clasp = 0;
-        p.start(Act::Tackle, hold.active + 0.06, 0.0);
+        p.start(Act::Tackle, hold.active + 0.08, 0.0);
     }
 
     fn tackle_step(&mut self, i: usize, dt: f32) {
@@ -328,6 +331,8 @@ impl Sim {
             p.dir = V2::from_yaw(turn(p.dir.yaw(), (r.pos - p.pos).yaw(), T.dive_steer * dt));
             p.vel = p.dir * p.vel.len();
         }
+        let want = p.dir * p.travel;
+        drive(p, want, dt);
         p.pos += p.vel * dt;
         let gap = r.pos - p.pos;
         let dist = gap.len();
@@ -347,8 +352,18 @@ impl Sim {
         let p = &mut self.p[i];
         if p.act_t >= p.act_span {
             p.live = false;
-            p.vel = p.vel * 0.55;
-            p.start(Act::Whiff, hold.whiff * if p.bit { T.bite_whiff } else { 1.0 }, 0.0);
+            p.start(
+                Act::Whiff,
+                hold.whiff
+                    * if p.bit {
+                        T.bite_whiff
+                    } else if p.human {
+                        T.own_whiff
+                    } else {
+                        1.0
+                    },
+                0.0,
+            );
             let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos, ..Event::default() };
             self.emit(e);
             self.break_him(i);

@@ -19,7 +19,7 @@ interface Cut {
   readonly superRaid?: true;
 }
 
-const CUTS = {
+export const CUTS = {
   leap: { event: 'leapOver', before: 26, after: 48, framing: { round: [0.4, 1.4], distance: [3.2, 3.1], height: [0.4, 0.5], look: [1.05, 1.4], lens: 46, orbit: 0.45, roll: 0.05, share: 0.15 } },
   touch: { event: 'tag', before: 36, after: 40, framing: { round: [0.7, 1.5], distance: [2.8, 2.3], height: [1.05, 0.95], look: [1.1, 1.2], lens: 42, orbit: 0.4, roll: 0.03, share: 0.45 } },
   catch: { event: 'grab', before: 34, after: 112, framing: { round: [0.6, 1.8], distance: [3.3, 2.7], height: [0.9, 0.5], look: [1.0, 0.7], lens: 44, orbit: 0.5, roll: 0.03, share: 0.35 }, robots: true },
@@ -27,7 +27,7 @@ const CUTS = {
   zone: { event: 'zone', before: 26, after: 44, framing: { round: [0, 0.45], distance: [2.1, 1.35], height: [1.3, 1.5], look: [1.45, 1.6], lens: 38, orbit: 0.15, roll: 0.02, share: 0 } },
   power: { event: 'zone', before: -44, after: 200, framing: { round: [0.3, 1.2], distance: [2.8, 3.2], height: [0.6, 0.5], look: [1.05, 1.05], lens: 44, orbit: 0.8, roll: -0.04, share: 0 } },
   home: { event: 'raidEnd', before: 56, after: 12, framing: { round: [0.15, 0.7], distance: [3.5, 2.7], height: [0.45, 0.45], look: [1.1, 1.15], lens: 42, orbit: 0.3, roll: 0.04, share: 0 }, superRaid: true },
-  cheer: { event: 'raidEnd', before: -46, after: 150, framing: { round: [0.1, 0.6], distance: [2.6, 2.1], height: [0.8, 1.0], look: [1.35, 1.45], lens: 40, orbit: 0.3, roll: -0.03, share: 0 }, superRaid: true },
+  cheer: { event: 'raidEnd', before: -40, after: 112, framing: { round: [0.1, 0.6], distance: [2.6, 2.1], height: [0.8, 1.0], look: [1.35, 1.45], lens: 40, orbit: 0.3, roll: -0.03, share: 0 }, superRaid: true },
 } as const satisfies Record<string, Cut>;
 export type CutName = keyof typeof CUTS;
 
@@ -39,6 +39,8 @@ const LEAD = 30;
 const LONGEST = 1100;
 /** A view this clear is taken at once; otherwise the best of a few. */
 const CLEAR = 0.12, TRIES = 14;
+/** Raids played before the reel makes do with the cuts it has. */
+const RAIDS = 160;
 const LEVELS = ['easy', 'first', 'normal'] as const;
 
 export interface Clip {
@@ -97,10 +99,11 @@ export class Reel {
   private seed = 0;
   private at = -1;
 
-  constructor(private readonly sim: SimModule) {}
+  /** `cuts` is what to look for: a cut nobody ever plays must not hold up the game. */
+  constructor(private readonly sim: SimModule, private readonly cuts: Readonly<Record<string, Cut>> = CUTS) {}
 
   get done(): boolean {
-    return REEL.every((n) => this.settled(n));
+    return REEL.every((n) => this.settled(n)) || this.seed > RAIDS && this.found.size > 0;
   }
 
   private settled(name: CutName): boolean {
@@ -110,8 +113,11 @@ export class Reel {
 
   /** The next cut in the running order, once `done`. */
   next(): Clip {
-    this.at = (this.at + 1) % REEL.length;
-    return this.found.get(REEL[this.at]!)!.clip;
+    for (;;) {
+      this.at = (this.at + 1) % REEL.length;
+      const found = this.found.get(REEL[this.at]!);
+      if (found) return found.clip;
+    }
   }
 
   scout(ticks: number): void {
@@ -142,7 +148,7 @@ export class Reel {
 
   private note(e: GameEvent, v: SimView, robots: boolean): void {
     for (const name of REEL) {
-      const cut: Cut = CUTS[name];
+      const cut = this.cuts[name]!;
       if (cut.event !== e.kind || !!cut.robots !== robots || this.settled(name) || (robots && v.raidingSide !== 1)) continue;
       if (e.kind === 'raidEnd' && !(e.superRaid && e.result === 'escape')) continue;
       if (this.seen.some((s) => s.name === name)) continue;
@@ -160,7 +166,7 @@ export class Reel {
 
   private close(raid: Raid): void {
     for (const { name, tick, star, foe } of this.seen) {
-      const cut: Cut = CUTS[name], from = Math.max(LEAD, tick - cut.before), to = tick + cut.after;
+      const cut = this.cuts[name]!, from = Math.max(LEAD, tick - cut.before), to = tick + cut.after;
       if (to >= this.track.length) continue;
       const shot = this.shots.findLast((s) => s.tick <= from - LEAD)!;
       const film = new Film(this.track, { from, to, star, foe }, cut.framing), had = this.found.get(name), tries = (had?.tries ?? 0) + 1;

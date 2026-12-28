@@ -15,12 +15,15 @@ const BUTTONS: readonly Button[] = ['attack', 'evade', 'power'];
 /** What the big button does in each role. Dodge and power are the same all match. */
 const MOVES = { raid: 'touch', defend: 'grab', held: 'twist', hold: 'squeeze' } as const satisfies Record<Role, string>;
 type Move = (typeof MOVES)[Role] | 'dodge' | 'power';
-const NAMES: Record<Move, string> = { touch: 'Touch', grab: 'Grab', twist: 'Break free', squeeze: 'Hold on', dodge: 'Dodge', power: 'Power' };
+const NAMES: Record<Move, string> = { touch: 'Touch', grab: 'Grab', twist: 'Break free', squeeze: 'Squeeze', dodge: 'Dodge', power: 'Power' };
 /** A button carries its name until its move has worked this often. */
 const PRACTICE = 3;
 const SKILLS = ['touch', 'home', 'fake', 'dodge', 'grab', 'power', 'move'] as const;
 type Skill = (typeof SKILLS)[number];
-const KNOWN = 'super.learned', PRACTISED = 'super.practised';
+const KNOWN = 'super.learned', PRACTISED = 'super.practised', TURNS = 'super.turns';
+/** What each kind of raid is called, until it has come round this often. */
+const TURN = { raid: 'Raid', defend: 'Defend' } as const;
+const FAMILIAR = 4;
 
 type End = Extract<GameEvent, { kind: 'raidEnd' }>;
 /** What a new player is shown: a button to press, whether to hold it, and where to steer. */
@@ -76,6 +79,9 @@ export class Hud {
   private readonly way = el('way');
   private readonly foe = el('foe');
   private readonly popped = el('pop');
+  private readonly turn = el('turn');
+  private raidNumber = 0;
+  private turns = Number(localStorage.getItem(TURNS)) || 0;
   private seconds = -1;
   private pending = -1;
   private shown = '';
@@ -109,6 +115,8 @@ export class Hud {
     this.points.classList.remove('on');
     this.shown = '';
     this.pending = this.seconds = -1;
+    this.raidNumber = 0;
+    this.turn.classList.remove('on');
   }
 
   private learn(s: Skill): void {
@@ -135,6 +143,20 @@ export class Hud {
     if (at) this.foe.style.translate = `${at.x * width}px ${(1 - at.y) * height}px`;
   }
 
+  /** Says over his own head, as each raid opens, whether he raids or defends. */
+  private announce(role: keyof typeof TURN): void {
+    this.turn.querySelector('use')!.setAttribute('href', `#icon-${MOVES[role]}`);
+    this.turn.querySelector('b')!.textContent = this.turns < FAMILIAR ? TURN[role] : '';
+    localStorage.setItem(TURNS, String(++this.turns));
+    replay(this.turn, 'on');
+  }
+
+  /** Keeps that sign over the player. */
+  hail(at: { x: number; y: number } | null, width: number, height: number): void {
+    this.turn.style.visibility = at ? 'visible' : 'hidden';
+    if (at) this.turn.style.translate = `${at.x * width}px ${(1 - at.y) * height}px`;
+  }
+
   /** An arrow at a place on the screen, turned by `angle` from pointing right. */
   lead(angle: number | null, x: number, y: number): void {
     toggle(this.way, 'on', angle !== null);
@@ -147,6 +169,7 @@ export class Hud {
   update(v: SimView, events: readonly GameEvent[], me: number, yaw: number): Cue {
     const r = v.players[v.raider]!, self = v.players[me] ?? r, raiding = self.side === v.raidingSide, held = r.act === 'struggle' && (raiding || self.act === 'hold'), live = v.phase === 'raid';
     if (v.phase === 'intro') this.points.classList.remove('on');
+    if (v.raidNumber !== this.raidNumber) { this.raidNumber = v.raidNumber; this.announce(raiding ? 'raid' : 'defend'); }
     for (const e of events) this.react(e, self, raiding);
     this.air(v.breath, live, raiding);
     toggle(this.root, 'idle', !live);
@@ -180,7 +203,7 @@ export class Hud {
     toggle(attack, 'now', beat || !threat && (now || prey?.bit === true || (!raiding && prey !== null && v.open > 0.3)));
     toggle(evade, 'hot', threat && !beat);
     toggle(evade, 'clean', clean);
-    toggle(evade, 'closing', threat);
+    toggle(evade, 'closing', threat && !beat);
     toggle(evade, 'spent', self.stamina < SPENT);
     this.teach(lesson, self, yaw);
     return { target: prey?.id ?? -1, way: lesson.toward ? Math.atan2(lesson.toward[1] - self.z, lesson.toward[0] - self.x) : null };

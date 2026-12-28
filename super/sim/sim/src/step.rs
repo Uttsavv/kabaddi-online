@@ -20,7 +20,7 @@ pub(crate) fn locomote(p: &mut Player, stick: V2, face: f32, gait: &Gait, boost:
     } else if speed > 2.5 && way.dot(p.vel) < 0.8 * speed {
         gait.cut
     } else {
-        gait.accel
+        lerp(gait.accel, gait.accel_top, sat(speed / gait.forward))
     };
     p.vel += dv.clamp_len(accel * dt);
 }
@@ -28,6 +28,11 @@ pub(crate) fn locomote(p: &mut Player, stick: V2, face: f32, gait: &Gait, boost:
 pub(crate) fn slide_to_rest(p: &mut Player, friction: f32, dt: f32) {
     let l = p.vel.len();
     p.vel = p.vel.norm_or(V2::ZERO) * (l - friction * dt).max(0.0);
+}
+
+/// Brings a man up to a burst of speed in a few ticks, so that a leg can push off.
+pub(crate) fn drive(p: &mut Player, want: V2, dt: f32) {
+    p.vel += (want - p.vel).clamp_len(T.launch * dt);
 }
 
 impl World {
@@ -77,7 +82,7 @@ impl Sim {
             if self.p[i].raider {
                 self.raider_act(&input, lead_dt);
             } else if self.p[i].side != self.raiding {
-                self.defender_act(i, &input, dt);
+                self.defender_act(i, &input, if person.is_some() { lead_dt } else { dt });
             } else {
                 self.teammate_act(i, dt);
             }
@@ -99,7 +104,7 @@ impl Sim {
         self.stood = true;
         self.slow = self.slow.max(T.stand_ticks);
         self.slow_flow = T.stand_flow;
-        self.slow_pace = T.stand_flow;
+        self.slow_pace = T.lead_pace;
         for i in self.defenders() {
             self.p[i].brain.nerve = 1.0;
         }
@@ -149,18 +154,18 @@ impl Sim {
 
     /// Lets a moment that decides the raid hang in the air.
     pub(crate) fn hang(&mut self) {
-        self.slow_to(T.hang_ticks, T.hang_flow, T.hang_flow);
+        self.slow_to(T.hang_ticks, T.hang_flow);
     }
 
     pub(crate) fn hush(&mut self) {
-        self.slow_to(T.hush_ticks, T.hush_flow, T.hush_pace);
+        self.slow_to(T.hush_ticks, T.hush_flow);
     }
 
-    pub(crate) fn slow_to(&mut self, ticks: u16, flow: f32, pace: f32) {
+    pub(crate) fn slow_to(&mut self, ticks: u16, flow: f32) {
         if self.phantom == 0 && self.zone == 0 {
             self.slow = ticks;
             self.slow_flow = flow;
-            self.slow_pace = pace;
+            self.slow_pace = T.lead_pace;
         }
     }
 
@@ -214,8 +219,9 @@ impl Sim {
             let p = &mut self.p[i];
             if p.active() && p.act != Act::Hold {
                 let near = if p.pos.x < -T.stray { p.pos.x } else { 0.1 };
-                p.pos.x = p.pos.x.clamp(near, T.court.half_length - 0.02);
-                p.pos.z = p.pos.z.clamp(-line, line);
+                p.pos.x = p.pos.x.max(near.min(p.pos.x + T.back_over * TICK)).min(T.court.half_length - 0.02);
+                let wide = line.max(p.pos.z.abs() - T.back_over * TICK);
+                p.pos.z = p.pos.z.clamp(-wide, wide);
             }
         }
     }
@@ -300,7 +306,7 @@ impl Sim {
                 let gap = p.pos - spot;
                 let short = T.welcome - gap.len();
                 if short > 0.0 {
-                    p.pos += gap.norm_or(v2(0.0, 1.0)) * short.min(T.pile_back * TICK);
+                    p.pos += gap.norm_or(v2(0.0, 1.0)) * short.min(T.step_aside * TICK);
                 }
             }
         }
@@ -312,11 +318,11 @@ impl Sim {
         let foes = w.defenders();
         for _ in 0..2 {
             for i in foes.clone() {
-                if !w.p[i].solid() {
+                if !takes_room(&w.p[i]) {
                     continue;
                 }
                 for j in i + 1..foes.end {
-                    if w.p[j].solid() {
+                    if takes_room(&w.p[j]) {
                         let reaching = [i, j].iter().any(|&k| matches!(w.p[k].act, Act::Windup | Act::Tackle | Act::Whiff));
                         push_apart(&mut w.p, i, j, 0.5, T.body * 2.0 + if reaching { T.lean } else { 0.0 });
                     }
@@ -398,6 +404,11 @@ fn latch(p: &mut Player, input: &Input, frozen: bool) {
 /// The most two men move apart in one tick: a man who comes down from a leap on top of another eases him aside.
 const GIVE: f32 = 0.2;
 
+/// Two men getting up off the same spot need room as much as two who stand.
+fn takes_room(p: &Player) -> bool {
+    p.solid() || p.on_mat && p.act == Act::Rise
+}
+
 fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32, gap: f32) -> bool {
     let d = p[b].pos - p[a].pos;
     let l = d.len();
@@ -405,7 +416,8 @@ fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32, gap: f3
         return false;
     }
     let n = d.norm_or(v2(1.0, 0.0));
-    let over = (gap - l).min(GIVE);
+    let most = if p[a].act == Act::Rise && p[b].act == Act::Rise { T.pile_back * TICK } else { GIVE };
+    let over = (gap - l).min(most);
     p[a].pos += n * (-over * share);
     p[b].pos += n * (over * (1.0 - share));
     let closing = (p[a].vel - p[b].vel).dot(n);

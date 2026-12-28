@@ -16,7 +16,7 @@ const WHITE = new THREE.Color(1, 0.95, 0.85);
 const EDGE = new THREE.Color(1, 0.93, 0.8), OUT = new THREE.Color(1, 0.12, 0.05), LINE = new THREE.Color();
 const GOLD = new THREE.Color(1, 0.62, 0.05), VIOLET = new THREE.Color(0.5, 0.25, 1);
 /** Where a warning ring starts, in metres outside the man it closes on, and seconds before the hands land. */
-const CLOSING = [1.5, 0.55] as const;
+export const CLOSING = [1.5, 0.55] as const;
 /** Below this share of his wind a dodge no longer keeps him safe. */
 const SPENT = 0.28;
 
@@ -225,9 +225,11 @@ export class Floor {
   private warn(raid: RaidView, own: PlayerView | undefined): void {
     const w = raid.warning, by = w ? raid.players[w.by] : undefined;
     if (!w || !own || !by || w.eta > CLOSING[1]) return;
-    const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : OUT, gain = w.clean ? 3 : 2;
+    const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : OUT, gain = 2;
     this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.16 : 0.07, 0.55 + 0.45 * near, tint, gain, 0.3);
     this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.16, 0.5 + 0.5 * near, tint, gain, 0.3);
+    const dx = own.x - by.x, dz = own.z - by.z, d = Math.hypot(dx, dz), long = d - 1.1;
+    if (long > 0.1) this.mark(KIND.line, by.x + (dx / d) * (0.5 + long / 2), by.z + (dz / d) * (0.5 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.16, long / 2, 0, 0.45 + 0.4 * near, tint, gain);
   }
 
   flush(): void {
