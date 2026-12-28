@@ -667,9 +667,6 @@ export class Actor {
   private enterStrike(raid: RaidView, p: PlayerView, target: number) {
     this.strikeSide = p.limb.endsWith('L') ? 0 : 1;
     this.strikeFoot = p.limb.startsWith('foot');
-    const t = target >= 0 ? raid.players[target] : undefined;
-    const bearing = t ? Math.atan2(t.x - p.x, t.z - p.z) : Math.hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : this.theta;
-    const behind = Math.abs(wrap(bearing - this.theta)) > 1.4;
     const dash = p.actHit < 0.02;
     const want = p.limb;
     const c = this.pick('strike', (k, m) => {
@@ -681,7 +678,6 @@ export class Actor {
       else if (st === 'flying' || st === 'whirl') s += 8;
       if (this.height > 0.1) s += st.includes('low') ? 5 : 0;
       else if (!st.includes('low') && !dash) s += 0.8;
-      if (behind !== (st === 'turn')) s += behind ? 0.8 : 1.2;
       if (!st.includes('lunge')) s += 0.4;
       return s;
     });
