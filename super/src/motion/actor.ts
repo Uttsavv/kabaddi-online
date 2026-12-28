@@ -150,6 +150,10 @@ const SEIZES: Record<PlayerView['tackle'], number> = { ankle: 0.16, thigh: 0.58,
 /** Radians a tackler throws his chest down and forward behind his hands. */
 const THROWS: Record<PlayerView['tackle'], number> = { ankle: 0.1, thigh: 0.35, waist: 0.3, block: 0.12, dash: 0.4 };
 /** Radians a man bends into a reach at most, or his arm has to go up past his ear. */
+/** Radians a second he can turn with no foot on the mat. */
+const TWISTS = 3;
+/** The lean past which a tackler's trunk would point into the mat. */
+const DIPS = 1.35;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -449,7 +453,7 @@ export class Actor {
     this.twist += clamp(step, -9 * dt, 9 * dt);
     const way = wrap(face + this.twist);
     if (!free || this.actTime === 1e9) return (this.pointed = way);
-    const short = wrap(way - this.pointed), most = PIVOTS * dt;
+    const short = wrap(way - this.pointed), most = (this.height > 0.02 ? TWISTS : PIVOTS) * dt;
     return (this.pointed = wrap(this.pointed + clamp(short, -most, most)));
   }
 
@@ -540,6 +544,7 @@ export class Actor {
     const speed = Math.hypot(p.vx, p.vz);
     const target = p.target >= 0 && p.target < others.length ? p.target : -1;
     this.facingFree = 0;
+    if (this.dipped > 0 && was === 'tackle') { this.nowHips[1] -= this.dipped; this.beforeHips[1] -= this.dipped; this.dipped = 0; }
     switch (p.act) {
       case 'move':
       case 'feint':
@@ -595,7 +600,7 @@ export class Actor {
       case 'hold': {
         const style = this.role ?? 'waist';
         const c = this.pick('hold', (k) => (k.style === style ? 0 : 50));
-        this.play(c, this.rng.range(0, c.n * 0.5), style === 'ankle' ? 0.15 : 0.09);
+        this.play(c, this.rng.range(0, c.n * 0.5), style === 'ankle' ? 0.1 : 0.09);
         this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
         break;
       }
@@ -795,7 +800,7 @@ export class Actor {
         if (t > SHOWS) this.overlayGoal = 0; else this.overlayTime = Math.max(0, this.overlayTime - dt * FPS * 0.5);
         this.locomotion(p, dt, 'guard'); return;
       case 'move':
-        if (this.aloft > 0.02 && c.act === 'leap') { this.settle(dt); this.time = Math.min(c.n - 1.05, this.time + dt * FPS); return; }
+        if (this.height > 0.02 && c.act === 'leap') { this.settle(dt); this.time = Math.min(c.n - 1.05, this.time + dt * FPS); return; }
         this.locomotion(p, dt, 'guard'); return;
       case 'watch':
         if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { this.strollArms(dt); this.locomotion(p, dt, 'walk'); return; }
@@ -829,7 +834,9 @@ export class Actor {
       case 'leap': this.settle(dt); this.turnHome(t, p.actSpan, dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
       case 'tackle': this.settle(dt); if (t < p.actSpan * 0.7) this.until(t, dt, c.hit, p.actSpan * 0.7, 2.6); else this.time = Math.min(Math.max(this.time, Math.min(c.n - 1, c.hit + 2)), this.time + dt * FPS * 0.8); return;
       case 'whiff': case 'stagger': case 'burst':
+        if (p.act === 'whiff' && !SPRAWL.has(c.style) && (c.act !== 'whiff' || this.time > c.n - 3)) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt);
+        if (p.act === 'whiff' && !SPRAWL.has(c.style)) { this.until(t, dt, c.n - 1, Math.min(p.actSpan, (c.n - 1) / FPS), 2.2); this.turnHome(t, p.actSpan, dt); return; }
         if (p.act === 'whiff' && SPRAWL.has(c.style) && t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS); return; }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.2); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
@@ -1020,9 +1027,9 @@ export class Actor {
     b.ease = jumped ? 1 : 3 * dt;
     const holding = act === 'hold' && this.holds >= 0;
     const reel = act === 'blown' && this.clip.style === 'stumble';
-    const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.aloft < 0.02 && !(act === 'whiff' && SPRAWL.has(this.clip.style)) && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
+    const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(act === 'whiff' && SPRAWL.has(this.clip.style)) && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? 1.1 : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.8 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
@@ -1031,7 +1038,7 @@ export class Actor {
     this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.025 : 0.09, dt);
     if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
 
-    if (this.aloft > 0.02) this.landed = ABSORBS; else if (this.landed > 0) this.landed = Math.max(0, this.landed - dt);
+    if (this.height > 0.02) this.landed = ABSORBS; else if (this.landed > 0) this.landed = Math.max(0, this.landed - dt);
     const lk = damp(0.05, dt), free = grounded && !holding && act !== 'struggle' ? 1 - this.landed / ABSORBS : 0;
     const run = speed / 7;
     let gx = clamp(this.ax * 0.011, -0.3, 0.3) * free, gz = clamp(this.az * 0.011, -0.3, 0.3) * free;
@@ -1067,7 +1074,7 @@ export class Actor {
     const seizing = act === 'tackle' || act === 'whiff' && p.actTime < SNATCHES ? 1 : 0;
     this.seize += (seizing - this.seize) * (jumped ? 1 : damp(seizing ? 0.05 : 0.09, dt));
     if (this.seize > 0.02 && !holding) {
-      qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), THROWS[p.tackle] * this.seize);
+      qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(THROWS[p.tackle] * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
       b.swing(J.spine1, J.thighL, q0);
     }
     if (this.stretch > 0.02) {
@@ -1128,11 +1135,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
+    this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
-    this.alight(holding, dt, jumped);
+    this.alight(holding || act === 'whiff' && SPRAWL.has(this.clip.style), dt, jumped);
     if (holding) this.dig(smooth(p.actTime, 0, 0.1));
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
@@ -1530,11 +1538,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       clear = Math.min(clear, b.p[t * 3 + 1] - b.toe, b.p[(t - 1) * 3 + 1] - b.ankle);
     }
     const s0 = p.actSpan > 0 ? clamp(p.actTime / p.actSpan, 0, 1) : 1;
-    const u = Math.max(0, (s0 - CROUCHES) / (1 - CROUCHES)), was = this.aloft;
-    if (p.act === 'leap') { this.aloft = Math.max(0, LEAPS * 4 * u * (1 - u) - Math.max(0, clear)); if (dt > 1e-4) this.climb = clamp((this.aloft - was) / dt, -3, 3); }
-    else if (was > 0) { this.climb = Math.min(this.climb, p.act === 'move' ? 3 : -2) - GRAVITY * dt; const next = was + this.climb * dt; this.aloft = jumped || LYING.has(p.act) || next < ALIGHTS ? 0 : next; }
+    const u = Math.max(0, (s0 - CROUCHES) / (1 - CROUCHES));
+    const under = Math.max(0, clear), high = this.height;
+    if (p.act === 'leap') { this.height = Math.max(under, LEAPS * 4 * u * (1 - u)); if (dt > 1e-4) this.climb = clamp((this.height - high) / dt, -3, u > 0.5 ? 0 : 3); }
+    else if (high > 0) { this.climb -= GRAVITY * dt; const next = high + this.climb * dt; this.height = jumped || LYING.has(p.act) || next < ALIGHTS ? 0 : next; }
+    this.aloft = Math.max(0, this.height - under);
     this.lift = p.act === 'blown' ? (this.clip.style === 'stumble' ? 0 : flight(s0, p.actSpan)) : LYING.has(p.act) ? p.y : this.aloft;
-    if (grounded && this.lift < 0.02 && STEPS.has(p.act) && (p.act !== 'dodge' || !p.raider)) { this.walk(p, speed, dt, jumped, warp); return; }
+    if (grounded && this.height < 0.02 && this.lift < 0.02 && STEPS.has(p.act) && (p.act !== 'dodge' || !p.raider)) { this.walk(p, speed, dt, jumped, warp); return; }
     this.stepping = false;
     for (let e = 0; e < 2; e++) {
       const t = J.toeL + e * 4, o = e * 3;
@@ -1646,6 +1656,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
   private lift = 0;
   /** How high a leap still has him, and how fast he rises. */
+  /** Metres his lower foot is off the mat in a leap, and how much of that the clip does not show by itself. */
+  private height = 0;
   private aloft = 0;
   private climb = 0;
   /** Metres the feet go out against a change of speed. */
@@ -1992,7 +2004,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const reach = b.arm * (prone ? 0.72 : 0.38);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.42 : 0.38;
+    const lim = prone ? 0.55 : 0.4;
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
@@ -2112,6 +2124,21 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** Hands and elbows rest on the mat, never under it. */
+  /** Hands go out to the mat before the chest gets there. */
+  private breakFall(p: PlayerView, dt: number) {
+    const b = this.body, going = p.act === 'down' ? smooth(b.p[1] / b.scale, 0.28, 0.45) * smooth(b.pitch(this.theta), 0.4, 0.9) : 0;
+    this.falls += (going - this.falls) * damp(going > this.falls ? 0.06 : 0.09, dt);
+    if (this.falls < 0.02) return;
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, w = this.falls, ahead = b.arm * 0.5, aside = b.arm * 0.16 * m;
+      const y = Math.max(0.05, b.p[s + 1] - b.arm * 0.85);
+      b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + fz * aside, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead - fx * aside, w), fz * m, 0.2, -fx * m, 0.4 * w, 0.96);
+    }
+  }
+
+  private falls = 0;
+
   private palms() {
     const b = this.body;
     for (let e = 0; e < 2; e++) {

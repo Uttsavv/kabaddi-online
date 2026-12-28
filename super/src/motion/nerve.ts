@@ -10,6 +10,9 @@ const GONE: ReadonlySet<string> = new Set(['blown', 'down', 'bench', 'dejected',
 
 const SETTLING: ReadonlySet<string> = new Set(['strike', 'whiff', 'awaken', 'dodge', 'rise', 'burst']);
 
+/** How far a tackler's open hands come up in front while he loads. */
+const LOADS = 0.75;
+
 /** What fear and readiness do to a body that is not going anywhere: it sinks, bounces, feints, probes with the hands and flinches. */
 export class Nerve {
   /** 0 at ease to 1 within reach of the enemy. */
@@ -54,7 +57,7 @@ export class Nerve {
     const slow = 1 - smooth(speed, 1.6, 3.8);
     const want = p.act === 'move' || p.act === 'feint' ? this.tension * slow : p.act === 'windup' ? 0.35 * this.tension : SETTLING.has(p.act) && p.actSpan > 0 ? 0.85 * this.tension * slow * smooth(p.actTime / p.actSpan, 0.45, 0.9) : 0;
     this.weight += (want - this.weight) * damp(want > this.weight ? 0.07 : 0.05, dt);
-    this.guard += ((p.act === 'feint' ? 1 : p.act === 'move' ? this.weight : 0) - this.guard) * damp(p.act === 'feint' ? 0.03 : 0.08, dt);
+    this.guard += ((p.act === 'feint' || p.act === 'dodge' && !p.raider ? 1 : p.act === 'move' ? this.weight : p.act === 'windup' ? LOADS : 0) - this.guard) * damp(p.act === 'feint' ? 0.03 : 0.08, dt);
     if (p.act === 'feint') this.hand = p.limb.endsWith('L') ? 0 : 1;
     this.show += ((p.act === 'feint' ? 0.55 + 0.45 * p.charge : 0) - this.show) * damp(p.act === 'feint' ? 0.045 : 0.06, dt);
     this.beat += dt * ((p.raider ? 14.5 : 13) + p.intent * 4 + this.phase * 1.6);
