@@ -86,7 +86,7 @@ const KICK = 0.5;
 /** How firmly a body follows the simulation, the most it can speed up in metres a second squared, and the furthest it may trail. */
 const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
-const BRACE = 0.013, WIDEST = 0.24, SINKS = 0.08;
+const BRACE = 0.013, WIDEST = 0.32, SINKS = 0.08;
 /** The share of a lean away from where he faces that he allows himself. */
 const TIPS = 0.35;
 /** Hip height, for a man of standard size, below which he could not spring. */
@@ -1632,6 +1632,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       }
       a.taut = Math.hypot(steps.at[e * 3] - b.p[(t - 3) * 3], steps.at[e * 3 + 2] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle) / b.leg + (this.strained[e] ? 0.1 : 0);
     }
+    const brakes = Math.min(0, this.ax * p.vx + this.az * p.vz) / Math.max(0.25, speed * speed);
     steps.update(asks, { x: b.p[0], z: b.p[2], ux: speed > 0.05 ? p.vx / speed : 0, uz: speed > 0.05 ? p.vz / speed : 0 }, speed, dt, (e, seconds, out) => {
       let x: number, z: number;
       if (this.striding) { this.gait.foot(e, this.gait.after(seconds), stood3); x = stood3[0] * k; z = stood3[2] * k; } else {
@@ -1640,7 +1641,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       }
       warp(x * cos + z * sin, z * cos - x * sin, e);
       const push = Math.hypot(this.ax, this.az), gains = push > 1 ? Math.min(0.5 * seconds * seconds, OUTRUN / push) : 0;
-      const h = (J.thighL + e * 4) * 3, gx = (p.vx + this.strayX) * seconds + gains * this.ax, gz = (p.vz + this.strayZ) * seconds + gains * this.az, tall = b.p[h + 1] - b.ankle, most = Math.sqrt(Math.max(0.01, b.leg * b.leg * 0.98 - tall * tall));
+      const h = (J.thighL + e * 4) * 3, gx = (p.vx + this.strayX) * seconds + gains * (this.ax - brakes * p.vx), gz = (p.vz + this.strayZ) * seconds + gains * (this.az - brakes * p.vz), tall = b.p[h + 1] - b.ankle, most = Math.sqrt(Math.max(0.01, b.leg * b.leg * 0.98 - tall * tall));
       const wx = this.x + warped[0] - b.p[h], wz = this.z + warped[1] - b.p[h + 2], near = Math.min(1, most / (Math.hypot(wx, wz) || 1));
       out.x = b.p[h] + wx * near + gx; out.z = b.p[h + 2] + wz * near + gz;
     });
