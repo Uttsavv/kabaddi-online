@@ -23,9 +23,11 @@ const CLAPS = 0.4;
 const OWN_WAY = 0.4;
 const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
-const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['low', 'flat'], thigh: ['low', 'flat'], waist: ['mid'], block: ['high'], dash: ['flat'] };
+const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['low'], thigh: ['low'], waist: ['mid'], block: ['high'], dash: ['low', 'mid'] };
 /** The take in which both feet leave the mat. */
 const FLAT_DIVE = '90_16';
+/** The lean from which a missed tackle can only end on the chest. */
+const DIVES = 1.25;
 /** Hips of a man lying on his front. */
 const LAID = 0.13;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
@@ -451,6 +453,9 @@ export class Actor {
     return (this.pointed = wrap(this.pointed + clamp(short, -most, most)));
   }
 
+  /** He comes at the raider off his feet, too low to hold him by anything but the legs. */
+  get diving(): boolean { return (this.act === 'tackle' || this.act === 'hold') && this.clip.take === FLAT_DIVE; }
+
   private pointed = 0;
   private landed = 0;
 
@@ -580,8 +585,8 @@ export class Actor {
         break;
       }
       case 'whiff': {
-        const styles = MISS[p.tackle];
-        const last = this.clip;
+        const last = this.clip, laid = this.body.pitch(this.facing) > DIVES;
+        const styles = laid ? ['flat'] : MISS[p.tackle];
         const c = this.pick('whiff', (k) => (k.take === last.take ? -3 : styles.includes(k.style) ? 0 : 2.5));
         this.heading(p, 0);
         this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.09);

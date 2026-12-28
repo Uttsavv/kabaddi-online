@@ -42,7 +42,7 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     if (a.role === null || crowded && (a.role === 'waist' || a.role === 'high')) {
       if (a.role === null) a.ring = from;
       const free = (c: Role) => men.every((m) => m === a || m.role !== c);
-      a.role = (down ? crowded ? LEGS : [...LEGS, ...CHOICE[p.tackle]] : CHOICE[p.tackle]).find(free) ?? a.role ?? 'thigh';
+      a.role = (down ? crowded ? LEGS : [...LEGS, ...CHOICE[p.tackle]] : a.diving ? CHOICE.ankle : CHOICE[p.tackle]).find(free) ?? a.role ?? 'thigh';
     }
     const legs = a.role === 'ankle' || a.role === 'thigh', off = wrap(from - behind);
     const side = legs ? off * 0.25 : (off < 0 ? -1 : 1) * clamp(Math.abs(off), legged ? FLANK : TRAIL, legged ? OPEN : TRAIL);
