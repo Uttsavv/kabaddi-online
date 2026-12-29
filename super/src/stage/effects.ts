@@ -37,7 +37,7 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 2.6, stretch: 3.6, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.6 }),
+  puff: look({ cell: CELL.dustA, grow: 2.8, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.6 }),
   star: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
@@ -193,7 +193,7 @@ export class Effects {
     const from = this.r(0, 6.283);
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
-      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.2, 0.34), c * v * 0.6 + dx * 1.8, 0, s * v * 0.6 + dz * 1.8);
+      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(2.4, 0.9 + 0.35 * v), s * v * 0.6 + dz * 1.8);
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }
@@ -395,6 +395,8 @@ export class Effects {
         this.puffs(world?.[JOINT.footL] ?? e.x, world?.[JOINT.footL + 2] ?? e.z, 3, 1.2, 0.2, 0, -ax * 1.4, -az * 1.4);
         this.puffs(world?.[JOINT.footR] ?? e.x, world?.[JOINT.footR + 2] ?? e.z, 3, 1.2, 0.2, 0, -ax * 1.4, -az * 1.4);
         if (actor?.raider && world) {
+          const plant = actor.limb.endsWith('L') ? JOINT.footL : JOINT.footR;
+          this.scorch(world[plant]!, world[plant + 2]!, ax, az, c, 0.09);
           const l = JOINT.upperArmL, r = JOINT.upperArmR, x = world[l]! - world[r]!, z = world[l + 2]! - world[r + 2]!, k = (actor.limb.endsWith('L') ? SOLD : -SOLD) / (Math.hypot(x, z) || 1);
           this.ghosts.spawn(at, c, 0.45, 1.3, true, [x * k, z * k]);
         }
@@ -666,6 +668,7 @@ export class Effects {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR, x = -turnX / turn, z = -turnZ / turn;
       if (w[f + 1]! < 0.13) {
         t.scuffAt = now + 0.35;
+        this.scorch(w[f]!, w[f + 2]!, x, z, c, p.raider ? 0.08 : 0.06);
         if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 5, 0.9, 0.24, 0, x * 2.6, z * 2.6); else this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 3, 0.7, 0.17, 0, x * 2, z * 2);
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
@@ -679,6 +682,11 @@ export class Effects {
     }
   }
 
+  /** The bright streak a shoe burns into the floor as it bites, running out the way the foot was going. */
+  private scorch(x: number, z: number, dx: number, dz: number, c: Ramp, size: number): void {
+    this.p.emit(K.gash, c.hot, x + dx * size * 2, 0.014, z + dz * size * 2, size, 0.28, dx * 2.4, 0, dz * 2.4, Math.atan2(dz, dx), 0, 3);
+  }
+
   /** A body meets the mat: dust runs out low, further the way he slides. */
   private fall(p: PlayerView, w: Float32Array, speed: number): void {
     const t = this.tracks[p.id & 15]!;
@@ -688,7 +696,13 @@ export class Effects {
       this.p.emit(K.scar, INK, x, 0.016, z, 0.8, 1.6, 0, 0, 0, this.r(0, 6));
       this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.32, 0.7, p.vx * 0.5, 0, p.vz * 0.5, Math.atan2(p.vz, p.vx));
       this.dust(x, z, 9, 2.8, 0.32, p.vx * 0.5, p.vz * 0.5, 0.26);
-      this.rip = Math.max(this.rip, 0.3);
+      this.puffs(x, z, 12, 4.6, 0.46, 0.02, p.vx * 0.3, p.vz * 0.3);
+      this.crack(x, z, 1.1, 0.8, ramp(p.side).main, 1.5);
+      this.ring(x, z, WHITE, 0.3, 2.4, 0.22, 0.9);
+      this.light(ramp(p.side).hot, 0.4, x, 0.3, z);
+      this.shock(x, 0.2, z, 0.3, 0.5, 0.3);
+      for (let i = 0; i < 12; i++) { const s = this.r(-0.7, 0.7), v = this.r(4, 8), ux = p.vx / (speed || 1), uz = p.vz / (speed || 1); this.p.emit(K.dash, i % 3 ? WHITE : ramp(p.side).hot, x - uz * s, this.r(0.03, 0.16), z + ux * s, 0.04, this.r(0.16, 0.3), ux * v - uz * s * 4, this.r(0, 0.8), uz * v + ux * s * 4, 0, 0, 2.2); }
+      this.rip = Math.max(this.rip, 0.5);
     }
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);
     this.dust(x, z, 9, 3.4 * k, 0.3, ux * speed * 0.6, uz * speed * 0.6, 0.2 * k);

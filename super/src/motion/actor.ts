@@ -204,6 +204,8 @@ const SPENT = 0.8;
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 2.6, thigh: 3.8, waist: 4.4, block: 4.6, dash: 5 };
 /** How hard a man lurches on as the hold on him gives. */
 const BOLTS = 3.4;
+/** Seconds in which a man about to dive has squared up to the raider. */
+const SIGHTS = 0.2;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -496,9 +498,13 @@ export class Actor {
 
   private bearing(p: PlayerView) { return Math.atan2(p.dirX, p.dirZ); }
 
-  /** A man who has caught his balance after a miss turns to the raider and stands on guard again, though the simulation still holds him. */
+  /** A man about to dive turns with the raider until he goes. One who has caught his balance after a miss turns to the raider and stands on guard again, though the simulation still holds him. */
   private regain(raid: RaidView, p: PlayerView): PlayerView {
-    if (p.act !== 'whiff') { this.regained = false; return p; }
+    if (p.act !== 'whiff') {
+      this.regained = false;
+      const prey = p.act === 'windup' ? raid.players.find((q) => q.raider) : undefined;
+      return prey ? { ...p, yaw: p.yaw + wrap(Math.atan2(prey.z - p.z, prey.x - p.x) - p.yaw) * smooth(p.actTime, 0, SIGHTS) } : p;
+    }
     if (this.act === 'whiff' && this.clip.act === 'whiff' && this.clip.style !== 'flat' && this.time > this.clip.n - 3 && p.actTime > this.actTime) this.regained = true;
     const foe = this.regained ? raid.players.find((q) => q.raider) : undefined;
     if (this.act === 'whiff' && p.actTime > this.actTime && this.clip.style !== 'flat' && p.actTime > TURNS) {

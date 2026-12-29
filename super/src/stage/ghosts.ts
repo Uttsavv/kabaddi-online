@@ -65,8 +65,10 @@ export class Ghosts {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float keep = (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.10, age) * uGhost.y, line = smoothstep(0.55, 1.0, edge);
           if (keep < 0.01) discard;
-          float shell = 0.6 + 0.4 * line;
-          vec3 c = mix(uMain * 1.15 + uDeep * 0.3, vec3(1.0, 0.98, 0.95) * 1.5, line * line * line * 0.6);
+          float rim = smoothstep(0.42, 0.56, edge), slit = fract(vW.y * 11.0 + uGhost.z * 7.0 + sin(vW.x * 5.0 + vW.z * 4.0) * 0.12);
+          if (slit < age * 1.25 - 0.12) discard;
+          float shell = mix(0.34, 1.0, rim);
+          vec3 c = mix(uDeep * 1.1 + uMain * 0.25, mix(uMain * 1.7, vec3(1.0, 0.98, 0.95) * 1.7, line * 0.7), rim);
           gl_FragColor = vec4(c * shell, 0.9 * shell) * min(1.0, 1.3 * keep);
         }`,
     }));
