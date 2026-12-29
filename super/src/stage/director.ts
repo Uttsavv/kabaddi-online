@@ -682,7 +682,7 @@ export class Director {
       const veil = Math.max(front, waiting, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play && !(caught && s === r) ? 0 : this.blocked[i]!);
       if (play && q.side !== s.side && q.onMat) { this.veil[i] = veil; continue; }
       // A man in a portrait, or beside the one we follow, is shown whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
-      const was = this.veil[i]!, goal = veil > (was > 0.5 ? this.shot?.kind === 'hero' ? -1 : 0.2 : 0.45) ? 1.02 : 0;
+      const was = this.veil[i]!, goal = veil > (was > 0.5 ? this.shot?.kind === 'hero' && away < 3.6 ? -1 : 0.2 : 0.45) ? 1.02 : 0;
       this.veil[i] = this.cut ? Math.min(1, goal) : clamp(damp(was, goal, this.shot?.kind === 'clinch' ? 45 : 16, dt), 0, 1);
     }
   }
