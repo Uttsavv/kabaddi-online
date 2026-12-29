@@ -645,6 +645,7 @@ export class Effects {
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.stepAt = t.skidAt = t.scuffAt = t.cutsTill = 0;
+    if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
@@ -664,12 +665,12 @@ export class Effects {
     else if (t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, w, c); }
     if (p.act === 'strike' && !raid.still) {
       this.strikeTrail(p, p.limb, w, c, 0.17 + 0.06 * p.charge, now, 0, 3, 0.16);
-    } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.3) {
-      this.strikeTrail(p, 'handL', w, c, 0.17, now, 0, 3.2, 0.3);
-      this.strikeTrail(p, 'handR', w, c, 0.17, now, 0, 3.2, 0.3);
+    } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.2) {
+      this.strikeTrail(p, 'handL', w, c, 0.1, now, 0, 3.2, 0.2);
+      this.strikeTrail(p, 'handR', w, c, 0.1, now, 0, 3.2, 0.2);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, 0.08, now, 0.5, 2.2, 0.26);
+      if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.2 : 0.08, now, p.act === 'leap' ? 0 : 0.5, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
       if (now > t.ghostAt) {
         t.ghostAt = now + 0.08;
         this.ghosts.spawn(i, k, 0.3, 0.65);
@@ -715,6 +716,19 @@ export class Effects {
         this.dust(w[f]!, w[f + 2]!, p.raider ? 2 : 1, 0.5, 0.11 + 0.014 * speed, -p.vx * 0.16, -p.vz * 0.16, 0.12);
       }
     }
+  }
+
+  /** He goes up off the floor: it cracks under him, and light and dust are thrown out low and wide. */
+  private springs(w: Float32Array, p: PlayerView, c: Ramp): void {
+    const x = (w[JOINT.footL]! + w[JOINT.footR]!) / 2, z = (w[JOINT.footL + 2]! + w[JOINT.footR + 2]!) / 2;
+    this.crack(x, z, 0.8, 0.9, c.main, 1.6);
+    this.blast(x, z, c.main, 0.6, 3.4, 0.3);
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283, v = this.r(3.4, 5); this.p.emit(K.jump, i % 2 ? c.hot : c.main, x + Math.cos(a) * 0.25, 0.04, z + Math.sin(a) * 0.25, 0.06, 0.3, Math.cos(a) * 1.6, v, Math.sin(a) * 1.6, 0, 0, 3); }
+    this.dust(x, z, 14, 3.6, 0.36);
+    this.light(c.hot, 0.45, x, 0.4, z);
+    this.wave(x, z, c.main, 0.9);
+    this.rip = Math.max(this.rip, 0.3);
+    if (p.raider) this.flash = Math.max(this.flash, 0.12);
   }
 
   /** The side that was losing takes the hold over: its fire breaks out from under him. */
