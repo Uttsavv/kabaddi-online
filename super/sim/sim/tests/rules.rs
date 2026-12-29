@@ -1866,12 +1866,34 @@ fn the_rest_crowd_round_a_man_who_is_held() {
                 let long = T.half_length * s.low;
                 let clear = (gap - along * gap.dot(along).clamp(-long, long)).len();
                 near += (clear < 2.0) as u32;
-                over += (clear < 0.7) as u32;
+                over += (clear < 0.85) as u32;
             }
         }
     }
     assert!(all > 3000 && near * 10 > all * 8, "{near} of {all}");
-    assert!(over * 50 < all, "{over} of {all} stand over him");
+    assert!(over * 200 < all, "{over} of {all} crowd his body");
+}
+
+#[test]
+fn men_who_wait_keep_a_stride_from_a_raider_held_on_his_feet() {
+    let (mut close, mut all) = (0, 0);
+    for seed in 0..60 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid || s.r().act != Act::Struggle || s.held_t < 0.15 || s.low > 0.0 {
+                continue;
+            }
+            let grips = s.defenders().filter(|&i| s.p[i].act == Act::Hold).map(|i| s.p[i].pos);
+            let grips: Vec<_> = grips.collect();
+            for i in s.defenders().filter(|&i| s.p[i].active() && s.p[i].act == Act::Move && s.p[i].brain.plan == Plan::Stalk) {
+                all += 1;
+                let far = |at: V2| (s.p[i].pos - at).len();
+                close += (far(s.r().pos) < 0.85 || grips.iter().any(|&at| far(at) < 0.6)) as u32;
+            }
+        }
+    }
+    assert!(all > 3000 && close * 200 < all, "{close} of {all}");
 }
 
 #[test]

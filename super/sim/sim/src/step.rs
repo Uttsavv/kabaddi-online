@@ -247,7 +247,7 @@ impl Sim {
         let room = lerp(T.body * 2.0, if full { T.pile_ring } else { T.pile_reach }, self.low);
         let at = self.r().pos;
         let watched = self.r().human;
-        let clear = lerp(T.body * 2.0, T.pile_clear, self.low);
+        let clear = lerp(T.held_clear, T.pile_clear, self.low);
         for i in self.defenders() {
             let beside = self.off_body(self.p[i].pos);
             let p = &mut self.w.p[i];
@@ -272,6 +272,22 @@ impl Sim {
                 let out = gap.norm_or(v2(1.0, 0.0));
                 p.pos += out * short.min(T.pile_back * TICK);
                 p.vel += out * (-p.vel.dot(out)).max(0.0);
+            }
+            if !waits {
+                continue;
+            }
+            for j in self.defenders() {
+                if self.p[j].act != Act::Hold {
+                    continue;
+                }
+                let gap = self.p[i].pos - self.p[j].pos;
+                let short = T.holder_clear - gap.len();
+                if short > 0.0 {
+                    let out = gap.norm_or(v2(1.0, 0.0));
+                    let p = &mut self.w.p[i];
+                    p.pos += out * short.min(T.pile_back * TICK);
+                    p.vel += out * (-p.vel.dot(out)).max(0.0);
+                }
             }
         }
     }
