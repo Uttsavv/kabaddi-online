@@ -36,7 +36,7 @@ const K = {
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 2.6, gravity: 7, stretch: 3.4, bright: 5, heat: 0.7 }),
   dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 9, stretch: 5, bright: 2.4, heat: 0.7, fade: FADE.soft, real: 1, behind: 0.5 }),
   flare: look({ cell: CELL.needle, face: FACE.velocity, drag: 16, stretch: 2.6, bright: 5, heat: 0.95, fade: FADE.soft, real: 1, behind: -1.1 }),
-  sweat: look({ cell: CELL.drops, face: FACE.velocity, drag: 1.4, gravity: 9, stretch: 0.6, bright: 0.85, add: 0.55, heat: 0.8 }),
+  sweat: look({ cell: CELL.glow, face: FACE.velocity, drag: 1.4, gravity: 7, stretch: 1.6, bright: 1.1, add: 0.8, heat: 0.8, fade: FADE.soft }),
   halo: look({ cell: CELL.glow, grow: 1.2, bright: 0.45, fade: FADE.soft, real: 1, behind: 1 }),
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
@@ -62,6 +62,7 @@ interface Track {
 }
 
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
+const GRIPPED = [JOINT.hips, JOINT.chest, JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
 const FEET = ['footL', 'footR'] as const;
 /** A hand further than this from the touch is not the one that made it. */
 const REACH = 1.2;
@@ -127,7 +128,7 @@ export class Effects {
     d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
   }
 
-  private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.22): void {
+  private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.17): void {
     for (let i = 0; i < n; i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a);
       const o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x + c * 0.12, 0.1, z + s * 0.12, size * this.r(0.6, 1.1), this.r(0.45, 0.95), c * v + dx, this.r(0.1, 0.5), s * v + dz, this.r(0, 6.28), this.r(-0.8, 0.8));
@@ -153,12 +154,12 @@ export class Effects {
   }
 
   /** A hard star at a contact, in front of the bodies and gone in a few frames: long points, uneven and never the same twice. */
-  private spikes(c: Ramp, x: number, y: number, z: number, n: number, size: number): void {
+  private spikes(c: Ramp, x: number, y: number, z: number, n: number, size: number, life = 0.12, bright = K.flare.bright): void {
     const turn = this.r(0, 6.283);
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     for (let i = 0; i < n; i++) {
       const a = turn + ((i + this.r(-0.25, 0.25)) / n) * 6.283, v = size * this.r(9, 17), s = Math.sin(a) * v, u = Math.cos(a) * v;
-      this.p.emit(K.flare, i % 2 ? c.main : c.hot, x, y, z, size * this.r(0.1, 0.17), 0.12, EYE.x * u + LIFT.x * s, EYE.y * u + LIFT.y * s, EYE.z * u + LIFT.z * s);
+      this.p.emit(K.flare, i % 2 ? c.main : c.hot, x, y, z, size * this.r(0.1, 0.17), life, EYE.x * u + LIFT.x * s, EYE.y * u + LIFT.y * s, EYE.z * u + LIFT.z * s, 0, 0, bright);
     }
   }
 
@@ -189,6 +190,17 @@ export class Effects {
     b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
   }
 
+  /** The joint of the raider that the tackler's hands are nearest to. */
+  private held(by: Float32Array | undefined, him: Float32Array | undefined): readonly [number, number, number] | null {
+    if (!by || !him) return null;
+    let best = Infinity, at = 0;
+    for (const j of GRIPPED) for (const h of [TIP.handL, TIP.handR]) {
+      const d = Math.hypot(him[j]! - by[h]!, him[j + 1]! - by[h + 1]!, him[j + 2]! - by[h + 2]!);
+      if (d < best) { best = d; at = j; }
+    }
+    return [him[at]!, him[at + 1]!, him[at + 2]!];
+  }
+
   private event(e: GameEvent, raid: RaidView, poses: readonly Pose[]): void {
     const P = raid.players, id = 'actor' in e ? e.actor : -1;
     let at = -1;
@@ -213,9 +225,10 @@ export class Effects {
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         this.spikes(c, x, y, z, 6, 0.75 + 0.35 * k);
+        this.spikes(c, x, y, z, 3, 1 + 0.4 * k, 0.32, 1.6);
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
-        this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.05, 0.65);
+        this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.light(c.hot, 0.35 * k, x, y, z);
         this.wave(x, z, c.main, 0.6 + 0.6 * k);
@@ -265,8 +278,8 @@ export class Effects {
         for (let i = 0; i < 8; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.02, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 1.6); }
         break;
       case 'grab': {
-        const { x, y, z } = e;
-        this.dust(x, z, 12, 2.6, 0.36);
+        const [x, y, z] = this.held(world, poses[P.findIndex((q) => q.raider)]?.world) ?? [e.x, e.y, e.z];
+        this.dust(x, z, 9, 2.6, 0.32);
         this.spikes(c, x, y, z, 7, 1.2);
         p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
         this.light(c.hot, 0.5, x, y, z);
@@ -283,7 +296,7 @@ export class Effects {
         this.slashes(c, x, 0.9, z, 12);
         this.shock(x, 0.9, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
-        for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.05, 0.6);
+        for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
         this.dust(x, z, 13, 5, 0.42);
         this.light(c.hot, 0.6, x, 0.9, z);
         this.flash = 0.5;
@@ -324,7 +337,7 @@ export class Effects {
         if (e.result === 'caught') for (const q of P) if (q.raider) {
           this.punch(ramp(e.side).main, q.x, 0.6, q.z);
           this.inkSpan = 7 * FRAME;
-          this.dust(q.x, q.z, 14, 4, 0.4, 0, 0, 0.4);
+          this.dust(q.x, q.z, 9, 5, 0.3, 0, 0, 0.2);
         }
         if (e.superTackle) this.rip = 0.8;
         if (won) this.lineRipple(0, P.find((q) => q.raider)?.z ?? 0, ramp(e.side).main, ramp(e.side).hot, 5);
@@ -397,7 +410,7 @@ export class Effects {
     const low = Math.min(w[JOINT.hips + 1]!, w[JOINT.chest + 1]!) < (t.fell ? 0.55 : 0.32);
     if (low && !t.fell && now > 0.1) this.fall(p, w, speed);
     t.fell = low;
-    if (low && speed > 1.2 && now > t.skidAt) { this.skid(p, t, now, 0.5); this.dust(p.x, p.z, 2, 0.7, 0.24, p.vx * 0.35, p.vz * 0.35, 0.3); }
+    if (low && speed > 1.2 && now > t.skidAt) { this.skid(p, t, now, 0.5); this.dust(p.x, p.z, 2, 0.7, 0.24, p.vx * 0.35, p.vz * 0.35, 0.14); }
 
     if (p.act === 'move' && speed > 3.4 && now > t.stepAt) {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
@@ -413,9 +426,9 @@ export class Effects {
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);
     for (let i = 0; i < 12; i++) {
       const a = this.r(0, 6.283), v = this.r(1.2, 3) * k, o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x, 0.07, z, this.r(0.2, 0.36), this.r(0.5, 0.9), Math.cos(a) * v + ux * speed * 0.6, this.r(0.05, 0.35), Math.sin(a) * v + uz * speed * 0.6, this.r(0, 6.28), this.r(-0.8, 0.8));
-      this.p.data[o + SLOT.opacity] = 0.28 * k;
+      this.p.data[o + SLOT.opacity] = 0.2 * k;
     }
-    this.spray(K.sweat, SWEAT, x, 0.2, z, ux, uz, 6, 3.5 * k, 0.05, 0.5);
+    this.spray(K.sweat, SWEAT, x, 0.2, z, ux, uz, 6, 3.5 * k, 0.02, 0.3);
   }
 
   /** Two thin lines of light that hang where his eyes have been. */
