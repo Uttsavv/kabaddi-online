@@ -106,6 +106,11 @@ export class Ribbons {
     return this.pool[0]!;
   }
 
+  /** Lets whatever this man still trails go out at once. */
+  drop(owner: number): void {
+    for (const r of this.pool) if (r.owner === owner) r.idle = Math.max(r.idle, LINGERS * 0.7);
+  }
+
   update(now: number, dt: number): void {
     const d = this.data;
     let any = false;

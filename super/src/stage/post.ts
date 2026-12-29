@@ -51,6 +51,8 @@ export class Post {
     /** 0 off, 1 dark ink on white, 2 light ink on black, 3 the background drops away. */
     ink: uniform(0),
     inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
+    /** The colour of the one man the ink is about. */
+    inkMan: uniform(new THREE.Color(1, 0.4, 0.06)),
     inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
     phantom: uniform(0),
     zone: uniform(0),
@@ -152,13 +154,13 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkMan: L.inkMan, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter, uLineAt;
       uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uDrain, uDark, uLine, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
-      uniform vec3 uInkColor, uFlashColor, uLineColor;
+      uniform vec3 uInkColor, uInkMan, uFlashColor, uLineColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
       vec4 scene(vec2 uv) { return texture2D(tScene, clamp(uv, 0.001, 0.999) * uUv); }
@@ -287,13 +289,13 @@ export class Post {
           vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);
           if (uInk < 1.5) {
             vec3 bg = mix(paper, ink, streak);
-            vec3 man = mix(ink, mix(vec3(0.42, 0.41, 0.44), uInkColor, hero), tone);
+            vec3 man = mix(ink, mix(vec3(0.42, 0.41, 0.44), uInkMan, hero), tone);
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, uInkColor, bright);
           } else {
             vec3 bg = mix(ink, uInkColor, streak * 0.95);
             bg = mix(vec3(1.0), bg, burst);
-            vec3 man = mix(ink, mix(vec3(0.50, 0.49, 0.52), paper, hero), tone);
+            vec3 man = mix(ink, mix(vec3(0.50, 0.49, 0.52), mix(uInkMan, paper, 0.25), hero), tone);
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);
           }
