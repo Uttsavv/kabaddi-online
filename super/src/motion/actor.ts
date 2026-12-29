@@ -31,7 +31,7 @@ const DIVES = 1.05;
 /** Seconds from which a miss has put him on the mat. */
 const SPRAWLS = 1;
 /** Hips of a man lying on his front. */
-const LAID = 0.13;
+const LAID = 0.118;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
 /** From the wrist to the line. */
 const SHORT = 0.27;
@@ -91,6 +91,8 @@ const PIVOTS = 7.5;
 /** Metres between two feet that pass each other. */
 /** Metres a man who is not running sets his feet apart at least. */
 const SQUARE = 0.44;
+/** The share of free defenders who roar over a man held flat; the rest bend over him by so many radians. */
+const CRIES = 0.12, LEANS = 0.3;
 const PASSING = 0.17, SHUFFLES = 0.34;
 /** Metres a foot comes up before it moves along. */
 const PEEL = 0.013;
@@ -887,6 +889,8 @@ export class Actor {
   private urge(raid: RaidView, p: PlayerView, dt: number) {
     const won = !p.raider && raid.phase === 'raid' && raid.low > FLAT && raid.players.some((q) => q.raider && q.side !== p.side && (q.act === 'struggle' || q.act === 'pinned'));
     this.roused = won ? this.roused + dt : 0;
+    this.hovering = won && this.seed > CRIES;
+    if (this.hovering) { this.overlayGoal = 0; return; }
     if (this.roused < ROARS * this.seed) { if (!won) this.overlayGoal = 0; return; }
     if (!won) return;
     if (this.overlayGoal === 0 || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
@@ -899,6 +903,27 @@ export class Actor {
   }
   /** Seconds since he saw the raider flat. */
   private roused = 0;
+  /** He stands over the pile ready to drop on it. */
+  private hovering = false;
+  private loom = 0;
+
+  /** Leans over the men on the mat with both hands out for him, beating time as he shouts them on. */
+  private looms(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const on = this.hovering && p.act === 'move', i = raid.players.findIndex((q) => q.raider), him = others[i];
+    this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
+    if (this.loom < 0.02 || !him) return;
+    const b = this.body, w = this.loom, o = him.body.p, c = J.chest * 3, dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
+    const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), bend = clamp(0.62 - bowed, 0, LEANS + 0.05 * beat) * w * smooth(l, 4.5, 2.2);
+    qaxis(q0, 0, fz, 0, -fx, bend);
+    b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, fz, 0, -fx, -bend * 0.7);
+    b.swing(J.neck, J.clavL, q0);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, r = b.arm * (0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6)), k = 0.85 * w;
+      const x = b.p[a * 3] + (fx * 0.84 + lx * 0.14) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat) * r, z = b.p[a * 3 + 2] + (fz * 0.84 + lz * 0.14) * r;
+      b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx - fx * 0.4, -0.5, lz - fz * 0.4, 0.6 * k, 0.97);
+    }
+  }
 
   private advance(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const c = this.clip, t = p.actTime, speed = Math.hypot(p.vx, p.vz);
@@ -1275,6 +1300,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.claw();
     this.stopShort(raid, p, dt);
     this.accents(p, dt);
+    this.looms(raid, p, others, dt);
     this.echo(dt, jumped);
     const most = NECKS[act] ?? FIGHTS, soon = jumped ? 1 : damp(0.08, dt);
     for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
@@ -2178,7 +2204,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Once they are down his hips and legs lie on the mat, whatever height his arms hold on at. */
   private slump(dt: number) {
-    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * smooth(this.low, 0.5, 1);
+    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * smooth(this.low, 0.35, 0.85);
     this.slumped += (over - this.slumped) * damp(0.05, dt);
     if (this.slumped < 0.005) return;
     const fx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2 - b.p[0], fy = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2 - b.p[1], fz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2 - b.p[2];
