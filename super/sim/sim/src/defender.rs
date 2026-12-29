@@ -161,7 +161,7 @@ impl Sim {
                 slide_to_rest(p, if p.act == Act::Whiff { T.dive_slide } else { 13.0 }, dt);
                 p.pos += p.vel * dt;
                 p.intent = toward(p.intent, 0.0, 3.0 * dt);
-                let flat = p.act == Act::Whiff && !matches!(p.tackle, TackleKind::Waist | TackleKind::Block);
+                let flat = p.act == Act::Whiff && p.dives();
                 let lands = flat && p.act_t >= T.dive_lands && p.act_t - dt < T.dive_lands;
                 let pos = p.pos;
                 if p.act_t >= p.act_span {
