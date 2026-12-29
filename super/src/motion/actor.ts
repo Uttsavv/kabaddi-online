@@ -161,7 +161,7 @@ const SPENT = 0.8;
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 1.8, thigh: 2.6, waist: 3, block: 3.2, dash: 3.6 };
 /** How hard a man lurches on as the hold on him gives. */
 const BOLTS = 3.4;
-const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
+const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.6, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
 const LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
@@ -170,7 +170,7 @@ const COILS = 0.2;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
 const PITCHED = 0.3, DRIVES = 0.015;
 /** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
-const STOOPS = 1, DRIVEN = 0.3, ARCHES = 0.12;
+const STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -617,6 +617,7 @@ export class Actor {
         break;
       }
       case 'whiff': {
+        this.falling = lerp(TOPPLES, 1, smooth(this.tilt(), 0.8, 1.3));
         const last = this.clip, styles = this.tilt() > DIVES || p.actSpan > SPRAWLS ? ['flat'] : MISS[p.tackle];
         const c = this.pick('whiff', (k) => (!styles.includes(k.style) ? 50 : k.take === last.take ? -3 : 0));
         this.heading(p, 0);
@@ -868,7 +869,7 @@ export class Actor {
       case 'whiff': case 'stagger': case 'burst':
         this.settle(dt);
         if (p.act === 'whiff' && c.style !== 'flat') { this.until(t, dt, c.n - 1, Math.min(p.actSpan, (c.n - 1) / FPS), 2.2); this.turnHome(t, p.actSpan, dt); return; }
-        if (p.act === 'whiff' && c.style === 'flat' && t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS); return; }
+        if (p.act === 'whiff' && c.style === 'flat' && (t < SKIDS || this.time < c.hit)) { this.time = Math.min(c.hit + 6, this.time + dt * FPS * (this.time < c.hit ? this.falling : 1)); return; }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
@@ -1175,7 +1176,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
-    this.alight(holding || act === 'whiff' && this.clip.style === 'flat', dt, jumped);
+    this.alight(holding || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     if (holding) this.dig(smooth(p.actTime, 0, 0.1));
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
@@ -1375,10 +1376,18 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private slumped = 0;
   private dipped = 0;
 
-  /** A dive goes in at the waist: the captured leap flies at the height of a man's neck. */
+  private leveled = 0;
+  private falling = 1;
+  /** On the way down after a miss, not on the mat yet. */
+  private get toppling() { return this.act === 'whiff' && this.clip.style === 'flat' && this.time < this.clip.hit; }
+
+  /** A dive goes in level and at the waist: the captured dives fly at the height of a man's neck or tip into a roll. */
   private flyLow(dt: number) {
-    const b = this.body, flying = this.act === 'tackle' && this.clip.take === FLAT_DIVE;
-    this.dipped += ((flying ? Math.max(0, b.p[1] - 0.52 * b.scale) : 0) - this.dipped) * damp(0.05, dt);
+    const b = this.body, dives = this.act === 'tackle' || this.act === 'whiff', pitch = b.pitch(this.theta), over = dives ? Math.max(0, pitch - LEVEL) : 0;
+    this.leveled = over > this.leveled ? over : this.leveled + (over - this.leveled) * damp(0.05, dt);
+    if (this.leveled > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.leveled); b.swing(J.hips, JOINTS, q0); }
+    const flying = this.act !== 'tackle' ? 0 : this.clip.take === FLAT_DIVE ? 1 : smooth(pitch, 1.1, LEVEL);
+    this.dipped += (flying * Math.max(0, b.p[1] - 0.52 * b.scale) - this.dipped) * damp(0.05, dt);
     if (this.dipped > 0.005) b.shift(0, JOINTS, 0, -this.dipped, 0);
   }
 
@@ -2164,10 +2173,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
-  /** Hands and elbows rest on the mat, never under it. */
   /** Hands go out to the mat before the chest gets there. */
   private breakFall(p: PlayerView, dt: number) {
-    const b = this.body, going = p.act === 'down' ? smooth(b.p[1] / b.scale, 0.28, 0.45) * smooth(b.pitch(this.theta), 0.4, 0.9) : 0;
+    const b = this.body, going = p.act === 'down' || this.toppling ? smooth(b.p[1] / b.scale, 0.28, 0.45) * smooth(b.pitch(this.theta), 0.4, 0.9) : 0;
     this.falls += (going - this.falls) * damp(going > this.falls ? 0.06 : 0.09, dt);
     if (this.falls < 0.02) return;
     const fx = Math.sin(this.theta), fz = Math.cos(this.theta);
