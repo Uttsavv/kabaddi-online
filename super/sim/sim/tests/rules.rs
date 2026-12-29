@@ -1105,6 +1105,27 @@ fn nobody_celebrates_in_the_legs_of_a_man_on_the_mat() {
 }
 
 #[test]
+fn nobody_stands_in_a_man_who_lies_there_after_a_raid() {
+    let (mut near, mut inside) = (0, 0);
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Result || s.phase_t < 0.5 {
+                continue;
+            }
+            for lying in s.p.iter().filter(|p| p.act == Act::Down) {
+                for gap in s.p.iter().filter(|p| p.solid()).map(|p| (p.pos - lying.pos).len()) {
+                    near += (gap < 1.5) as u32;
+                    inside += (gap < 0.4) as u32;
+                }
+            }
+        }
+    }
+    assert!(near > 500 && inside * 100 < near, "{inside} of {near}");
+}
+
+#[test]
 fn defenders_keep_out_of_each_others_way() {
     let mut pairs = [0u32; 3];
     let mut close = [0u32; 3];

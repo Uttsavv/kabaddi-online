@@ -288,7 +288,7 @@ impl Sim {
 
     /// Those who get up to celebrate do it beside the men still lying there, not in their legs.
     fn stand_beside(&mut self) {
-        if self.phase != Phase::Result || self.low < 0.5 {
+        if self.phase != Phase::Result {
             return;
         }
         let ri = self.raider as usize;
@@ -301,8 +301,9 @@ impl Sim {
             for j in self.defenders().chain([ri]).filter(|&j| j != i) {
                 let lying = self.p[j];
                 let legs = match lying.act {
-                    Act::Hold => (lying.pos - r.pos).norm_or(-lying.facing()),
-                    Act::Pinned => -lying.facing(),
+                    Act::Hold if self.low >= 0.5 => (lying.pos - r.pos).norm_or(-lying.facing()),
+                    Act::Pinned | Act::Down => -lying.facing(),
+                    Act::Whiff if lying.dives() => -lying.facing(),
                     _ => continue,
                 };
                 let gap = self.p[i].pos - lying.pos;
