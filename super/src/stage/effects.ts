@@ -209,7 +209,7 @@ export class Effects {
     const l = TIP.handL, r = TIP.handR;
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
-    this.strokes(c, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 6, 0.36, way, 1.9, 0.3, 0.5);
+    this.strokes({ ...c, main: WHITE }, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 4, 0.22, way, 1.1, 0.2, 0.5);
   }
 
   /** A swipe through empty air: a sheaf of strokes flies on past the hand, and the wind of it. */
@@ -384,12 +384,12 @@ export class Effects {
     switch (e.kind) {
       case 'feint':
         this.dust(e.x, e.z, 5, 1.2, 0.26);
-        if (actor?.raider) this.ghosts.spawn(at, c, 0.34, 0.75, true);
+        if (actor?.raider) this.ghosts.spawn(at, c, 0.44, 1, true);
         break;
       case 'bite':
         {
           const fooled = poses[P.findIndex((q) => q.id === e.target)]?.world;
-          if (fooled) this.strokes(PHANTOM, fooled[JOINT.head]!, fooled[JOINT.head + 1]!, fooled[JOINT.head + 2]!, 4, 0.13, 0, 1.6, 0.26, 0.4);
+          if (fooled) this.strokes(PHANTOM, fooled[JOINT.head]!, fooled[JOINT.head + 1]!, fooled[JOINT.head + 2]!, 7, 0.22, 0, 2.4, 0.3, 0.4);
         }
         break;
       case 'strike':
@@ -533,7 +533,20 @@ export class Effects {
           this.p.emit(K.halo, ramp(e.side).main, q.x, 0.3, q.z, 1.6, 0.9, 0, 0, 0, 0, 0, 0.8);
         }
         if (e.superTackle) this.rip = 0.8;
-        if (won && this.gripped && this.shared.time.value - this.grippedAt < SNAPS) {
+        const torn = won ? P.findIndex((q, i) => q.raider && this.tracks[i & 15]!.act === 'struggle') : -1;
+        if (torn >= 0) {
+          const q = P[torn]!, k = ramp(e.side), y = poses[torn]?.world[JOINT.chest + 1] ?? 0.9;
+          this.punch(k.main, q.x, y, q.z);
+          this.inkSpan = 7 * FRAME;
+          this.slashes(k, q.x, y, q.z, 24);
+          this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.42, 0.5);
+          this.blast(q.x, q.z, k.main, 0.7, 6, 0.36, 7 * FRAME);
+          this.shock(q.x, y, q.z, 0.4, 1.1, 0.4);
+          this.dust(q.x, q.z, 22, 5.5, 0.46);
+          this.light(k.hot, 0.8, q.x, y, q.z);
+          this.flash = 0.6;
+          this.rip = Math.max(this.rip, 0.8);
+        } else if (won && this.gripped && this.shared.time.value - this.grippedAt < SNAPS) {
           const [x, y, z] = this.gripped, k = ramp(e.side);
           this.slashes(k, x, y, z, 9);
           this.blast(x, z, k.main, 0.5, 5, 0.34);
@@ -631,7 +644,7 @@ export class Effects {
       if (w[f + 1]! < 0.13) {
         t.scuffAt = now + 0.35;
         this.dust(w[f]!, w[f + 2]!, p.raider ? 7 : 4, 1.1, 0.3, x * 1.6, z * 1.6, 0.42);
-        for (let k = 0; k < 4; k++) { const v = this.r(3, 6); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.04 + 0.03 * k, w[f + 2]!, 0.032, this.r(0.12, 0.2), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
+        for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
     }
     if (p.act === 'move' && speed > 3.4 && now > t.stepAt) {

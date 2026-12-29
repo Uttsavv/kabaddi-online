@@ -204,7 +204,7 @@ const SPENT = 0.8;
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 2.6, thigh: 3.8, waist: 4.4, block: 4.6, dash: 5 };
 /** How hard a man lurches on as the hold on him gives. */
 const BOLTS = 3.4;
-const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.6, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
+const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
 const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
@@ -232,6 +232,9 @@ const NEARLY = 0.85, FAR_OFF = 1.6;
 const FOLLOWS = 2.8, BOWS = 0.08;
 /** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
 const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
+/** Metres that a feint plants the near foot out towards the man it is shown to. */
+const JABS = 0.42;
+const NOSES = 0.26, HEELS = 0.95;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -710,7 +713,7 @@ export class Actor {
         break;
       }
       case 'whiff': {
-        this.falling = lerp(TOPPLES, 1, smooth(this.tilt(), 0.8, 1.3));
+        this.falling = lerp(TOPPLES, DROPPING, smooth(this.tilt(), 0.8, 1.3));
         const last = this.clip, styles = this.tilt() > DIVES || p.actSpan > SPRAWLS ? ['flat'] : MISS[p.tackle];
         const c = this.pick('whiff', (k) => (!styles.includes(k.style) ? 50 : k.take === last.take ? -3 : 0));
         this.heading(p, 0);
@@ -1656,7 +1659,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const flying = this.act !== 'tackle' ? 0 : this.clip.take === FLAT_DIVE ? 1 : smooth(pitch, 1.1, LEVEL);
     this.dipped += (flying * Math.max(0, b.p[1] - 0.52 * b.scale) - this.dipped) * damp(0.05, dt);
     if (this.dipped > 0.005) b.shift(0, JOINTS, 0, -this.dipped, 0);
+    const down = this.toppling && pitch > 1 ? smooth(b.p[1], 0.75 * b.scale, 0.45 * b.scale) : 0;
+    this.nosing += (down - this.nosing) * damp(down > this.nosing ? 0.035 : 0.09, dt);
+    if (this.nosing < 0.01) return;
+    const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), late = this.seed > 0.5 ? 1 : 0;
+    qaxis(q0, 0, lx, 0, lz, NOSES * this.nosing); b.swing(J.spine1, J.thighL, q0);
+    for (let e = 0; e < 2; e++) { const c = J.calfL + e * 4; qaxis(q0, 0, lx, 0, lz, (e === late ? 0.45 : 1) * HEELS * this.nosing); b.swing(c, c + 3, q0); }
   }
+  /** How far a man who missed has tipped over chest first, with his heels coming up behind him. */
+  private nosing = 0;
 
   /** A man who comes down on a floored raider's back lies across it, chest up on him and hips on the mat. */
   private smother(dt: number) {
@@ -1916,6 +1927,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         warped[0] += lx * more; warped[1] += lz * more;
       }
       if (wide > 0.001) { const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), w = (warped[0] * lx + warped[1] * lz) * wide; warped[0] += lx * w; warped[1] += lz * w; }
+      if (p.act === 'feint' && e === this.nerve.hand) {
+        const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), m = (e === 0 ? JABS : -JABS) * b.scale, on = 0.35 * JABS * b.scale;
+        warped[0] += lx * m - lz * on; warped[1] += lz * m + lx * on;
+      }
     };
     let clear = Infinity;
     for (let e = 0; e < 2; e++) {
