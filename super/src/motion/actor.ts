@@ -31,7 +31,7 @@ const DIVES = 1.05;
 /** Seconds from which a miss has put him on the mat. */
 const SPRAWLS = 1;
 /** Hips of a man lying on his front. */
-const LAID = 0.13;
+const LAID = 0.118;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
 /** From the wrist to the line. */
 const SHORT = 0.27;
@@ -89,6 +89,10 @@ const BASE = 0.2, TRACK = 0.04;
 /** Radians a second at which hips turn at most. */
 const PIVOTS = 7.5;
 /** Metres between two feet that pass each other. */
+/** Metres a man who is not running sets his feet apart at least. */
+const SQUARE = 0.44;
+/** The share of free defenders who roar over a man held flat; the rest bend over him by so many radians. */
+const CRIES = 0.12, LEANS = 0.3;
 const PASSING = 0.17, SHUFFLES = 0.34;
 /** Metres a foot comes up before it moves along. */
 const PEEL = 0.013;
@@ -194,6 +198,8 @@ const PITCHED = 0.3, DRIVES = 0.015;
 const OFFISH = 0.78, UPRIGHT = 0.12, REARS = 0.7;
 /** Metres a second a touch throws a man back at. */
 const KNOCKS = 4.2;
+/** Seconds a raider keeps his eyes on a tackler who has just missed him, and his arms out. */
+const MARKS = 0.5, STARTLES = 0.45;
 /** Metres from his man at which a raider need not bow to reach him, and at which he bows all he can. */
 const NEARLY = 0.85, FAR_OFF = 1.6;
 const FOLLOWS = 2.8, BOWS = 0.08;
@@ -600,7 +606,11 @@ export class Actor {
       if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (1.5 + o.charge) * smooth(d, 2.4, 0.9), true);
-      else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') this.nerve.hit(dx / d, dz / d, 1.6 * smooth(d, 2.2, 0.7), true);
+      else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') {
+        const near = smooth(d, 2.4, 1);
+        this.nerve.hit(dx / d, dz / d, 1.6 * near, true);
+        if (p.raider && near > 0.1) { this.alarm = Math.max(this.alarm, near); this.lookAt = o.id; this.lookFor = MARKS; this.marking = true; }
+      }
       else if (foe && o.act === 'burst' && fresh) this.nerve.hit(dx / d, dz / d, 2.6 * smooth(d, 2.4, 0.8), false);
       else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.hit(o.dirX, o.dirZ, SLAMS[o.tackle], false);
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
@@ -879,6 +889,8 @@ export class Actor {
   private urge(raid: RaidView, p: PlayerView, dt: number) {
     const won = !p.raider && raid.phase === 'raid' && raid.low > FLAT && raid.players.some((q) => q.raider && q.side !== p.side && (q.act === 'struggle' || q.act === 'pinned'));
     this.roused = won ? this.roused + dt : 0;
+    this.hovering = won && this.seed > CRIES;
+    if (this.hovering) { this.overlayGoal = 0; return; }
     if (this.roused < ROARS * this.seed) { if (!won) this.overlayGoal = 0; return; }
     if (!won) return;
     if (this.overlayGoal === 0 || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
@@ -891,6 +903,27 @@ export class Actor {
   }
   /** Seconds since he saw the raider flat. */
   private roused = 0;
+  /** He stands over the pile ready to drop on it. */
+  private hovering = false;
+  private loom = 0;
+
+  /** Leans over the men on the mat with both hands out for him, beating time as he shouts them on. */
+  private looms(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const on = this.hovering && p.act === 'move', i = raid.players.findIndex((q) => q.raider), him = others[i];
+    this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
+    if (this.loom < 0.02 || !him) return;
+    const b = this.body, w = this.loom, o = him.body.p, c = J.chest * 3, dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
+    const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), bend = clamp(0.62 - bowed, 0, LEANS + 0.05 * beat) * w * smooth(l, 4.5, 2.2);
+    qaxis(q0, 0, fz, 0, -fx, bend);
+    b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, fz, 0, -fx, -bend * 0.7);
+    b.swing(J.neck, J.clavL, q0);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, r = b.arm * (0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6)), k = 0.85 * w;
+      const x = b.p[a * 3] + (fx * 0.84 + lx * 0.14) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat) * r, z = b.p[a * 3 + 2] + (fz * 0.84 + lz * 0.14) * r;
+      b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx - fx * 0.4, -0.5, lz - fz * 0.4, 0.6 * k, 0.97);
+    }
+  }
 
   private advance(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const c = this.clip, t = p.actTime, speed = Math.hypot(p.vx, p.vz);
@@ -1267,6 +1300,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.claw();
     this.stopShort(raid, p, dt);
     this.accents(p, dt);
+    this.looms(raid, p, others, dt);
     this.echo(dt, jumped);
     const most = NECKS[act] ?? FIGHTS, soon = jumped ? 1 : damp(0.08, dt);
     for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
@@ -1645,12 +1679,18 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   private fist = 0;
   private flare = 0;
+  /** Fades from 1 after a tackler has just gone past him. */
+  private alarm = 0;
+  /** His eyes, not his chest, are on that tackler. */
+  private marking = false;
 
   /** Fists drawn to the hips while power gathers, arms thrown open when it goes off. */
   private accents(p: PlayerView, dt: number) {
     const b = this.body, blast = (p.act === 'burst' && p.actTime > 0.03) || (p.act === 'awaken' && p.actTime > p.actHit - 0.02 && p.actTime < p.actHit + 0.22);
     this.fist += ((p.act === 'awaken' && !blast && p.actTime < p.actHit ? 0.8 : 0) - this.fist) * damp(0.07, dt);
-    this.flare += ((blast ? 0.92 : 0) - this.flare) * damp(blast ? 0.022 : 0.1, dt);
+    const wide = blast ? 0.92 : p.act === 'move' ? this.alarm * 0.6 : 0;
+    this.flare += (wide - this.flare) * damp(wide > this.flare ? 0.022 : 0.1, dt);
+    this.alarm = Math.max(0, this.alarm - dt / STARTLES);
     if (this.fist < 0.02 && this.flare < 0.02) return;
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
     const l = Math.hypot(v0[0], v0[2]) || 1, fx = v0[0] / l, fz = v0[2] / l;
@@ -1818,6 +1858,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const wx = this.x + warped[0] - b.p[h], wz = this.z + warped[1] - b.p[h + 2], near = Math.min(1, most / (Math.hypot(wx, wz) || 1));
       const short = steps.brake === e && speed > 0.05 ? Math.max(0, Math.min(PLANTS * b.scale, most) - (wx * p.vx + wz * p.vz) * near / speed) / speed : 0;
       out.x = b.p[h] + wx * near + gx + p.vx * short; out.z = b.p[h + 2] + wz * near + gz + p.vz * short;
+      const o = (1 - e) * 3, still = steps.done[1 - e] >= ON ? 1 - smooth(speed, 2, 3.6) : 0, base = SQUARE * b.scale * still;
+      let ox = out.x - steps.at[o], oz = out.z - steps.at[o + 2], apart = Math.hypot(ox, oz);
+      if (apart < base) {
+        if (apart < 0.05) { ox = e === 0 ? cos : -cos; oz = e === 0 ? -sin : sin; apart = 1; }
+        const more = (base - Math.min(apart, base)) / apart;
+        out.x += ox * more; out.z += oz * more;
+      }
     });
     const apart = (steps.at[0] - steps.at[3]) * cos - (steps.at[2] - steps.at[5]) * sin, ahead = (steps.at[0] - steps.at[3]) * sin + (steps.at[2] - steps.at[5]) * cos;
     const sideways = Math.abs(p.vx * cos - p.vz * sin) / Math.max(1, speed);
@@ -2157,7 +2204,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Once they are down his hips and legs lie on the mat, whatever height his arms hold on at. */
   private slump(dt: number) {
-    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * smooth(this.low, 0.5, 1);
+    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * smooth(this.low, 0.35, 0.85);
     this.slumped += (over - this.slumped) * damp(0.05, dt);
     if (this.slumped < 0.005) return;
     const fx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2 - b.p[0], fy = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2 - b.p[1], fz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2 - b.p[2];
@@ -2254,6 +2301,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     let tx = 0, ty = 0, tz = 0, some = false;
     if (p.raider) {
       if (p.act === 'strike' && p.target >= 0) { this.lookAt = p.target; this.lookFor = 0.25; }
+      if (this.marking && p.act !== 'move') this.lookFor = 0;
       const cur = this.lookAt >= 0 ? raid.players[this.lookAt] : undefined;
       if (this.lookFor <= 0 || !cur || !cur.onMat || cur.act === 'blown') {
         let best = Infinity, at = -1;
@@ -2265,7 +2313,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
           if (seen) s -= Math.max(0, (dx * raid.threatX + dz * raid.threatZ) / d) * 1.6;
           if (s < best) { best = s; at = o.id; }
         }
-        this.lookAt = at >= 0 && at < others.length ? at : -1;
+        this.lookAt = at >= 0 && at < others.length ? at : -1; this.marking = false;
         this.lookFor = this.rng.range(0.28, 0.75);
       }
       if (this.lookAt >= 0) { const o = others[this.lookAt].body.p; tx = o[head]; ty = o[head + 1] - 0.15; tz = o[head + 2]; some = true; }
@@ -2291,7 +2339,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.lookWeight < 0.02) return;
     for (let i = 0; i < 3; i++) {
       const j = i === 0 ? J.chest : i === 1 ? J.neck : J.head, f = (i === 0 ? 0.18 : i === 1 ? 0.45 : 1) * this.lookWeight * this.lookPower;
-      if (i === 0 && (p.act === 'strike' || p.act === 'hold')) continue;
+      if (i === 0 && (p.act === 'strike' || p.act === 'hold' || this.marking)) continue;
       qrot(v0, 0, b.g, J.head * 4, 0, 0, 1);
       qbetween(q0, 0, v0[0], v0[1], v0[2], lx, ly, lz);
       qlog(v0, 0, q0, 0);

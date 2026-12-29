@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BONES, COURT, LIMBS, type GameEvent, type Limb, type PlayerView, type Pose, type RaidView, type Side } from '../contract';
 import type { Ghosts } from './ghosts';
 import { CELL, FACE, FADE, SLOT, look, type Look, type Particles } from './particles';
+import { Paper } from './paper';
 import type { Ribbon, Ribbons } from './ribbons';
 import { JOINT, type Shades } from './shades';
 import { WAVES, PHANTOM, clamp, damp, hash, ramp, type Ramp, type Shared } from './shared';
@@ -30,9 +31,10 @@ const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).m
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
 const K = {
-  ring: look({ cell: CELL.ring, face: FACE.ground, heat: 0.4, real: 1 }),
-  dustA: look({ cell: CELL.dustA, drag: 3.6, grow: 2.4, add: 0, behind: 0.6 }),
-  dustB: look({ cell: CELL.dustB, drag: 3.6, grow: 2.4, add: 0, behind: 0.6 }),
+  ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.4 }),
+  mark: look({ cell: CELL.needle, stretch: 2.2, bright: 3.8, heat: 0.9, fade: FADE.soft, real: 1, behind: -0.9, drag: 14 }),
+  dustA: look({ cell: CELL.dustA, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
+  dustB: look({ cell: CELL.dustB, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 4, gravity: 7, stretch: 3.4, bright: 4, heat: 0.7, fade: FADE.soft, real: 1 }),
   dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 9, stretch: 5, bright: 2.4, heat: 0.7, fade: FADE.soft, real: 1, behind: 0.5 }),
   flare: look({ cell: CELL.needle, face: FACE.velocity, drag: 16, stretch: 2.6, bright: 5, heat: 0.95, fade: FADE.soft, real: 1, behind: -1.1 }),
@@ -41,8 +43,6 @@ const K = {
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
   mote: look({ cell: CELL.shard, bright: 2.2, real: 1, fade: FADE.soft }),
-  confetti: look({ cell: CELL.shard, add: 0, stretch: 0.5, bright: 2.4, fade: FADE.soft, real: 1 }),
-  popped: look({ cell: CELL.shard, add: 0, stretch: 0.5, bright: 2.4, fade: FADE.soft, real: 1, drag: 1.3, gravity: 3.4 }),
   rise: look({ cell: CELL.needle, face: FACE.velocity, drag: 0.7, stretch: 3.8, bright: 4, heat: 0.7, real: 1 }),
   ripple: look({ cell: CELL.ripple, face: FACE.ground, drag: 1.6, stretch: 4.2, grow: 1.5, heat: 0.7 }),
   jump: look({ cell: CELL.needle, face: FACE.velocity, drag: 1.5, stretch: 4, heat: 0.6 }),
@@ -66,6 +66,8 @@ interface Track {
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
 /** Seconds the blow of a grab waits for the hands, and how near a joint they are when they have him. */
 const LATE = 0.13, CLOSED = 0.24;
+/** Puffs in the air at which the next are half as thick, and how fast they are forgotten. */
+const CLOUDY = 9, SETTLES = 1.6;
 /** Seconds that paper falls on a raider who brings points home. */
 const RAINS = 1.6;
 /** The least one shove moves the hold. */
@@ -78,6 +80,7 @@ const TIP: Readonly<Record<Limb, number>> = { handL: JOINT.fingers1L, handR: JOI
 
 export class Effects {
   readonly shocks: Shock[] = Array.from({ length: 3 }, () => ({ x: 0, y: 0, z: 0, age: 1, span: 1, reach: 1, amp: 0 }));
+  readonly paper: Paper;
   ink: Ink = 0;
   flash = 0;
   /** Drives the radial blur. Only dashes, hits and blasts raise it. */
@@ -99,7 +102,7 @@ export class Effects {
   private turn = 0;
   private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
 
-  constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) {}
+  constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
   reset(): void {
     this.phantomOn = false;
@@ -137,10 +140,24 @@ export class Effects {
   }
 
   private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.17): void {
+    const from = n > 6 ? 0.38 : 0.12, thin = 1 / (1 + this.haze / CLOUDY);
+    this.haze += n;
     for (let i = 0; i < n; i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a);
-      const o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x + c * 0.12, 0.1, z + s * 0.12, size * this.r(0.6, 1.1), this.r(0.45, 0.95), c * v + dx, this.r(0.1, 0.5), s * v + dz, this.r(0, 6.28), this.r(-0.8, 0.8));
-      this.p.data[o + SLOT.opacity] = opacity;
+      const o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x + c * from, 0.06, z + s * from, size * this.r(0.5, 0.9), this.r(0.28, 0.5), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(0, 6.28), this.r(-0.8, 0.8));
+      this.p.data[o + SLOT.opacity] = opacity * thin;
+    }
+  }
+
+  /** Puffs raised lately: the more there are, the thinner each new one is, so a pile of men never sinks into fog. */
+  private haze = 0;
+
+  /** Short bold strokes standing out from a point as in a comic, fanned round `way` (radians from straight up). */
+  private strokes(c: Ramp, x: number, y: number, z: number, n: number, size: number, way: number, fan: number, life: number): void {
+    EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
+    for (let i = 0; i < n; i++) {
+      const a = way + (n > 1 ? i / (n - 1) - 0.5 : 0) * fan, s = Math.sin(a), u = Math.cos(a), k = size * (n % 2 && i === (n - 1) / 2 ? 1.35 : 1), d = k * 1.7;
+      this.p.emit(K.mark, i % 2 ? c.hot : c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * 0.5, life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
     }
   }
 
@@ -211,7 +228,7 @@ export class Effects {
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
     this.dust(x, z, 12, 3, 0.36);
     this.spikes(c, x, y, z, 7, 1.2);
-    this.ring(x, z, c.hot, 1.2, 0.3, 0.16, 0.35);
+    this.ring(x, z, c.main, 0.4, 3, 0.24, 1);
     this.p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
     this.light(c.hot, 0.5, x, y, z);
     this.rip = Math.max(this.rip, 0.4);
@@ -228,19 +245,25 @@ export class Effects {
     const r = raid.players.find((q) => q.raider);
     if (!r || raid.phase === 'raid') return;
     const c = ramp(r.side);
-    for (let i = 0; i < 2; i++) this.p.emit(K.confetti, i % 2 ? c.hot : this.r() < 0.3 ? WHITE : c.main, r.x + r.vx * 0.5 + this.r(-1.8, 1.8), this.r(2.2, 3.2), r.z + r.vz * 0.5 + this.r(-1.8, 1.8), this.r(0.03, 0.055), this.r(1.6, 2.4), this.r(-0.5, 0.5), -this.r(0.9, 1.5), this.r(-0.5, 0.5), this.r(0, 6), this.r(-9, 9));
+    this.paper.throw(this.r() < 0.3 ? WHITE : this.r() < 0.5 ? c.hot : c.main, r.x + r.vx * 0.5 + this.r(-2, 2), this.r(2.4, 3.2), r.z + r.vz * 0.5 + this.r(-2, 2), this.r(-0.5, 0.5), 0, this.r(-0.5, 0.5), 2.6);
   }
 
   private pull = 0;
+  private strainAt = 0;
 
   /** Each shove sends a ring out from under the raider in the colour of the side that gained, stronger the nearer the hold is to its end. */
-  private heave(raid: RaidView): void {
+  private heave(raid: RaidView, poses: readonly Pose[]): void {
     const was = this.pull, gained = raid.struggle - was, r = raid.players.find((q) => q.raider);
     this.pull = raid.struggle;
-    if (!r || r.act !== 'struggle' || was <= 0 || Math.abs(gained) < SHOVED) return;
-    const c = ramp(gained > 0 ? r.side : (1 - r.side) as Side), near = Math.abs(raid.struggle - 0.5) * 2;
-    this.ring(r.x, r.z, c.hot, 0.4, 3 + 2 * near, 0.3, 0.8 + 0.8 * near);
-    this.dust(r.x, r.z, 5 + Math.round(5 * near), 2.2 + 1.5 * near, 0.26, 0, 0, 0.2);
+    if (!r || r.act !== 'struggle' || was <= 0) return;
+    const near = Math.abs(raid.struggle - 0.5) * 2, shoved = Math.abs(gained) >= SHOVED, c = ramp((shoved ? gained > 0 : raid.struggle > 0.5) ? r.side : (1 - r.side) as Side), w = poses[raid.players.indexOf(r)]?.world, now = this.shared.time.value;
+    if (w && (shoved || now > this.strainAt)) {
+      this.strainAt = now + 0.24 - 0.08 * near;
+      this.strokes(c, w[JOINT.chest]!, w[JOINT.chest + 1]! + 0.2, w[JOINT.chest + 2]!, shoved ? 4 : 3, 0.13 + 0.07 * near, this.r(-0.9, 0.9), 1.5, 0.12);
+    }
+    if (!shoved) return;
+    this.ring(r.x, r.z, c.main, 0.5, 3 + near, 0.26, 1);
+    this.dust(r.x, r.z, 3 + Math.round(3 * near), 2.6 + 1.5 * near, 0.24, 0, 0, 0.16);
     this.wave(r.x, r.z, c.main, 0.4 + 0.5 * near);
     this.excite = Math.min(1.1, this.excite + 0.08);
   }
@@ -268,7 +291,7 @@ export class Effects {
         this.dust(e.x, e.z, 3, 1.0, 0.2);
         break;
       case 'bite':
-        this.ring(e.x, e.z, PHANTOM.main, 0.3, 2.4, 0.35, 0.5);
+        if (world) this.strokes(PHANTOM, world[JOINT.head]!, world[JOINT.head + 1]! + 0.12, world[JOINT.head + 2]!, 3, 0.2, 0, 1.3, 0.3);
         break;
       case 'strike':
         this.dust(e.x, e.z, 3 + Math.round(4 * e.power), 1.6, 0.22, -ax * 1.4, -az * 1.4);
@@ -283,6 +306,7 @@ export class Effects {
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
+        for (let i = 0; i < 7; i++) { const a = this.r(-0.8, 0.8), v = this.r(1.2, 2.6); p.emit(K.mote, i % 3 ? c.main : c.hot, x, y, z, this.r(0.018, 0.035), this.r(0.35, 0.5), (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-0.2, 1.4), (dx * Math.sin(a) + dz * Math.cos(a)) * v, this.r(0, 6), this.r(-5, 5)); }
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.light(c.hot, 0.35 * k, x, y, z);
         this.wave(x, z, c.main, 0.6 + 0.6 * k);
@@ -384,8 +408,9 @@ export class Effects {
         if (e.result === 'caught') for (const q of P) if (q.raider) {
           this.punch(ramp(e.side).main, q.x, 0.6, q.z);
           this.inkSpan = 7 * FRAME;
-          this.dust(q.x, q.z, 9, 5, 0.3, 0, 0, 0.2);
-          for (let i = 0; i < 2; i++) this.ring(q.x, q.z, ramp(e.side).main, 0.5, 5 + i * 2, 0.45 + i * 0.15, 0.3 - i * 0.1, 0.12 + i * 0.14);
+          this.haze = 0;
+          this.dust(q.x, q.z, 8, 5.5, 0.3, 0, 0, 0.2);
+          for (let i = 0; i < 2; i++) this.ring(q.x, q.z, ramp(e.side).main, 0.6, 4 + i * 1.5, 0.3, 1.2, 0.12 + i * 0.1);
           this.p.emit(K.halo, ramp(e.side).main, q.x, 0.3, q.z, 1.6, 0.9, 0, 0, 0, 0, 0, 0.8);
         }
         if (e.superTackle) this.rip = 0.8;
@@ -397,9 +422,8 @@ export class Effects {
           this.wave(cx, cz, team.main, 1.6);
           this.rain = RAINS;
           for (let i = 0; i < 110; i++) {
-            const thrown = i % 2, far = thrown ? 1.1 : 4, a = this.r(0, 6.283), v = this.r(0.5, 3.4);
-            const o = p.emit(thrown ? K.popped : K.confetti, i % 3 ? team.main : i % 4 ? team.hot : WHITE, cx + this.r(-far, far), thrown ? this.r(0.8, 1.5) : this.r(1.6, 4), cz + this.r(-far, far), thrown ? this.r(0.05, 0.11) : this.r(0.04, 0.075), this.r(2.2, 3.8), Math.cos(a) * v, thrown ? this.r(3, 8) : -this.r(0.6, 1.2), Math.sin(a) * v, this.r(0, 6), this.r(-7, 7));
-            p.data[o + SLOT.delay] = p.data[o + SLOT.delay]! + (thrown ? 0 : 0.15);
+            const s = i % 2 ? 1 : -1, tint = i % 5 === 0 ? WHITE : i % 3 ? team.main : team.hot;
+            this.paper.throw(tint, cx + s * this.r(1.6, 2.2), this.r(0.4, 0.9), cz + s * this.r(-1.2, 1.2), -s * this.r(0.5, 6), this.r(5, 11), this.r(-3, 3), this.r(2.4, 3.4), this.r(0, 0.12));
           }
         }
         break;
@@ -433,7 +457,10 @@ export class Effects {
       if (this.r() < 0.2) this.dust(p.x + ca * d, p.z + sa * d, 1, 1.4, 0.24, ca, sa, 0.2);
     }
     if (p.act === 'strike' && !raid.still) {
-      this.strikeTrail(p, p.limb, w, c, 0.1 + 0.06 * p.charge, now, 0.1, 1.7);
+      this.strikeTrail(p, p.limb, w, c, 0.17 + 0.06 * p.charge, now, 0, 3, 0.16);
+    } else if (p.act === 'whiff' && p.actTime < 0.2) {
+      this.strikeTrail(p, 'handL', w, c, 0.07, now, 0, 2.2, 0.16);
+      this.strikeTrail(p, 'handR', w, c, 0.07, now, 0, 2.2, 0.16);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, 0.035, now, 0.15, 1.3, 0.22);
@@ -476,17 +503,13 @@ export class Effects {
     const t = this.tracks[p.id & 15]!;
     if (t.slides) {
       t.slides = false;
-      const c = ramp(p.side), x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
-      this.ring(x, z, c.hot, 0.3, 4, 0.35, 0.9);
+      const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
       this.p.emit(K.scar, INK, x, 0.016, z, 0.8, 1.6, 0, 0, 0, this.r(0, 6));
-      this.dust(x, z, 10, 3.4, 0.36, p.vx * 0.3, p.vz * 0.3, 0.26);
+      this.dust(x, z, 5, 2.4, 0.28, p.vx * 0.4, p.vz * 0.4, 0.2);
       this.rip = Math.max(this.rip, 0.3);
     }
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);
-    for (let i = 0; i < 12; i++) {
-      const a = this.r(0, 6.283), v = this.r(1.2, 3) * k, o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x, 0.07, z, this.r(0.2, 0.36), this.r(0.5, 0.9), Math.cos(a) * v + ux * speed * 0.6, this.r(0.05, 0.35), Math.sin(a) * v + uz * speed * 0.6, this.r(0, 6.28), this.r(-0.8, 0.8));
-      this.p.data[o + SLOT.opacity] = 0.2 * k;
-    }
+    this.dust(x, z, 9, 3.4 * k, 0.3, ux * speed * 0.6, uz * speed * 0.6, 0.2 * k);
     this.spray(K.sweat, SWEAT, x, 0.2, z, ux, uz, 6, 3.5 * k, 0.02, 0.3);
   }
 
@@ -532,7 +555,9 @@ export class Effects {
     for (const q of this.shocks) q.age += dt;
     for (const e of events) this.event(e, raid, poses);
     this.clamp(raid, poses, dt);
-    this.heave(raid);
+    this.heave(raid, poses);
+    this.haze *= Math.exp(-dt * SETTLES);
+    this.paper.flush();
     this.shower(raid, dt);
     const t = this.inkT;
     this.ink = t >= this.inkSpan ? 0 : this.inkStill ? 2 : t < 1.5 * FRAME ? 1 : t < 2.5 * FRAME ? 2 : 3;
