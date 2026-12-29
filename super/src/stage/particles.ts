@@ -6,7 +6,7 @@ export const CELL = {
   flame: 8, ring: 9, crack: 10, skid: 11, glow: 12, arc: 13, ember: 14, ripple: 15,
 } as const;
 export const FACE = { camera: 0, velocity: 1, ground: 2, upright: 3 } as const;
-export const FADE = { erode: 0, soft: 1, reveal: 2, line: 3, star: 4, stroke: 5 } as const;
+export const FADE = { erode: 0, soft: 1, reveal: 2, line: 3, star: 4, stroke: 5, jaws: 6, puff: 7 } as const;
 
 /** How a kind of mark looks. Made once and reused, so a burst allocates nothing. */
 export interface Look {
@@ -114,30 +114,48 @@ export class Particles {
         float jag(float i) { return fract(sin(i * 12.9898 + vSeed * 78.233) * 43758.5453); }
         void main() {
           vec3 t = texture2D(tFx, vUv).rgb;
+          float vRim = 1.0;
           float k = vAge.x, a = t.r;
           if (vAge.y < 0.5) { float th = k * k * 1.12 - 0.06; a *= smoothstep(th - 0.05, th + 0.09, t.g) * (1.0 - pow(k, 6.0)); }
           else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
-          else if (vAge.y > 4.5) {
+          else if (vAge.y > 6.5) {
+            float x = vAt.x, up = vAt.y + 0.75, side = 1.0 - x * x;
+            float top = side * (0.75 + 0.3 * abs(sin(x * 4.0 + vSeed * 20.0)) + 0.22 * abs(sin(x * 7.0 + vSeed * 51.0))) * (1.0 - 0.35 * k);
+            float soft = fwidth(vAt.y) * 2.0 + 0.03;
+            a = smoothstep(-soft, soft, top - up) * smoothstep(0.0, 0.25, up) * (1.0 - k) * smoothstep(k * 1.1 - 0.25, k * 1.1, side * 0.9 + 0.3 * abs(sin(x * 9.0 + vSeed * 33.0)));
+            t.b = 0.1 + 0.6 * smoothstep(0.35, 0.05, top - up);
+          } else if (vAge.y > 5.5) {
+            float open = 1.0 - smoothstep(0.0, 0.16, k), half_ = vAt.x < 0.0 ? -1.0 : 1.0;
+            vec2 q = vec2(vAt.x - half_ * open * 0.34, vAt.y) / (0.72 + 0.1 * k);
+            if (q.x * half_ < 0.0) discard;
+            float soft = fwidth(q.x) * 1.5 + 1e-4, thin = 1.0 - smoothstep(0.45, 1.0, k) * 0.9;
+            float outer = 1.0 - length(q), inner = length(q * vec2(1.0 + 0.62 * thin, 1.0)) - 1.0;
+            float in_ = min(outer, inner), split = jag(floor((atan(q.y, abs(q.x)) + 1.6) * 7.0) + half_ * 9.0);
+            a = smoothstep(-soft, soft, in_) * step(smoothstep(0.4, 1.0, k), split + 0.02);
+            t.b = smoothstep(0.1, 0.17, in_);
+            vRim = smoothstep(0.02, 0.05, in_);
+          } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, wide = 0.9 * pow(along, 0.8) * sqrt(max(0.0, 1.0 - along)) * 1.6 * (1.0 - k * k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
             a = smoothstep(soft, -soft, off) * step(k * k, along); t.b = smoothstep(0.0, -0.3, off + 0.14);
           } else if (vAge.y > 3.5) {
             float r = length(vAt), way = (atan(vAt.y, vAt.x) / 6.2832 + 0.5) * 9.0, i = floor(way), f = abs(fract(way) - 0.35 - 0.3 * jag(i + 40.0));
-            float tip = 0.55 + 0.45 * jag(i), born = min(1.0, k * 9.0 + 0.45), gone = smoothstep(0.28, 1.0, k);
+            float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), gone = smoothstep(0.28, 1.0, k);
             float edge = mix(tip, 0.24, pow(min(1.0, f * 2.1), 0.55)) * born, soft = fwidth(vAt.x) * 1.5 + 1e-4;
             a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
             t.b = smoothstep(edge * 0.86, edge * 0.55, r);
           } else if (vAge.y > 2.5) {
             float way = atan(vAt.y, vAt.x), wide = (0.075 + 0.12 * vAge.z) * (1.0 - k) * smoothstep(-0.35, 0.75, sin(way * 2.0) * 0.6 + sin(way * 5.0 + 1.7) * 0.5 + vAge.z * (1.0 - k) * 2.0);
-            float off = abs(length(vAt) - 0.92) - wide, soft = fwidth(off) + 1e-4;
+            float off = abs(length(vAt) - mix(0.92, 0.78, vAge.z)) - wide, soft = fwidth(length(vAt)) + 1e-4;
             a = wide < 0.004 ? 0.0 : smoothstep(soft, -soft, off); t.b = 0.0;
+            a *= mix(1.0, step(k * 1.15, jag(floor(length(vAt) * 26.0)) + 0.25 * sin(way * 3.0 + jag(floor(length(vAt) * 26.0) + 7.0) * 6.28) + 0.3), vAge.z);
           }
           else a *= smoothstep(1.02 - k * 9.0, 1.12 - k * 9.0, t.g + 0.05) * (1.0 - smoothstep(0.55, 1.0, k + (1.0 - t.g) * 0.25));
           a *= vAge.w;
           if (a < 0.004) discard;
           vec3 c = vColor.rgb * mix(1.0, 0.35 + 1.1 * t.b, step(vColor.a, 0.5));
           c = mix(c, vec3(1.0, 0.98, 0.94) * max(max(vColor.r, vColor.g), vColor.b) * 1.35, clamp(t.b * vAge.z * (1.0 - k * 0.7), 0.0, 1.0));
-          gl_FragColor = vec4(c * a, a * (1.0 - vColor.a));
+          gl_FragColor = vec4(c * vRim * a, a * (1.0 - vColor.a));
         }`,
     }));
     this.mesh.frustumCulled = false;
@@ -163,6 +181,13 @@ export class Particles {
     this.head = (this.head + 1) % this.capacity;
     this.used = Math.min(this.capacity, this.used + 1);
     return at;
+  }
+
+  /** Puts a mark that has no speed of its own somewhere else. */
+  move(at: number, x: number, y: number, z: number): void {
+    this.data[at] = x; this.data[at + 1] = y; this.data[at + 2] = z;
+    this.buffer.addUpdateRange(at, 3);
+    this.buffer.needsUpdate = true;
   }
 
   alive(): number {

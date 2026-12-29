@@ -62,7 +62,7 @@ const FLINCHES = 0.1;
 /** The part of each celebration worth showing, in frames after its start and before its end. */
 const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 6], clap: [16, 18], aloft: [18, 4], jump: [0, 14] };
 /** Seconds until the last man of a team joins the cheering. */
-const CATCHES_ON = 0.45;
+const CATCHES_ON = 0.2;
 /** A team roars once he lies this flat, each man after his own moment. */
 const FLAT = 0.5, ROARS = 0.3;
 /** Share of real time in which hands close on a man however slowly the game runs. */
@@ -74,7 +74,7 @@ const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
 /** The share of a knee drive left to a man with two or more on him. */
 const UNDER = 0.85;
 /** How much fight is left in a pile once the whistle has gone. */
-const BEATEN = 0.45;
+const BEATEN = 0.75;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.85, SCRABBLES = 0.6;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
@@ -197,7 +197,7 @@ const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
 const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
 /** Metres his hips sink before a leap. */
-const COILS = 0.2;
+const COILS = 0.28;
 /** Metres the hips of a waiting man go over the leg he rests on, and radians his trunk comes back over them. */
 const SWAYS = 0.055, TILTS = 0.07;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
@@ -1617,8 +1617,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** One arm after the other stretches along the mat for the line. */
   private claw() {
-    if (this.act !== 'struggle' || this.bucking < 0.02) return;
-    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), t = this.clock * CLAW, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking;
+    const pull = Math.max(this.bucking, 0.9 * smooth(this.low, 0.15, 0.4));
+    if (this.act !== 'struggle' || pull < 0.02) return;
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), t = this.clock * CLAW, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * pull;
     const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, out = b.arm * 0.93;
     const y = 0.05 * b.scale + 0.16 * (1 - w), flat = Math.sqrt(Math.max(0.01, out * out - (b.p[a * 3 + 1] - y) ** 2));
     const x = b.p[a * 3] + fx * flat + fz * m * 0.06, z = b.p[a * 3 + 2] + fz * flat - fx * m * 0.06;
