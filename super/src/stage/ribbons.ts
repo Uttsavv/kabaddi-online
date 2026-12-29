@@ -10,12 +10,16 @@ const STRIDE = 16;
 const SLOW = 3, FAST = 7;
 /** The share of the way a trail follows its limb each frame, which rounds its corners. */
 const EASES = 0.6;
+/** Seconds of real time a trail outlives the move that drew it. */
+const LINGERS = 0.1;
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 
 export class Ribbon {
   readonly pts = new Float32Array(POINTS * 4);
   count = 0;
   life = 0;
+  /** Real seconds since its limb last moved it. */
+  idle = 0;
   width = 0.1;
   bright = 1;
   /** 0 a sheet of light, 1 dry ink. */
@@ -26,6 +30,7 @@ export class Ribbon {
   key = '';
 
   push(x: number, y: number, z: number, now: number): void {
+    this.idle = 0;
     const p = this.pts;
     if (this.count > 0) {
       const d = Math.hypot(p[0]! - x, p[1]! - y, p[2]! - z);
@@ -94,18 +99,20 @@ export class Ribbons {
       const r = this.pool[(this.next + i) % RIBBONS]!;
       if (r.life <= 0 || i === RIBBONS - 1) {
         this.next = (this.next + i + 1) % RIBBONS;
-        r.owner = owner; r.key = key; r.count = 0; r.life = 1;
+        r.owner = owner; r.key = key; r.count = 0; r.life = 1; r.idle = 0;
         return r;
       }
     }
     return this.pool[0]!;
   }
 
-  update(now: number): void {
+  update(now: number, dt: number): void {
     const d = this.data;
     let any = false;
     for (let r = 0; r < RIBBONS; r++) {
       const b = this.pool[r]!;
+      b.idle += dt;
+      if (b.idle > LINGERS) b.count = 0;
       const base = r * ROWS * 2 * STRIDE;
       while (b.count > 0 && now - b.pts[(b.count - 1) * 4 + 3]! > b.span) b.count--;
       if (b.count < 2 || !b.ramp) {
@@ -115,7 +122,7 @@ export class Ribbons {
       }
       any = true;
       const p = b.pts, n = b.count, c = b.ramp.main;
-      let whole = 1;
+      let whole = 1 - b.idle / LINGERS * 0.8;
       for (let i = 0; i < ROWS; i++) {
         const f = Math.min(i / SPLIT, n - 1);
         const k = Math.min(n - 2, Math.floor(f)), t = f - k;
@@ -124,8 +131,8 @@ export class Ribbons {
         const ax = p[i0]! - p[i1]!, ay = p[i0 + 1]! - p[i1 + 1]!, az = p[i0 + 2]! - p[i1 + 2]!, bx = p[i1]! - p[i2]!, by = p[i1 + 1]! - p[i2 + 1]!, bz = p[i1 + 2]! - p[i2 + 2]!;
         const long = Math.hypot(bx, by, bz), turn = i0 === i1 ? 1 : (ax * bx + ay * by + az * bz) / (Math.hypot(ax, ay, az) * long || 1);
         const quick = smooth(SLOW, FAST, long / Math.max(1e-3, p[i1 + 3]! - p[i2 + 3]!));
-        const width = b.width * Math.min(1, 0.15 + f * 0.35) * Math.pow(Math.max(0, 1 - age), 0.8);
-        whole = Math.min(whole, i < SPLIT ? 1 : quick * smooth(0.2, 0.85, turn));
+        const width = b.width * Math.min(1, 0.15 + f * 0.35) * Math.sqrt(Math.max(0, 1 - f / (n - 1))) * Math.pow(Math.max(0, 1 - age), 0.8);
+        whole = Math.min(whole, i < SPLIT ? whole : quick * smooth(0.2, 0.85, turn));
         for (let s = 0; s < 2; s++) {
           const o = base + (i * 2 + s) * STRIDE;
           for (let a = 0; a < 3; a++) {

@@ -344,6 +344,7 @@ export class Stage {
     s.time.value += dt;
     s.worldTime.value += dt * clamp(raid.flow, 0, 1.5);
     s.danger.value = damp(s.danger.value, raid.danger, 6, dt);
+    p.effects.lens.copy(this.camera.matrixWorld);
     p.effects.update(raid, events, poses, dt);
     this.director.aspect = this.width / this.height;
     for (let i = 0; i < raid.players.length && i < MAX_ATHLETES; i++) {
@@ -360,7 +361,7 @@ export class Stage {
     for (let i = 0; i < raid.players.length; i++) if (raid.players[i]!.raider) { raider = raid.players[i]; pose = poses[i]; }
     this.lights(raid, raider, dt);
 
-    p.ribbons.update(s.worldTime.value);
+    p.ribbons.update(s.worldTime.value, dt);
     p.shades.update(this.camera, dt);
     p.ghosts.update();
     p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
