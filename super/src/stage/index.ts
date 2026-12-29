@@ -215,7 +215,7 @@ export class Stage {
     const p = this.parts;
     if (!p) return;
     const { shades, ribbons, particles, floor, ghosts, effects } = p;
-    const all = [shades.mesh, ribbons.mesh, particles.mesh, floor.mesh, effects.paper.mesh, ...ghosts.slots.map((s) => s.mesh), ...(ghosts.through ? [ghosts.through] : [])], skins = new Set<THREE.Material>();
+    const all = [shades.mesh, ribbons.mesh, particles.mesh, floor.mesh, effects.paper.mesh, ...ghosts.slots.map((s) => s.mesh), ...ghosts.through], skins = new Set<THREE.Material>();
     for (const b of this.athletes) b.object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       if (o.material.transparent) all.push(o);
