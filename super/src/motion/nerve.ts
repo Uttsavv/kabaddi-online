@@ -48,6 +48,7 @@ export class Nerve {
   eased = 0;
   /** How far a feinting hand is out, and which one. */
   private show = 0;
+  private selling = false;
   private hand = 0;
 
   constructor(rng: Random, phase: number) { this.rng = rng; this.phase = phase; this.beat = phase * 7; }
@@ -63,7 +64,9 @@ export class Nerve {
     this.weight += (want - this.weight) * damp(want > this.weight ? 0.07 : 0.05, dt);
     this.guard += ((p.act === 'feint' || p.act === 'dodge' && !p.raider ? 1 : p.act === 'move' ? this.weight * (1 - this.eased) : p.act === 'windup' ? LOADS : 0) - this.guard) * damp(p.act === 'feint' ? 0.03 : 0.08, dt);
     if (p.act === 'feint') this.hand = p.limb.endsWith('L') ? 0 : 1;
-    this.show += ((p.act === 'feint' ? 0.55 + 0.45 * p.charge : 0) - this.show) * damp(p.act === 'feint' ? 0.045 : 0.06, dt);
+    if (this.selling && p.act !== 'feint' && p.act !== 'strike') { const m = this.hand === 0 ? 1 : -1; this.turnVel[0] += m * 11 * this.show; this.turnVel[2] -= m * 2.6 * this.show; this.turnVel[3] -= 3.4 * this.show; }
+    this.selling = p.act === 'feint';
+    this.show += ((this.selling ? 0.7 + 0.3 * p.charge : 0) - this.show) * damp(this.selling ? 0.03 : 0.045, dt);
     this.beat += dt * ((p.raider ? 14.5 : 13) + p.intent * 4 + this.phase * 1.6);
     this.feintIn -= dt * (0.4 + this.weight);
     if (watching && watching.feints !== this.seen) {
@@ -132,10 +135,10 @@ export class Nerve {
     } else this.heel.fill(0);
     if (this.show > 0.02) {
       const m = this.hand === 0 ? 1 : -1, k = this.show;
-      b.shift(0, JOINTS, fx * 0.1 * k, -0.05 * k, fz * 0.1 * k);
-      qaxis(q, 0, sx, 0, sz, 0.34 * k);
+      b.shift(0, JOINTS, (fx * 0.17 + sx * m * 0.17) * k, -0.1 * k, (fz * 0.17 + sz * m * 0.17) * k);
+      qaxis(q, 0, sx, 0, sz, 0.36 * k);
       b.swing(J.spine1, J.thighL, q);
-      qaxis(q, 0, 0, 1, 0, -m * 0.5 * k);
+      qaxis(q, 0, 0, 1, 0, -m * 0.8 * k);
       b.swing(J.spine2, J.thighL, q);
     }
     if (this.reel > 0.01) {
@@ -160,7 +163,14 @@ export class Nerve {
   /** Open hands up in front: the raider's reach and poke, a defender's hang wide and low like a net. */
   hands(b: Body, p: PlayerView, theta: number) {
     this.ward(b, p, theta);
+    if (this.show > 0.02) this.counter(b, theta);
     if (this.reel > 0.02) this.fling(b, theta);
+  }
+
+  /** The arm that does not show the touch drives back against the lunge. */
+  private counter(b: Body, theta: number) {
+    const e = 1 - this.hand, a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, fx = Math.sin(theta), fz = Math.cos(theta), s = b.arm, k = this.show * 0.9;
+    b.limb(a, lerp(b.p[h], b.p[a * 3] + (-fx * 0.5 + fz * m * 0.35) * s, k), lerp(b.p[h + 1], b.p[a * 3 + 1] - 0.45 * s, k), lerp(b.p[h + 2], b.p[a * 3 + 2] + (-fz * 0.5 - fx * m * 0.35) * s, k), -fx, 0, -fz, 0.5 * k, 0.97);
   }
 
   /** The arm that was hit whips back, the other flies up in front. */
