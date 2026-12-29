@@ -368,7 +368,7 @@ export class Stage {
     p.ribbons.update(s.worldTime.value, dt);
     p.shades.update(this.camera, dt);
     p.ghosts.update();
-    const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && (q.act === 'tackle' || q.act === 'whiff') && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && (!dived || raider?.act === 'struggle') && (!raid.still || raider?.act === 'struggle') && (raider?.act !== 'struggle' || raid.low < 0.3) && !p.effects.ink && this.director.staged !== 'hero';
+    const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && (q.act === 'tackle' || q.act === 'whiff') && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
     this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
     p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);

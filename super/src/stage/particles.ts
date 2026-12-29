@@ -22,6 +22,8 @@ export interface Look {
   behind: number;
 }
 
+/** Metres from the lens at which a mark that is drawn in front of the bodies stops coming nearer. */
+const CLOSEST = 1.7;
 const STRIDE = 28;
 /** Slots that a caller may adjust after `emit`, which returns the mark's place in `data`. */
 export const SLOT = { delay: 3, grow: 9, stretch: 10, gravity: 19, opacity: 25 } as const;
@@ -100,12 +102,13 @@ export class Particles {
             float below = -dot(viewMatrix[1].xyz, mv.xyz);
             if (below > 0.0) away = min(away, (cameraPosition.y - 0.02) / below);
           }
+          if (aLook.z < 0.0) away = max(away, min(1.0, ${CLOSEST.toFixed(1)} / max(0.1, -mv.z)));
           mv.xyz *= away;
           vAt = position.xy;
           vUv = (vec2(mod(aForm.x, 4.0), 3.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.494) / 4.0;
           vColor = vec4(aColor.rgb * aColor.a, aMode.w);
           vAge = vec4(k, aMode.y, aLook.x, aLook.y * (rests && aMode.z < 1.5 ? 0.6 : 1.0));
-          if (aMode.z < 1.5 && -mv.z < 1.6) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          if (aMode.z < 1.5 && -mv.z < ${(CLOSEST - 0.1).toFixed(1)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
