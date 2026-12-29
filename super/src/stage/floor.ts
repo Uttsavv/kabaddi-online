@@ -198,7 +198,7 @@ export class Floor {
     this.goal = damp(this.goal, live && !earned && !raid.crossedBaulk && depth > 0 ? 1 : 0, 6, dt);
     this.mark(KIND.line, attack * COURT.baulk, 0, 0, 0.2, inner, 0, this.goal * 0.6, team.main, 1.5);
     if (live && raid.owes) this.mark(KIND.line, 0, 0, 0, 0.3, COURT.halfWidth, 0, smooth(1.8, 0.3, depth), OUT, 1.8);
-    this.home = damp(this.home, live && earned ? 1 : 0, 5, dt);
+    this.home = damp(this.home, live && earned ? 1 : 0, live ? 5 : 16, dt);
     if (this.home > 0.02) {
       this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * 0.5, team.main, 1.5);
       if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.26, 2.2, this.home * 0.7 * loud, team.hot, 1.2);
