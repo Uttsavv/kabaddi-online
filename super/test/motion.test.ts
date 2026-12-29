@@ -206,6 +206,10 @@ test('real raids: whoever holds a man down lies on the mat himself', () => {
   for (const [tackle, list] of Object.entries(real.hung)) under(`${tackle} hips`, list, 0.5, 0.17);
 });
 
+test('real raids: nobody dives head down', () => {
+  for (const [act, list] of Object.entries(real.dived)) under(`${act} hips over head`, list, 1, 0.3);
+});
+
 test('real raids: linked men have hold of each other', () => {
   under('metres from hand to hand', real.hands.linked, 0.8, 0.16);
 });

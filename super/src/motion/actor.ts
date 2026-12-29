@@ -170,7 +170,7 @@ const COILS = 0.2;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
 const PITCHED = 0.3, DRIVES = 0.015;
 /** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
-const STOOPS = 1, DRIVEN = 0.3, ARCHES = 0.12;
+const STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -1375,10 +1375,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private slumped = 0;
   private dipped = 0;
 
-  /** A dive goes in at the waist: the captured leap flies at the height of a man's neck. */
+  private leveled = 0;
+
+  /** A dive goes in level and at the waist: the captured dives fly at the height of a man's neck or tip into a roll. */
   private flyLow(dt: number) {
-    const b = this.body, flying = this.act === 'tackle' && this.clip.take === FLAT_DIVE;
-    this.dipped += ((flying ? Math.max(0, b.p[1] - 0.52 * b.scale) : 0) - this.dipped) * damp(0.05, dt);
+    const b = this.body, dives = this.act === 'tackle' || this.act === 'whiff', pitch = b.pitch(this.theta), over = dives ? Math.max(0, pitch - LEVEL) : 0;
+    this.leveled = over > this.leveled ? over : this.leveled + (over - this.leveled) * damp(0.05, dt);
+    if (this.leveled > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.leveled); b.swing(J.hips, JOINTS, q0); }
+    const flying = this.act !== 'tackle' ? 0 : this.clip.take === FLAT_DIVE ? 1 : smooth(pitch, 1.1, LEVEL);
+    this.dipped += (flying * Math.max(0, b.p[1] - 0.52 * b.scale) - this.dipped) * damp(0.05, dt);
     if (this.dipped > 0.005) b.shift(0, JOINTS, 0, -this.dipped, 0);
   }
 

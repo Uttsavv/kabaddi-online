@@ -74,6 +74,7 @@ export class Audit {
   readonly piled: Table = {};
   /** Hips of the men holding him, once he is down. */
   readonly hung: Table = {};
+  readonly dived: Table = {};
   /** Metres between the wrists of men who have been linked for a while. */
   readonly hands: Table = {};
   /** The raider's team mates: head height over standing height, degrees the face is off him, and the largest share of those standing in one clip. */
@@ -127,6 +128,7 @@ export class Audit {
           const { g, p: at3 } = a.body, m = NECKED.has(p.act) ? p.act : 'others';
           qdiv(turned, 0, g, J.chest * 4, g, J.head * 4); qrot(way, 0, turned, 0, 0, 1, 0);
           const nod = Math.atan2(way[2], way[1]) * DEGREES, side = Math.abs(Math.asin(way[0])) * DEGREES;
+          if (p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') add(this.dived, p.act, w[1] - w[J.head * 3 + 1]);
           add(this.neck, `${m} forward`, nod); add(this.neck, `${m} back`, -nod); add(this.neck, `${m} side`, side);
           this.note(`neck ${m} side`, side, where);
           if (EASY.has(p.act) && p.actTime > 1.2 && Math.hypot(p.vx, p.vz) < 0.2) for (const e of [0, 1]) {
@@ -255,6 +257,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }
