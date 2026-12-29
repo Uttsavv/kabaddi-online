@@ -32,7 +32,9 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.4 }),
-  mark: look({ cell: CELL.needle, stretch: 2.2, bright: 3.8, heat: 0.9, fade: FADE.soft, real: 1, behind: -0.9, drag: 14 }),
+  blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.2, heat: 1 }),
+  star: look({ grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -0.9 }),
+  mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   dustA: look({ cell: CELL.dustA, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   dustB: look({ cell: CELL.dustB, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 4, gravity: 7, stretch: 3.4, bright: 4, heat: 0.7, fade: FADE.soft, real: 1 }),
@@ -76,6 +78,10 @@ const RAINS = 1.6;
 const NEAR_MISS = 2.2;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
+/** Seconds after the last strain in which getting home still tears a grip open. */
+const SNAPS = 0.6;
+/** Seconds the star of a grab has the picture to itself. */
+const CLEARS = 0.22;
 const GRIPPED = [JOINT.hips, JOINT.chest, JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
 const FEET = ['footL', 'footR'] as const;
 /** A hand further than this from the touch is not the one that made it. */
@@ -137,6 +143,13 @@ export class Effects {
     waveColors.value[this.turn]!.copy(c);
   }
 
+  /** A thick closed ring that breaks up as it runs out. */
+  private blast(x: number, z: number, c: THREE.Color, size: number, grow: number, life: number, delay = 0): void {
+    const o = this.p.emit(K.blast, c, x, 0.022, z, size, life, 0, 0, 0, this.r(0, 6.28), 0.4, 1.3), d = this.p.data;
+    d[o + SLOT.grow] = grow;
+    d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
+  }
+
   private ring(x: number, z: number, c: THREE.Color, size: number, grow: number, life: number, bright: number, delay = 0): void {
     const o = this.p.emit(K.ring, c, x, 0.02, z, size, life, 0, 0, 0, this.r(0, 6.28), 0.7, bright), d = this.p.data;
     d[o + SLOT.grow] = grow;
@@ -160,8 +173,8 @@ export class Effects {
   private strokes(c: Ramp, x: number, y: number, z: number, n: number, size: number, way: number, fan: number, life: number): void {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     for (let i = 0; i < n; i++) {
-      const a = way + (n > 1 ? i / (n - 1) - 0.5 : 0) * fan, s = Math.sin(a), u = Math.cos(a), k = size * (n % 2 && i === (n - 1) / 2 ? 1.35 : 1), d = k * 1.7;
-      this.p.emit(K.mark, i % 2 ? c.hot : c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * 0.5, life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
+      const a = way + (n > 1 ? i / (n - 1) - 0.5 : 0) * fan, s = Math.sin(a), u = Math.cos(a), k = size * (n % 2 && i === (n - 1) / 2 ? 1.35 : 1), d = k * 1.5;
+      this.p.emit(K.mark, c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * 0.26, life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
     }
   }
 
@@ -182,14 +195,9 @@ export class Effects {
     }
   }
 
-  /** A hard star at a contact, in front of the bodies and gone in a few frames: long points, uneven and never the same twice. */
-  private spikes(c: Ramp, x: number, y: number, z: number, n: number, size: number): void {
-    const turn = this.r(0, 6.283);
-    EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
-    for (let i = 0; i < n; i++) {
-      const a = turn + ((i + this.r(-0.25, 0.25)) / n) * 6.283, v = size * this.r(9, 17), s = Math.sin(a) * v, u = Math.cos(a) * v;
-      this.p.emit(K.flare, i % 2 ? c.main : c.hot, x, y, z, size * this.r(0.1, 0.17), 0.12, EYE.x * u + LIFT.x * s, EYE.y * u + LIFT.y * s, EYE.z * u + LIFT.z * s);
-    }
+  /** The one bold shape of a hit: full size in two pictures, held, then eaten from the middle until only the points fly on. */
+  private star(c: Ramp, x: number, y: number, z: number, size: number, life: number): void {
+    this.p.emit(K.star, c.main, x, y, z, size, life, 0, 0, 0, this.r(0, 6.283));
   }
 
   private crack(x: number, z: number, size: number, life: number, c: THREE.Color, bright: number): void {
@@ -231,7 +239,8 @@ export class Effects {
     this.reaching = null;
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
     this.dust(x, z, 12, 3, 0.36);
-    this.spikes(c, x, y, z, 7, 1.2);
+    this.star(c, x, y, z, 0.62, 0.26);
+    this.struckAt = this.shared.time.value;
     this.ring(x, z, c.main, 0.4, 3, 0.24, 1);
     this.p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
     this.light(c.hot, 0.5, x, y, z);
@@ -254,6 +263,9 @@ export class Effects {
 
   private pull = 0;
   private strainAt = 0;
+  private gripped: readonly [number, number, number, number] | null = null;
+  private grippedAt = -1;
+  private struckAt = -1;
 
   /** Each shove sends a ring out from under the raider in the colour of the side that gained, stronger the nearer the hold is to its end. */
   private heave(raid: RaidView, poses: readonly Pose[]): void {
@@ -261,14 +273,15 @@ export class Effects {
     this.pull = raid.struggle;
     if (!r || r.act !== 'struggle' || was <= 0) return;
     const near = Math.abs(raid.struggle - 0.5) * 2, shoved = Math.abs(gained) >= SHOVED, c = ramp((shoved ? gained > 0 : raid.struggle > 0.5) ? r.side : (1 - r.side) as Side), w = poses[raid.players.indexOf(r)]?.world, now = this.shared.time.value;
-    if (shoved || now > this.strainAt) {
+    if (now > this.struckAt + CLEARS && (shoved || now > this.strainAt)) {
       this.strainAt = now + 0.24 - 0.08 * near;
       let grip: ReturnType<Effects['held']> = null;
       for (let i = 0; i < raid.players.length; i++) {
         const on = raid.players[i]!.act === 'hold' ? this.held(poses[i]?.world, w) : null;
         if (on && (!grip || on[3] < grip[3])) grip = on;
       }
-      if (grip) this.strokes(c, grip[0], grip[1], grip[2], shoved ? 7 : 4, 0.15 + 0.1 * near, this.r(0, 6.283), shoved ? 5.4 : 3.6, 0.1);
+      if (grip) { this.gripped = grip; this.grippedAt = now; }
+      if (grip) this.strokes(c, grip[0], grip[1], grip[2], shoved ? 5 : 3, (shoved ? 0.24 : 0.16) + 0.1 * near, this.r(-0.5, 0.5), shoved ? 3.4 : 1.6, shoved ? 0.2 : 0.14);
     }
     if (!shoved) return;
     this.ring(r.x, r.z, c.main, 0.5, 3 + near, 0.26, 1);
@@ -300,7 +313,10 @@ export class Effects {
         this.dust(e.x, e.z, 3, 1.0, 0.2);
         break;
       case 'bite':
-        if (world) this.strokes(PHANTOM, world[JOINT.head]!, world[JOINT.head + 1]! + 0.1, world[JOINT.head + 2]!, 3, 0.27, 0, 1.5, 0.24);
+        {
+          const fooled = poses[P.findIndex((q) => q.id === e.target)]?.world;
+          if (fooled) this.strokes(PHANTOM, fooled[JOINT.head]!, fooled[JOINT.head + 1]! + 0.1, fooled[JOINT.head + 2]!, 3, 0.27, 0, 1.5, 0.3);
+        }
         break;
       case 'strike':
         this.dust(e.x, e.z, 3 + Math.round(4 * e.power), 1.6, 0.22, -ax * 1.4, -az * 1.4);
@@ -311,7 +327,7 @@ export class Effects {
         const j = TIP[e.limb], reached = world && Math.hypot(world[j]! - e.x, world[j + 2]! - e.z) < REACH;
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
-        this.spikes(c, x, y, z, 6, 0.75 + 0.35 * k);
+        this.star(c, x, y, z, 0.42 + 0.22 * k, 0.3);
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
@@ -424,7 +440,8 @@ export class Effects {
           this.inkSpan = 7 * FRAME;
           this.haze = 0;
           this.dust(q.x, q.z, 8, 5.5, 0.3, 0, 0, 0.2);
-          for (let i = 0; i < 2; i++) this.ring(q.x, q.z, ramp(e.side).main, 0.6, 4 + i * 1.5, 0.3, 1.2, 0.12 + i * 0.1);
+          this.blast(q.x, q.z, ramp(e.side).main, 0.9, 4.4, 0.5, 7 * FRAME);
+          this.ring(q.x, q.z, ramp(e.side).hot, 0.6, 7, 0.55, 1.1, 0.2);
           for (let i = 0; i < 46; i++) {
             const a = this.r(0, 6.283), d = this.r(0.6, 2.4);
             this.p.emit(K.ember, i % 3 ? ramp(e.side).main : ramp(e.side).hot, q.x + Math.cos(a) * d, this.r(0.02, 0.5), q.z + Math.sin(a) * d, this.r(0.014, 0.03), this.r(0.8, 1.7), Math.cos(a) * 0.4, this.r(0.5, 1.7), Math.sin(a) * 0.4, this.r(0, 6), this.r(-4, 4));
@@ -432,6 +449,14 @@ export class Effects {
           this.p.emit(K.halo, ramp(e.side).main, q.x, 0.3, q.z, 1.6, 0.9, 0, 0, 0, 0, 0, 0.8);
         }
         if (e.superTackle) this.rip = 0.8;
+        if (won && this.gripped && this.shared.time.value - this.grippedAt < SNAPS) {
+          const [x, y, z] = this.gripped, k = ramp(e.side);
+          this.star(k, x, y, z, 0.8, 0.34);
+          this.blast(x, z, k.main, 0.5, 5, 0.34);
+          this.light(k.hot, 0.6, x, y, z);
+          this.rip = Math.max(this.rip, 0.6);
+        }
+        this.gripped = null;
         if (won) this.lineRipple(0, P.find((q) => q.raider)?.z ?? 0, ramp(e.side).main, ramp(e.side).hot, 5);
         if (e.points > 0 || e.superTackle) {
           const team = ramp(e.side);

@@ -32,6 +32,13 @@ const DIVES = 1.05;
 const SPRAWLS = 1;
 /** Hips of a man lying on his front. */
 const LAID = 0.118;
+/** Seconds a hop takes; the least speed and the greatest height of a dive that he hops over. */
+const HOP = 0.44, SWEEPS = 2.2, SKIMMING = 0.95;
+const HOPS: ReadonlySet<string> = new Set(['move', 'ready', 'feint', 'dodge']);
+/** Dives that end on the mat however high they start. */
+const LOW_DIVES: ReadonlySet<string> = new Set(['ankle', 'dash']);
+/** Height of the ankles of a man who slides in on his belly. */
+const HEELS_UP = 0.21;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
 /** From the wrist to the line. */
 const SHORT = 0.27;
@@ -1167,6 +1174,40 @@ export class Actor {
     if (this.weight > 1e-4) b.shift(0, JOINTS, 0, -this.weight, 0);
   }
 
+  /** Seconds into a hop, or less than none while his feet are down. */
+  private hopT = -1;
+  /** Metres his feet are off the mat in a hop. */
+  hopping = 0;
+
+  /** Is this man about to slide through his legs? */
+  private undercut(p: PlayerView, q: PlayerView, o: Body) {
+    if (q.side === p.side || !(q.act === 'tackle' || q.act === 'whiff' && q.actTime < 0.3)) return false;
+    const h = J.head * 3, vx = q.vx - p.vx, vz = q.vz - p.vz, v = Math.hypot(vx, vz);
+    if (v < SWEEPS || !(q.act === 'tackle' && LOW_DIVES.has(q.tackle)) && Math.max(o.p[h + 1], o.p[J.chest * 3 + 1]) > SKIMMING * this.body.scale) return false;
+    const x = p.x - o.p[h], z = p.z - o.p[h + 2], along = (x * vx + z * vz) / v, aside = Math.abs(x * vz - z * vx) / v;
+    return aside < 0.42 && along > -0.3 && along < 0.25 + v * 0.07;
+  }
+
+  /** Jumps, knees up, over a man who dives at his legs and misses. */
+  private hop(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, free = HOPS.has(p.act);
+    if (p.raider && free && this.hopT < 0 && raid.phase === 'raid' && raid.players.some((q, i) => i < others.length && this.undercut(p, q, others[i].body))) this.hopT = 0;
+    if (this.hopT < 0) { this.hopping = 0; return; }
+    this.hopT += dt;
+    const u = this.hopT / HOP;
+    const high = u < 1 ? 4 * u * (1 - u) * (free ? 1 : 0) : 0;
+    this.hopping += (high * 0.4 * b.scale - this.hopping) * damp(free ? 0.012 : 0.04, dt);
+    if (u >= 1 && this.hopping < 0.01) { this.hopT = -1; this.hopping = 0; return; }
+    const tuck = this.hopping * 0.55, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    for (let e = 0; e < 2; e++) {
+      const t = J.thighL + e * 4, f = (t + 2) * 3;
+      const k = f + 3, x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
+      b.limb(t, b.p[f], b.p[f + 1] + tuck, b.p[f + 2], fx, 0.3, fz, 0.2);
+      b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+    }
+    b.shift(0, JOINTS, 0, this.hopping, 0);
+  }
+
   private hover = 0;
   /** Metres both feet of a held man would be off the mat. */
   private dangling = 0;
@@ -1295,7 +1336,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.feet(p, dt, jumped, grounded);
     this.standOff(mark && !this.strikeFoot ? others[this.strikeOn] : undefined, dt);
     this.reach(raid, p, others, dt);
-    if (holding) { this.clinch(raid, others, dt); this.crowd(raid, others); this.slump(dt); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
+    if (holding) { this.slump(dt); this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
@@ -1327,6 +1368,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const hung = act === 'struggle' ? Math.max(0, Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe - SKIMS) * (1 - smooth(this.low, 0.1, 0.4)) : 0;
     this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);
+    this.hop(raid, p, others, dt);
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);
@@ -2235,9 +2277,14 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
+  /** How far a holder should be stretched out on the mat: with the raider, or at once if he dived at an ankle. */
+  private laid(from: number, to: number) {
+    return Math.max(smooth(this.low, from, to), this.role === 'ankle' ? this.holdWeight[0] : 0);
+  }
+
   /** Once they are down his hips and legs lie on the mat, whatever height his arms hold on at. */
   private slump(dt: number) {
-    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * smooth(this.low, 0.35, 0.85);
+    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * this.laid(0.35, 0.85);
     this.slumped += (over - this.slumped) * damp(0.05, dt);
     if (this.slumped < 0.005) return;
     const fx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2 - b.p[0], fy = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2 - b.p[1], fz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2 - b.p[2];
@@ -2260,10 +2307,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private legsLie() {
-    const b = this.body, w = smooth(this.low, 0.5, 1);
+    const b = this.body, w = this.laid(0.5, 1), rest = lerp(HEELS_UP, 0.09, smooth(this.low, 0.2, 0.6)) * b.scale;
     for (const [t, end] of LEGS) {
-      const h = t * 3, f = (t + 2) * 3, drop = Math.max(0, b.p[f + 1] - 0.09 * b.scale) * w;
-      if (drop < 0.005) continue;
+      const h = t * 3, f = (t + 2) * 3, off = b.p[f + 1] - rest, drop = (this.role === 'ankle' ? off : Math.max(0, off)) * w;
+      if (Math.abs(drop) < 0.005) continue;
       const x = b.p[f] - b.p[h], y = b.p[f + 1] - b.p[h + 1], z = b.p[f + 2] - b.p[h + 2];
       qbetween(q0, 0, x, y, z, x, y - drop, z);
       b.swing(t, end, q0);
@@ -2301,10 +2348,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qexp(q0, 0, v0[0] * f, v0[1] * f, v0[2] * f);
       b.swing(J.spine1, J.thighL, q0);
     }
-    const reach = b.arm * (prone ? 0.72 : 0.38);
+    const reach = b.arm * (prone ? 0.6 : 0.38);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.55 : 0.4;
+    const lim = prone ? 0.75 : 0.4;
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }

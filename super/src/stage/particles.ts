@@ -6,7 +6,7 @@ export const CELL = {
   flame: 8, ring: 9, crack: 10, skid: 11, glow: 12, arc: 13, ember: 14, ripple: 15,
 } as const;
 export const FACE = { camera: 0, velocity: 1, ground: 2, upright: 3 } as const;
-export const FADE = { erode: 0, soft: 1, reveal: 2, line: 3 } as const;
+export const FADE = { erode: 0, soft: 1, reveal: 2, line: 3, star: 4, stroke: 5 } as const;
 
 /** How a kind of mark looks. Made once and reused, so a burst allocates nothing. */
 export interface Look {
@@ -59,8 +59,9 @@ export class Particles {
       vertexShader: /* glsl */ `
         attribute vec4 aPos, aVel, aSize, aColor, aForm, aMode, aLook;
         uniform float uTime, uWorld;
-        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge;
+        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed;
         void main() {
+          vSeed = fract(aForm.y * 7.13);
           float t = mix(uWorld, uTime, aMode.x) - aPos.w;
           float k = t / aVel.w;
           if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -109,14 +110,25 @@ export class Particles {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tFx;
-        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge;
+        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed;
+        float jag(float i) { return fract(sin(i * 12.9898 + vSeed * 78.233) * 43758.5453); }
         void main() {
           vec3 t = texture2D(tFx, vUv).rgb;
           float k = vAge.x, a = t.r;
           if (vAge.y < 0.5) { float th = k * k * 1.12 - 0.06; a *= smoothstep(th - 0.05, th + 0.09, t.g) * (1.0 - pow(k, 6.0)); }
           else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
-          else if (vAge.y > 2.5) {
-            float way = atan(vAt.y, vAt.x), wide = 0.075 * (1.0 - k) * smoothstep(-0.35, 0.75, sin(way * 2.0) * 0.6 + sin(way * 5.0 + 1.7) * 0.5);
+          else if (vAge.y > 4.5) {
+            float along = vAt.x * 0.5 + 0.5, wide = 0.9 * pow(along, 0.8) * sqrt(max(0.0, 1.0 - along)) * 1.6 * (1.0 - k * k);
+            float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
+            a = smoothstep(soft, -soft, off) * step(k * k, along); t.b = smoothstep(0.0, -0.3, off + 0.14);
+          } else if (vAge.y > 3.5) {
+            float r = length(vAt), way = (atan(vAt.y, vAt.x) / 6.2832 + 0.5) * 9.0, i = floor(way), f = abs(fract(way) - 0.35 - 0.3 * jag(i + 40.0));
+            float tip = 0.55 + 0.45 * jag(i), born = min(1.0, k * 9.0 + 0.45), gone = smoothstep(0.28, 1.0, k);
+            float edge = mix(tip, 0.24, pow(min(1.0, f * 2.1), 0.55)) * born, soft = fwidth(vAt.x) * 1.5 + 1e-4;
+            a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
+            t.b = smoothstep(edge * 0.86, edge * 0.55, r);
+          } else if (vAge.y > 2.5) {
+            float way = atan(vAt.y, vAt.x), wide = (0.075 + 0.12 * vAge.z) * (1.0 - k) * smoothstep(-0.35, 0.75, sin(way * 2.0) * 0.6 + sin(way * 5.0 + 1.7) * 0.5 + vAge.z * (1.0 - k) * 2.0);
             float off = abs(length(vAt) - 0.92) - wide, soft = fwidth(off) + 1e-4;
             a = wide < 0.004 ? 0.0 : smoothstep(soft, -soft, off); t.b = 0.0;
           }
