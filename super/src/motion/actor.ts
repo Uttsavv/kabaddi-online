@@ -37,13 +37,11 @@ const LAID = 0.118;
 /** Seconds a hop takes; the least speed and the greatest height of a dive that he hops over. */
 const HOP = 0.44, SWEEPS = 2.2, SKIMMING = 0.95;
 const HOPS: ReadonlySet<string> = new Set(['move', 'ready', 'feint', 'dodge']);
-/** Dives that end on the mat however high they start. */
-const LOW_DIVES: ReadonlySet<string> = new Set(['ankle', 'dash']);
 /** Height of the ankles of a man who slides in on his belly. */
 const HEELS_UP = 0.21;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
 /** From the wrist to the line. */
-const SHORT = 0.27;
+const SHORT = 0.285;
 /** Rolling clear of the heap, before he lies still. */
 const settling = (p: PlayerView): boolean => p.act === 'down' && p.actTime < 0.4;
 const HELD: ReadonlySet<Act> = new Set(['hold', 'struggle', 'pinned', 'blown', 'down', 'rise']);
@@ -1218,11 +1216,11 @@ export class Actor {
   /** Metres his feet are off the mat in a hop. */
   hopping = 0;
 
-  /** Is this man about to slide through his legs? */
+  /** Has this man missed, and is he about to slide through his legs? */
   private undercut(p: PlayerView, q: PlayerView, o: Body) {
-    if (q.side === p.side || !(q.act === 'tackle' || q.act === 'whiff' && q.actTime < 0.3)) return false;
+    if (q.side === p.side || !(q.act === 'whiff' && q.actTime < 0.3)) return false;
     const h = J.head * 3, vx = q.vx - p.vx, vz = q.vz - p.vz, v = Math.hypot(vx, vz);
-    if (v < SWEEPS || !(q.act === 'tackle' && LOW_DIVES.has(q.tackle)) && Math.max(o.p[h + 1], o.p[J.chest * 3 + 1]) > SKIMMING * this.body.scale) return false;
+    if (v < SWEEPS || Math.max(o.p[h + 1], o.p[J.chest * 3 + 1]) > SKIMMING * this.body.scale) return false;
     const x = p.x - o.p[h], z = p.z - o.p[h + 2], along = (x * vx + z * vz) / v, aside = Math.abs(x * vz - z * vx) / v;
     return aside < 0.42 && along > -0.3 && along < 0.25 + v * 0.07;
   }
@@ -1713,7 +1711,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** Until he is home his fingertips stay a hand's breadth short of the line, however far he stretches. */
   private stopShort(raid: RaidView, p: PlayerView, dt: number) {
     const caught = p.act === 'struggle' || p.act === 'pinned';
-    this.shy += ((caught ? 1 : 0) - this.shy) * damp(caught ? 0.03 : 0.08, dt);
+    this.shy += ((caught ? 1 : 0) - this.shy) * damp(caught ? 0.015 : 0.08, dt);
     if (this.shy < 0.02) return;
     const b = this.body, side = raid.raidingSide === 0 ? 1 : -1, room = SHORT * b.scale;
     for (const a of [J.upperArmL, J.upperArmR]) {
@@ -1999,7 +1997,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const hop = barred[e] ? Math.min(0.07, Math.hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? Math.hypot(vx, vz) / dt : 0;
       const bears = p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
-      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, bears ? 0.02 : clamp(pace * 0.02, 0.045, 0.1)) : 0;
+      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, lerp(0.02, clamp(pace * 0.02, 0.045, 0.1), !bears ? 1 : p.act === 'struggle' && this.planted(e) === 0 ? smooth(pace, 1.5, 3) : 0)) : 0;
       this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? (p.act === 'move' || p.act === 'tackle' || p.act === 'windup' ? 0.005 : 0.012) : 0.03, dt);
       const wanted = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) - y;
       this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);
