@@ -94,14 +94,16 @@ export class Shades {
           float hot = smoothstep(0.40, 0.95, f * (0.45 + 0.85 * st2));
           float band = smoothstep(0.02, 0.09, lick) * 0.35;
           float cel = smoothstep(0.46, 0.54, lick) * 0.55 + smoothstep(0.52, 0.62, f * (0.45 + 0.85 * tongue)) * 0.7;
-          vec3 c = deep * (band + lick * 0.45) + mainc * cel * 0.75 + mix(mainc, vec3(1.0, 0.95, 0.85), 0.45) * hot * hot * 0.6;
+          float core = smoothstep(0.60, 0.66, f * (0.55 + 0.75 * tongue));
+          vec3 c = deep * (band + lick * 0.45) + mainc * cel * 0.95 + mix(mainc, vec3(1.0, 0.95, 0.8), 0.6) * (hot * hot * 0.5 + core * 0.7);
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(uTime * 14.0) * 0.37, uTime * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
           float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + 0.34, p.y + 0.10 * n1);
           c *= power * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
-          gl_FragColor = vec4(c, clamp(lick * 0.42 * power, 0.0, 0.5) * ground);
+          c *= 1.0 + 0.8 * step(mainc.b, mainc.r);
+          gl_FragColor = vec4(c, clamp((lick * 0.8 + cel * 0.5) * power * 2.2, 0.0, 0.92) * ground);
         }`,
     }));
     this.mesh.frustumCulled = false;

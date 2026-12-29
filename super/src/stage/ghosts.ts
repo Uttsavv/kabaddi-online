@@ -58,7 +58,6 @@ export class Ghosts {
     uniforms.uBones = uniform(bones);
     const mesh = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({
       ...OVERLAY,
-      blendEquation: THREE.MaxEquation,
       uniforms,
       vertexShader: from.vertex,
       fragmentShader: /* glsl */ `
@@ -68,7 +67,7 @@ export class Ghosts {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float keep = (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.10, age) * uGhost.y, line = smoothstep(0.55, 1.0, edge);
           if (keep < 0.01) discard;
-          gl_FragColor = vec4((uMain * (0.6 + 0.9 * line * line) + uDeep * 0.2) * keep, 0.0);
+          gl_FragColor = vec4((uMain * (0.35 + 1.5 * line * line) + uDeep * 0.35) * keep, min(0.95, 1.3 * keep));
         }`,
     }));
     mesh.frustumCulled = false;

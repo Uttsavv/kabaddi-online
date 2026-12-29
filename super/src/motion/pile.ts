@@ -58,7 +58,7 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     if (short > 0) { const s = (d >= 0 ? 1 : -1) * short * 0.5; want[i] -= s; want[j] += s; }
   }
   for (let i = 0; i < n; i++) {
-    const goes = (raid.low > 0.1 ? 5 : lerp(5, 1.8, smooth(raid.players[men[i].index].actTime, 0.25, 0.5))) * dt;
+    const goes = (raid.low > 0.1 && raid.low < 0.9 ? 5 : lerp(5, raid.low > 0.1 ? 0.8 : 1.8, smooth(raid.players[men[i].index].actTime, 0.25, 0.5))) * dt;
     men[i].ring += clamp(wrap(want[i] - men[i].ring) * damp(0.07, dt), -goes, goes);
   }
 }
