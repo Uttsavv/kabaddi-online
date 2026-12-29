@@ -74,13 +74,13 @@ export class Steps {
   /** `land` gives the spot foot `e` will be wanted on after so many seconds. */
   update(asks: readonly [Ask, Ask], hips: Going, speed: number, slows: number, dt: number, land: (e: number, seconds: number, out: { x: number; z: number }) => void): void {
     this.braking(hips, speed, slows);
-    const far = asks.map((a, e) => Math.hypot(a.x - this.at[e * 3], a.z - this.at[e * 3 + 2])), most = SLACK + GIVES * speed;
+    const far = asks.map((a, e) => Math.hypot(a.x - this.at[e * 3], a.z - this.at[e * 3 + 2])), most = (SLACK + GIVES * speed) * (1 + 3 * this.calm);
     for (const e of far[0] > far[1] ? [0, 1] : [1, 0]) {
       const a = asks[e], other = 1 - e;
       if (this.done[e] < 1) continue;
       this.stood[e] += dt;
       if (this.stood[e] < 0 && a.taut < 1.12 || this.brake === other) continue;
-      const due = (a.air && far[e] > 0.05 && this.stood[e] > 0.07) || far[e] > most || a.taut > 1.03;
+      const due = (a.air && far[e] > 0.05 + 0.3 * this.calm && this.stood[e] > 0.07) || far[e] > most || a.taut > 1.03;
       const waits = this.done[other] === 1 && this.stood[other] > this.stood[e] && (asks[other].taut > 1 && asks[other].taut > a.taut || speed > 0.4 && this.stood[e] < 0.2 && far[e] < most * 1.8 && a.taut < 1.03);
       if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)))) continue;
       const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5));
@@ -108,6 +108,8 @@ export class Steps {
       if (to === 1) { this.stood[e] = this.brake === e ? -BEARS : 0; if (this.brake === e) { this.brake = -1; this.stood[1 - e] = Math.min(this.stood[1 - e], -FOLLOWS); } this.rest[e] = 0; this.at[o + 1] = 0; }
     }
   }
+  /** 1 for a man bearing down on something with his hands: he keeps his feet until he has to move them. */
+  calm = 0;
   private readonly clear = [0, 0];
 }
 
