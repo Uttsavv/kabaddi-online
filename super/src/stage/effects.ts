@@ -93,6 +93,8 @@ const CLOUDY = 9, SETTLES = 1.6;
 const RAINS = 1.6;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2;
+/** Seconds the picture rushes after a dive goes past him. */
+const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
 const STAR = 0.24;
 /** The least one shove moves the hold. */
@@ -209,6 +211,10 @@ export class Effects {
 
   /** Puffs raised lately: the more there are, the thinner each new one is, so a pile of men never sinks into fog. */
   private haze = 0;
+  private eluded = 0;
+
+  /** A diver has just gone past him. */
+  get slipped(): boolean { return this.shared.time.value < this.eluded; }
 
   /** Short bold strokes standing out from a point as in a comic, fanned round `way` (radians from straight up). */
   private strokes(c: Ramp, x: number, y: number, z: number, n: number, size: number, way: number, fan: number, life: number, rough = 0): void {
@@ -224,7 +230,7 @@ export class Effects {
     const l = TIP.handL, r = TIP.handR;
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
-    this.strokes({ ...c, main: WHITE }, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 4, 0.22, way, 1.1, 0.2, 0.5);
+    this.strokes({ ...c, main: WHITE }, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 7, 0.36, way, 1.5, 0.22, 0.5);
   }
 
   /** A swipe through empty air: the wind of it flies on past the hand. */
@@ -493,10 +499,13 @@ export class Effects {
       case 'tackleMiss':
         this.puffs(e.x, e.z, 7, 1.8, 0.28, 0, ax * 3, az * 3);
         if (actor) this.tracks[at & 15]!.slides = true;
-        this.rip = Math.max(this.rip, 0.35);
+        this.rip = Math.max(this.rip, 0.6);
         for (const [i, q] of P.entries()) if (q.raider && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
           this.light(ramp(q.side).hot, 0.45, q.x, 0.9, q.z);
-          this.ghosts.spawn(i, ramp(q.side), 0.26, 0.7, true);
+          this.ghosts.spawn(i, ramp(q.side), 0.46, 1, true);
+          this.eluded = this.shared.time.value + ELUDES;
+          this.wave(q.x, q.z, ramp(q.side).main, 0.8);
+          this.flash = Math.max(this.flash, 0.2);
           if (world && q.act !== 'struggle') this.snap(c, world, ax, az);
         }
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
@@ -740,6 +749,7 @@ export class Effects {
       this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.32, 0.7, p.vx * 0.5, 0, p.vz * 0.5, Math.atan2(p.vz, p.vx));
       this.dust(x, z, 9, 2.8, 0.32, p.vx * 0.5, p.vz * 0.5, 0.26);
       this.puffs(x, z, 12, 4.6, 0.46, 0.02, p.vx * 0.3, p.vz * 0.3);
+      for (const s of [-1, 1]) this.puffs(x - p.vz / (speed || 1) * 0.35 * s, z + p.vx / (speed || 1) * 0.35 * s, 7, 1.2, 0.5, 0.05, p.vx * 0.5 - p.vz * 0.35 * s, p.vz * 0.5 + p.vx * 0.35 * s);
       this.crack(x, z, 1.1, 0.8, ramp(p.side).main, 1.5);
       this.ring(x, z, WHITE, 0.3, 2.4, 0.22, 0.9);
       this.light(ramp(p.side).hot, 0.4, x, 0.3, z);
