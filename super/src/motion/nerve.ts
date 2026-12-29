@@ -14,6 +14,8 @@ const SETTLING: ReadonlySet<string> = new Set(['strike', 'whiff', 'awaken', 'dod
 const LOADS = 0.75;
 /** Metres a second a blow gives the hips for each point of its power, and the half life of getting them back. */
 const ROCKS = 0.35, RECOVERS = 0.09;
+/** The lowest a feint takes the hips, in metres for a man of 1.8 m: his knees stay off the mat. */
+const KNEELS = 0.62;
 /** Seconds a touched man stays thrown open. */
 const REELS = 0.17;
 
@@ -145,7 +147,7 @@ export class Nerve {
     } else this.heel.fill(0);
     if (this.show > 0.02) {
       const m = this.hand === 0 ? 1 : -1, k = this.show;
-      b.shift(0, JOINTS, (fx * 0.2 + sx * m * 0.34) * k, -0.2 * k, (fz * 0.2 + sz * m * 0.34) * k);
+      b.shift(0, JOINTS, (fx * 0.2 + sx * m * 0.34) * k, -clamp(b.p[1] - KNEELS * b.scale, 0, 0.2) * k, (fz * 0.2 + sz * m * 0.34) * k);
       qaxis(q, 0, sx, 0, sz, 0.12 * k);
       b.swing(J.spine1, J.thighL, q);
       qaxis(q, 0, 0, 1, 0, -m * 0.8 * k);

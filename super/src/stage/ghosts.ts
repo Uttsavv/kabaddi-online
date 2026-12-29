@@ -67,9 +67,9 @@ export class Ghosts {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float keep = (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.10, age) * uGhost.y, line = smoothstep(0.55, 1.0, edge);
           if (keep < 0.01) discard;
-          float cut = smoothstep(0.35, 0.65, abs(fract(vW.y * 7.0 + vW.x * 2.0 + uGhost.z) - 0.5) * 2.0 + 0.55 - age), shell = max(0.18 * cut, line);
-          vec3 c = mix(uMain * 1.2 + uDeep * 0.3, vec3(1.0, 0.98, 0.95) * 1.6, line * line * line * 0.7);
-          gl_FragColor = vec4(c * shell, 0.85 * shell) * min(1.0, 1.3 * keep) * mix(cut, 1.0, 0.35);
+          float shell = 0.6 + 0.4 * line;
+          vec3 c = mix(uMain * 1.15 + uDeep * 0.3, vec3(1.0, 0.98, 0.95) * 1.5, line * line * line * 0.6);
+          gl_FragColor = vec4(c * shell, 0.9 * shell) * min(1.0, 1.3 * keep);
         }`,
     }));
     mesh.frustumCulled = false;
