@@ -70,6 +70,8 @@ const UNDER = 0.85;
 const BEATEN = 0.45;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.7;
+/** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
+const BENT = 0.75, STRAINS = 0.35;
 /** Acts in which a man gives way to a body he runs into. */
 const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'watch', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
 /** Metres a second he gives for each metre of overlap. */
@@ -1632,6 +1634,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const low = grabber >= 0 && raid.players[grabber].tackle === 'ankle';
     this.legged += ((low ? 1 - smooth(this.low, 0.2, 0.6) : 0) - this.legged) * damp(0.08, dt);
     const home = raid.raidingSide === 0 ? 1 : -1;
+    const bowed = b.pitch(this.theta), strain = clamp(BENT - bowed, 0, STRAINS) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.clock * TUGS));
+    if (strain > 0.01) { qaxis(q0, 0, lx, 0, lz, strain); b.swing(J.spine1, J.thighL, q0); }
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, push = this.pushWeight;
       push[e] += ((grabber < 0 || low ? 0 : e === this.pushSide ? 1 : 0.6) - push[e]) * damp(0.09, dt);

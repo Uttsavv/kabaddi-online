@@ -135,8 +135,8 @@ export class Nerve {
     } else this.heel.fill(0);
     if (this.show > 0.02) {
       const m = this.hand === 0 ? 1 : -1, k = this.show;
-      b.shift(0, JOINTS, (fx * 0.17 + sx * m * 0.17) * k, -0.1 * k, (fz * 0.17 + sz * m * 0.17) * k);
-      qaxis(q, 0, sx, 0, sz, 0.36 * k);
+      b.shift(0, JOINTS, (fx * 0.22 + sx * m * 0.22) * k, -0.15 * k, (fz * 0.22 + sz * m * 0.22) * k);
+      qaxis(q, 0, sx, 0, sz, 0.29 * k);
       b.swing(J.spine1, J.thighL, q);
       qaxis(q, 0, 0, 1, 0, -m * 0.8 * k);
       b.swing(J.spine2, J.thighL, q);

@@ -300,7 +300,7 @@ export class Effects {
         this.dust(e.x, e.z, 3, 1.0, 0.2);
         break;
       case 'bite':
-        if (world) this.strokes(PHANTOM, world[JOINT.head]!, world[JOINT.head + 1]! + 0.12, world[JOINT.head + 2]!, 3, 0.2, 0, 1.3, 0.3);
+        if (world) this.strokes(PHANTOM, world[JOINT.head]!, world[JOINT.head + 1]! + 0.1, world[JOINT.head + 2]!, 3, 0.27, 0, 1.5, 0.24);
         break;
       case 'strike':
         this.dust(e.x, e.z, 3 + Math.round(4 * e.power), 1.6, 0.22, -ax * 1.4, -az * 1.4);
