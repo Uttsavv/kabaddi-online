@@ -328,6 +328,31 @@ test('the cut to a hold keeps men on their side of the picture and turns no furt
   assert.ok(turns.length > 120 && swaps <= turns.length * 0.04 && wide < 75, `${swaps} swaps and ${wide.toFixed(0)} degrees in ${turns.length} cuts`);
 });
 
+test('nobody blinks out of a staged shot, least of all the men in the pile', async () => {
+  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
+  const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
+  let shots = 0, gone = 0, raiders = 0;
+  for (let seed = 300; seed < 330; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: 'first', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), d = new kit.Director(), v = raid.view;
+    let phase = '', staged: string | null = null;
+    const was = v.players.map(() => 0);
+    while (v.phase !== 'over') {
+      raid.step(rest);
+      if (v.phase === 'intro' && phase !== 'intro') d.reset();
+      phase = v.phase;
+      d.update(v, raid.events, DT);
+      if (d.staged && d.staged !== staged) shots++;
+      staged = d.staged;
+      v.players.forEach((p, i) => {
+        if (d.staged && !d.cut && p.onMat && was[i]! < 0.5 && d.veil[i]! >= 0.5) { gone++; if (p.raider && p.act === 'pinned') raiders++; }
+        was[i] = d.veil[i]!;
+      });
+    }
+    raid.dispose();
+  }
+  assert.ok(shots > 100 && gone < shots * 0.3 && raiders === 0, `${gone} men, ${raiders} of them raiders, in ${shots} shots`);
+});
+
 test('a dive that misses close by and the pile after a catch stay in the picture', async () => {
   const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
   const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
