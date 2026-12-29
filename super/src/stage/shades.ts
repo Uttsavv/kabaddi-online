@@ -4,6 +4,8 @@ import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './
 
 /** How far a fire that changes sides leaps above its height. */
 const LEAPS_UP = 1.5;
+/** How far the old fire flares while the new one climbs over it. */
+const HOLDS_UP = 0.9;
 /** Seconds the fire of the other side takes to burn up over the old one. */
 const TAKES = 0.17;
 /** Pictures a second the fire is drawn at, as on paper. */
@@ -130,7 +132,7 @@ export class Shades {
       s.owner = owner; s.power = s.surge = s.taken = 0; s.ramp = s.next = null; s.seed = owner * 0.31 + 0.13;
     }
     s.life = 1; s.want = want; s.bolt = bolt;
-    if (!s.ramp) s.ramp = ramp; else if (want > 0.01 && !s.next && ramp !== s.ramp) { s.next = ramp; s.taken = 0; }
+    if (!s.ramp) s.ramp = ramp; else if (want > 0.01 && !s.next && ramp !== s.ramp) { s.next = ramp; s.taken = 0; s.surge = Math.max(s.surge, HOLDS_UP); }
     s.world.set(world);
   }
 

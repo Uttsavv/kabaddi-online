@@ -289,6 +289,10 @@ const RIBS = 0.16;
 const CLEAR = 0.04;
 /** Metres a held man's lower foot may skim over the mat. */
 const SKIMS = 0.025;
+/** Metres a holder is dragged off a foot before he steps after it. */
+const TRAILS_BY = 0.17;
+/** Seconds of that step. */
+const TREADS = 0.14;
 /** Metres from the mat to the bone of a knee that lies on it. */
 const KNEELS = 0.062;
 
@@ -1346,9 +1350,37 @@ export class Actor {
   /** Metres both feet of a held man would be off the mat. */
   private dangling = 0;
 
+  /** For each foot of a man who stands while he holds on: metres it is let down, whether it bears him, where, how far it is held back there, and seconds left of a step. */
+  private readonly lowers = new Float64Array(2);
+  private readonly stood = new Uint8Array(2);
+  private readonly stoodAt = new Float64Array(4);
+  private readonly gives = new Float64Array(4);
+  private readonly airs = new Float64Array(2);
+
   /** The solve of a tackle can leave the tackler hanging off the man he holds, so he drops until a knee or foot is all but on the mat. */
   private alight(holding: boolean, dt: number, jumped: boolean) {
     const b = this.body;
+    if (holding && dt > 0) dt = Math.max(dt, this.real * CLAMPS);
+    const stands = this.act === 'down' || this.act === 'hold' && this.role !== 'ankle' ? (1 - smooth(this.low, 0.1, 0.4)) * smooth(b.p[1] / b.scale, 0.38, 0.55) : 0, soon = jumped ? 1 : damp(0.035, dt);
+    for (let e = 0; e < 2; e++) {
+      const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, o = e * 2, { stood, gives, lowers, airs } = this;
+      if (airs[e] > 0) airs[e] -= dt;
+      const step = airs[e] > 0 ? 1 - airs[e] / TREADS : 1, up = stands * clamp(b.p[k + 1] - b.toe, 0, 0.24);
+      lowers[e] += (up - lowers[e]) * soon;
+      const gap = Math.max(0, b.p[k + 1] - b.toe), down = stood[e] ? gap * stands : Math.min(lowers[e], gap) * (1 - Math.sin(Math.PI * step));
+      if (stands < 0.5 || jumped) stood[e] = 0;
+      else if (!stood[e] && airs[e] < TREADS * 0.35 && gap - down < 0.03) { stood[e] = 1; this.stoodAt[o] = b.p[k] + gives[o]; this.stoodAt[o + 1] = b.p[k + 2] + gives[o + 1]; }
+      const dx = this.stoodAt[o] - b.p[k], dz = this.stoodAt[o + 1] - b.p[k + 2];
+      if (stood[e]) {
+        gives[o] = dx; gives[o + 1] = dz;
+        if (Math.hypot(dx, dz) > TRAILS_BY) { stood[e] = 0; airs[e] = TREADS; }
+      } else { const k = airs[e] > 0 ? Math.min(1, dt / airs[e]) * smooth(step, 0, 0.4) : soon; gives[o] -= gives[o] * k; gives[o + 1] -= gives[o + 1] * k; }
+      if (down < 0.004 && Math.hypot(gives[o], gives[o + 1]) < 0.004) continue;
+      const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2], tx = b.p[f] + gives[o], tz = b.p[f + 2] + gives[o + 1];
+      b.limb(t, tx, b.p[f + 1] - down, tz, Math.sin(this.facing), 0.15, Math.cos(this.facing), 0, 0.985);
+      if (stood[e] && Math.hypot(b.p[f] - tx, b.p[f + 2] - tz) > 0.004) { stood[e] = 0; airs[e] = TREADS; }
+      b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+    }
     let low = holding ? Infinity : CLEAR;
     if (holding) for (let j = 0; j < JOINTS; j++) low = Math.min(low, b.p[j * 3 + 1] - (j === J.toeL || j === J.toeR ? b.toe : j === J.footL || j === J.footR ? b.ankle : j < J.clavL ? 0.14 * b.scale : KNEE * b.scale));
     const spare = Math.max(0, low - CLEAR);
@@ -1512,7 +1544,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
-    this.alight(holding || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
+    this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     if (holding) this.dig(smooth(p.actTime, 0, 0.1));
     const hung = act === 'struggle' ? Math.max(0, Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe - SKIMS) * (1 - smooth(this.low, 0.1, 0.4)) : 0;
     this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
@@ -2232,7 +2264,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const b = this.body;
     for (let e = 0; e < 2; e++) {
       const t = J.thighL + e * 4, k = J.toeL + e * 4, f = J.footL + e * 4, dx = (this.foot[e * 3] - b.p[k * 3]) * w, dz = (this.foot[e * 3 + 2] - b.p[k * 3 + 2]) * w;
-      if (!this.locked[e] || this.strained[e] || Math.hypot(dx, dz) > 0.04) continue;
+      if (!this.locked[e] || this.stood[e] || this.strained[e] || Math.hypot(dx, dz) > 0.04) continue;
       const x = b.p[k * 3] - b.p[f * 3], y = b.p[k * 3 + 1] - b.p[f * 3 + 1], z = b.p[k * 3 + 2] - b.p[f * 3 + 2];
       b.limb(t, b.p[f * 3] + dx, b.p[f * 3 + 1], b.p[f * 3 + 2] + dz, Math.sin(this.facing), 0.15, Math.cos(this.facing), 0);
       b.p[k * 3] = b.p[f * 3] + x; b.p[k * 3 + 1] = b.p[f * 3 + 1] + y; b.p[k * 3 + 2] = b.p[f * 3 + 2] + z;
