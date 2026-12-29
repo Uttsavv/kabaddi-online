@@ -367,7 +367,8 @@ impl Sim {
             }
             let closing = w.p[ri].vel.dot((w.p[i].pos - w.p[ri].pos).norm_or(V2::ZERO));
             let reaching = w.p[ri].act == Act::Strike;
-            if push_apart(&mut w.p, ri, i, 0.35, T.body * 2.0) && closing > 1.5 {
+            let leaning = reaching || matches!(w.p[ri].act, Act::Feint | Act::Dodge | Act::Leap) || matches!(w.p[i].act, Act::Windup | Act::Tackle | Act::Whiff);
+            if push_apart(&mut w.p, ri, i, 0.35, T.body * 2.0 + if leaning { T.lean_in } else { 0.0 }) && closing > 1.5 {
                 match w.p[i].act {
                     Act::Windup if !reaching && w.p[i].act_t > 0.2 && !w.immune(w.p[i].tackle) => caught = Some(i),
                     Act::Tackle | Act::Windup => {}
