@@ -38,6 +38,7 @@ const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
   puff: look({ cell: CELL.dustA, grow: 2.8, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.6 }),
+  blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   star: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
@@ -62,8 +63,12 @@ const K = {
 interface Track {
   id: number;
   act: string;
+  /** Until when his feet draw the way he cut. */
+  cutsTill: number;
   /** He is down on the mat, or not yet. */
   fell: boolean;
+  /** The hold is going against him. */
+  beaten: boolean;
   /** He missed and is on his way down. */
   slides: boolean;
   /** His hand or foot is on its way and has touched no one. */
@@ -96,6 +101,10 @@ const SHOVED = 0.02;
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.2;
+/** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
+const SWAYS = 0.03, CATCHES = 0.12;
+/** Seconds in which his feet draw the way he cut. */
+const CARVES = 0.2;
 /** Change of pace, in metres a second, that makes a shoe bite the mat. */
 const CUTS = { raider: 1.7, defender: 1.35 } as const;
 /** Seconds after the last strain in which getting home still tears a grip open. */
@@ -132,7 +141,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0 }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, cutsTill: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -289,7 +298,8 @@ export class Effects {
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
     this.dust(x, z, 12, 3, 0.36);
     const men = raid.players.filter((q) => q.act === 'hold').length, joins = men > 1 ? Math.min(4, men - 1) : 0;
-    this.bite(c, x, y, z, joins ? 0.36 + 0.13 * joins : 0.66);
+    this.bite(c, x, y, z, joins ? 0.5 + 0.2 * joins : 0.66);
+    if (joins > 2) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.crack(x, z, 0.5 + 0.4 * joins, 1.5, c.main, 0.8 + 0.7 * joins);
     this.struckAt = this.shared.time.value;
     this.ring(x, z, c.main, 0.4, 2.6 + 0.6 * joins, 0.24, 1 + 0.15 * joins);
@@ -351,6 +361,7 @@ export class Effects {
   /** Hands shut: a hard flash where they grip. */
   private bite(c: Ramp, x: number, y: number, z: number, size: number): void {
     const way = this.r(0, 6.283);
+    this.p.emit(K.blot, INK, x, y, z, size * 0.92, 0.17, 0, 0, 0, way);
     this.star(c, x, y, z, size * 0.62, 0.2, Math.cos(way), Math.sin(way));
     this.strokes(c, x, y, z, 6, size * 0.6, way, 5.2, 0.2, 0.5);
   }
@@ -456,6 +467,7 @@ export class Effects {
       case 'dodge':
         if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.32, actor.raider ? 0.8 : 0.4);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
+        if (actor?.raider || actor?.human) this.shoves(e.x, e.z, ax, az, c);
         break;
       case 'leapOver':
         this.dust(e.x, e.z, 7, 2.2, 0.28);
@@ -612,14 +624,15 @@ export class Effects {
 
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
-    if (now < t.ghostAt - 1) t.ghostAt = t.stepAt = t.skidAt = t.scuffAt = 0;
+    if (now < t.ghostAt - 1) t.ghostAt = t.stepAt = t.skidAt = t.scuffAt = t.cutsTill = 0;
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
+    if (p.act !== 'struggle') t.beaten = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' ? 0.3 + 0.35 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
     const crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
     const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));
-    this.shades.aura(p.id, w, crown > 0 || fights > 0 && raid.struggle < 0.5 ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
+    this.shades.aura(p.id, w, crown > 0 || fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
       t.riseAt = real + 0.05 / (0.3 + aura);
@@ -636,7 +649,7 @@ export class Effects {
       this.strikeTrail(p, 'handR', w, c, 0.13, now, 0, 3.2, 0.2);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, 0.035, now, 0.15, 1.3, 0.22);
+      if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, 0.08, now, 0.5, 2.2, 0.26);
       if (now > t.ghostAt) {
         t.ghostAt = now + 0.08;
         this.ghosts.spawn(i, k, 0.3, 0.65);
@@ -668,11 +681,13 @@ export class Effects {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR, x = -turnX / turn, z = -turnZ / turn;
       if (w[f + 1]! < 0.13) {
         t.scuffAt = now + 0.35;
+        if (p.raider) { this.shoves(w[f]!, w[f + 2]!, -x, -z, c, 0.7); t.cutsTill = now + CARVES; this.ghosts.spawn(i, c, 0.26, 0.5); }
         this.scorch(w[f]!, w[f + 2]!, x, z, c, p.raider ? 0.08 : 0.06);
         if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 5, 0.9, 0.24, 0, x * 2.6, z * 2.6); else this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 3, 0.7, 0.17, 0, x * 2, z * 2);
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
     }
+    if (now < t.cutsTill && p.act === 'move') for (const l of FEET) this.strikeTrail(p, l, w, c, 0.07, now, 0.5, 2, 0.24);
     if (p.act === 'move' && speed > 3.4 && now > t.stepAt) {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
       if (w[f + 1]! < 0.13) {
@@ -680,6 +695,34 @@ export class Effects {
         this.dust(w[f]!, w[f + 2]!, p.raider ? 2 : 1, 0.5, 0.11 + 0.014 * speed, -p.vx * 0.16, -p.vz * 0.16, 0.12);
       }
     }
+  }
+
+  /** The side that was losing takes the hold over: its fire breaks out from under him. */
+  private turnover(w: Float32Array, c: Ramp): void {
+    const x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!;
+    for (let i = 0; i < 2; i++) this.ring(x, z, i ? c.hot : c.main, 0.4, 4.4 + i * 1.4, 0.34 + i * 0.08, 1.3 - i * 0.4, CATCHES + i * 0.05);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * 6.283 + this.r(-0.1, 0.1), d = this.r(0.35, 0.8);
+      const o = this.p.emit(K.rise, i % 3 ? c.main : c.hot, x + Math.cos(a) * d, 0.04, z + Math.sin(a) * d, this.r(0.03, 0.06), this.r(0.3, 0.6), Math.cos(a) * 1.6, this.r(3, 7), Math.sin(a) * 1.6);
+      this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + CATCHES;
+    }
+    this.wave(x, z, c.main, 1.2);
+    this.rip = Math.max(this.rip, 0.4);
+    this.dust(x, z, 8, 3.2, 0.3);
+  }
+
+  /** The push that throws him aside: blades of light fan out behind the foot, the longest straight back. */
+  private shoves(x: number, z: number, dx: number, dz: number, c: Ramp, k = 1): void {
+    const l = Math.hypot(dx, dz) || 1, way = Math.atan2(-dz / l, -dx / l);
+    for (let i = -2; i <= 2; i++) {
+      const a = way + i * 0.34, size = k * (0.3 - 0.055 * Math.abs(i)), ca = Math.cos(a), sa = Math.sin(a), far = 0.2 + size * 1.8;
+      this.p.emit(K.gash, i % 2 ? c.main : c.hot, x + ca * far, 0.016, z + sa * far, size, 0.3, ca * 3 * k, 0, sa * 3 * k, a, 0, 3.2);
+    }
+    for (let i = 0; i < 16 * k; i++) {
+      const a = way + this.r(-0.8, 0.8), v = this.r(5, 11) * k;
+      this.p.emit(K.dash, i % 3 ? c.main : WHITE, x, this.r(0.03, 0.4), z, this.r(0.035, 0.06), this.r(0.16, 0.28), Math.cos(a) * v, this.r(0, 1.6), Math.sin(a) * v, 0, 0, 1.6);
+    }
+    this.puffs(x, z, Math.round(7 * k), 1.6, 0.3 * k, 0, Math.cos(way) * 3, Math.sin(way) * 3);
   }
 
   /** The bright streak a shoe burns into the floor as it bites, running out the way the foot was going. */
