@@ -35,7 +35,7 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 2.6, stretch: 3, add: 0, bright: 1.15, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.55 }),
+  puff: look({ cell: CELL.dustA, grow: 2.6, stretch: 3.6, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.6 }),
   star: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
@@ -605,7 +605,7 @@ export class Effects {
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
-    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' ? 0.12 + 0.5 * near : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' ? 0.3 + 0.35 * near : 0;
     const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, fights > 0 && raid.struggle < 0.5 ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
 

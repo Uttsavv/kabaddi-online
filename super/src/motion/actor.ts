@@ -1405,6 +1405,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
+    this.post(dt);
     this.claw();
     this.stopShort(raid, p, dt);
     this.accents(p, dt);
@@ -1696,9 +1697,23 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
   private dragging = 0;
 
+  private readonly posted = new Float64Array(2);
+
+  /** A held man on his way down shoots his hands out for the mat, one a little before the other. */
+  private post(dt: number) {
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), first = this.seed < 0.5 ? 0 : 1;
+    for (let e = 0; e < 2; e++) {
+      const late = e === first ? 0 : 0.15, goal = this.act === 'struggle' ? smooth(this.low, 0.1 + late, 0.3 + late) * (1 - smooth(this.low, 0.88, 1)) : 0;
+      const w = this.posted[e] += (goal - this.posted[e]) * damp(goal > this.posted[e] ? 0.035 : 0.09, dt);
+      if (w < 0.02) continue;
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, y = Math.max(0.05, b.p[s + 1] - b.arm * 0.92), flat = Math.min(0.62 * b.arm, Math.sqrt(Math.max(0.02, (b.arm * 0.94) ** 2 - (b.p[s + 1] - y) ** 2))), aside = 0.2 * b.arm * m;
+      b.limb(a, lerp(b.p[h], b.p[s] + fx * flat + fz * aside, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], b.p[s + 2] + fz * flat - fx * aside, w), fz * m, 0.3, -fx * m, 0.4 * w, 0.97);
+    }
+  }
+
   /** One arm after the other stretches along the mat for the line. */
   private claw() {
-    const pull = Math.max(this.bucking, 0.9 * smooth(this.low, 0.15, 0.4));
+    const pull = Math.max(this.bucking, 0.9 * smooth(this.low, 0.7, 0.95));
     if (this.act !== 'struggle' || pull < 0.02) return;
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), t = this.fight * CLAW, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * pull;
     const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, out = b.arm * 0.93;
