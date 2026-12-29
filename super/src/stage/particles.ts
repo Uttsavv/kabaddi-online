@@ -98,9 +98,9 @@ export class Particles {
             mv = viewMatrix * vec4(p + side * q.x * size + vec3(0.0, (q.y + 1.0) * size * aSize.z, 0.0), 1.0);
           }
           float away = 1.0 + aLook.z / max(0.6, -mv.z);
-          if (aMode.z < 0.5 && aLook.z > 0.0) {
+          if (aMode.z < 0.5 && aLook.z > 0.0 && aMode.y != ${FADE.star.toFixed(1)}) {
             float below = -dot(viewMatrix[1].xyz, mv.xyz);
-            if (below > 0.0) away = min(away, (cameraPosition.y - 0.07) / below);
+            if (below > 0.0) away = min(away, (cameraPosition.y - 0.02) / below);
           }
           if (aLook.z < 0.0) away = max(away, min(1.0, ${CLOSEST.toFixed(1)} / max(0.1, -mv.z)));
           mv.xyz *= away;
