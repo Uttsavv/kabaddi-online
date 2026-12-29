@@ -75,10 +75,15 @@ const YIELDS = 0.75, SPREADS = 0.12;
 const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
+/** How far a raider's weight may hang outside his feet when he is not speeding up or braking, and how much further each m/s² of that takes it. */
+const HANGS = [0.08, 0.03, 0.12] as const;
+/** Radians a man who leans back out over nothing brings his trunk forward to. */
+const TILTS_IN = 0.3;
+const POISED: ReadonlySet<Act> = new Set<Act>(['strike', 'feint', 'move']);
 /** How fast a raider who has just been grabbed gives while the picture hangs, against real time, and for how many seconds. */
 const GIVES = [0.6, 0.25] as const;
 /** How far short of the raider's chest the head of a man who holds him on his feet stays. */
-const BESIDE = 0.27;
+const BESIDE = 0.24;
 /** Reaches for the line in a second while he is held down. */
 /** How hard a man held by the trunk throws himself forward, against one held by the leg. */
 const SURGES = 0.8;
@@ -1467,6 +1472,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.weigh(speed, dt, jumped, grounded);
     this.feet(p, dt, jumped, grounded);
     this.standOff(mark && !this.strikeFoot ? others[this.strikeOn] : undefined, dt);
+    this.poise(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
     if (holding) { this.slump(dt); this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
@@ -2376,6 +2382,28 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** Holds the chest an arm's length off the man he touches, so that the hand does the reaching. */
   /** The way he leans off from. */
   private readonly wary = new Float64Array([0, 1]);
+
+  private readonly tilted = new Float64Array(2);
+
+  /** Nobody hangs in the air beside his own feet: what is left of a reach or a pull comes back over them. */
+  private poise(p: PlayerView, dt: number, jumped: boolean, grounded: boolean) {
+    const b = this.body, { foot, tilted } = this, n = J.neck * 3;
+    let gx = 0, gz = 0;
+    const on = !p.raider || !grounded || this.height > 0.02 || !POISED.has(p.act) ? 0 : p.act === 'strike' ? (this.strikeFoot ? 0 : smooth(p.actTime, p.actHit, p.actHit + 0.08)) : 1;
+    if (on > 0) {
+      const ux = foot[3] - foot[0], uz = foot[5] - foot[2], cx = b.p[0] * 0.45 + b.p[n] * 0.55, cz = b.p[2] * 0.45 + b.p[n + 2] * 0.55;
+      const k = clamp(((cx - foot[0]) * ux + (cz - foot[2]) * uz) / (ux * ux + uz * uz || 1), 0, 1), a = Math.hypot(this.ax, this.az), most = Math.min(1, HANGS[2] / (a * HANGS[1] || 1)) * HANGS[1];
+      const ox = cx - foot[0] - ux * k - this.ax * most, oz = cz - foot[2] - uz * k - this.az * most, l = Math.hypot(ox, oz) || 1, over = (Math.max(0, l - HANGS[0] * b.scale) / l) * on;
+      gx = -ox * over; gz = -oz * over;
+    }
+    const h = jumped ? 1 : damp(0.03, dt);
+    tilted[0] += (gx - tilted[0]) * h; tilted[1] += (gz - tilted[1]) * h;
+    const far = Math.hypot(tilted[0], tilted[1]);
+    if (far < 0.004) return;
+    qaxis(q0, 0, tilted[1] / far, 0, -tilted[0] / far, Math.min(tilted[0] * Math.sin(this.theta) + tilted[1] * Math.cos(this.theta) > 0 ? clamp(TILTS_IN - b.pitch(this.theta), 0.04, 0.5) : 0.35, far * 1.6));
+    b.swing(J.spine1, J.thighL, q0);
+    b.shift(0, JOINTS, tilted[0] * 0.8, 0, tilted[1] * 0.8);
+  }
 
   private standOff(o: Actor | undefined, dt: number) {
     const b = this.body, c = J.chest * 3;
