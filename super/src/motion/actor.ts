@@ -69,6 +69,8 @@ const CATCHES_ON = 0.2;
 const FLAT = 0.5, ROARS = 0.3;
 /** Share of real time at which men in a hold wrestle on at least, however slowly the game runs. */
 const FIGHTS_ON = 0.7;
+/** Metres a holder gives way at most to the bodies round him, and the room each man past the third takes in a pile. */
+const YIELDS = 0.75, SPREADS = 0.04;
 /** How far the hold must swing at once to be a heave. */
 const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
@@ -572,7 +574,7 @@ export class Actor {
   private settleRoot(p: PlayerView, others: readonly Actor[], dt: number) {
     const r = p.act === 'hold' && this.holds >= 0 ? others[this.holds] : undefined;
     if (r && this.role) {
-      const far = lerp(STAND[this.role], MAT[this.role], this.low) * (this.body.scale + r.body.scale) * 0.5, k = damp(p.actTime < 0.3 ? 0.03 : 0.05, dt);
+      const far = (lerp(STAND[this.role], MAT[this.role], this.low) + SPREADS * Math.max(0, r.pinners - 3) * this.low) * (this.body.scale + r.body.scale) * 0.5, k = damp(p.actTime < 0.3 ? 0.03 : 0.05, dt);
       const tx = r.x + Math.cos(this.ring) * far + this.press[0], tz = r.z + Math.sin(this.ring) * far + this.press[1];
       const offX = tx - p.x - this.driftX, offZ = tz - p.z - this.driftZ, settles = k * Math.max(0, 1 - (r.act === 'pinned' ? SITS : 0) / (Math.hypot(offX, offZ) || 1));
       this.driftX += offX * settles; this.driftZ += offZ * settles;
@@ -1406,6 +1408,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
+    if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) this.thighsLie();
     this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
@@ -1536,7 +1539,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.48; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.48;
     const l = Math.hypot(this.press[0], this.press[1]);
-    if (l > 0.45) { this.press[0] *= 0.45 / l; this.press[1] *= 0.45 / l; }
+    if (l > YIELDS) { this.press[0] *= YIELDS / l; this.press[1] *= YIELDS / l; }
     const h = damp(0.04, this.tick);
     this.shove[0] += (out2[0] * 0.4 - this.shove[0]) * h; this.shove[1] += (out2[1] * 0.4 - this.shove[1]) * h;
     const [x, z] = this.shove;
@@ -2418,7 +2421,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!target) return;
     const o = target.body;
     this.gripPoints(o);
-    const hand = dt > 0 ? Math.max(dt, this.real * CLAMPS) : 0, k = damp(0.026, hand);
+    const hand = dt > 0 ? Math.max(dt, this.real * CLAMPS) : 0, k = damp(0.022, hand);
     this.holdWeight[0] += (1 - this.holdWeight[0]) * k; this.holdWeight[1] += (1 - this.holdWeight[1]) * k;
     const w = this.holdWeight[0];
     const cx = (grip[0] + grip[3]) / 2, cy = (grip[1] + grip[4]) / 2, cz = (grip[2] + grip[5]) / 2;

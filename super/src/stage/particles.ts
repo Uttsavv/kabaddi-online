@@ -134,7 +134,7 @@ export class Particles {
             a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
             t.b = smoothstep(edge * 0.86, edge * 0.55, r);
           } else if (vAge.y > 2.5) {
-            float way = atan(vAt.y, vAt.x), wide = (0.075 + 0.12 * vAge.z) * (1.0 - k) * smoothstep(-0.35, 0.75, sin(way * 2.0) * 0.6 + sin(way * 5.0 + 1.7) * 0.5 + vAge.z * (1.0 - k) * 2.0);
+            float way = atan(vAt.y, vAt.x), wide = (0.065 + 0.045 * vAge.z) * (1.0 - k) * smoothstep(-0.35, 0.75, sin(way * 2.0) * 0.6 + sin(way * 5.0 + 1.7) * 0.5 + vAge.z * (1.0 - k) * 2.0);
             float off = abs(length(vAt) - mix(0.92, 0.78, vAge.z)) - wide, soft = fwidth(length(vAt)) + 1e-4;
             a = wide < 0.004 ? 0.0 : smoothstep(soft, -soft, off); t.b = 0.0;
             a *= mix(1.0, step(k * 1.15, jag(floor(length(vAt) * 26.0)) + 0.25 * sin(way * 3.0 + jag(floor(length(vAt) * 26.0) + 7.0) * 6.28) + 0.3), vAge.z);
