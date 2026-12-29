@@ -33,10 +33,10 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.4 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.2, heat: 1 }),
-  jaws: look({ grow: 1.05, bright: 1.5, add: 0, heat: 1, fade: FADE.jaws, real: 1, behind: -0.9 }),
   puff: look({ grow: 1.7, stretch: 2.1, add: 0, bright: 0.95, fade: FADE.puff, drag: 7, behind: 0.4, opacity: 0.6 }),
   star: look({ grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
+  quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   dustA: look({ cell: CELL.dustA, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   dustB: look({ cell: CELL.dustB, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 4, gravity: 7, stretch: 3.4, bright: 4, heat: 0.7, fade: FADE.soft, real: 1 }),
@@ -69,6 +69,10 @@ interface Track {
   skidAt: number;
   riseAt: number;
   crack: number;
+  /** The way he has been going. */
+  wayX: number;
+  wayZ: number;
+  scuffAt: number;
 }
 
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
@@ -84,6 +88,8 @@ const NEAR_MISS = 2.2;
 const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
+/** Change of pace, in metres a second, that makes a shoe bite the mat. */
+const CUTS = { raider: 1.7, defender: 1.35 } as const;
 /** Seconds after the last strain in which getting home still tears a grip open. */
 const SNAPS = 0.6;
 /** Seconds the star of a grab has the picture to itself. */
@@ -118,7 +124,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0 }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -191,8 +197,8 @@ export class Effects {
   private strokes(c: Ramp, x: number, y: number, z: number, n: number, size: number, way: number, fan: number, life: number, rough = 0): void {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     for (let i = 0; i < n; i++) {
-      const a = way + (n > 1 ? (i + rough * this.r(-0.7, 0.7)) / (n - 1) - 0.5 : 0) * fan, s = Math.sin(a), u = Math.cos(a), k = size * (rough ? this.r(1 - rough, 1 + rough) : n % 2 && i === (n - 1) / 2 ? 1.35 : 1), d = rough ? size * 1.7 + k * 0.6 : k * 1.5;
-      this.p.emit(K.mark, c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * (rough ? 0.15 : 0.26), life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
+      const a = way + (n > 1 ? (i + rough * this.r(-0.7, 0.7)) / (n - 1) - 0.5 : 0) * fan, s = Math.sin(a), u = Math.cos(a), k = size * (rough ? this.r(1 - rough, 1 + rough) : n % 2 && i === (n - 1) / 2 ? 1.35 : 1), d = rough ? size * 0.9 + k * 0.8 : k * 1.5;
+      this.p.emit(rough ? K.quill : K.mark, c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * (rough ? 0.075 : 0.26), life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
     }
   }
 
@@ -276,12 +282,7 @@ export class Effects {
     this.reaching = null;
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
     this.dust(x, z, 12, 3, 0.36);
-    const hips = poses[raid.players.findIndex((q) => q.raider)]?.world, h = JOINT.hips;
-    if (raid.players.filter((q) => q.act === 'hold').length > 1) this.bite(c, x, y, z, 0.38);
-    else if (hips) {
-      this.p.emit(K.jaws, c.main, (x * 2 + hips[h]!) / 3, (y * 2 + hips[h + 1]!) / 3, (z * 2 + hips[h + 2]!) / 3, 0.46, 0.22, 0, 0, 0, this.r(-0.9, 0.9));
-      this.strokes(c, x, y, z, 10, 0.34, this.r(-0.4, 0.4), 5.4, 0.24, 0.5);
-    }
+    this.bite(c, x, y, z, raid.players.filter((q) => q.act === 'hold').length > 1 ? 0.42 : 0.66);
     this.struckAt = this.shared.time.value;
     this.ring(x, z, c.main, 0.4, 3, 0.24, 1);
     this.p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
@@ -331,12 +332,16 @@ export class Effects {
     this.ring(r.x, r.z, c.main, 0.5, 3 + near, 0.26, 1);
     this.dust(r.x, r.z, 3 + Math.round(3 * near), 2.6 + 1.5 * near, 0.24, 0, 0, 0.16);
     this.wave(r.x, r.z, c.main, 0.4 + 0.5 * near);
-    this.excite = Math.min(1.1, this.excite + 0.08);
+    this.light(c.hot, 0.25 + 0.4 * near, r.x, 0.6, r.z);
+    this.rip = Math.max(this.rip, 0.12 + 0.3 * near);
+    this.excite = Math.min(1.1, this.excite + 0.08 + 0.1 * near);
   }
 
-  /** Hands shut: two blades close on the spot. */
+  /** Hands shut: a hard flash where they grip. */
   private bite(c: Ramp, x: number, y: number, z: number, size: number): void {
-    this.p.emit(K.jaws, c.main, x, y, z, size, 0.24, 0, 0, 0, this.r(-0.5, 0.5));
+    const way = this.r(0, 6.283);
+    this.star(c, x, y, z, size * 0.62, 0.2, Math.cos(way), Math.sin(way));
+    this.strokes(c, x, y, z, 6, size * 0.6, way, 5.2, 0.2, 0.5);
   }
 
   private pinned: { mark: number; on: number; joint: number; left: number } | null = null;
@@ -514,7 +519,7 @@ export class Effects {
           this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main);
           this.inkSpan = 7 * FRAME;
           this.haze = 0;
-          this.blast(q.x, q.z, ramp(e.side).main, 0.9, 3.8, 0.45, 7 * FRAME);
+          this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
           this.ring(q.x, q.z, ramp(e.side).hot, 0.6, 7, 0.55, 1.1, 0.2);
           for (let i = 0; i < 46; i++) {
             const a = this.r(0, 6.283), d = this.r(0.6, 2.4);
@@ -565,7 +570,7 @@ export class Effects {
 
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
-    if (now < t.ghostAt - 1) t.ghostAt = t.stepAt = t.skidAt = 0;
+    if (now < t.ghostAt - 1) t.ghostAt = t.stepAt = t.skidAt = t.scuffAt = 0;
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
@@ -613,6 +618,16 @@ export class Effects {
     t.fell = low;
     if (low && speed > 1.2 && now > t.skidAt) { this.skid(p, t, now, 0.5); this.dust(p.x, p.z, 2, 0.7, 0.24, p.vx * 0.35, p.vz * 0.35, 0.14); }
 
+    const turnX = p.vx - t.wayX, turnZ = p.vz - t.wayZ, turn = Math.hypot(turnX, turnZ);
+    t.wayX += turnX * 0.12; t.wayZ += turnZ * 0.12;
+    if (p.act === 'move' && turn > (p.raider ? CUTS.raider : CUTS.defender) && now > t.scuffAt) {
+      const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR, x = -turnX / turn, z = -turnZ / turn;
+      if (w[f + 1]! < 0.13) {
+        t.scuffAt = now + 0.35;
+        this.dust(w[f]!, w[f + 2]!, p.raider ? 7 : 4, 1.1, 0.3, x * 1.6, z * 1.6, 0.42);
+        for (let k = 0; k < 4; k++) { const v = this.r(3, 6); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.04 + 0.03 * k, w[f + 2]!, 0.032, this.r(0.12, 0.2), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
+      }
+    }
     if (p.act === 'move' && speed > 3.4 && now > t.stepAt) {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
       if (w[f + 1]! < 0.13) {

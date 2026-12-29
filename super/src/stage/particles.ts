@@ -6,7 +6,7 @@ export const CELL = {
   flame: 8, ring: 9, crack: 10, skid: 11, glow: 12, arc: 13, ember: 14, ripple: 15,
 } as const;
 export const FACE = { camera: 0, velocity: 1, ground: 2, upright: 3 } as const;
-export const FADE = { erode: 0, soft: 1, reveal: 2, line: 3, star: 4, stroke: 5, jaws: 6, puff: 7 } as const;
+export const FADE = { erode: 0, soft: 1, reveal: 2, line: 3, star: 4, stroke: 5, puff: 6 } as const;
 
 /** How a kind of mark looks. Made once and reused, so a burst allocates nothing. */
 export interface Look {
@@ -114,26 +114,15 @@ export class Particles {
         float jag(float i) { return fract(sin(i * 12.9898 + vSeed * 78.233) * 43758.5453); }
         void main() {
           vec3 t = texture2D(tFx, vUv).rgb;
-          float vRim = 1.0;
           float k = vAge.x, a = t.r;
           if (vAge.y < 0.5) { float th = k * k * 1.12 - 0.06; a *= smoothstep(th - 0.05, th + 0.09, t.g) * (1.0 - pow(k, 6.0)); }
           else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
-          else if (vAge.y > 6.5) {
+          else if (vAge.y > 5.5) {
             float x = vAt.x, up = vAt.y + 0.75, side = 1.0 - x * x;
             float top = side * (0.95 + 0.16 * sin(x * 3.0 + vSeed * 20.0) + 0.07 * sin(x * 6.0 + vSeed * 51.0)) * (1.0 - 0.35 * k);
             float soft = fwidth(vAt.y) * 2.0 + 0.22;
             a = smoothstep(-soft, soft, top - up) * smoothstep(0.0, 0.25, up) * (1.0 - k) * smoothstep(k * 1.1 - 0.25, k * 1.1, side * 0.9 + 0.3 * abs(sin(x * 9.0 + vSeed * 33.0)));
             t.b = 0.1 + 0.25 * smoothstep(0.6, 0.0, top - up);
-          } else if (vAge.y > 5.5) {
-            float open = 1.0 - smoothstep(0.0, 0.16, k), half_ = vAt.x < 0.0 ? -1.0 : 1.0;
-            vec2 q = vec2(vAt.x - half_ * open * 0.34, vAt.y) / (0.72 + 0.1 * k);
-            if (q.x * half_ < 0.0) discard;
-            float soft = fwidth(q.x) * 1.5 + 1e-4, thin = 1.0 - smoothstep(0.45, 1.0, k) * 0.9;
-            float outer = 1.0 - length(q), inner = length(q * vec2(1.0 + 0.62 * thin, 1.0)) - 1.0;
-            float in_ = min(outer, inner), split = jag(floor((atan(q.y, abs(q.x)) + 1.6) * 7.0) + half_ * 9.0);
-            a = smoothstep(-soft, soft, in_) * step(smoothstep(0.4, 1.0, k), split + 0.02);
-            t.b = smoothstep(0.1, 0.17, in_);
-            vRim = smoothstep(0.02, 0.05, in_);
           } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, wide = 0.9 * pow(along, 0.8) * sqrt(max(0.0, 1.0 - along)) * 1.6 * (1.0 - k * k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
@@ -155,7 +144,7 @@ export class Particles {
           if (a < 0.004) discard;
           vec3 c = vColor.rgb * mix(1.0, 0.35 + 1.1 * t.b, step(vColor.a, 0.5));
           c = mix(c, vec3(1.0, 0.98, 0.94) * max(max(vColor.r, vColor.g), vColor.b) * 1.35, clamp(t.b * vAge.z * (1.0 - k * 0.7), 0.0, 1.0));
-          gl_FragColor = vec4(c * vRim * a, a * (1.0 - vColor.a));
+          gl_FragColor = vec4(c * a, a * (1.0 - vColor.a));
         }`,
     }));
     this.mesh.frustumCulled = false;
