@@ -35,7 +35,9 @@ const RUNS = 2;
 const STOPS = 7, MOVES = 2.2;
 /** Metres in front of the hips the braking foot goes down, the seconds it takes at most, and how long it then bears him. */
 export const PLANTS = 0.36;
-const SLAMS = 0.09, THROUGH = 0.16, BEARS = 0.26, FOLLOWS = 0.1;
+const SLAMS = 0.07, THROUGH = 0.13, BEARS = 0.26, FOLLOWS = 0.1;
+/** The share of a step up to which the back foot goes down again for a man who stops. */
+const RETURNS = 0.35;
 
 /** Two feet that either stand still on the mat or travel through the air to the next spot. */
 export class Steps {
@@ -65,6 +67,8 @@ export class Steps {
     const e = this.done[0] < 1 && this.done[1] < 1 ? (front[0] > front[1] ? 0 : 1) : this.done[0] < 1 ? 0 : this.done[1] < 1 ? 1 : front[0] < front[1] ? 0 : 1;
     if (this.done[e] === 1) { if (this.done[1 - e] < 1 || front[1 - e] > PLANTS * 0.6) return; this.done[e] = 0; this.rest[e] = 0; this.clear[e] = 0.05; this.span[e] = THROUGH; }
     this.brake = e;
+    const back = 1 - e;
+    if (this.done[back] < RETURNS && this.at[back * 3 + 1] < 0.16) { this.done[back] = 1; this.stood[back] = 0; this.rest[back] = this.at[back * 3 + 1]; }
   }
 
   /** `land` gives the spot foot `e` will be wanted on after so many seconds. */

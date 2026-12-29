@@ -163,15 +163,17 @@ const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 1.
 const BOLTS = 3.4;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.6, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
-/** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
-const LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
+/** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
+const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
 /** Metres his hips sink before a leap. */
 const COILS = 0.2;
+/** Metres the hips of a waiting man go over the leg he rests on, and radians his trunk comes back over them. */
+const SWAYS = 0.055, TILTS = 0.07;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
 const PITCHED = 0.3, DRIVES = 0.015;
+/** How much later than the reaching arm the rest of the body gets there, and the seconds in which he bows half way after it. */
+const FOLLOWS = 2.8, BOWS = 0.08;
 /** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
-/** How much later than the reaching arm the rest of the body gets there. */
-const FOLLOWS = 1.8;
 const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
@@ -842,7 +844,7 @@ export class Actor {
         if (t > SHOWS) this.overlayGoal = 0; else this.overlayTime = Math.max(0, this.overlayTime - dt * FPS * 0.5);
         this.locomotion(p, dt, 'guard'); return;
       case 'move':
-        if (this.height > 0.02 && c.act === 'leap') { this.settle(dt); this.time = Math.min(c.n - 1.05, this.time + dt * FPS); return; }
+        if (this.height > 0.02 && (c.act === 'leap' || this.height > DROPS)) { this.comeDown(dt); return; }
         this.locomotion(p, dt, 'guard'); return;
       case 'watch':
         if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { this.strollArms(dt); this.locomotion(p, dt, 'walk'); return; }
@@ -872,7 +874,7 @@ export class Actor {
       }
       case 'dodge':
         if (!p.raider) { this.locomotion(p, dt, 'guard'); return; }
-        if (this.act === 'leap') { this.settle(dt); this.time = Math.min(c.n - 1.05, this.time + dt * FPS); return; }
+        if (this.act === 'leap') { this.comeDown(dt); return; }
         this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * (c.style === 'spin' ? 1.02 : 1.25)); this.facing += wrap(this.theta - this.facing) * smooth(t / p.actSpan, 0.4, 1) * damp(0.08, dt); return;
       case 'leap': this.settle(dt); this.turnHome(t, p.actSpan, dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
       case 'tackle': this.settle(dt); if (t < p.actSpan * 0.7) this.until(t, dt, c.hit, p.actSpan * 0.7, 2.6); else this.time = Math.min(Math.max(this.time, Math.min(c.n - 1, c.hit + 2)), this.time + dt * FPS * 0.8); return;
@@ -942,6 +944,13 @@ export class Actor {
   private settle(dt: number) {
     const k = damp(0.05, dt);
     this.rate += (1 - this.rate) * k; this.stride += (1 - this.stride) * k; this.skew -= this.skew * k;
+  }
+
+  /** The second half of a leap, timed to end as his feet meet the mat. */
+  private comeDown(dt: number) {
+    this.settle(dt);
+    if (this.clip.act !== 'leap') { const c = this.pick('leap', () => 0); this.play(c, c.hit + 2, 0.07); }
+    this.until(0, dt, this.clip.n - 1.05, (this.climb + Math.sqrt(this.climb ** 2 + 2 * GRAVITY * this.height)) / GRAVITY, 2);
   }
 
   /** Plays toward `frame` so as to be there at `at`, no faster than `fast` times life. */
@@ -1036,6 +1045,20 @@ export class Actor {
     for (let k = 0; k < 3; k++) { spring(offHips, offHipsVel, k, this.halflife * 1.2, dt); nowHips[k] = wantHips[k] + offHips[k]; }
   }
 
+  private restsOn = 1;
+  private legIn = 0;
+  private easing = 0;
+  private settled = 0;
+
+  /** Which leg a man who waits rests on, from -1 to 1. He never stands on one for long. */
+  private idle(waits: boolean, dt: number): number {
+    this.legIn -= dt;
+    if (waits && this.legIn <= 0) { this.legIn = this.rng.range(1.1, 3.2); this.restsOn = -Math.sign(this.restsOn) * this.rng.range(0.4, 1); }
+    this.easing += ((waits ? this.restsOn : 0) - this.easing) * damp(0.12, dt);
+    this.settled += (this.easing - this.settled) * damp(0.12, dt);
+    return this.settled;
+  }
+
   private weight = 0;
 
   /** Brings a man down until a foot can bear him, but for the short flight between running steps. */
@@ -1080,6 +1103,7 @@ export class Actor {
     const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
     const near = p.raider && (act === 'move' || act === 'feint') && !this.landed ? this.probes(raid, p) : 0;
     this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.013 : 0.09, dt);
+    this.bow += (this.stretch - this.bow) * damp(this.stretch > this.bow ? BOWS : 0.03, dt);
     if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
 
     if (this.height > 0.02) this.landed = ABSORBS; else if (this.landed > 0) this.landed = Math.max(0, this.landed - dt);
@@ -1094,15 +1118,20 @@ export class Actor {
     this.leanX += (gx - this.leanX) * lk; this.leanZ += (gz - this.leanZ) * lk;
 
     let hx = this.x + this.nowHips[0], hy = this.nowHips[1], hz = this.z + this.nowHips[2];
-    const lean = Math.hypot(this.leanX, this.leanZ);
+    const lean = Math.hypot(this.leanX, this.leanZ), sway = this.idle((act === 'watch' || act === 'bench') && speed < STROLL && !this.afoot, dt);
+    hx += Math.cos(this.theta) * sway * SWAYS; hz -= Math.sin(this.theta) * sway * SWAYS;
     b.fk(this.now, hx, hy, hz);
+    if (Math.abs(sway) > 0.01) {
+      qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), sway * TILTS);
+      b.swing(J.spine1, J.thighL, q0);
+    }
     this.lean(p, dt, jumped);
 
     const gains = speed > 0.2 && act === 'move' ? (this.ax * p.vx + this.az * p.vz) / speed : 0;
     this.launch += (smooth(gains, 3, 10) - this.launch) * damp(0.04, dt);
     this.halt += (smooth(-gains, 5, 12) * smooth(ahead, 0.3, 1.2) - this.halt) * damp(-gains > 5 ? 0.025 : 0.12, dt);
     const sinks = (1 - 0.75 * this.launch) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(Math.hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
-    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.stretch + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0)) * b.scale;
+    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0)) * b.scale;
     if (lean > 1e-4 || drop > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -1124,8 +1153,8 @@ export class Actor {
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(THROWS[p.tackle] * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
       b.swing(J.spine1, J.thighL, q0);
     }
-    if (this.stretch > 0.02) {
-      qaxis(q0, 0, Math.cos(this.reachYaw), 0, -Math.sin(this.reachYaw), Math.min(0.72 * this.stretch, Math.max(0, BENDS - b.pitch(this.reachYaw))) * smooth(Math.cos(this.reachYaw - this.facing), -0.4, 0.4));
+    if (this.bow > 0.02) {
+      qaxis(q0, 0, Math.cos(this.reachYaw), 0, -Math.sin(this.reachYaw), Math.min(0.72 * this.bow, Math.max(0, BENDS - b.pitch(this.reachYaw))) * smooth(Math.cos(this.reachYaw - this.facing), -0.4, 0.4));
       b.swing(J.spine1, J.thighL, q0);
     }
     if (this.coil > 0.02) {
@@ -1463,6 +1492,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private crouch = 0;
   /** How far he is laid out behind a reaching hand, and which way. */
   private stretch = 0;
+  private bow = 0;
   private reachYaw = 0;
   private dodged = false;
   private sit = 0;
