@@ -327,3 +327,32 @@ test('the cut to a hold keeps men on their side of the picture and turns no furt
   const wide = turns[Math.floor(turns.length * 0.9)]!;
   assert.ok(turns.length > 60 && swaps <= turns.length * 0.04 && wide < 75, `${swaps} swaps and ${wide.toFixed(0)} degrees in ${turns.length} cuts`);
 });
+
+test('a pull in a hold nudges the lens, and a catch reaches the man who made it at once', async () => {
+  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
+  const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false }, waits: number[] = [];
+  let pulls = 0, felt = 0, widest = 0;
+  for (let seed = 300; seed < 325; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: 'first', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), d = new kit.Director(), v = raid.view;
+    let phase = '', grip = 0, since = -1, due = 0;
+    while (v.phase !== 'over') {
+      raid.step(rest);
+      if (v.phase === 'intro' && phase !== 'intro') { d.reset(); since = -1; }
+      const held = d.staged === 'clinch' && v.phase === 'raid';
+      d.update(v, raid.events, DT);
+      if (raid.events.some((e) => e.kind === 'raidEnd') && v.players[v.raider]!.act === 'pinned') since = 0;
+      else if (since >= 0) since++;
+      if (since >= 0 && d.staged === 'hero') { waits.push(since); since = -1; }
+      if (held && d.staged === 'clinch') {
+        widest = Math.max(widest, Math.abs(d.fov - 46));
+        if (due > 0 && --due === 0 && Math.abs(d.fov - 46) > 0.4) felt++;
+        if (due === 0 && Math.abs(v.struggle - grip) >= 0.02) { pulls++; due = 4; }
+      } else if (due > 0) { due = 0; pulls--; }
+      grip = v.struggle;
+      phase = v.phase;
+    }
+    raid.dispose();
+  }
+  assert.ok(pulls > 40 && felt > pulls * 0.9 && widest < 6, `${felt} of ${pulls} pulls felt, ${widest.toFixed(1)} degrees at most`);
+  assert.ok(waits.length > 15 && Math.max(...waits) <= 40, `${waits}`);
+});

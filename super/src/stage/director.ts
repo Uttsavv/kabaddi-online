@@ -47,6 +47,15 @@ const SLIDE = 0.85;
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
 const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, back: 7, behind: 6, face: 2.5, trunk: 0.36, first: 0.75, step: 0.17, orbit: 0.6, over: 1.15, rise: 0.25, lead: 0.4, loose: 0.08, turn: 4 } as const;
 
+/** Each pull in a hold nudges the lens, harder the nearer it is to being decided. */
+const PULL = { least: 0.02, lens: 34, edge: 50, jolt: 0.22, more: 0.2, back: 14 } as const;
+
+/** Seconds from a catch to the picture of the men who made it: once one of them is getting up, and at the latest. */
+const PROUD = { rising: 0.45, latest: 1.35, escaped: 0.22 } as const;
+
+/** A man close to the lens who hides the raider thins out, but can still be seen coming. */
+const THIN = { near: 2.2, far: 2.9, most: 0.65 } as const;
+
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
   kind: ShotKind;
@@ -151,6 +160,8 @@ export class Director {
   private heldFor = 0;
   private looseFor = 0;
   private low = 0;
+  private grip = 0;
+  private readonly pull = new Spring(0);
   private rise = 0;
   private trauma = 0;
   private lean = 0;
@@ -197,6 +208,7 @@ export class Director {
     this.blocked.fill(0);
     this.veil.fill(0);
     for (const k of [this.kickDist, this.kickLens, this.kickRoll, this.kickX, this.kickZ]) k.x = k.v = 0;
+    this.grip = this.pull.x = this.pull.v = 0;
   }
 
   private play(kind: ShotKind, subject: PlayerView, raid: RaidView): void {
@@ -330,7 +342,16 @@ export class Director {
     this.heldFor = held ? this.heldFor + dt : 0;
     this.looseFor = held || r.act === 'burst' ? 0 : this.looseFor + dt;
     if (this.heldFor > SIDE.after) this.play('clinch', r, raid);
-    else if (this.shot?.kind === 'clinch' && this.looseFor > SIDE.loose && raid.phase === 'raid') { this.shot = null; this.cut = true; }
+    const pulled = raid.struggle - this.grip;
+    this.grip = raid.struggle;
+    if (this.shot?.kind === 'clinch' && held && Math.abs(pulled) >= PULL.least) {
+      const edge = clamp(Math.abs(raid.struggle - 0.5) * 2, 0, 1);
+      this.pull.v += Math.sign(pulled) * (PULL.lens + PULL.edge * edge);
+      this.jolt(PULL.jolt + PULL.more * edge);
+    }
+    this.pull.to(0, PULL.back, dt);
+    if (this.heldFor > SIDE.after) return;
+    if (this.shot?.kind === 'clinch' && this.looseFor > SIDE.loose && raid.phase === 'raid') { this.shot = null; this.cut = true; }
   }
 
   /** Bearing from a subject to the best place for a portrait: his face, his side behind him, nobody in the way. */
@@ -378,7 +399,7 @@ export class Director {
       this.finale = true;
       if (raid.players.every((p) => p.onMat && p.x < 4)) this.play('finale', r, raid);
     }
-    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > (this.escaped ? 0.22 : raid.players.some((p) => p.act === 'rise' && p.side !== r.side) ? 0.8 : 1.7) && raid.phase !== 'raid') {
+    if (!this.finale && this.endAt >= 0 && this.age - this.endAt > (this.escaped ? PROUD.escaped : raid.players.some((p) => p.act === 'rise' && p.side !== r.side) ? PROUD.rising : PROUD.latest) && raid.phase !== 'raid') {
       let star: PlayerView = r, close = Infinity;
       if (!this.escaped) for (const p of raid.players) {
         const far = Math.hypot(p.x - r.x, p.z - r.z) + (p.act === 'hold' ? 6 : p.act === 'rise' ? -20 : 0);
@@ -629,7 +650,7 @@ export class Director {
         this.rise = damp(this.rise, this.hidden(raid, subject, s.yaw), 1 / SIDE.rise, dt);
         p.set(x + Math.cos(s.yaw) * d, SIDE.high + (SIDE.low - SIDE.high) * low + SIDE.over * this.rise, subject.z + Math.sin(s.yaw) * d);
         l.set(x, SIDE.chest + (SIDE.floor - SIDE.chest) * low, subject.z);
-        fov = 46;
+        fov = 46 - this.pull.x;
         break;
       }
       case 'finale': {
@@ -681,7 +702,7 @@ export class Director {
       const front = !play && along < run - 1.1 ? (this.shot?.kind === 'clinch' && !helping ? Math.max(smooth(2.3, 1.9, across), smooth(0.62, 0.55, along / run)) : smooth(1.0, 0.7, across)) : 0;
       const waiting = play && !q.onMat ? smooth(6.4, 5.6, away) : 0;
       const veil = Math.max(front, waiting, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play ? 0 : this.blocked[i]!);
-      if (play && q.side !== s.side && q.onMat) { this.veil[i] = veil; continue; }
+      if (play && q.side !== s.side && q.onMat) { this.veil[i] = Math.max(veil, THIN.most * this.blocked[i]! * smooth(THIN.far, THIN.near, away)); continue; }
       // A man in a portrait, or beside the one we follow, is shown whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
       const was = this.veil[i]!, goal = veil > (was > 0.5 ? this.shot?.kind === 'hero' && away < 3.6 ? -1 : 0.2 : 0.45) ? 1.02 : 0;
       this.veil[i] = this.cut ? Math.min(1, goal) : clamp(damp(was, goal, play ? 16 : 45, dt), 0, 1);
