@@ -23,11 +23,13 @@ const CLAPS = 0.4;
 const OWN_WAY = 0.4;
 const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
-const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['mid'], thigh: ['mid'], waist: ['mid'], block: ['high'], dash: ['mid'] };
+const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['mid'], thigh: ['mid'], waist: ['mid', 'high'], block: ['high'], dash: ['mid', 'high'] };
 /** The take in which both feet leave the mat. */
 const FLAT_DIVE = '90_16';
 /** The lean from which a missed tackle ends on the chest; short of it he stumbles on. */
 const DIVES = 1.05;
+/** Seconds from which a miss has put him on the mat. */
+const SPRAWLS = 1;
 /** Hips of a man lying on his front. */
 const LAID = 0.13;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
@@ -162,7 +164,7 @@ const BOLTS = 3.4;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
-const LEAPS = 0.55, CROUCHES = 0.14, GRAVITY = 11;
+const LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
 /** Metres his hips sink before a leap. */
 const COILS = 0.2;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
@@ -371,7 +373,7 @@ export class Actor {
     const { gait, foot, body: b } = this, k = b.legScale, s = Math.sin(this.theta), c = Math.cos(this.theta);
     if (!this.striding) {
       this.striding = this.fresh = true;
-      this.halflife = 0.1;
+      this.halflife = lerp(0.18, 0.1, smooth(b.p[1] / b.scale, 0.45, 0.65));
       for (let e = 0; e < 2; e++) { const x = foot[e * 3] - this.x, z = foot[e * 3 + 2] - this.z; stood[e * 2] = (x * c - z * s) / k; stood[e * 2 + 1] = (x * s + z * c) / k; }
       gait.start(lvx / k, lvz / k, stood);
     } else gait.update(lvx / k, lvz / k, dt);
@@ -414,7 +416,17 @@ export class Actor {
 
   private bearing(p: PlayerView) { return Math.atan2(p.dirX, p.dirZ); }
 
-  update(raid: RaidView, p: PlayerView, others: readonly Actor[], shared: number) {
+  /** A man who has caught his balance after a miss turns to the raider and stands on guard again, though the simulation still holds him. */
+  private regain(raid: RaidView, p: PlayerView): PlayerView {
+    if (p.act !== 'whiff') { this.regained = false; return p; }
+    if (this.act === 'whiff' && this.clip.act === 'whiff' && this.clip.style !== 'flat' && this.time > this.clip.n - 3 && p.actTime > this.actTime) this.regained = true;
+    const foe = this.regained ? raid.players.find((q) => q.raider) : undefined;
+    return foe ? { ...p, act: 'move', yaw: Math.atan2(foe.z - p.z, foe.x - p.x) } : p;
+  }
+  private regained = false;
+
+  update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
+    const p = this.regain(raid, seen);
     const gone = p.actTime - this.actTime, dt = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
@@ -605,7 +617,7 @@ export class Actor {
         break;
       }
       case 'whiff': {
-        const last = this.clip, styles = this.tilt() > DIVES ? ['flat'] : MISS[p.tackle];
+        const last = this.clip, styles = this.tilt() > DIVES || p.actSpan > SPRAWLS ? ['flat'] : MISS[p.tackle];
         const c = this.pick('whiff', (k) => (!styles.includes(k.style) ? 50 : k.take === last.take ? -3 : 0));
         this.heading(p, 0);
         this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.09);
@@ -854,11 +866,10 @@ export class Actor {
       case 'leap': this.settle(dt); this.turnHome(t, p.actSpan, dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
       case 'tackle': this.settle(dt); if (t < p.actSpan * 0.7) this.until(t, dt, c.hit, p.actSpan * 0.7, 2.6); else this.time = Math.min(Math.max(this.time, Math.min(c.n - 1, c.hit + 2)), this.time + dt * FPS * 0.8); return;
       case 'whiff': case 'stagger': case 'burst':
-        if (p.act === 'whiff' && c.style !== 'flat' && (c.act !== 'whiff' || this.time > c.n - 3)) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt);
         if (p.act === 'whiff' && c.style !== 'flat') { this.until(t, dt, c.n - 1, Math.min(p.actSpan, (c.n - 1) / FPS), 2.2); this.turnHome(t, p.actSpan, dt); return; }
         if (p.act === 'whiff' && c.style === 'flat' && t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS); return; }
-        this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.2); this.turnHome(t, p.actSpan, dt); return;
+        this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
@@ -1120,7 +1131,7 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch + ARCHES) * (1 - this.low) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch + ARCHES) * (1 - this.low) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
     this.rears += (excess - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
