@@ -1,4 +1,4 @@
-import { ON, Steps } from './steps.ts';
+import { ON, PLANTS, Steps } from './steps.ts';
 import type { Ask } from './steps.ts';
 import type { Act, Limb, PlayerView, RaidView, Skeleton, Temper } from '../contract.ts';
 import { Body } from './body.ts';
@@ -71,7 +71,7 @@ const BASE = 0.2, TRACK = 0.04;
 /** Radians a second at which hips turn at most. */
 const PIVOTS = 7.5;
 /** Metres between two feet that pass each other. */
-const PASSING = 0.17;
+const PASSING = 0.17, SHUFFLES = 0.34;
 /** Metres a foot comes up before it moves along. */
 const PEEL = 0.013;
 /** The least an ankle keeps from the hip, in leg lengths. */
@@ -1672,7 +1672,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       a.taut = Math.hypot(steps.at[e * 3] - b.p[(t - 3) * 3], steps.at[e * 3 + 2] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle) / b.leg + (this.strained[e] ? 0.1 : 0);
     }
     const brakes = Math.min(0, this.ax * p.vx + this.az * p.vz) / Math.max(0.25, speed * speed);
-    steps.update(asks, { x: b.p[0], z: b.p[2], ux: speed > 0.05 ? p.vx / speed : 0, uz: speed > 0.05 ? p.vz / speed : 0 }, speed, dt, (e, seconds, out) => {
+    steps.update(asks, { x: b.p[0], z: b.p[2], ux: speed > 0.05 ? p.vx / speed : 0, uz: speed > 0.05 ? p.vz / speed : 0 }, speed, speed > 0.05 ? -(this.ax * p.vx + this.az * p.vz) / speed : 0, dt, (e, seconds, out) => {
       let x: number, z: number;
       if (this.striding) { this.gait.foot(e, this.gait.after(seconds), stood3); x = stood3[0] * k; z = stood3[2] * k; } else {
         const f = clip.loop ? (this.time + seconds * pace) % (clip.n - 1) : Math.min(clip.n - 1, this.time + seconds * pace), i = (clip.at + Math.round(f)) * 6 + (this.mirror ? 1 - e : e) * 3;
@@ -1682,10 +1682,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const push = Math.hypot(this.ax, this.az), gains = push > 1 ? Math.min(0.5 * seconds * seconds, OUTRUN / push) : 0;
       const h = (J.thighL + e * 4) * 3, gx = (p.vx + this.strayX) * seconds + gains * (this.ax - brakes * p.vx), gz = (p.vz + this.strayZ) * seconds + gains * (this.az - brakes * p.vz), tall = b.p[h + 1] - b.ankle, most = Math.sqrt(Math.max(0.01, b.leg * b.leg * 0.98 - tall * tall));
       const wx = this.x + warped[0] - b.p[h], wz = this.z + warped[1] - b.p[h + 2], near = Math.min(1, most / (Math.hypot(wx, wz) || 1));
-      out.x = b.p[h] + wx * near + gx; out.z = b.p[h + 2] + wz * near + gz;
+      const short = steps.brake === e && speed > 0.05 ? Math.max(0, Math.min(PLANTS * b.scale, most) - (wx * p.vx + wz * p.vz) * near / speed) / speed : 0;
+      out.x = b.p[h] + wx * near + gx + p.vx * short; out.z = b.p[h + 2] + wz * near + gz + p.vz * short;
     });
     const apart = (steps.at[0] - steps.at[3]) * cos - (steps.at[2] - steps.at[5]) * sin, ahead = (steps.at[0] - steps.at[3]) * sin + (steps.at[2] - steps.at[5]) * cos;
-    const clash = Math.max(0, PASSING * b.scale - apart) * smooth(Math.abs(ahead), 0.45, 0.2) * damp(0.02, dt);
+    const sideways = Math.abs(p.vx * cos - p.vz * sin) / Math.max(1, speed);
+    const clash = Math.max(0, lerp(PASSING, SHUFFLES, sideways) * b.scale - apart) * smooth(Math.abs(ahead), 0.45, 0.2) * damp(0.02, dt);
     for (let e = 0; e < 2; e++) {
       const o = e * 3, stands = steps.done[e] >= ON, aside = stands ? 0 : e === 0 ? clash : -clash;
       steps.at[o] += cos * aside; steps.at[o + 2] -= sin * aside;

@@ -31,6 +31,12 @@ const PASSES = 0.62;
 /** Speed from which both feet may be off the mat at once. */
 const RUNS = 2;
 
+/** Metres a second squared of slowing, and the speed, from which a man puts a foot out in front to stop. */
+const STOPS = 7, MOVES = 2.2;
+/** Metres in front of the hips the braking foot goes down, the seconds it takes at most, and how long it then bears him. */
+export const PLANTS = 0.36;
+const SLAMS = 0.09, THROUGH = 0.16, BEARS = 0.26, FOLLOWS = 0.1;
+
 /** Two feet that either stand still on the mat or travel through the air to the next spot. */
 export class Steps {
   /** World x, height over the mat, and z of each foot. */
@@ -50,13 +56,26 @@ export class Steps {
     }
   }
 
+  /** The foot that stops him, or -1. */
+  brake = -1;
+  private braking(hips: Going, speed: number, slows: number): void {
+    if (this.brake >= 0) { if (slows < 0) this.brake = -1; return; }
+    if (slows < STOPS || speed < MOVES) return;
+    const front = [0, 1].map((e) => (this.at[e * 3] - hips.x) * hips.ux + (this.at[e * 3 + 2] - hips.z) * hips.uz);
+    const e = this.done[0] < 1 && this.done[1] < 1 ? (front[0] > front[1] ? 0 : 1) : this.done[0] < 1 ? 0 : this.done[1] < 1 ? 1 : front[0] < front[1] ? 0 : 1;
+    if (this.done[e] === 1) { if (this.done[1 - e] < 1 || front[1 - e] > PLANTS * 0.6) return; this.done[e] = 0; this.rest[e] = 0; this.clear[e] = 0.05; this.span[e] = THROUGH; }
+    this.brake = e;
+  }
+
   /** `land` gives the spot foot `e` will be wanted on after so many seconds. */
-  update(asks: readonly [Ask, Ask], hips: Going, speed: number, dt: number, land: (e: number, seconds: number, out: { x: number; z: number }) => void): void {
+  update(asks: readonly [Ask, Ask], hips: Going, speed: number, slows: number, dt: number, land: (e: number, seconds: number, out: { x: number; z: number }) => void): void {
+    this.braking(hips, speed, slows);
     const far = asks.map((a, e) => Math.hypot(a.x - this.at[e * 3], a.z - this.at[e * 3 + 2])), most = SLACK + GIVES * speed;
     for (const e of far[0] > far[1] ? [0, 1] : [1, 0]) {
       const a = asks[e], other = 1 - e;
       if (this.done[e] < 1) continue;
       this.stood[e] += dt;
+      if (this.stood[e] < 0 && a.taut < 1.12 || this.brake === other) continue;
       const due = (a.air && far[e] > 0.05 && this.stood[e] > 0.07) || far[e] > most || a.taut > 1.03;
       if (!due || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)))) continue;
       const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5));
@@ -70,6 +89,7 @@ export class Steps {
       if (this.done[e] === 1) { this.rest[e] *= Math.exp(-dt * 40); this.at[o + 1] = this.rest[e]; continue; }
       const left = Math.max(HURRIES, asks[e].air ? asks[e].down : 0);
       if (speed > 2 && (1 - this.done[e]) * this.span[e] > left) this.span[e] = Math.max(BRISK, left / (1 - this.done[e]));
+      if (this.brake === e) this.span[e] = Math.min(this.span[e], (this.done[e] < KNEED ? THROUGH : SLAMS) / (1 - this.done[e]));
       const from = this.done[e], to = Math.min(1, from + dt / this.span[e]);
       land(e, (1 - to) * this.span[e], spot);
       const dx = spot.x - this.at[o], dz = spot.z - this.at[o + 2], most = (SWINGS + speed * 3.2) * dt;
@@ -80,7 +100,7 @@ export class Steps {
       const arch = Math.sin(Math.PI * to);
       this.at[o + 1] = Math.max(this.clear[e] * Math.pow(arch, 0.6), asks[e].lift * Math.sqrt(arch)) + this.rest[e] * (1 - to) ** 3;
       this.done[e] = to;
-      if (to === 1) { this.stood[e] = 0; this.rest[e] = 0; this.at[o + 1] = 0; }
+      if (to === 1) { this.stood[e] = this.brake === e ? -BEARS : 0; if (this.brake === e) { this.brake = -1; this.stood[1 - e] = Math.min(this.stood[1 - e], -FOLLOWS); } this.rest[e] = 0; this.at[o + 1] = 0; }
     }
   }
   private readonly clear = [0, 0];
