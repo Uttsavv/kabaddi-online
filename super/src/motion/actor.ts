@@ -214,7 +214,7 @@ const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
-const COMES = 1.7, ARRIVES = 0.42, STEPS_IN = 1.1, SQUATS = 0.1, HUNCHES = 0.35;
+const COMES = 1.7, ARRIVES = 0.47, STEPS_IN = 1.1, SQUATS = 0.1, HUNCHES = 0.35;
 /** Metres further he would go for the raider than for a man lying on him, and before he changes what he presses on. */
 const SECOND = 0.2, KEEPS = 0.2;
 const RINGS = 2.6, CROUCHED = 1.3;
@@ -978,7 +978,7 @@ export class Actor {
     const on = (this.hovering || this.ringing || !!r && r.act === 'pinned' && r.side !== p.side && Math.hypot(r.x - p.x, r.z - p.z) < RINGS) && p.act === 'move', turn = this.clock * (0.55 + 0.3 * this.seed) + this.seed * 17, snatch = this.ringing ? smooth(turn % 1, 0.5, 0.68) * (1 - smooth(turn % 1, 0.76, 1)) : 0;
     const roams = 1 - this.piling; this.dart = 0.42 * snatch * roams; this.shut = this.ringing ? 0.2 * Math.sin(turn * 2.3) * (1 - snatch) * roams : 0;
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
-    const heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && him.low > 0.6 && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < COMES, { under } = this;
+    const heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && him.low > 0.35 && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < COMES, { under } = this;
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : 0.12, dt);
     if (joins) {
       const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.12, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;

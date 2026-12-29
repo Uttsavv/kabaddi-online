@@ -99,7 +99,7 @@ export class Shades {
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(uTime * 14.0) * 0.37, uTime * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
-          float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.10 * n1);
+          float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.34 * (n1 - 0.35) - 0.12 * tongue);
           c *= power * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
           c *= 1.0 + 0.8 * step(mainc.b, mainc.r);
