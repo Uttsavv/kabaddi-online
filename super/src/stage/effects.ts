@@ -451,6 +451,9 @@ export class Effects {
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const on = this.struck(poses[P.findIndex((q) => q.id === e.target)]?.world, x, y, z);
         this.pinned = { mark: this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.34 + 0.09 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz), on: reached ? at : P.findIndex((q) => q.id === e.target), joint: reached ? j : on[3], left: STAR };
+        const way = Math.atan2(dz, dx), burst = (0.62 + 0.2 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
+        p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
@@ -646,7 +649,7 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? 0.3 + 0.35 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? 0.34 + 0.35 * near + 0.16 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
     const crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
     const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));
     this.shades.aura(p.id, w, crown > 0 || fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
