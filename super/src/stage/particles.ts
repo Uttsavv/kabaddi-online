@@ -119,11 +119,11 @@ export class Particles {
           if (vAge.y < 0.5) { float th = k * k * 1.12 - 0.06; a *= smoothstep(th - 0.05, th + 0.09, t.g) * (1.0 - pow(k, 6.0)); }
           else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
           else if (vAge.y > 6.5) {
-            float way = atan(vAt.y, vAt.x), bumps = 0.7 + 0.13 * abs(sin(way * 2.5 + vSeed * 20.0)) + 0.1 * abs(sin(way * 1.5 + vSeed * 51.0));
-            vec2 hole = vAt - vec2(cos(vSeed * 40.0), 0.7) * 0.45 * (1.0 - k);
-            float soft = fwidth(vAt.x) * 2.0 + 1e-4, eaten = 1.05 * smoothstep(0.2, 1.0, k);
-            a = smoothstep(bumps + soft, bumps - soft, length(vAt)) * smoothstep(eaten - soft, eaten + soft, length(hole) + 1e-3);
-            t.b = 0.35 + 0.35 * smoothstep(-soft, soft, vAt.y * 0.8 + vAt.x * 0.3 + 0.12);
+            float x = vAt.x, up = vAt.y + 0.75, side = 1.0 - x * x;
+            float top = side * (0.75 + 0.3 * abs(sin(x * 4.0 + vSeed * 20.0)) + 0.22 * abs(sin(x * 7.0 + vSeed * 51.0))) * (1.0 - 0.35 * k);
+            float soft = fwidth(vAt.y) * 2.0 + 0.03;
+            a = smoothstep(-soft, soft, top - up) * smoothstep(0.0, 0.25, up) * (1.0 - k) * smoothstep(k * 1.1 - 0.25, k * 1.1, side * 0.9 + 0.3 * abs(sin(x * 9.0 + vSeed * 33.0)));
+            t.b = 0.1 + 0.6 * smoothstep(0.35, 0.05, top - up);
           } else if (vAge.y > 5.5) {
             float open = 1.0 - smoothstep(0.0, 0.16, k), half_ = vAt.x < 0.0 ? -1.0 : 1.0;
             vec2 q = vec2(vAt.x - half_ * open * 0.34, vAt.y) / (0.72 + 0.1 * k);

@@ -673,13 +673,13 @@ export class Director {
       if (q === s || (q.raider && play)) { this.veil[i] = 0; continue; }
       const ex = q.x - p.x, ez = q.z - p.z, tall = q.y + stature(q), over = Math.max(0, p.y - tall);
       const away = Math.hypot(ex, ez, over), along = ex * ux + ez * uz, across = Math.abs(ex * uz - ez * ux);
-      const helping = q.act === 'hold' || caught && (q.act === 'tackle' || q.act === 'windup');
+      const helping = q.act === 'hold' || caught && (q.act === 'tackle' || q.act === 'windup' || q.act === 'whiff');
       const ray = p.y + (chest - p.y) * (along / run);
       const inWay = along > 0.1 && along < run - 0.3 && !helping && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);
       const front = !play && along < run - 1.1 ? (this.shot?.kind === 'clinch' && !helping ? Math.max(smooth(2.3, 1.9, across), smooth(0.62, 0.55, along / run)) : smooth(1.0, 0.7, across)) : 0;
       const waiting = play && !q.onMat ? smooth(6.4, 5.6, away) : 0;
-      const veil = Math.max(front, waiting, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play && !(caught && s === r) ? 0 : this.blocked[i]!);
+      const veil = Math.max(front, waiting, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play ? 0 : this.blocked[i]!);
       if (play && q.side !== s.side && q.onMat) { this.veil[i] = veil; continue; }
       // A man in a portrait, or beside the one we follow, is shown whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
       const was = this.veil[i]!, goal = veil > (was > 0.5 ? this.shot?.kind === 'hero' && away < 3.6 ? -1 : 0.2 : 0.45) ? 1.02 : 0;

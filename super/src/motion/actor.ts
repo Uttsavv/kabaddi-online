@@ -74,7 +74,7 @@ const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
 /** The share of a knee drive left to a man with two or more on him. */
 const UNDER = 0.85;
 /** How much fight is left in a pile once the whistle has gone. */
-const BEATEN = 0.45;
+const BEATEN = 0.75;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.85, SCRABBLES = 0.6;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
