@@ -106,7 +106,7 @@ export class Shades {
           float f = 1.0 - d / w - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34);
-          float body2 = f * (0.45 + 0.85 * tongue), cel = smoothstep(0.34, 0.40, body2), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue));
+          float body2 = f * (0.45 + 0.85 * tongue), cel = smoothstep(0.34, 0.40, body2), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue) * mix(1.0, 0.92 - 0.5 * min(1.0, rise), low));
           vec3 c = mix(deep * 1.1 * lick, mainc * 1.15, cel * lick);
           c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.6) * 1.5, core * lick);
           c = mix(c, vec3(2.2), edge * lick);
@@ -116,7 +116,7 @@ export class Shades {
           float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.34 * (n1 - 0.35) - 0.12 * tongue);
           c *= clamp(power * 1.7, 0.0, 1.15) * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
-          c *= 1.35 + 0.45 * step(mainc.b, mainc.r);
+          c *= (1.35 + 0.45 * step(mainc.b, mainc.r)) * mix(1.0, 0.66, low);
           gl_FragColor = vec4(c, clamp(lick * power * 2.4, 0.0, 0.94) * ground);
         }`,
     }));
