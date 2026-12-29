@@ -98,6 +98,8 @@ pub struct Tune {
     pub body: f32,
     /// Extra room between two defenders while one of them reaches for the raider.
     pub lean: f32,
+    /// The same between the raider and a man either of whom leans in at the other.
+    pub lean_in: f32,
     pub brush_speed: f32,
     /// Balance, from 0 to 1. Changing speed or way costs so much of it per metre a second, more when it goes against the way he is moving; the rest comes back in this many seconds.
     pub poise_cost: f32,
@@ -489,6 +491,7 @@ pub const GAME: Tune = Tune {
     court: Court { half_length: 8.0, half_width: 6.2, lobby: 1.0, baulk: 4.6, bonus: 5.8 },
     body: 0.34,
     lean: 0.06,
+    lean_in: 0.1,
     brush_speed: 1.6,
     poise_cost: 0.012,
     poise_against: 0.14,
