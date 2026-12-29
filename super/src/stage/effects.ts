@@ -43,9 +43,11 @@ const K = {
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
   mote: look({ cell: CELL.shard, bright: 2.2, real: 1, fade: FADE.soft }),
+  ember: look({ cell: CELL.shard, bright: 3, real: 1, fade: FADE.soft, drag: 0.6 }),
   rise: look({ cell: CELL.needle, face: FACE.velocity, drag: 0.7, stretch: 3.8, bright: 4, heat: 0.7, real: 1 }),
   ripple: look({ cell: CELL.ripple, face: FACE.ground, drag: 1.6, stretch: 4.2, grow: 1.5, heat: 0.7 }),
   jump: look({ cell: CELL.needle, face: FACE.velocity, drag: 1.5, stretch: 4, heat: 0.6 }),
+  gash: look({ cell: CELL.skid, face: FACE.ground, bright: 1.6, stretch: 3.6, drag: 5, fade: FADE.soft }),
   skid: look({ cell: CELL.skid, face: FACE.ground, add: 0, opacity: 0.55, stretch: 1.9, fade: FADE.soft }),
 } as const;
 
@@ -70,6 +72,8 @@ const LATE = 0.13, CLOSED = 0.24;
 const CLOUDY = 9, SETTLES = 1.6;
 /** Seconds that paper falls on a raider who brings points home. */
 const RAINS = 1.6;
+/** Metres from a dive at which the raider is lit by the miss. */
+const NEAR_MISS = 2.2;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
 const GRIPPED = [JOINT.hips, JOINT.chest, JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
@@ -257,9 +261,14 @@ export class Effects {
     this.pull = raid.struggle;
     if (!r || r.act !== 'struggle' || was <= 0) return;
     const near = Math.abs(raid.struggle - 0.5) * 2, shoved = Math.abs(gained) >= SHOVED, c = ramp((shoved ? gained > 0 : raid.struggle > 0.5) ? r.side : (1 - r.side) as Side), w = poses[raid.players.indexOf(r)]?.world, now = this.shared.time.value;
-    if (w && (shoved || now > this.strainAt)) {
+    if (shoved || now > this.strainAt) {
       this.strainAt = now + 0.24 - 0.08 * near;
-      this.strokes(c, w[JOINT.chest]!, w[JOINT.chest + 1]! + 0.2, w[JOINT.chest + 2]!, shoved ? 4 : 3, 0.13 + 0.07 * near, this.r(-0.9, 0.9), 1.5, 0.12);
+      let grip: ReturnType<Effects['held']> = null;
+      for (let i = 0; i < raid.players.length; i++) {
+        const on = raid.players[i]!.act === 'hold' ? this.held(poses[i]?.world, w) : null;
+        if (on && (!grip || on[3] < grip[3])) grip = on;
+      }
+      if (grip) this.strokes(c, grip[0], grip[1], grip[2], shoved ? 7 : 4, 0.15 + 0.1 * near, this.r(0, 6.283), shoved ? 5.4 : 3.6, 0.1);
     }
     if (!shoved) return;
     this.ring(r.x, r.z, c.main, 0.5, 3 + near, 0.26, 1);
@@ -354,7 +363,12 @@ export class Effects {
       case 'tackleMiss':
         this.dust(e.x, e.z, 11, 1.8, 0.32, ax * 3, az * 3, 0.24);
         if (actor) this.tracks[at & 15]!.slides = true;
-        for (let i = 0; i < 12; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.02, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 1.6); }
+        this.rip = Math.max(this.rip, 0.35);
+        for (const [i, q] of P.entries()) if (q.raider && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
+          this.light(ramp(q.side).hot, 0.45, q.x, 0.9, q.z);
+          this.ghosts.spawn(i, ramp(q.side), 0.26, 0.7, true);
+        }
+        for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
         break;
       case 'grab':
         this.reaching = { by: at, side: actor?.side ?? raid.raidingSide, at: [e.x, e.y, e.z], left: LATE };
@@ -411,6 +425,10 @@ export class Effects {
           this.haze = 0;
           this.dust(q.x, q.z, 8, 5.5, 0.3, 0, 0, 0.2);
           for (let i = 0; i < 2; i++) this.ring(q.x, q.z, ramp(e.side).main, 0.6, 4 + i * 1.5, 0.3, 1.2, 0.12 + i * 0.1);
+          for (let i = 0; i < 46; i++) {
+            const a = this.r(0, 6.283), d = this.r(0.6, 2.4);
+            this.p.emit(K.ember, i % 3 ? ramp(e.side).main : ramp(e.side).hot, q.x + Math.cos(a) * d, this.r(0.02, 0.5), q.z + Math.sin(a) * d, this.r(0.014, 0.03), this.r(0.8, 1.7), Math.cos(a) * 0.4, this.r(0.5, 1.7), Math.sin(a) * 0.4, this.r(0, 6), this.r(-4, 4));
+          }
           this.p.emit(K.halo, ramp(e.side).main, q.x, 0.3, q.z, 1.6, 0.9, 0, 0, 0, 0, 0, 0.8);
         }
         if (e.superTackle) this.rip = 0.8;
@@ -458,9 +476,9 @@ export class Effects {
     }
     if (p.act === 'strike' && !raid.still) {
       this.strikeTrail(p, p.limb, w, c, 0.17 + 0.06 * p.charge, now, 0, 3, 0.16);
-    } else if (p.act === 'whiff' && p.actTime < 0.2) {
-      this.strikeTrail(p, 'handL', w, c, 0.07, now, 0, 2.2, 0.16);
-      this.strikeTrail(p, 'handR', w, c, 0.07, now, 0, 2.2, 0.16);
+    } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.25) {
+      this.strikeTrail(p, 'handL', w, c, 0.13, now, 0, 3.2, 0.2);
+      this.strikeTrail(p, 'handR', w, c, 0.13, now, 0, 3.2, 0.2);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, 0.035, now, 0.15, 1.3, 0.22);
@@ -505,7 +523,8 @@ export class Effects {
       t.slides = false;
       const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
       this.p.emit(K.scar, INK, x, 0.016, z, 0.8, 1.6, 0, 0, 0, this.r(0, 6));
-      this.dust(x, z, 5, 2.4, 0.28, p.vx * 0.4, p.vz * 0.4, 0.2);
+      this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.32, 0.7, p.vx * 0.5, 0, p.vz * 0.5, Math.atan2(p.vz, p.vx));
+      this.dust(x, z, 9, 2.8, 0.32, p.vx * 0.5, p.vz * 0.5, 0.26);
       this.rip = Math.max(this.rip, 0.3);
     }
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);

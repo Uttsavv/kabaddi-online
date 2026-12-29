@@ -39,6 +39,7 @@ export class Ghosts {
     const frozen = new Map<string, unknown>();
     for (const k in shader.uniforms) if (k.startsWith('uMorph')) frozen.set(k, shader.uniforms[k]!.value);
     this.sources.push({ geometry: mesh.isMesh ? mesh.geometry : new THREE.BufferGeometry(), uniforms: skinned ? shader.uniforms : {}, frozen, vertex });
+    if (skinned && !this.through) this.through = this.outline(this.sources.at(-1)!);
     if (skinned) while (this.slots.length < this.size) this.slots.push(this.slot(this.sources.at(-1)!));
   }
 
@@ -71,6 +72,50 @@ export class Ghosts {
     mesh.visible = false;
     this.group.add(mesh);
     return { mesh, bones, born: 0, life: 0, real: false };
+  }
+
+  /** One man's shape, drawn only where somebody stands in front of him. */
+  through: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+
+  /** Draws on what is nearer than he is, and least of all on himself: his own pixels carry an alpha of 1, which the blend takes away. */
+  private outline(from: Source): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uPower: uniform(0) };
+    for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
+    const mesh = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({
+      ...OVERLAY,
+      blendSrc: THREE.OneMinusDstAlphaFactor,
+      blendDst: THREE.DstAlphaFactor,
+      depthFunc: THREE.GreaterDepth,
+      uniforms,
+      vertexShader: from.vertex.replace('1.0 + 0.4 /', '1.0 - 0.25 /'),
+      fragmentShader: /* glsl */ `
+        uniform vec3 uMain; uniform float uPower;
+        varying vec3 vN, vW;
+        void main() {
+          float line = smoothstep(0.45, 0.85, 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))));
+          gl_FragColor = vec4(uMain * (0.42 + 3.6 * line * line) * uPower, 0.0);
+        }`,
+    }));
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.renderOrder = 5;
+    mesh.visible = false;
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /** Keeps the shape of player `index` showing through the men in front of him. */
+  reveal(index: number, ramp: Ramp, power: number): void {
+    const from = this.sources[index], mesh = this.through;
+    if (!mesh) return;
+    mesh.visible = power > 0.01 && !!from?.uniforms.uBones;
+    if (!mesh.visible) return;
+    const u = mesh.material.uniforms;
+    for (const k in from!.uniforms) if (u[k]) u[k].value = from!.uniforms[k]!.value;
+    for (const [k, v] of from!.frozen) if (u[k]) u[k].value = v;
+    mesh.geometry = from!.geometry;
+    (u.uMain!.value as THREE.Color).copy(ramp.main);
+    u.uPower!.value = power;
   }
 
   spawn(index: number, ramp: Ramp, life: number, power: number, real = false): void {
