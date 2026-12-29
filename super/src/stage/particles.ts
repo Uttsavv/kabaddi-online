@@ -128,14 +128,14 @@ export class Particles {
               float on = smoothstep(soft, -soft, length(v) - r + 0.45 * (0.5 - rough));
               lit = mix(lit, smoothstep(-0.5, 0.9, dot(v, vec2(-0.35, 0.94)) / max(r, 0.05)), on); a = max(a, on);
             }
-            a *= smoothstep(0.0, 0.4, q.y) * (1.0 - k) * smoothstep(k * 0.9 - 0.25, k * 0.9 + 0.15, rough + 0.2); t.b = 0.02 + 0.36 * lit * (0.6 + 0.6 * rough);
+            a *= smoothstep(0.0, 0.4, q.y) * (1.0 - k) * smoothstep(k * 0.7 + 0.18, k * 0.7 + 0.42, rough * (0.7 + 0.6 * jag(floor(q.x * 5.0 + rough * 3.0)))); t.b = 0.02 + 0.36 * lit * (0.6 + 0.6 * rough);
           } else if (vAge.y > 4.5) {
-            float along = vAt.x * 0.5 + 0.5, wide = 0.9 * pow(along, 0.8) * sqrt(max(0.0, 1.0 - along)) * 1.6 * (1.0 - k * k);
+            float along = vAt.x * 0.5 + 0.5, wide = 0.95 * min(1.0, along * 7.0) * pow(1.0 - along, 0.85) * (1.0 - k * k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
             a = smoothstep(soft, -soft, off) * step(k * k, along); t.b = smoothstep(0.0, -0.3, off + 0.14);
           } else if (vAge.y > 3.5) {
             float r = length(vAt), way = (atan(vAt.y, vAt.x) / 6.2832 + 0.5) * 9.0, i = floor(way), f = abs(fract(way) - 0.35 - 0.3 * jag(i + 40.0));
-            float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), gone = smoothstep(0.28, 1.0, k);
+            float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), gone = smoothstep(0.45, 1.0, k);
             float edge = mix(tip, 0.24, pow(min(1.0, f * 2.1), 0.55)) * born, soft = fwidth(vAt.x) * 1.5 + 1e-4;
             a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
             t.b = smoothstep(edge * 0.86, edge * 0.55, r);

@@ -17,10 +17,8 @@ interface Slot {
   real: boolean; goes: readonly [number, number];
 }
 
-/** Width of the line round a hidden man, as a share of his distance from the lens. */
-const RIM = 0.0045;
-/** Metres a body must stand in front of him before the line shows. The fill takes his whole hidden shape, so the line can only run round the outside. */
-const CLEAR = 0.25;
+/** How strongly a hidden man shows through those in front of him. */
+const TINT = 0.3;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -43,7 +41,7 @@ export class Ghosts {
     const frozen = new Map<string, unknown>();
     for (const k in shader.uniforms) if (k.startsWith('uMorph')) frozen.set(k, shader.uniforms[k]!.value);
     this.sources.push({ geometry: mesh.isMesh ? mesh.geometry : new THREE.BufferGeometry(), uniforms: skinned ? shader.uniforms : {}, frozen, vertex });
-    if (skinned && !this.through.length) this.through.push(this.silhouette(this.sources.at(-1)!, 0, 0.15), this.silhouette(this.sources.at(-1)!, RIM, 9));
+    if (skinned && !this.through.length) this.through.push(this.silhouette(this.sources.at(-1)!));
     if (skinned) while (this.slots.length < this.size) this.slots.push(this.slot(this.sources.at(-1)!));
   }
 
@@ -83,8 +81,8 @@ export class Ghosts {
   /** One man's shape, drawn only where somebody stands in front of him. */
   readonly through: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
 
-  /** One flat tint on what is nearer than he is. Each pixel takes it once, because it leaves behind the alpha of 1 that his own pixels carry; the shape swollen by `rim` then only fills a line round the first. */
-  private silhouette(from: Source, rim: number, bright: number): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  /** One flat tint on what is nearer than he is. Each pixel takes it once, because it leaves behind the alpha of 1 that his own pixels carry. */
+  private silhouette(from: Source): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
     const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uPower: uniform(0) };
     for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
     const mesh = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({
@@ -95,14 +93,14 @@ export class Ghosts {
       blendDstAlpha: THREE.ZeroFactor,
       depthFunc: THREE.GreaterDepth,
       uniforms,
-      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\nvN = (.*?); vW/, (_, normal: string) => `vec3 out3 = ${normal}; mvPosition.xyz *= 1.0 - ${(rim > 0 ? CLEAR : 0).toFixed(2)} / max(0.6, -mvPosition.z); mvPosition.xyz += mat3(viewMatrix) * out3 * (${rim.toFixed(5)} * -mvPosition.z); gl_Position = projectionMatrix * mvPosition;\nvN = out3; vW`),
+      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, 'gl_Position = projectionMatrix * mvPosition;\n'),
       fragmentShader: /* glsl */ `
         uniform vec3 uMain; uniform float uPower;
-        void main() { gl_FragColor = vec4(uMain * (${bright.toFixed(2)} * uPower), 1.0); }`,
+        void main() { gl_FragColor = vec4(uMain * (${TINT.toFixed(2)} * uPower), 1.0); }`,
     }));
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
-    mesh.renderOrder = rim > 0 ? 5.5 : 5;
+    mesh.renderOrder = 5;
     mesh.visible = false;
     this.group.add(mesh);
     return mesh;
