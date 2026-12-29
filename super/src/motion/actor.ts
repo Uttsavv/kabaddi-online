@@ -234,7 +234,9 @@ const FOLLOWS = 2.8, BOWS = 0.08;
 const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 /** Metres that a feint plants the near foot out towards the man it is shown to. */
 const JABS = 0.42;
-const NOSES = 0.26, HEELS = 0.95;
+/** Share of long dodges that he turns through; the rest push off a planted foot. */
+const SPINS = 0.33;
+const NOSES = 0.26, HEELS = 0.55;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -691,7 +693,7 @@ export class Actor {
       case 'strike': this.enterStrike(p, target); break;
       case 'dodge': {
         if (!p.raider) { this.searchIn = 0; this.halflife = 0.1; break; }
-        const spin = p.actSpan > 0.4 && was !== 'dodge', a = wrap(this.bearing(p) - this.theta);
+        const spin = p.actSpan > 0.4 && was !== 'dodge' && this.rng.next() < SPINS, a = wrap(this.bearing(p) - this.theta);
         const c = this.pick('dodge', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))) * 1.6 + ((k.style === 'spin') === spin ? 0 : 50));
         const own = this.mirror ? -c.dir : c.dir;
         this.facing = this.theta + clamp(wrap(a - own), -0.9, 0.9);
@@ -1239,6 +1241,7 @@ export class Actor {
       const t = J.thighL + e * 4, f = (t + 2) * 3;
       const k = f + 3, x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
       b.limb(t, b.p[f], b.p[f + 1] + tuck, b.p[f + 2], fx, 0.3, fz, 0.2);
+      b.human(t, t + 1);
       b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
     }
     b.shift(0, JOINTS, 0, this.hopping, 0);
@@ -1552,7 +1555,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.carryFeet(x, z);
   }
 
-  /** Men on their feet who run into each other give way by the depth of the flesh. */
+  /** Men on their feet who run into each other give way by the depth of the flesh, and always apart, however their limbs are crossed. */
   private jostle(raid: RaidView, p: PlayerView, others: readonly Actor[]) {
     out2.fill(0);
     if (p.act === 'down' && this.actBefore !== 'down') this.press.fill(0);
@@ -1561,7 +1564,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.onMat && (thrown || YIELDING.has(p.act) || settling(p))) for (let i = 0; i < raid.players.length && i < others.length; i++) {
       const o = raid.players[i];
       if (i === this.index || !o.onMat || (thrown ? !o.raider && !LYING.has(o.act) : o.act === 'blown') || Math.hypot(others[i].x - this.x, others[i].z - this.z) > (LYING.has(o.act) || o.act === 'hold' ? 2 : 1.4)) continue;
-      this.flesh.press(others[i].flesh, out2, 0.03);
+      const x = out2[0], z = out2[1];
+      if (this.flesh.press(others[i].flesh, out2, 0.03) <= 0 || LYING.has(p.act) || LYING.has(o.act)) continue;
+      const ax = this.x - others[i].x, az = this.z - others[i].z, back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (ax * ax + az * az || 1);
+      if (back < 0) { out2[0] -= 2 * back * ax; out2[1] -= 2 * back * az; }
     }
     this.press[0] = this.press[0] * 0.96 + out2[0] * 0.6; this.press[1] = this.press[1] * 0.96 + out2[1] * 0.6;
     this.squeeze = Math.hypot(out2[0], out2[1]);
@@ -1660,7 +1666,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.dipped += (flying * Math.max(0, b.p[1] - 0.52 * b.scale) - this.dipped) * damp(0.05, dt);
     if (this.dipped > 0.005) b.shift(0, JOINTS, 0, -this.dipped, 0);
     const down = this.toppling && pitch > 1 ? smooth(b.p[1], 0.75 * b.scale, 0.45 * b.scale) : 0;
-    this.nosing += (down - this.nosing) * damp(down > this.nosing ? 0.035 : 0.09, dt);
+    this.nosing += (down - this.nosing) * damp(0.035, dt);
     if (this.nosing < 0.01) return;
     const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), late = this.seed > 0.5 ? 1 : 0;
     qaxis(q0, 0, lx, 0, lz, NOSES * this.nosing); b.swing(J.spine1, J.thighL, q0);
@@ -1942,6 +1948,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const under = Math.max(0, clear), high = this.height;
     if (p.act === 'leap') { this.height = Math.max(under, LEAPS * 4 * u * (1 - u)); if (dt > 1e-4) this.climb = clamp((this.height - high) / dt, -3, u > 0.5 ? 0 : 3); }
     else if (high > 0) { this.climb -= GRAVITY * dt; const next = high + this.climb * dt; this.height = jumped || LYING.has(p.act) || next < ALIGHTS ? 0 : next; }
+    if (p.act === 'struggle') { const pulled = Math.min(this.height, this.dangling); this.height -= pulled; this.dangling -= pulled; }
     this.aloft = Math.max(0, this.height - under);
     this.lift = p.act === 'blown' ? (this.clip.style === 'stumble' ? 0 : flight(s0, p.actSpan)) : LYING.has(p.act) ? p.y : this.aloft;
     if (grounded && this.height < 0.02 && this.lift < 0.02 && STEPS.has(p.act) && (p.act !== 'dodge' || !p.raider)) { this.walk(p, speed, dt, jumped, warp); return; }
