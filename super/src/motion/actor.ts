@@ -51,7 +51,7 @@ const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', '
 /** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
 const FELT = 0.06;
 /** Reaches for the line in a second while he is held down. */
-const CLAW = 1.45;
+const CLAW = 1.45, SHOVES = 2.1;
 /** Acts in which a man gives way to a body he runs into. */
 const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'watch', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
 /** Metres a second he gives for each metre of overlap. */
@@ -1178,6 +1178,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
+    if (holding && this.bucking > 0.02) this.drive();
     this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.clear(act);
@@ -1377,6 +1378,19 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.limb(l, lerp(b.p[h], b.p[l * 3] + (sx * out * 0.75 + sz * -0.2) * r, haul), lerp(b.p[h + 1], 0.1 * b.scale, haul), lerp(b.p[h + 2], b.p[l * 3 + 2] + (sz * out * 0.75 + sx * -0.2) * r, haul), sx * out - sz, 0.2, sz * out + sx, 0.6 * haul, 0.985);
   }
   private bucking = 0;
+
+  /** A man lying on a hold shoves into it off one knee, then the other. */
+  private drive() {
+    const b = this.body, t = this.clock * SHOVES + this.seed, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking * smooth(b.pitch(this.theta), 0.9, 1.3);
+    if (w < 0.02) return;
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta), m = e === 0 ? 1 : -1, l = J.thighL + e * 4, h = (l + 2) * 3, back = b.leg * 0.6, aside = b.leg * 0.3 * m;
+    qdiv(q1, 0, b.g, (l + 1) * 4, b.g, (l + 2) * 4);
+    b.limb(l, lerp(b.p[h], b.p[l * 3] - fx * back + fz * aside, w), lerp(b.p[h + 1], 0.08 * b.scale, w), lerp(b.p[h + 2], b.p[l * 3 + 2] - fz * back - fx * aside, w), fz * m + fx * 0.6, 0.5, -fx * m + fz * 0.6, 0.6 * w, 0.985);
+    qmul(b.g, (l + 2) * 4, b.g, (l + 1) * 4, q1, 0);
+    qmul(b.g, (l + 3) * 4, b.g, (l + 1) * 4, q1, 0);
+    qrot(v0, 0, b.g, (l + 2) * 4, b.off[(l + 3) * 3], b.off[(l + 3) * 3 + 1], b.off[(l + 3) * 3 + 2]);
+    b.p[h + 3] = b.p[h] + v0[0]; b.p[h + 4] = b.p[h + 1] + v0[1]; b.p[h + 5] = b.p[h + 2] + v0[2];
+  }
   /** How many men have hold of him. */
   private pinners = 0;
   private drape = 0;
