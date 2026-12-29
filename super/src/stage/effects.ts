@@ -32,7 +32,7 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.4 }),
-  blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.2, heat: 1 }),
+  blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
   puff: look({ grow: 1.7, stretch: 2.1, add: 0, bright: 0.95, fade: FADE.puff, drag: 7, behind: 0.4, opacity: 0.6 }),
   star: look({ grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
@@ -159,7 +159,7 @@ export class Effects {
 
   /** A thick closed ring that breaks up as it runs out. */
   private blast(x: number, z: number, c: THREE.Color, size: number, grow: number, life: number, delay = 0): void {
-    const o = this.p.emit(K.blast, c, x, 0.022, z, size, life, 0, 0, 0, this.r(0, 6.28), 0.4, 1.3), d = this.p.data;
+    const o = this.p.emit(K.blast, c, x, 0.022, z, size, life, 0, 0, 0, this.r(0, 6.28), 0.4, 2), d = this.p.data;
     d[o + SLOT.grow] = grow;
     d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
   }
@@ -381,12 +381,13 @@ export class Effects {
     const l = Math.hypot(actor?.dirX ?? 1, actor?.dirZ ?? 0) || 1, ax = (actor?.dirX ?? 1) / l, az = (actor?.dirZ ?? 0) / l;
     switch (e.kind) {
       case 'feint':
-        this.dust(e.x, e.z, 3, 1.0, 0.2);
+        this.dust(e.x, e.z, 5, 1.2, 0.26);
+        if (actor?.raider) this.ghosts.spawn(at, c, 0.34, 0.75, true);
         break;
       case 'bite':
         {
           const fooled = poses[P.findIndex((q) => q.id === e.target)]?.world;
-          if (fooled) this.strokes(PHANTOM, fooled[JOINT.head]!, fooled[JOINT.head + 1]! - 0.3, fooled[JOINT.head + 2]!, 1, 0.34, 0.2, 0, 0.34);
+          if (fooled) this.strokes(PHANTOM, fooled[JOINT.head]!, fooled[JOINT.head + 1]!, fooled[JOINT.head + 2]!, 4, 0.13, 0, 1.6, 0.26, 0.4);
         }
         break;
       case 'strike':
@@ -574,8 +575,9 @@ export class Effects {
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
-    const aura = live ? (p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0) : 0;
-    this.shades.aura(p.id, w, c, aura, p.awake ? (live ? 0.8 : 0) : 0);
+    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' ? 0.12 + 0.5 * near : 0;
+    const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    this.shades.aura(p.id, w, fights > 0 && raid.struggle < 0.5 ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
       t.riseAt = real + 0.05 / (0.3 + aura);
