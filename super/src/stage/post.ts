@@ -275,8 +275,8 @@ export class Post {
         }
         if (uInk > 2.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
-          float ln = step(0.34, rays(d, 52.0, 0.61) * smoothstep(0.14, 0.7, r) * 1.4);
-          vec3 dark = c * 0.20 + uInkColor * ln * 0.55;
+          float ln = smoothstep(0.30, 0.62, rays(d, 96.0, 0.61) * smoothstep(0.30, 0.95, r) * 1.4);
+          vec3 dark = c * 0.20 + mix(uInkColor, vec3(1.0), 0.6 * ln * ln) * ln * 0.75;
           c = mix(dark, clamp(c * 1.12 + 0.015, 0.0, 1.0), fig);
         } else if (uInk > 0.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);

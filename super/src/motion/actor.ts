@@ -198,6 +198,8 @@ const THROWS: Record<PlayerView['tackle'], number> = { ankle: 0.1, thigh: 0.35, 
 const TWISTS = 3;
 /** The lean past which a tackler's trunk would point into the mat. */
 const DIPS = 1.35;
+/** Seconds a man drives on with his shoulder after his hands arrive, seconds until he has straightened to wrestle, and how far over he is as he hits a man who stands and one who is down. */
+const RAMS = [0.14, 0.42, 0.95, 1.25] as const;
 /** How much of his strength a pinned man still struggles with. */
 const SPENT = 0.8;
 /** How hard each tackle knocks the raider as it lands. */
@@ -962,14 +964,14 @@ export class Actor {
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
     if (this.loom < 0.02 || !him) return;
     const b = this.body, w = this.loom, o = him.body.p, c = J.chest * 3, dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
-    const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), bend = clamp(0.62 - bowed, 0, (LEANS + 0.05 * beat) * (this.ringing ? 0.45 + 0.6 * this.seed + 0.5 * snatch : 1)) * w * smooth(l, 4.5, 2.2);
+    const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), fell = smooth(him.low, 0.3, 0.8), bend = clamp(lerp(0.62, 0.95, fell) - bowed, 0, (LEANS + 0.05 * beat) * lerp(this.ringing ? 0.45 + 0.6 * this.seed + 0.5 * snatch : 1, 1.6, fell)) * w * smooth(l, 4.5, 2.2);
     qaxis(q0, 0, fz, 0, -fx, bend);
     b.swing(J.spine1, J.thighL, q0);
     b.hinge(w);
     qaxis(q0, 0, fz, 0, -fx, -bend * 0.7);
     b.swing(J.neck, J.clavL, q0);
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, goes = snatch * ((Math.floor(turn) + e) % 2 ? 1 : 0.2), r = b.arm * Math.min(0.96, 0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6) + 0.24 * goes), shut = this.ringing ? smooth(him.low, 0.3, 0.7) * (1 - goes) : 0, k = 0.85 * w, wide = lerp(this.ringing ? lerp(0.14 + 0.6 * (this.seed * 3.7 % 1), 0.1, goes) : 0.14, 0.68, shut), out = Math.sqrt(0.725 - wide * wide);
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, goes = snatch * ((Math.floor(turn) + e) % 2 ? 1 : 0.2), r = b.arm * Math.min(0.96, 0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6) + 0.24 * goes), shut = this.ringing ? fell * (1 - goes) : 0, k = 0.85 * w, wide = lerp(this.ringing ? lerp(0.14 + 0.6 * (this.seed * 3.7 % 1), 0.1, goes) : 0.14, 0.34, shut), out = Math.sqrt(0.725 - wide * wide);
       const x = b.p[a * 3] + (fx * out + lx * wide) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat + 0.2 * shut) * r, z = b.p[a * 3 + 2] + (fz * out + lz * wide) * r;
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx - fx * 0.4, -0.5, lz - fz * 0.4, 0.6 * k, 0.97);
     }
@@ -1346,7 +1348,7 @@ export class Actor {
 
     const seizing = act === 'tackle' || act === 'whiff' && p.actTime < (this.clip.style === 'flat' ? SNATCHES : CLUTCHES) ? 1 : 0;
     this.seize += (seizing - this.seize) * (jumped ? 1 : damp(seizing ? 0.05 : 0.09, dt));
-    if (this.seize > 0.02 && !holding) {
+    if (this.seize > 0.02) {
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(THROWS[p.tackle] * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
       b.swing(J.spine1, J.thighL, q0);
     }
@@ -2440,6 +2442,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (Math.hypot(x, z) > 1e-3) this.body.shift(0, JOINTS, x * f, 0, z * f);
   }
 
+  private ram = 0;
+
   private clinch(raid: RaidView, others: readonly Actor[], dt: number) {
     const b = this.body, target = others[this.holds];
     if (!target) return;
@@ -2464,6 +2468,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qexp(q0, 0, v0[0] * f, v0[1] * f, v0[2] * f);
       b.swing(J.spine1, J.thighL, q0);
     }
+    const rams = smooth(raid.players[this.index].actTime, RAMS[1], RAMS[0]), more = clamp(lerp(RAMS[2], RAMS[3], this.low) - b.pitch(this.theta), 0, 0.8);
+    this.ram += (rams * more - this.ram) * damp(0.025, hand);
+    qaxis(q0, 0, dz, 0, -dx, this.ram);
+    b.swing(J.spine1, J.thighL, q0);
     const reach = b.arm * (prone ? 0.6 : 0.38);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
