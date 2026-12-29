@@ -51,7 +51,10 @@ const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.9
 const PULL = { least: 0.02, lens: 34, edge: 50, jolt: 0.22, more: 0.2, back: 14 } as const;
 
 /** A portrait looks over the men still lying there: what one costs in the way, and how far the lens lifts for them. */
-const OVERLOOK = { cost: 0.08, rise: 0.75 } as const;
+const OVERLOOK = { cost: 0.08, rise: 0.75, look: 0.5, back: 0.4 } as const;
+
+/** A dive that goes past him towards the lens lands in the picture: the lens eases straight back and tips down, and never turns. */
+const SLAM = { near: 3.5, past: 0.3, back: 0.9, rise: 0.25, look: 0.45, out: 11, home: 4 } as const;
 
 /** Seconds from a catch to the picture of the men who made it: once one of them is getting up, and at the latest. */
 const PROUD = { rising: 0.45, latest: 1.35, escaped: 0.22 } as const;
@@ -156,6 +159,7 @@ export class Director {
   private opening = false;
   private readonly kickDist = new Spring(0);
   private readonly kickLens = new Spring(0);
+  private readonly slam = new Spring(0);
   private readonly kickRoll = new Spring(0);
   private readonly kickX = new Spring(0);
   private readonly kickZ = new Spring(0);
@@ -211,7 +215,7 @@ export class Director {
     this.rush = 0;
     this.blocked.fill(0);
     this.veil.fill(0);
-    for (const k of [this.kickDist, this.kickLens, this.kickRoll, this.kickX, this.kickZ]) k.x = k.v = 0;
+    for (const k of [this.slam, this.kickDist, this.kickLens, this.kickRoll, this.kickX, this.kickZ]) k.x = k.v = 0;
     this.grip = this.pull.x = this.pull.v = 0;
   }
 
@@ -543,13 +547,19 @@ export class Director {
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
     const kx = this.kickX.to(0, 12, dt), kz = this.kickZ.to(0, 12, dt);
 
-    const d = Math.max(1.9, this.dist.x + kd - STILL.near * sink - OPENING.near * lean + OVER.back * loft + PAIR.back * Math.abs(slid) + PAIR.under * low), off = this.shoulder.x + slid, y = Math.max(0, r.y) * 0.5;
-    this.position.set(this.fx.x - fwX * d + rtX * off, this.height.x + y - STILL.drop * sink + OVER.rise * loft, this.fz.x - fwZ * d + rtZ * off);
+    const missed = !held && raid.players.some((p) => {
+      const x = p.x - r.x, z = p.z - r.z;
+      return p.side !== r.side && (p.act === 'whiff' || p.act === 'tackle') && Math.hypot(x, z) < SLAM.near && x * fwX + z * fwZ < -SLAM.past;
+    });
+    const slam = this.slam.to(missed ? 1 : 0, missed ? SLAM.out : SLAM.home, dt);
+
+    const d = Math.max(1.9, this.dist.x + SLAM.back * slam + kd - STILL.near * sink - OPENING.near * lean + OVER.back * loft + PAIR.back * Math.abs(slid) + PAIR.under * low), off = this.shoulder.x + slid, y = Math.max(0, r.y) * 0.5;
+    this.position.set(this.fx.x - fwX * d + rtX * off, this.height.x + SLAM.rise * slam + y - STILL.drop * sink + OVER.rise * loft, this.fz.x - fwZ * d + rtZ * off);
     const nx = this.position.x - r.x, nz = this.position.z - r.z, short = 2.35 - Math.hypot(nx, nz);
     if (short > 0) { this.position.x -= fwX * short; this.position.z -= fwZ * short; }
     const a = this.ahead.x;
     const slide = (off - slid) * SLIDE + slid + PLAY.clear;
-    this.look.set(this.fx.x + fwX * a + rtX * slide + kx, this.lookY.x + y + STILL.lift * sink - OVER.look * loft, this.fz.x + fwZ * a + rtZ * slide + kz);
+    this.look.set(this.fx.x + fwX * a + rtX * slide + kx, this.lookY.x - SLAM.look * slam + y + STILL.lift * sink - OVER.look * loft, this.fz.x + fwZ * a + rtZ * slide + kz);
     this.fov = this.lens.x + kl + OPENING.lens * lean;
     this.roll = this.tilt.x + kr;
     this.hold(r);
@@ -679,8 +689,9 @@ export class Director {
           pile = Math.max(pile, smooth(0.2, 0.8, along) * smooth(1.6, 0.8, Math.abs(x * Math.sin(a) - z * Math.cos(a))));
         }
         this.above = this.cut ? pile : damp(this.above, pile, 2, dt);
-        p.set(subject.x + Math.cos(a) * d, 0.5 + 0.12 * smooth(0, 3, s.t) + OVERLOOK.rise * this.above, subject.z + Math.sin(a) * d);
-        l.set(subject.x - Math.sin(a) * this.lean, 1.22 * low + up, subject.z + Math.cos(a) * this.lean);
+        const back = d + OVERLOOK.back * this.above;
+        p.set(subject.x + Math.cos(a) * back, 0.5 + 0.12 * smooth(0, 3, s.t) + OVERLOOK.rise * this.above, subject.z + Math.sin(a) * back);
+        l.set(subject.x - Math.sin(a) * this.lean, 1.22 * low + up - OVERLOOK.look * this.above, subject.z + Math.cos(a) * this.lean);
         fov = 45; roll = s.side * 0.025;
         break;
       }

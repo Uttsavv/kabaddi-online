@@ -328,6 +328,35 @@ test('the cut to a hold keeps men on their side of the picture and turns no furt
   assert.ok(turns.length > 120 && swaps <= turns.length * 0.04 && wide < 75, `${swaps} swaps and ${wide.toFixed(0)} degrees in ${turns.length} cuts`);
 });
 
+test('a dive that misses close by and the pile after a catch stay in the picture', async () => {
+  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
+  const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
+  const dives = { all: 0, under: 0 }, piles = { all: 0, under: 0 };
+  for (let seed = 300; seed < 340; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: 'first', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), d = new kit.Director(), v = raid.view;
+    const under = (p: { x: number; z: number }): boolean => {
+      const at = d.position.clone().set(p.x, 0.15, p.z).sub(d.position).applyQuaternion(d.quaternion.clone().invert());
+      return at.z > 0 || at.y / -at.z < -Math.tan((d.fov * Math.PI) / 360);
+    };
+    const note = (tally: { all: number; under: number }, p: { x: number; z: number }): void => { tally.all++; if (under(p)) tally.under++; };
+    let phase = '', missed = -1, since = 0;
+    while (v.phase !== 'over') {
+      raid.step(rest);
+      if (v.phase === 'intro' && phase !== 'intro') d.reset();
+      phase = v.phase;
+      d.update(v, raid.events, DT);
+      const r = v.players[v.raider]!;
+      for (const e of raid.events) if (e.kind === 'tackleMiss' && Math.hypot(v.players[e.actor]!.x - r.x, v.players[e.actor]!.z - r.z) < 2.6) { missed = e.actor; since = 0; }
+      if (missed >= 0 && !d.staged && phase === 'raid' && since++ < 20) note(dives, v.players[missed]!);
+      else missed = -1;
+      if (d.staged === 'hero' && phase === 'result') for (const p of v.players) if (p.onMat && (p.act === 'pinned' || p.act === 'hold')) note(piles, p);
+    }
+    raid.dispose();
+  }
+  assert.ok(dives.all > 500 && dives.under < dives.all * 0.25, `${dives.under} of ${dives.all} frames of a missed dive`);
+  assert.ok(piles.all > 1000 && piles.under < piles.all * 0.1, `${piles.under} of ${piles.all} men in a pile`);
+});
+
 test('a second man is not long in reaching a raider who is held', async () => {
   const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
   const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false }, waits: number[] = [];
