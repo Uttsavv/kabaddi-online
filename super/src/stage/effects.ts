@@ -39,6 +39,8 @@ const K = {
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
   puff: look({ cell: CELL.dustA, grow: 2.8, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.6 }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
+  blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 0.7 }),
+  starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 0.6 }),
   star: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
@@ -69,6 +71,7 @@ interface Track {
   fell: boolean;
   /** The hold is going against him. */
   beaten: boolean;
+  swayedAt: number;
   /** He missed and is on his way down. */
   slides: boolean;
   /** His hand or foot is on its way and has touched no one. */
@@ -104,7 +107,7 @@ const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.2;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
-const SWAYS = 0.03, CATCHES = 0.12;
+const SWAYS = 0.03, CATCHES = 0.12, HOLDS_ON = 0.6;
 /** Seconds in which his feet draw the way he cut. */
 const CARVES = 0.2;
 /** Change of pace, in metres a second, that makes a shoe bite the mat. */
@@ -143,7 +146,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, cutsTill: 0, beaten: false }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, swayedAt: 0, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, cutsTill: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -258,9 +261,9 @@ export class Effects {
   }
 
   /** The one bold shape of a hit: full size in two pictures, held, then eaten from the middle until only the points fly on. Its long points go the way of the blow. */
-  private star(c: Ramp, x: number, y: number, z: number, size: number, life: number, dx: number, dz: number): number {
+  private star(c: Ramp, x: number, y: number, z: number, size: number, life: number, dx: number, dz: number, look = K.star): number {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
-    return this.p.emit(K.star, c.main, x, y, z, size, life, 0, 0, 0, Math.atan2(dx * LIFT.x + dz * LIFT.z, dx * EYE.x + dz * EYE.z) + this.r(-0.2, 0.2));
+    return this.p.emit(look, c.main, x, y, z, size, life, 0, 0, 0, Math.atan2(dx * LIFT.x + dz * LIFT.z, dx * EYE.x + dz * EYE.z) + this.r(-0.2, 0.2));
   }
 
   private crack(x: number, z: number, size: number, life: number, c: THREE.Color, bright: number): void {
@@ -302,8 +305,9 @@ export class Effects {
     if (on && on[3] > CLOSED && g.left > 0) return;
     this.reaching = null;
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
-    this.dust(x, z, 12, 3, 0.36);
-    const men = raid.players.filter((q) => q.act === 'hold').length, joins = men > 1 ? Math.min(4, men - 1) : 0;
+    const men = raid.players.filter((q) => q.act === 'hold').length, joins = men > 1 ? Math.min(4, men - 1) : 0, him = raid.players.find((q) => q.raider);
+    this.dust(x, z, 12 + 5 * joins, 3 + 0.8 * joins, 0.36 + 0.05 * joins);
+    if (him && joins) this.shades.leap(him.id, 0.35 + 0.15 * joins);
     this.bite(c, x, y, z, joins ? 0.5 + 0.2 * joins : 0.66);
     if (joins > 2) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.crack(x, z, 0.5 + 0.4 * joins, 1.5, c.main, 0.8 + 0.7 * joins);
@@ -367,8 +371,9 @@ export class Effects {
   /** Hands shut: a hard flash where they grip. */
   private bite(c: Ramp, x: number, y: number, z: number, size: number): void {
     const way = this.r(0, 6.283);
-    this.p.emit(K.blot, INK, x, y, z, size * 0.92, 0.17, 0, 0, 0, way);
-    this.star(c, x, y, z, size * 0.62, 0.2, Math.cos(way), Math.sin(way));
+    this.p.emit(K.blotBack, INK, x, y, z, size * 1.12, 0.17, 0, 0, 0, way);
+    this.star(c, x, y, z, size * 1.05, 0.2, Math.cos(way), Math.sin(way), K.starBack);
+    this.star(c, x, y, z, size * 0.24, 0.08, Math.cos(way), Math.sin(way));
     this.strokes(c, x, y, z, 6, size * 0.6, way, 5.2, 0.2, 0.5);
   }
 
@@ -637,7 +642,7 @@ export class Effects {
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
-    if (p.act !== 'struggle') t.beaten = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.beaten = beaten; }
+    if (p.act !== 'struggle') t.beaten = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' ? 0.3 + 0.35 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
     const crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
     const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));

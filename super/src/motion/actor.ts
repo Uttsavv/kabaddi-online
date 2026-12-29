@@ -75,6 +75,8 @@ const YIELDS = 0.75, SPREADS = 0.12;
 const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
+/** How far short of the raider's chest the head of a man who holds him on his feet stays. */
+const BESIDE = 0.27;
 /** Reaches for the line in a second while he is held down. */
 /** How hard a man held by the trunk throws himself forward, against one held by the leg. */
 const SURGES = 0.8;
@@ -666,7 +668,7 @@ export class Actor {
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
       if (d > 2.4) continue;
-      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
+      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, p.act === 'dodge' ? 0.9 : 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (1.5 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') {
@@ -1615,8 +1617,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.48; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.48;
     const l = Math.hypot(this.press[0], this.press[1]);
     if (l > YIELDS) { this.press[0] *= YIELDS / l; this.press[1] *= YIELDS / l; }
-    const h = damp(0.04, this.tick);
-    this.shove[0] += (out2[0] * 0.4 - this.shove[0]) * h; this.shove[1] += (out2[1] * 0.4 - this.shove[1]) * h;
+    const h = damp(0.04, this.tick > 0 ? Math.max(this.tick, this.real * CLAMPS) : 0);
+    this.shove[0] += (out2[0] * 0.8 - this.shove[0]) * h; this.shove[1] += (out2[1] * 0.8 - this.shove[1]) * h;
     const [x, z] = this.shove;
     b.shift(0, JOINTS, x, 0, z);
     this.carryFeet(x, z);
@@ -2586,6 +2588,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const h = damp(0.025, hand);
     this.closing[0] += (ox * w - this.closing[0]) * h; this.closing[1] += (oz * w - this.closing[1]) * h;
     b.shift(0, JOINTS, this.closing[0], 0, this.closing[1]);
+    if (!prone) {
+      const t = J.chest * 3, e = J.head * 3, ax = o.p[t] - b.p[0], az = o.p[t + 2] - b.p[2], l = Math.hypot(ax, az) || 1;
+      const past = Math.max(0, ((b.p[e] - o.p[t]) * ax + (b.p[e + 2] - o.p[t + 2]) * az) / l + BESIDE * b.scale) * (1 - this.low), bx = (-ax / l) * past, bz = (-az / l) * past;
+      this.closing[0] += bx; this.closing[1] += bz;
+      b.shift(0, JOINTS, bx, 0, bz);
+    }
     this.carryFeet(this.closing[0], this.closing[1]);
   }
 
