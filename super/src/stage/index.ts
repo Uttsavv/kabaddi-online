@@ -17,6 +17,8 @@ import { ALPHA, PHANTOM, TEXTURE_FILES, TIERS, clamp, damp, makeShared, ramp, sm
 export type { Shared } from './shared';
 export { TEAM, PHANTOM } from './shared';
 
+/** Seconds the hall stays dark after a catch. */
+const HUSHES = 0.6;
 /** Metres from a man in mid dive at which the raider is not drawn through him: it would look as if they ran into one body. */
 const DIVED = 2.4;
 const MASKED = [['hips', 'chest'], ['chest', 'head'], ['upperArmL', 'foreArmL'], ['upperArmR', 'foreArmR'], ['foreArmL', 'handL'], ['foreArmR', 'handR'], ['thighL', 'calfL'], ['thighR', 'calfR'], ['calfL', 'footL'], ['calfR', 'footR']] as const;
@@ -379,10 +381,15 @@ export class Stage {
     this.screen(raid, raider, pose, dt);
   }
 
+  /** Seconds the hall still stays dark after a catch. */
+  private hush = 0;
+
   /** Whose moment it is: the man just touched, or the men in the grip. */
   private hit = -1;
 
   private tell(raid: RaidView, events: readonly GameEvent[], dt: number): void {
+    this.hush = Math.max(0, this.hush - dt);
+    if (events.some((e) => e.kind === 'raidEnd' && e.result === 'caught')) this.hush = HUSHES;
     const live = raid.phase === 'raid', caught = raid.players.some((q) => q.raider && q.act === 'struggle');
     for (const e of events) if (e.kind === 'tag') { this.hit = e.target; const b = this.athletes[e.target]; if (b) b.tell.value.y = 1; }
     if (!raid.still || caught) this.hit = -1;
@@ -522,7 +529,7 @@ export class Stage {
       L.lineAt.value.set(clamp(q.x, 0.2, 0.8), clamp(q.y, 0.3, 0.75));
       L.lineColor.value.copy(ramp(r.side).main);
     }
-    const dim = still && (!d.staged || d.staged === 'clinch' || d.staged === 'film') ? (r?.act === 'struggle' ? 0.6 : 1) : 0;
+    const dim = this.hush > 0 ? 0.85 : still && (!d.staged || d.staged === 'clinch' || d.staged === 'film') ? (r?.act === 'struggle' ? 0.6 : 1) : 0;
     L.still.value = damp(L.still.value, dim, dim > L.still.value ? 18 : 3.5, dt);
     if (r && s.phantom.value > 0.01 && pose) {
       MASKED.forEach(([a, b], i) => {

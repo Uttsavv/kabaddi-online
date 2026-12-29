@@ -23,6 +23,8 @@ const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
 /** How long the picture of a beaten man holds. */
 const STILL = 5 * FRAME;
+/** Seconds the winners' fire burns after a catch. */
+const CROWNS = 0.85;
 /** How long the bodies stand in their own light on a dark hall before the ink lets go. */
 const GLIMPSE = 2 * FRAME;
 /** Seconds the world stays violet after a clean dodge at most. */
@@ -286,12 +288,14 @@ export class Effects {
     this.reaching = null;
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
     this.dust(x, z, 12, 3, 0.36);
-    this.bite(c, x, y, z, raid.players.filter((q) => q.act === 'hold').length > 1 ? 0.42 : 0.66);
+    const men = raid.players.filter((q) => q.act === 'hold').length, joins = men > 1 ? Math.min(4, men - 1) : 0;
+    this.bite(c, x, y, z, joins ? 0.36 + 0.13 * joins : 0.66);
+    if (joins > 1) this.crack(x, z, 0.5 + 0.4 * joins, 1.5, c.main, 0.8 + 0.7 * joins);
     this.struckAt = this.shared.time.value;
-    this.ring(x, z, c.main, 0.4, 3, 0.24, 1);
-    this.p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
-    this.light(c.hot, 0.5, x, y, z);
-    this.rip = Math.max(this.rip, 0.4);
+    this.ring(x, z, c.main, 0.4, 2.6 + 0.6 * joins, 0.24, 1 + 0.15 * joins);
+    this.p.emit(K.halo, c.main, x, y, z, 0.5 + 0.12 * joins, 0.16, 0, 0, 0, 0, 0, 1.4);
+    this.light(c.hot, 0.45 + 0.1 * joins, x, y, z);
+    this.rip = Math.max(this.rip, 0.35 + 0.1 * joins);
     this.shock(x, y, z, 0.3, 0.4, 0.4);
     this.wave(x, z, c.main, 1);
   }
@@ -307,6 +311,9 @@ export class Effects {
     const c = ramp(r.side);
     this.paper.throw(this.r() < 0.3 ? WHITE : this.r() < 0.5 ? c.hot : c.main, r.x + r.vx * 0.5 + this.r(-2, 2), this.r(2.4, 3.2), r.z + r.vz * 0.5 + this.r(-2, 2), this.r(-0.5, 0.5), 0, this.r(-0.5, 0.5), 2.6);
   }
+
+  /** The winners' fire that breaks out over the man they brought down. */
+  private crowned: { on: number; side: Side; at: number } | null = null;
 
   private pull = 0;
   private strainAt = 0;
@@ -538,6 +545,8 @@ export class Effects {
           this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main);
           this.inkSpan = 7 * FRAME;
           this.haze = 0;
+          this.crowned = { on: q.id, side: e.side, at: this.shared.time.value };
+          this.crack(q.x, q.z, 2.6, 1.8, ramp(e.side).main, 4);
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
           for (let i = 0; i < 46; i++) {
             const a = this.r(0, 6.283), d = this.r(0.6, 2.4);
@@ -606,8 +615,9 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
     const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' ? 0.3 + 0.35 * near : 0;
-    const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
-    this.shades.aura(p.id, w, fights > 0 && raid.struggle < 0.5 ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
+    const crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
+    const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));
+    this.shades.aura(p.id, w, crown > 0 || fights > 0 && raid.struggle < 0.5 ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
       t.riseAt = real + 0.05 / (0.3 + aura);
