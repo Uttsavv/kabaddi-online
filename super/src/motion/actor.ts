@@ -480,8 +480,9 @@ export class Actor {
   private stance(p: PlayerView, dt: number) {
     const face = Math.PI / 2 - p.yaw, speed = Math.hypot(p.vx, p.vz), free = p.act === 'move' || p.act === 'feint';
     const off = speed > 0.3 ? wrap(Math.atan2(p.vx, p.vz) - face) : 0, side = Math.abs(off) > 2.4 && Math.abs(this.twist) > 0.2 ? Math.sign(this.twist) : Math.sign(off);
-    const goal = free ? side * Math.min(Math.abs(off), 1.7) * smooth(speed, 1.4, 3) : 0;
-    const step = wrap(goal - this.twist) * damp(free ? 0.07 : 0.05, dt);
+    const strolls = p.act === 'watch' && Math.abs(off) < 2.4;
+    const goal = free ? side * Math.min(Math.abs(off), 1.7) * smooth(speed, 1.4, 3) : strolls ? side * Math.min(Math.abs(off), 1.4) * smooth(speed, 0.5, 1) : 0;
+    const step = wrap(goal - this.twist) * damp(free ? 0.07 : strolls ? 0.12 : 0.05, dt);
     this.twist += clamp(step, -9 * dt, 9 * dt);
     const way = wrap(face + this.twist);
     const chases = p.act === 'whiff' && this.act === 'whiff' && this.clip.style !== 'flat';
@@ -1587,7 +1588,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const dirX = p.vx, dirZ = p.vz, speed = Math.hypot(dirX, dirZ), ux = speed > 0.05 ? dirX / speed : 0, uz = speed > 0.05 ? dirZ / speed : 0;
     const s = Math.sin(this.skew), c = Math.cos(this.skew);
     const warp = (x: number, z: number, e: number) => {
-      const rx = x * c + z * s, rz = z * c - x * s, along = (rx * ux + rz * uz) * (this.stride - 1) * smooth(speed, 0.03, 0.25);
+      const rx = x * c + z * s, rz = z * c - x * s, along = p.act === 'strike' ? 0 : (rx * ux + rz * uz) * (this.stride - 1) * smooth(speed, 0.03, 0.25);
       warped[0] = rx + ux * along; warped[1] = rz + uz * along;
       const wide = this.coil * 0.16 * (this.afoot ? 1 : 0);
       warped[0] += this.brace[0]; warped[1] += this.brace[1];
@@ -1610,6 +1611,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.aloft = Math.max(0, this.height - under);
     this.lift = p.act === 'blown' ? (this.clip.style === 'stumble' ? 0 : flight(s0, p.actSpan)) : LYING.has(p.act) ? p.y : this.aloft;
     if (grounded && this.height < 0.02 && this.lift < 0.02 && STEPS.has(p.act) && (p.act !== 'dodge' || !p.raider)) { this.walk(p, speed, dt, jumped, warp); return; }
+    const walked = this.stepping && !jumped;
     this.stepping = false;
     for (let e = 0; e < 2; e++) {
       const t = J.toeL + e * 4, o = e * 3;
@@ -1617,6 +1619,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const y = Math.max(b.toe, b.p[t * 3 + 1]);
       warp(x, z, e);
       x = warped[0] + this.x; z = warped[1] + this.z;
+      if (walked) { slip[o] = clamp(footBefore[o] - x, -0.5, 0.5); slip[o + 2] = clamp(footBefore[o + 2] - z, -0.5, 0.5); slipVel[o] = slipVel[o + 2] = 0; }
       const low = this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && Math.hypot(p.vx, p.vz) < 0.8;
       const down = (grounded && this.lift < 0.02 && this.planted(e) === 1) || low;
       if (!down) barred[e] = 0;
