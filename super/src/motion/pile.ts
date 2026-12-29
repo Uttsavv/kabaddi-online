@@ -52,7 +52,7 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     const up = clamp(off, -ASIDE, ASIDE);
     want[men.indexOf(a)] = behind + wrap(up + (side - up) * raid.low);
   }
-  const n = men.length, room = (n < 2 ? 0 : n === 2 ? 1.9 : n === 3 ? 1.65 : (Math.PI * 1.9) / n) * (1 - (n > 3 ? 0.15 : 0.3) * raid.low);
+  const n = men.length, room = (n < 2 ? 0 : n === 2 ? 1.9 : n === 3 ? 1.65 : (Math.PI * 1.9) / n) * (1 - (n > 3 ? 0.08 : 0.3) * raid.low);
   for (let k = 0; k < 6; k++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const d = wrap(want[j] - want[i]), short = room - Math.abs(d);
     if (short > 0) { const s = (d >= 0 ? 1 : -1) * short * 0.5; want[i] -= s; want[j] += s; }
