@@ -170,7 +170,9 @@ const COILS = 0.2;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
 const PITCHED = 0.3, DRIVES = 0.015;
 /** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
-const STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
+/** How much later than the reaching arm the rest of the body gets there. */
+const FOLLOWS = 1.8;
+const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -1017,7 +1019,8 @@ export class Actor {
     if (dt > 1e-5) this.beforeDt = dt;
     for (let j = 0; j < JOINTS; j++) {
       const r = j * 3, o = j * 4;
-      const hl = j === 0 ? this.halflife * 1.2 : j <= 3 ? this.halflife * 1.1 : this.halflife;
+      const arm = J.clavL + this.strikeSide * 4, trails = this.act === 'strike' && !this.strikeFoot && (j < arm || j > arm + 3) ? FOLLOWS : 1;
+      const hl = (j === 0 ? this.halflife * 1.2 : j <= 3 ? this.halflife * 1.1 : this.halflife) * trails;
       spring(offRot, offRotVel, r, hl, dt); spring(offRot, offRotVel, r + 1, hl, dt); spring(offRot, offRotVel, r + 2, hl, dt);
       qexp(q0, 0, offRot[r], offRot[r + 1], offRot[r + 2]);
       qmul(now, o, q0, 0, want, o);
@@ -1095,7 +1098,10 @@ export class Actor {
     b.fk(this.now, hx, hy, hz);
     this.lean(p, dt, jumped);
 
-    const sinks = this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + SINKS * smooth(Math.hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
+    const gains = speed > 0.2 && act === 'move' ? (this.ax * p.vx + this.az * p.vz) / speed : 0;
+    this.launch += (smooth(gains, 3, 10) - this.launch) * damp(0.04, dt);
+    this.halt += (smooth(-gains, 5, 12) * smooth(ahead, 0.3, 1.2) - this.halt) * damp(-gains > 5 ? 0.025 : 0.12, dt);
+    const sinks = (1 - 0.75 * this.launch) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(Math.hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.stretch + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0)) * b.scale;
     if (lean > 1e-4 || drop > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
@@ -1140,7 +1146,7 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'whiff' && this.clip.style !== 'flat' ? Math.min(0, pitch - STAYS_LOW) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? Math.max(smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push), this.halt * Math.max(0, pitch - HALTS)) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'whiff' && this.clip.style !== 'flat' ? Math.min(0, pitch - STAYS_LOW) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
     this.rears += (excess - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
@@ -1399,6 +1405,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private dipped = 0;
 
   private leveled = 0;
+  /** How hard he is setting off, and how hard he is stopping. */
+  private launch = 0;
+  private halt = 0;
   private falling = 1;
   /** On the way down after a miss, not on the mat yet. */
   private get toppling() { return this.act === 'whiff' && this.clip.style === 'flat' && this.time < this.clip.hit; }
