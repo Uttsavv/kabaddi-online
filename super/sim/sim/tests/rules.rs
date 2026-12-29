@@ -1774,3 +1774,23 @@ fn a_press_moves_a_finished_raid_on() {
     };
     assert!(wait(true) + 20 < wait(false));
 }
+
+#[test]
+fn a_dive_at_a_held_raider_stops_at_the_men_there() {
+    let (mut inside, mut all) = (0, 0);
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid || s.r().act != Act::Struggle {
+                continue;
+            }
+            let pile: Vec<V2> = s.p.iter().filter(|p| matches!(p.act, Act::Struggle | Act::Hold)).map(|p| p.pos).collect();
+            for p in s.p.iter().filter(|p| matches!(p.act, Act::Tackle | Act::Whiff)) {
+                all += 1;
+                inside += pile.iter().any(|&at| (at - p.pos).len() < 0.4) as u32;
+            }
+        }
+    }
+    assert!(all > 3000 && inside * 60 < all, "{inside} of {all}");
+}

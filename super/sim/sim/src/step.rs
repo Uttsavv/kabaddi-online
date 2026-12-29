@@ -209,17 +209,19 @@ impl Sim {
     }
 
     fn bodies(&mut self) {
+        let home = self.p.map(|p| p.pos.x >= 0.0);
         self.shove_apart();
         self.chain_catch();
         self.stand_clear();
+        self.stop_at_pile();
         self.stand_beside();
         self.make_room();
         let line = self.side_line() - 0.05;
         for i in self.defenders() {
             let p = &mut self.p[i];
             if p.active() && p.act != Act::Hold {
-                let near = if p.pos.x < -T.stray { p.pos.x } else { 0.1 };
-                p.pos.x = p.pos.x.max(near.min(p.pos.x + T.back_over * TICK)).min(T.court.half_length - 0.02);
+                let near = if p.pos.x < -T.stray && !home[i] { p.pos.x } else { 0.1 };
+                p.pos.x = p.pos.x.max(near.min((p.pos.x + T.back_over * TICK).max(0.02))).min(T.court.half_length - 0.02);
                 let wide = line.max(p.pos.z.abs() - T.back_over * TICK);
                 p.pos.z = p.pos.z.clamp(-wide, wide);
             }
@@ -256,6 +258,30 @@ impl Sim {
                 let out = gap.norm_or(v2(1.0, 0.0));
                 p.pos += out * short.min(T.pile_back * TICK);
                 p.vel += out * (-p.vel.dot(out)).max(0.0);
+            }
+        }
+    }
+
+    /// A dive that finds the raider already held ends against the men there, not through them.
+    fn stop_at_pile(&mut self) {
+        if !matches!(self.r().act, Act::Struggle | Act::Pinned) {
+            return;
+        }
+        for i in self.defenders() {
+            if !matches!(self.p[i].act, Act::Tackle | Act::Whiff) {
+                continue;
+            }
+            for j in self.defenders().chain([self.raider as usize]) {
+                let gap = self.p[i].pos - self.p[j].pos;
+                let short = T.beside - gap.len();
+                if short > 0.0 && matches!(self.p[j].act, Act::Hold | Act::Struggle | Act::Pinned) {
+                    let p = &mut self.p[i];
+                    let out = gap.norm_or(-p.dir);
+                    p.vel += out * (-p.vel.dot(out)).max(0.0);
+                    let back = p.pos.x.min(T.stray);
+                    p.pos += out * short.min(T.pile_back * TICK);
+                    p.pos.x = p.pos.x.max(back);
+                }
             }
         }
     }
