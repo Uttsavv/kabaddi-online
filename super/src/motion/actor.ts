@@ -1131,7 +1131,7 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN) * (1 - this.low) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
     this.rears += (excess - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
@@ -1293,7 +1293,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const o = raid.players[i];
       if (o.act === 'hold') this.flesh.press(others[i].flesh, out2, 0.03);
     }
-    this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.35; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.35;
+    this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.48; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.48;
     const l = Math.hypot(this.press[0], this.press[1]);
     if (l > 0.45) { this.press[0] *= 0.45 / l; this.press[1] *= 0.45 / l; }
     const h = damp(0.04, this.tick);
