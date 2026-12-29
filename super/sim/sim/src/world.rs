@@ -408,6 +408,10 @@ impl Player {
         }
         self.pos = at;
     }
+    /// His tackle takes him off his feet.
+    pub fn dives(&self) -> bool {
+        !matches!(self.tackle, TackleKind::Waist | TackleKind::Block)
+    }
     pub fn solid(&self) -> bool {
         self.active() && !matches!(self.act, Act::Blown | Act::Down | Act::Rise | Act::Hold | Act::Bench) && self.y < 0.45
     }
