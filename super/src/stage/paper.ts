@@ -34,7 +34,7 @@ export class Paper {
           float a = t * (5.0 + 6.0 * seed) + seed * 40.0, b = t * (2.0 + 3.0 * fract(seed * 7.0)) + seed * 90.0;
           p.xz += vec2(sin(a * 0.5), cos(a * 0.43)) * 0.07;
           vec3 u = vec3(cos(b), 0.0, sin(b)), v = vec3(-sin(b) * cos(a), sin(a), cos(b) * cos(a)), n = cross(u, v);
-          float left = smoothstep(0.0, 0.25, aThrow.w - t);
+          float left = smoothstep(0.0, 0.25, aThrow.w - t) * min(1.0, distance(p, cameraPosition) / 4.5);
           p += (u * position.x * ${WIDE.toFixed(3)} + v * position.y * ${TALL.toFixed(3)}) * left * (0.75 + 0.6 * fract(seed * 13.0));
           vColor = aTint.rgb * (0.35 + 0.95 * abs(dot(n, vec3(0.31, 0.89, 0.33))));
           vec4 mv = viewMatrix * vec4(p, 1.0);
