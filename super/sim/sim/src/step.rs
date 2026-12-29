@@ -221,11 +221,21 @@ impl Sim {
             let p = &mut self.p[i];
             if p.active() && p.act != Act::Hold {
                 let near = if p.pos.x < -T.stray && !home[i] { p.pos.x } else { 0.1 };
-                p.pos.x = p.pos.x.max(near.min((p.pos.x + T.back_over * TICK).max(0.02))).min(T.court.half_length - 0.02);
+                let over = if p.act == Act::Rise { p.pos.x - T.back_over * TICK } else { 0.0 };
+                let deep = (T.court.half_length - 0.02).max(over);
+                p.pos.x = p.pos.x.max(near.min((p.pos.x + T.back_over * TICK).max(0.02))).min(deep);
                 let wide = line.max(p.pos.z.abs() - T.back_over * TICK);
                 p.pos.z = p.pos.z.clamp(-wide, wide);
             }
         }
+    }
+
+    /// From the raider's body to `at`: a man on the mat is as long as he is tall.
+    pub(crate) fn off_body(&self, at: V2) -> V2 {
+        let r = self.r();
+        let long = T.half_length * self.low;
+        let gap = at - r.pos;
+        gap - r.facing() * gap.dot(r.facing()).clamp(-long, long)
     }
 
     /// Nobody walks over a man on the mat: once the pile is full the rest pull up in a ring round it.
@@ -237,7 +247,9 @@ impl Sim {
         let room = lerp(T.body * 2.0, if full { T.pile_ring } else { T.pile_reach }, self.low);
         let at = self.r().pos;
         let watched = self.r().human;
+        let clear = lerp(T.body * 2.0, T.pile_clear, self.low);
         for i in self.defenders() {
+            let beside = self.off_body(self.p[i].pos);
             let p = &mut self.w.p[i];
             if !p.solid() || matches!(p.act, Act::Hold | Act::Tackle) {
                 continue;
@@ -253,6 +265,8 @@ impl Sim {
             if watched && p.act != Act::Windup && gap.x < 0.0 && gap.z.abs() < T.pile_lane {
                 p.pos.z += T.pile_back * TICK * if gap.z < 0.0 { -1.0 } else { 1.0 };
             }
+            let waits = p.act == Act::Move && p.brain.plan == Plan::Stalk && !p.human;
+            let (gap, room) = if waits { (beside, clear) } else { (gap, room) };
             let short = room - gap.len();
             if short > 0.0 {
                 let out = gap.norm_or(v2(1.0, 0.0));

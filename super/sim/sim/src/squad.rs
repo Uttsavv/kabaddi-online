@@ -359,14 +359,14 @@ impl Sim {
 
     /// Once he is down the nearest drop on him one after another, whoever is holding.
     fn heap_up(&mut self, dt: f32) {
-        self.squad.heap_t = if self.low < T.heap_low { T.heap_gap } else { self.squad.heap_t - dt };
-        if self.squad.heap_t > 0.0 || self.grip < T.heap_grip || self.heap() >= T.heap as usize {
+        self.squad.heap_t = (self.squad.heap_t - dt).max(0.0);
+        if self.low < T.heap_low || self.squad.heap_t > 0.0 || self.grip < T.heap_grip || self.heap() >= T.heap as usize {
             return;
         }
         let at = self.r().pos;
         let ahead = self.r().facing();
-        let far = |i: usize| (self.p[i].pos - at).len();
-        let behind = |i: usize| (self.p[i].pos - at).dot(ahead) < far(i) * T.heap_side;
+        let far = |i: usize| self.off_body(self.p[i].pos).len();
+        let behind = |i: usize| (self.p[i].pos - at).norm_or(V2::ZERO).dot(ahead) < T.heap_side;
         let next = self.defenders().filter(|&i| self.robots_ready(i) && far(i) < T.heap_reach && behind(i)).min_by(|&a, &b| far(a).total_cmp(&far(b)));
         if let Some(i) = next {
             self.squad.heap_t = T.heap_gap;
@@ -541,7 +541,8 @@ impl Sim {
             angle = angle.clamp(-T.crowd_arc, T.crowd_arc);
         }
         let line = self.side_line() - 0.45;
-        let to = r.pos + V2::from_yaw(angle) * T.crowd;
+        let out = V2::from_yaw(angle);
+        let to = r.pos + out * T.crowd + r.facing() * (out.dot(r.facing()) * T.crowd_long * self.low);
         let to = v2(to.x.clamp(0.6, T.court.half_length - 0.45), to.z.clamp(-line, line));
         let err = to - me.pos;
         let settled = err.len() < if me.brain.settled { T.crowd_shift } else { T.reach_spot };
