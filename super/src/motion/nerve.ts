@@ -12,6 +12,8 @@ const SETTLING: ReadonlySet<string> = new Set(['strike', 'whiff', 'awaken', 'dod
 
 /** How far a tackler's open hands come up in front while he loads. */
 const LOADS = 0.75;
+/** Seconds a touched man stays thrown open. */
+const REELS = 0.17;
 
 /** What fear and readiness do to a body that is not going anywhere: it sinks, bounces, feints, probes with the hands and flinches. */
 export class Nerve {
@@ -57,7 +59,7 @@ export class Nerve {
     const goal = !live ? 0 : p.raider ? Math.max(1 - smooth(near, 3.4, 5.6), raid.danger) : near < 90 ? Math.max(0.55, 1 - smooth(near, 3.2, 5.5)) : 0;
     this.tension += (goal - this.tension) * damp(0.14, dt);
     const slow = 1 - smooth(speed, 1.6, 3.8);
-    const want = p.act === 'move' || p.act === 'feint' ? this.tension * slow : p.act === 'windup' ? 0.35 * this.tension : SETTLING.has(p.act) && p.actSpan > 0 ? 0.85 * this.tension * slow * smooth(p.actTime / p.actSpan, 0.45, 0.9) : 0;
+    const want = p.act === 'move' || p.act === 'feint' ? this.tension * slow * (1 - 0.8 * this.eased) : p.act === 'windup' ? 0.35 * this.tension : SETTLING.has(p.act) && p.actSpan > 0 ? 0.85 * this.tension * slow * smooth(p.actTime / p.actSpan, 0.45, 0.9) : 0;
     this.weight += (want - this.weight) * damp(want > this.weight ? 0.07 : 0.05, dt);
     this.guard += ((p.act === 'feint' || p.act === 'dodge' && !p.raider ? 1 : p.act === 'move' ? this.weight * (1 - this.eased) : p.act === 'windup' ? LOADS : 0) - this.guard) * damp(p.act === 'feint' ? 0.03 : 0.08, dt);
     if (p.act === 'feint') this.hand = p.limb.endsWith('L') ? 0 : 1;
@@ -88,7 +90,19 @@ export class Nerve {
       a[i] = clamp(a[i] + b[i] * Math.min(dt, 0.02), -0.6, 0.6);
     }
     for (let e = 0; e < 2; e++) this.stab[e] *= 1 - damp(0.16, dt);
+    this.stungFor += dt;
+    const thrown = this.stungFor < REELS ? 1 : 0;
+    this.reel += (thrown - this.reel) * damp(thrown ? 0.022 : 0.13, dt);
   }
+
+  /** Seconds since he was touched, how far he is thrown by it, along what line, and which shoulder took it: 1 the left. */
+  private stungFor = 9;
+  private reel = 0;
+  private readonly from = new Float64Array(2);
+  private hurt = 1;
+
+  /** A touch that costs him the raid: he is knocked open along (x, z), arms flung wide. */
+  sting(x: number, z: number, hurt: number) { this.stungFor = 0; this.from[0] = x; this.from[1] = z; this.hurt = hurt; }
 
   /** Throws the trunk along (x, z); a fright moves the head first, a blow drags it behind. */
   hit(x: number, z: number, power: number, fright: boolean) {
@@ -124,6 +138,14 @@ export class Nerve {
       qaxis(q, 0, 0, 1, 0, -m * 0.5 * k);
       b.swing(J.spine2, J.thighL, q);
     }
+    if (this.reel > 0.01) {
+      const k = this.reel, [x, z] = this.from;
+      b.shift(0, JOINTS, x * 0.1 * k, -0.07 * k, z * 0.1 * k);
+      qaxis(q, 0, z, 0, -x, 0.4 * k);
+      b.swing(J.spine1, J.thighL, q);
+      qaxis(q, 0, 0, 1, 0, this.hurt * 0.55 * k);
+      b.swing(J.spine2, J.thighL, q);
+    }
     const { jolt } = this;
     if (Math.abs(jolt[0]) + Math.abs(jolt[1]) + Math.abs(jolt[2]) > 0.004) { qexp(q, 0, jolt[0], jolt[1], jolt[2]); b.swing(J.spine1, J.thighL, q); }
   }
@@ -137,6 +159,20 @@ export class Nerve {
 
   /** Open hands up in front: the raider's reach and poke, a defender's hang wide and low like a net. */
   hands(b: Body, p: PlayerView, theta: number) {
+    this.ward(b, p, theta);
+    if (this.reel > 0.02) this.fling(b, theta);
+  }
+
+  /** The arm that was hit whips back, the other flies up in front. */
+  private fling(b: Body, theta: number) {
+    const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm, k = this.reel;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, hit = m === this.hurt, on = hit ? -0.3 : 0.5, up = hit ? -0.12 : 0.22, wide = hit ? 0.7 : 0.5;
+      b.limb(a, lerp(b.p[h], b.p[a * 3] + (fx * on + lx * m * wide) * s, k), lerp(b.p[h + 1], b.p[a * 3 + 1] + up * s, k), lerp(b.p[h + 2], b.p[a * 3 + 2] + (fz * on + lz * m * wide) * s, k), lx * m * 0.5 - fx * 0.5, -0.8, lz * m * 0.5 - fz * 0.5, 0.5 * k, 0.97);
+    }
+  }
+
+  private ward(b: Body, p: PlayerView, theta: number) {
     const w = this.guard;
     if (w < 0.02) return;
     const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm;

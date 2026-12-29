@@ -57,13 +57,15 @@ const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 
 /** Seconds until the last man of a team joins the cheering. */
 const CATCHES_ON = 0.45;
 /** A team roars once he lies this flat, each man after his own moment. */
-const FLAT = 0.9, ROARS = 0.7;
+const FLAT = 0.5, ROARS = 0.3;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
 /** Reaches for the line in a second while he is held down. */
 const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
 /** The share of a knee drive left to a man with two or more on him. */
-const UNDER = 0.6;
+const UNDER = 0.85;
+/** How much fight is left in a pile once the whistle has gone. */
+const BEATEN = 0.45;
 /** Acts in which a man gives way to a body he runs into. */
 const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'watch', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
 /** Metres a second he gives for each metre of overlap. */
@@ -591,7 +593,7 @@ export class Actor {
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
       if (d > 2.4) continue;
-      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, 3.8, false); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
+      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (1.5 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') this.nerve.hit(dx / d, dz / d, 1.6 * smooth(d, 2.2, 0.7), true);
@@ -712,6 +714,7 @@ export class Actor {
         break;
       default: {
         if (p.act === 'dejected' && speed > STROLL) { this.searchIn = 0; break; }
+        if (p.act === 'celebrate' && this.roused > 0 && this.overlayWeight > 0.3) { this.mirror = this.overlayMirror; this.play(this.overlay, this.overlayTime, 0.16); break; }
         if (p.act === 'celebrate' && !p.raider && this.clip.act !== 'celebrate') { this.play(this.pick('ready', () => 0), 0, 0.12); break; }
         const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : 0));
         this.play(c, p.act === 'celebrate' ? CHEERS[c.style][0] : c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
@@ -874,7 +877,7 @@ export class Actor {
     if (this.roused < ROARS * this.seed) { if (!won) this.overlayGoal = 0; return; }
     if (!won) return;
     if (this.overlayGoal === 0 || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
-      this.overlay = this.pick('celebrate', (k) => (k.style === 'jump' ? 50 : 0));
+      this.overlay = this.pick('celebrate', (k) => (k.style === 'jump' ? 50 : k.style === 'clap' ? 1.5 : 0));
       this.overlayMirror = this.rng.next() < 0.5 ? 1 : 0;
       this.overlayTime = CHEERS[this.overlay.style][0];
       this.overlayGoal = 1;
@@ -1450,12 +1453,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
   /** On the mat he throws his hips about under the men who hold him, and they ride it. */
   private buck(raid: RaidView, p: PlayerView, dt: number) {
-    const b = this.body, fight = p.act === 'struggle' || p.act === 'hold' && raid.players[this.holds]?.act === 'struggle';
-    this.bucking += ((fight ? smooth(this.low, 0.6, 1) : 0) - this.bucking) * damp(0.08, dt);
+    const b = this.body, down = p.raider ? p.act : p.act === 'hold' ? raid.players[this.holds]?.act : undefined;
+    this.bucking += ((down === 'struggle' ? smooth(this.low, 0.6, 1) : down === 'pinned' && p.raider ? BEATEN : 0) - this.bucking) * damp(0.08, dt);
     if (this.bucking < 0.02) return;
     const w = this.bucking * (p.raider ? 1 : 0.6), late = p.raider ? 0 : 0.35, roll = Math.sin(this.clock * 4.6 - late), heave = Math.sin(this.clock * 7.4 - late);
-    b.shift(0, JOINTS, Math.cos(this.theta) * 0.07 * roll * w, Math.max(0, heave) * (p.raider ? 0.08 : 0.055) * w * b.scale, -Math.sin(this.theta) * 0.07 * roll * w);
-    qaxis(q0, 0, 0, 1, 0, 0.28 * roll * w);
+    b.shift(0, JOINTS, Math.cos(this.theta) * 0.07 * roll * w, Math.max(0, heave) * (p.raider ? 0.1 : 0.055) * w * b.scale, -Math.sin(this.theta) * 0.07 * roll * w);
+    qaxis(q0, 0, 0, 1, 0, (p.raider ? 0.36 : 0.28) * roll * w);
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), 0.16 * roll * w);
     b.swing(J.spine2, J.thighL, q0);

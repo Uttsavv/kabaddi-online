@@ -10,6 +10,8 @@ const FACE: Record<Act, readonly [number, number, number, number]> = {
   whiff: [0, 0.2, 0, 0.7], hold: [0.35, 0.95, 0, 0], blown: [0, 0.1, 0.1, 1], stagger: [0, 0.35, 0, 0.8], down: [0, 0.7, 0, 0.1], rise: [0.4, 0.45, 0, 0],
   pinned: [0, 0.9, 0.1, 0], awaken: [0.35, 0.2, 1, 0], celebrate: [0.25, 0.3, 0.88, 0], dejected: [0, 0.3, 0, 0], ready: [0.15, 0, 0, 0], bench: [0.1, 0, 0, 0], watch: [0.12, 0, 0, 0],
 };
+/** Pictures for which a touched man's face shows it. */
+const SHOCKED = 40;
 type Look = readonly [focus: number, strain: number, roar: number, shock: number, smirk: number, grin: number];
 interface Nature {
   rest: Look;
@@ -176,8 +178,13 @@ export class Life {
     f.w += (sat(-1.7 * twist) - f.w) * k;
   }
 
+  /** Frames since the raider's hand landed on him. */
+  private stung = 99;
+
   private expression(v: PlayerView, dt: number): void {
-    const { rest, joy, lids: hang, blink } = this.nature, f: readonly number[] = v.act === 'celebrate' ? joy : FACE[v.act], k = ease(v.act === 'move' || v.act === 'ready' ? 5 : 14, dt);
+    this.stung = v.touched ? this.stung + 1 : 0;
+    const shocked = v.touched && this.stung < SHOCKED && !v.raider;
+    const { rest, joy, lids: hang, blink } = this.nature, f: readonly number[] = shocked ? FACE.blown : v.act === 'celebrate' ? joy : FACE[v.act], k = shocked ? 0.3 : ease(v.act === 'move' || v.act === 'ready' ? 5 : 14, dt);
     const calm = 1 - Math.max(f[1], f[2], f[3], v.intent);
     const effort = v.act === 'move' ? 0.45 * sat((this.speed - 1.2) / 3.5) : 0, tired = Math.max(0.4 * effort, 0.45 * (1 - v.stamina));
     const pant = (0.05 + 0.13 * (1 - v.stamina)) * (0.6 + 0.4 * Math.sin(this.clock * (4 + 4 * (1 - v.stamina))));
