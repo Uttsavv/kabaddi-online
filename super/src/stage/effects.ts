@@ -62,6 +62,8 @@ interface Track {
   fell: boolean;
   /** He missed and is on his way down. */
   slides: boolean;
+  /** His hand or foot is on its way and has touched no one. */
+  swings: boolean;
   stepAt: number;
   ghostAt: number;
   skidAt: number;
@@ -70,8 +72,8 @@ interface Track {
 }
 
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
-/** Seconds the blow of a grab waits for the hands, and how near a joint they are when they have him. */
-const LATE = 0.08, CLOSED = 0.24;
+/** Seconds after its moment that a swipe counts as a miss, seconds the blow of a grab waits for the hands, and how near a joint they are when they have him. */
+const MISSES = 0.05, LATE = 0.08, CLOSED = 0.24;
 /** Puffs in the air at which the next are half as thick, and how fast they are forgotten. */
 const CLOUDY = 9, SETTLES = 1.6;
 /** Seconds that paper falls on a raider who brings points home. */
@@ -116,7 +118,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -186,11 +188,11 @@ export class Effects {
   private haze = 0;
 
   /** Short bold strokes standing out from a point as in a comic, fanned round `way` (radians from straight up). */
-  private strokes(c: Ramp, x: number, y: number, z: number, n: number, size: number, way: number, fan: number, life: number): void {
+  private strokes(c: Ramp, x: number, y: number, z: number, n: number, size: number, way: number, fan: number, life: number, rough = 0): void {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     for (let i = 0; i < n; i++) {
-      const a = way + (n > 1 ? i / (n - 1) - 0.5 : 0) * fan, s = Math.sin(a), u = Math.cos(a), k = size * (n % 2 && i === (n - 1) / 2 ? 1.35 : 1), d = k * 1.5;
-      this.p.emit(K.mark, c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * 0.26, life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
+      const a = way + (n > 1 ? (i + rough * this.r(-0.7, 0.7)) / (n - 1) - 0.5 : 0) * fan, s = Math.sin(a), u = Math.cos(a), k = size * (rough ? this.r(1 - rough, 1 + rough) : n % 2 && i === (n - 1) / 2 ? 1.35 : 1), d = rough ? size * 1.7 + k * 0.6 : k * 1.5;
+      this.p.emit(K.mark, c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * (rough ? 0.15 : 0.26), life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
     }
   }
 
@@ -199,7 +201,16 @@ export class Effects {
     const l = TIP.handL, r = TIP.handR;
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
-    this.strokes(c, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 3, 0.27, way, 1.7, 0.26);
+    this.strokes(c, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 6, 0.36, way, 1.9, 0.3, 0.5);
+  }
+
+  /** A swipe through empty air: a sheaf of strokes flies on past the hand, and the wind of it. */
+  private whoosh(p: PlayerView, w: Float32Array, c: Ramp): void {
+    const j = TIP[p.limb], h = JOINT.chest, dx = w[j]! - w[h]!, dz = w[j + 2]! - w[h + 2]!, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l;
+    EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
+    this.strokes(c, w[j]!, w[j + 1]!, w[j + 2]!, 6, 0.32, Math.atan2(x * EYE.x + z * EYE.z, x * LIFT.x + z * LIFT.z), 1.3, 0.26, 0.5);
+    for (let i = 0; i < 12; i++) { const s = this.r(-0.3, 0.3), v = this.r(5, 9); this.p.emit(K.dash, i % 3 ? WHITE : c.hot, w[j]! - z * s, w[j + 1]! + this.r(-0.25, 0.25), w[j + 2]! + x * s, 0.03, this.r(0.14, 0.26), x * v, 0, z * v, 0, 0, 2.6); }
+    this.dust(p.x, p.z, 6, 1.8, 0.3, x * 2, z * 2, 0.24);
   }
 
   /** Droplets thrown along the blow, starting at the contact. */
@@ -267,7 +278,10 @@ export class Effects {
     this.dust(x, z, 12, 3, 0.36);
     const hips = poses[raid.players.findIndex((q) => q.raider)]?.world, h = JOINT.hips;
     if (raid.players.filter((q) => q.act === 'hold').length > 1) this.bite(c, x, y, z, 0.38);
-    else if (hips) this.p.emit(K.jaws, c.main, (x + hips[h]!) / 2, (y + hips[h + 1]!) / 2, (z + hips[h + 2]!) / 2, 0.62, 0.3, 0, 0, 0, this.r(-0.3, 0.3));
+    else if (hips) {
+      this.p.emit(K.jaws, c.main, (x * 2 + hips[h]!) / 3, (y * 2 + hips[h + 1]!) / 3, (z * 2 + hips[h + 2]!) / 3, 0.46, 0.22, 0, 0, 0, this.r(-0.9, 0.9));
+      this.strokes(c, x, y, z, 10, 0.34, this.r(-0.4, 0.4), 5.4, 0.24, 0.5);
+    }
     this.struckAt = this.shared.time.value;
     this.ring(x, z, c.main, 0.4, 3, 0.24, 1);
     this.p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
@@ -310,7 +324,7 @@ export class Effects {
       }
       if (grip) { this.gripped = grip; this.grippedAt = now; }
       const mine = c === ramp(r.side), j = JOINT.chest;
-      if (shoved && mine && w) this.strokes(c, w[j]!, w[j + 1]!, w[j + 2]!, 5, 0.22 + 0.2 * near, this.r(-0.3, 0.3), 2.6, 0.22);
+      if (shoved && mine && w) this.strokes(c, w[j]!, w[j + 1]!, w[j + 2]!, 7 + Math.round(4 * near), 0.24 + 0.2 * near, this.r(-0.6, 0.6), 3, 0.2, 0.55);
       else if (shoved && grip) this.bite(c, grip[0], grip[1], grip[2], 0.32 + 0.3 * near);
     }
     if (!shoved) return;
@@ -375,6 +389,7 @@ export class Effects {
         if (e.power > 0.45) this.rip = Math.max(this.rip, 0.5 * e.power);
         break;
       case 'tag': {
+        this.tracks[at & 15]!.swings = false;
         const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, foot = e.limb.startsWith('foot');
         const j = TIP[e.limb], reached = world && Math.hypot(world[j]! - e.x, world[j + 2]! - e.z) < REACH;
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
@@ -450,11 +465,14 @@ export class Effects {
         this.gripped = null;
         const { x, z } = e;
         this.punch(c.main, x, 0.9, z);
-        this.slashes(c, x, 0.9, z, 12);
+        this.inkSpan = 6 * FRAME;
+        this.slashes(c, x, 0.9, z, 22);
+        this.strokes(c, x, 1, z, 14, 0.62, 0, 5.8, 0.42, 0.5);
+        this.blast(x, z, c.main, 0.7, 5.5, 0.34, 6 * FRAME);
         this.shock(x, 0.9, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
         for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
-        this.dust(x, z, 13, 5, 0.42);
+        this.dust(x, z, 20, 5.5, 0.46);
         this.light(c.hot, 0.6, x, 0.9, z);
         this.flash = 0.5;
         this.rip = Math.max(this.rip, 0.7);
@@ -520,7 +538,11 @@ export class Effects {
           for (const q of P) if (q.raider) { cx = q.x; cz = q.z; }
           this.wave(cx, cz, team.main, 1.6);
           this.rain = RAINS;
-          if (e.points > 2) this.blast(cx, cz, team.main, 0.8, 6, 0.5);
+          if (won && e.points > 1) {
+            this.punch(team.main, cx, 1, cz);
+            this.inkSpan = (e.points > 2 ? 7 : 4) * FRAME;
+            this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
+          }
           for (let i = 0; i < 70 + 40 * Math.min(4, e.points); i++) {
             const s = i % 2 ? 1 : -1, tint = i % 5 === 0 ? WHITE : i % 3 ? team.main : team.hot;
             this.paper.throw(tint, cx + s * this.r(1.6, 2.2), this.r(0.4, 0.9), cz + s * this.r(-1.2, 1.2), -s * this.r(0.5, 6), this.r(5, 11), this.r(-3, 3), this.r(2.4, 3.4), this.r(0, 0.12));
@@ -556,6 +578,8 @@ export class Effects {
       this.p.emit(K.rise, c.hot, p.x + ca * d, 0.03, p.z + sa * d, this.r(0.025, 0.05), this.r(0.45, 0.9), -ca * 0.5 - sa * 0.9, this.r(1.4, 3.6) * (0.5 + aura), -sa * 0.5 + ca * 0.9, 0, 0, 3.6 * aura);
       if (this.r() < 0.2) this.dust(p.x + ca * d, p.z + sa * d, 1, 1.4, 0.24, ca, sa, 0.2);
     }
+    if (p.act !== 'strike' || p.actTime < p.actHit) t.swings = p.act === 'strike';
+    else if (t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, w, c); }
     if (p.act === 'strike' && !raid.still) {
       this.strikeTrail(p, p.limb, w, c, 0.17 + 0.06 * p.charge, now, 0, 3, 0.16);
     } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.25) {

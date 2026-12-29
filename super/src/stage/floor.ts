@@ -154,7 +154,7 @@ export class Floor {
         const rate = p.actSpan > 0 && winding ? clamp(p.actTime / p.actSpan, 0, 1) : 0, c = ramp(p.side);
         for (let f = 0; f < 2; f++) {
           const j = f ? JOINT.toeR : JOINT.toeL;
-          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.34 + 0.16 * rate, 0.24, rate, coil * 0.7 * loud, winding ? c.hot : c.main, 1.1 + 0.9 * rate);
+          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.34 + 0.16 * rate, 0.24, rate, coil * 0.4 * loud, winding ? c.hot : c.main, 1.1 + 0.9 * rate);
         }
       }
     }

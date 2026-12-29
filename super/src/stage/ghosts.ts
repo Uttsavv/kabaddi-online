@@ -41,7 +41,7 @@ export class Ghosts {
     const frozen = new Map<string, unknown>();
     for (const k in shader.uniforms) if (k.startsWith('uMorph')) frozen.set(k, shader.uniforms[k]!.value);
     this.sources.push({ geometry: mesh.isMesh ? mesh.geometry : new THREE.BufferGeometry(), uniforms: skinned ? shader.uniforms : {}, frozen, vertex });
-    if (skinned && !this.through.length) this.through.push(this.silhouette(this.sources.at(-1)!, 0, 0.35), this.silhouette(this.sources.at(-1)!, RIM, 9));
+    if (skinned && !this.through.length) this.through.push(this.silhouette(this.sources.at(-1)!, 0, 0.15), this.silhouette(this.sources.at(-1)!, RIM, 9));
     if (skinned) while (this.slots.length < this.size) this.slots.push(this.slot(this.sources.at(-1)!));
   }
 

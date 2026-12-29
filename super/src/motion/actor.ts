@@ -195,7 +195,7 @@ const DIPS = 1.35;
 /** How much of his strength a pinned man still struggles with. */
 const SPENT = 0.8;
 /** How hard each tackle knocks the raider as it lands. */
-const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 1.8, thigh: 2.6, waist: 3, block: 3.2, dash: 3.6 };
+const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 2.6, thigh: 3.8, waist: 4.4, block: 4.6, dash: 5 };
 /** How hard a man lurches on as the hold on him gives. */
 const BOLTS = 3.4;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.6, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
@@ -204,6 +204,8 @@ const BENDS = 0.8;
 const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 const RINGS = 2.6, CROUCHED = 1.3;
+/** Metres a second he can add to go in and out again. */
+const DARTS = 1.5;
 /** Radians his chest goes forward over his knees in a leap. */
 const BOUNDS = 0.55;
 /** Metres his hips sink before a leap. */
@@ -574,10 +576,10 @@ export class Actor {
       this.theta = Math.atan2(r.x - p.x - this.driftX, r.z - p.z - this.driftZ);
     } else {
       const pace = Math.max(Math.hypot(p.vx, p.vz), dt > 1e-4 && this.squeeze > 0 ? Math.min(14, Math.hypot(p.x + this.driftX - this.x, p.z + this.driftZ - this.z) / dt) : 0);
-      const w = this.nerve.weight, side = this.nerve.aside * w, on = this.nerve.ahead * w, s = Math.sin(this.theta), c = Math.cos(this.theta);
+      const w = this.nerve.weight, side = this.nerve.aside * w + this.shut, on = this.nerve.ahead * w + this.dart, s = Math.sin(this.theta), c = Math.cos(this.theta);
       const stay = p.act === 'rise' || p.act === 'down' ? 1 : 0, dx = this.press[0] + c * side + s * on - this.driftX * (1 - stay), dz = this.press[1] - s * side + c * on - this.driftZ * (1 - stay), l = Math.hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
       if (l > 1e-6 && (p.act === 'rise' || settling(p) || !(LYING.has(p.act) && this.prop >= 0))) {
-        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * pace + l + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
+        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * pace + l + (this.ringing ? DARTS : 0) + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
         this.driftX += dx * k; this.driftZ += dz * k;
         if (settling(p)) { this.anchor[0] += dx * k; this.anchor[1] += dz * k; }
       }
@@ -935,24 +937,28 @@ export class Actor {
   private loom = 0;
   /** He is one of those who stand round a raider who is still fighting. */
   private ringing = false;
+  /** Metres he has gone in for a snatch at the raider, and across to shut the way out. */
+  private dart = 0;
+  private shut = 0;
 
   /** Leans over the men on the mat with both hands out for him, beating time as he shouts them on. */
   private looms(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const i = raid.players.findIndex((q) => q.raider), him = others[i], r = raid.players[i];
     this.ringing = !!r && r.act === 'struggle' && r.side !== p.side && p.act === 'move' && Math.hypot(r.x - p.x, r.z - p.z) < RINGS;
-    const on = (this.hovering || this.ringing) && p.act === 'move';
+    const on = (this.hovering || this.ringing) && p.act === 'move', turn = this.clock * (0.55 + 0.3 * this.seed) + this.seed * 17, snatch = this.ringing ? smooth(turn % 1, 0.5, 0.68) * (1 - smooth(turn % 1, 0.76, 1)) : 0;
+    this.dart = 0.42 * snatch; this.shut = this.ringing ? 0.2 * Math.sin(turn * 2.3) * (1 - snatch) : 0;
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
     if (this.loom < 0.02 || !him) return;
     const b = this.body, w = this.loom, o = him.body.p, c = J.chest * 3, dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
-    const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), bend = clamp(0.62 - bowed, 0, LEANS + 0.05 * beat) * w * smooth(l, 4.5, 2.2);
+    const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), bend = clamp(0.62 - bowed, 0, (LEANS + 0.05 * beat) * (this.ringing ? 0.45 + 0.6 * this.seed + 0.5 * snatch : 1)) * w * smooth(l, 4.5, 2.2);
     qaxis(q0, 0, fz, 0, -fx, bend);
     b.swing(J.spine1, J.thighL, q0);
     b.hinge(w);
     qaxis(q0, 0, fz, 0, -fx, -bend * 0.7);
     b.swing(J.neck, J.clavL, q0);
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, r = b.arm * (0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6)), k = 0.85 * w;
-      const x = b.p[a * 3] + (fx * 0.84 + lx * 0.14) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat) * r, z = b.p[a * 3 + 2] + (fz * 0.84 + lz * 0.14) * r;
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, goes = snatch * ((Math.floor(turn) + e) % 2 ? 1 : 0.2), r = b.arm * Math.min(0.96, 0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6) + 0.24 * goes), k = 0.85 * w, wide = this.ringing ? lerp(0.14 + 0.6 * (this.seed * 3.7 % 1), 0.1, goes) : 0.14, out = Math.sqrt(0.725 - wide * wide);
+      const x = b.p[a * 3] + (fx * out + lx * wide) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat) * r, z = b.p[a * 3 + 2] + (fz * out + lz * wide) * r;
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx - fx * 0.4, -0.5, lz - fz * 0.4, 0.6 * k, 0.97);
     }
   }
