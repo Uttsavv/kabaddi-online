@@ -45,7 +45,7 @@ const ROUND = 2.1;
 const SLIDE = 0.85;
 
 /** The struggle seen from the side, at the height of the men in it: his face, his reaching arm and the way home in one picture. */
-const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, back: 7, behind: 6, face: 2.5, trunk: 0.36, first: 0.75, step: 0.17, orbit: 0.6, over: 1.15, rise: 0.25, lead: 0.4, loose: 0.08 } as const;
+const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.95, floor: 0.42, home: 0.5, back: 7, behind: 6, face: 2.5, trunk: 0.36, first: 0.75, step: 0.17, orbit: 0.6, over: 1.15, rise: 0.25, lead: 0.4, loose: 0.08, turn: 4 } as const;
 
 export type ShotKind = 'awaken' | 'clinch' | 'hero' | 'finale';
 interface Shot {
@@ -314,9 +314,10 @@ export class Director {
   private beside(raid: RaidView, r: PlayerView, sides: readonly number[] = [1, -1]): number {
     const home = this.attack > 0 ? Math.PI : 0;
     const price = (a: number) => this.backs(raid, r, Math.cos(a), Math.sin(a)) + this.crowding(raid, r, Math.cos(a), Math.sin(a), SIDE.near, SIDE.lead, 1.1) + 0.5 * Math.abs(Math.abs(wrap(a - home)) - 1.25);
+    const from = Math.atan2(this.position.z - r.z, this.position.x - r.x);
     let yaw = home + 1.25 * sides[0]!, cost = Infinity;
     for (const side of sides) for (let k = 0; k < 7; k++) {
-      const a = home + side * (SIDE.first + k * SIDE.step), c = price(a);
+      const a = home + side * (SIDE.first + k * SIDE.step), c = price(a) + SIDE.turn * Math.abs(wrap(a - from));
       if (c < cost) { cost = c; yaw = a; }
     }
     return yaw;

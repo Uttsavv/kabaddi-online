@@ -1815,3 +1815,55 @@ fn a_dive_at_a_held_raider_stops_at_the_men_there() {
     }
     assert!(all > 3000 && inside * 60 < all, "{inside} of {all}");
 }
+
+#[test]
+fn a_dive_that_meets_the_pile_goes_no_further() {
+    let (mut met, mut slid) = (0, 0);
+    for seed in 0..160 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        let mut from = [None; PLAYERS];
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            let held = s.phase == Phase::Raid && s.r().act == Act::Struggle;
+            for i in s.defenders() {
+                let p = s.p[i];
+                if !held || !matches!(p.act, Act::Tackle | Act::Whiff) {
+                    from[i] = None;
+                    continue;
+                }
+                let touching = s.p.iter().any(|q| matches!(q.act, Act::Struggle | Act::Hold) && (q.pos - p.pos).len() < T.beside);
+                if from[i].is_none() && touching {
+                    met += 1;
+                    from[i] = Some((p.pos, false));
+                }
+                if let Some((at, false)) = from[i]
+                    && p.vel.len() > 2.0
+                    && (p.pos - at).len() > 0.6
+                {
+                    slid += 1;
+                    from[i] = Some((at, true));
+                }
+            }
+        }
+    }
+    assert!(met > 100 && slid * 25 < met, "{slid} of {met}");
+}
+
+#[test]
+fn the_rest_crowd_round_a_man_who_is_held() {
+    let (mut near, mut all) = (0, 0);
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid || s.r().act != Act::Struggle || s.held_t < 1.0 {
+                continue;
+            }
+            for i in s.defenders().filter(|&i| s.p[i].active() && s.p[i].act == Act::Move) {
+                all += 1;
+                near += ((s.p[i].pos - s.r().pos).len() < 2.0) as u32;
+            }
+        }
+    }
+    assert!(all > 3000 && near * 10 > all * 8, "{near} of {all}");
+}

@@ -262,21 +262,36 @@ impl Sim {
         }
     }
 
-    /// A dive that finds the raider already held ends against the men there, not through them.
+    /// A dive that finds the raider already held ends at the first man there: he joins the hold or drops where he is.
     fn stop_at_pile(&mut self) {
         if !matches!(self.r().act, Act::Struggle | Act::Pinned) {
             return;
         }
+        let ri = self.raider as usize;
         for i in self.defenders() {
             if !matches!(self.p[i].act, Act::Tackle | Act::Whiff) {
                 continue;
             }
-            for j in self.defenders().chain([self.raider as usize]) {
+            let past = (self.p[i].pos - self.r().pos).dot(self.p[i].dir) > 0.0;
+            for j in self.defenders().chain([ri]) {
+                if !matches!(self.p[j].act, Act::Hold | Act::Struggle | Act::Pinned) {
+                    continue;
+                }
                 let gap = self.p[i].pos - self.p[j].pos;
+                let out = gap.norm_or(-self.p[i].dir);
+                if self.p[i].act == Act::Tackle && self.p[i].clasp == 0 && gap.len() < T.beside + T.lean && (past || gap.len() < T.beside || out.dot(self.p[i].dir) < 0.0) {
+                    let near = (self.p[i].pos - self.r().pos).len() < T.pile_join;
+                    if near && self.p[i].live && self.r().act == Act::Struggle && self.holders() < T.max_holders as usize {
+                        self.grab(i);
+                        break;
+                    }
+                    self.p[i].vel = self.p[i].vel.clamp_len(T.pile_drop);
+                    self.miss(i);
+                }
                 let short = T.beside - gap.len();
-                if short > 0.0 && matches!(self.p[j].act, Act::Hold | Act::Struggle | Act::Pinned) {
+                if short > 0.0 {
                     let p = &mut self.p[i];
-                    let out = gap.norm_or(-p.dir);
+                    p.vel = p.vel.clamp_len(T.pile_drop);
                     p.vel += out * (-p.vel.dot(out)).max(0.0);
                     let back = p.pos.x.min(T.stray);
                     p.pos += out * short.min(T.pile_back * TICK);
@@ -350,8 +365,15 @@ impl Sim {
                 }
                 for j in i + 1..foes.end {
                     if takes_room(&w.p[j]) {
-                        let reaching = [i, j].iter().any(|&k| matches!(w.p[k].act, Act::Windup | Act::Tackle | Act::Whiff));
-                        push_apart(&mut w.p, i, j, 0.5, T.body * 2.0 + if reaching { T.lean } else { 0.0 });
+                        let either = |acts: &[Act]| [i, j].iter().any(|&k| acts.contains(&w.p[k].act));
+                        let extra = if either(&[Act::Celebrate]) {
+                            T.cheer
+                        } else if either(&[Act::Windup, Act::Tackle, Act::Whiff]) {
+                            T.lean
+                        } else {
+                            0.0
+                        };
+                        push_apart(&mut w.p, i, j, 0.5, T.body * 2.0 + extra);
                     }
                 }
             }
@@ -444,7 +466,8 @@ fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32, gap: f3
         return false;
     }
     let n = d.norm_or(v2(1.0, 0.0));
-    let most = if p[a].act == Act::Rise && p[b].act == Act::Rise { T.pile_back * TICK } else { GIVE };
+    let easy = |q: &Player| matches!(q.act, Act::Rise | Act::Celebrate);
+    let most = if easy(&p[a]) && easy(&p[b]) { T.pile_back * TICK } else { GIVE };
     let over = (gap - l).min(most);
     p[a].pos += n * (-over * share);
     p[b].pos += n * (over * (1.0 - share));
