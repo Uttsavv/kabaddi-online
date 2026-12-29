@@ -17,6 +17,8 @@ import { ALPHA, PHANTOM, TEXTURE_FILES, TIERS, clamp, damp, makeShared, ramp, sm
 export type { Shared } from './shared';
 export { TEAM, PHANTOM } from './shared';
 
+/** Metres from a man in mid dive at which the raider is not drawn through him: it would look as if they ran into one body. */
+const DIVED = 2.4;
 const MASKED = [['hips', 'chest'], ['chest', 'head'], ['upperArmL', 'foreArmL'], ['upperArmR', 'foreArmR'], ['foreArmL', 'handL'], ['foreArmR', 'handR'], ['thighL', 'calfL'], ['thighR', 'calfR'], ['calfL', 'footL'], ['calfR', 'footR']] as const;
 const MAX_ATHLETES = 14;
 /** Shares of the opening by which the colour is gone, the light goes, all is black, and the line of light starts. */
@@ -366,8 +368,8 @@ export class Stage {
     p.ribbons.update(s.worldTime.value, dt);
     p.shades.update(this.camera, dt);
     p.ghosts.update();
-    const lead = raid.players.findIndex((q) => q.raider), seen = raid.phase === 'raid' && (raider?.act !== 'struggle' || raid.low < 0.3) && !p.effects.ink && this.director.staged !== 'hero';
-    this.shown = damp(this.shown, seen ? 1 : 0, 14, dt);
+    const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && (q.act === 'tackle' || q.act === 'whiff') && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && (raider?.act !== 'struggle' || raid.low < 0.3) && !p.effects.ink && this.director.staged !== 'hero';
+    this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
     p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
     p.floor.flush();
