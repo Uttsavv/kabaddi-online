@@ -87,9 +87,9 @@ const KICK = 0.5;
 /** How firmly a body follows the simulation, the most it can speed up in metres a second squared, and the furthest it may trail. */
 const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
-const BRACE = 0.013, WIDEST = 0.32, SINKS = 0.08;
-/** The share of a lean away from where he faces that he allows himself. */
-const TIPS = 0.35;
+const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
+/** The share of a lean away from where he faces that he allows himself while he brakes. */
+const TIPS = 0.8;
 /** Hip height, for a man of standard size, below which he could not spring. */
 const SPRUNG = 0.67;
 /** Radians a man low on guard keeps his trunk forward over his hips. */
@@ -1075,7 +1075,7 @@ export class Actor {
     const run = speed / 7;
     let gx = clamp(this.ax * 0.011, -0.3, 0.3) * free, gz = clamp(this.az * 0.011, -0.3, 0.3) * free;
     if (act === 'move' && speed > 2) { gx += (p.vx / 7) * 0.11 * run; gz += (p.vz / 7) * 0.11 * run; }
-    const back = Math.min(0, gx * Math.sin(this.theta) + gz * Math.cos(this.theta)) * (1 - TIPS);
+    const ahead = p.vx * Math.sin(this.theta) + p.vz * Math.cos(this.theta), back = Math.min(0, gx * Math.sin(this.theta) + gz * Math.cos(this.theta)) * (1 - TIPS * smooth(ahead, 0, 1.5));
     gx -= back * Math.sin(this.theta); gz -= back * Math.cos(this.theta);
     const push = Math.hypot(this.ax, this.az), braced = STEPS.has(act) ? (Math.min(BRACE * push, WIDEST) / (push || 1)) * free : 0, bk = jumped ? 1 : damp(0.04, dt);
     this.brace[0] -= (this.ax * braced + this.brace[0]) * bk; this.brace[1] -= (this.az * braced + this.brace[1]) * bk;
