@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './shared';
+import { OVERLAY, type Ramp, type Shared, uniform } from './shared';
 
 type Uniforms = Record<string, THREE.IUniform>;
 interface Source {
@@ -25,7 +25,7 @@ export class Ghosts {
   readonly slots: Slot[] = [];
   private readonly sources: Source[] = [];
 
-  constructor(private readonly size: number, private readonly tex: StageTextures, private readonly shared: Shared) {}
+  constructor(private readonly size: number, private readonly shared: Shared) {}
 
   add(object: THREE.Object3D): void {
     const mesh = object as THREE.Mesh, depth = mesh.customDepthMaterial;
@@ -47,7 +47,7 @@ export class Ghosts {
   }
 
   private slot(from: Source): Slot {
-    const uniforms: Uniforms = { tNoise: uniform(this.tex.noise), uMain: uniform(new THREE.Color()), uDeep: uniform(new THREE.Color()), uGhost: uniform(new THREE.Vector4()) };
+    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uDeep: uniform(new THREE.Color()), uGhost: uniform(new THREE.Vector4()) };
     for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
     const bones = this.held((from.uniforms.uBones!.value as THREE.DataTexture).image);
     uniforms.uBones = uniform(bones);
@@ -56,15 +56,13 @@ export class Ghosts {
       uniforms,
       vertexShader: from.vertex,
       fragmentShader: /* glsl */ `
-        uniform sampler2D tNoise; uniform vec3 uMain, uDeep; uniform vec4 uGhost;
+        uniform vec3 uMain, uDeep; uniform vec4 uGhost;
         varying vec3 vN, vW;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          float brush = texture2D(tNoise, vec2(vW.x * 0.9 + vW.z * 0.8 + uGhost.z, vW.y * 2.6)).r * 0.65 + texture2D(tNoise, vec2(vW.z - vW.x, vW.y * 0.7) * 1.3).r * 0.35;
-          float keep = smoothstep(age * 1.1 - 0.10, age * 1.1 + 0.10, brush) * smoothstep(0.0, 0.10, age) * uGhost.y;
+          float keep = (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.10, age) * uGhost.y, line = smoothstep(0.55, 1.0, edge);
           if (keep < 0.01) discard;
-          float line = smoothstep(0.35, 0.95, edge);
-          gl_FragColor = vec4((uMain * (0.10 + 1.7 * line * line) + uDeep * 0.16) * keep, (0.34 - 0.24 * line) * keep);
+          gl_FragColor = vec4((uMain * (0.16 + 0.55 * line) + uDeep * 0.12) * keep, 0.10 * keep);
         }`,
     }));
     mesh.frustumCulled = false;

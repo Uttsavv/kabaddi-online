@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { OVERLAY, type Ramp, type StageTextures, uniform } from './shared';
+import { OVERLAY, smooth, type Ramp, type StageTextures, uniform } from './shared';
 
 export const RIBBONS = 28;
 const POINTS = 18;
 const SPLIT = 2;
 const ROWS = (POINTS - 1) * SPLIT + 1;
 const STRIDE = 16;
+/** Metres a second at which a limb begins to leave a trail, and at which the trail is whole. */
+const SLOW = 3, FAST = 7;
 
 export class Ribbon {
   readonly pts = new Float32Array(POINTS * 4);
@@ -114,7 +116,10 @@ export class Ribbons {
         const k = Math.min(n - 2, Math.floor(f)), t = f - k;
         const i0 = Math.max(0, k - 1) * 4, i1 = k * 4, i2 = (k + 1) * 4, i3 = Math.min(n - 1, k + 2) * 4;
         const age = (now - (p[i1 + 3]! * (1 - t) + p[i2 + 3]! * t)) / b.span;
-        const width = b.width * Math.min(1, 0.25 + f * 0.5) * Math.pow(Math.max(0, 1 - age), 0.6);
+        const ax = p[i0]! - p[i1]!, ay = p[i0 + 1]! - p[i1 + 1]!, az = p[i0 + 2]! - p[i1 + 2]!, bx = p[i1]! - p[i2]!, by = p[i1 + 1]! - p[i2 + 1]!, bz = p[i1 + 2]! - p[i2 + 2]!;
+        const long = Math.hypot(bx, by, bz), turn = i0 === i1 ? 1 : (ax * bx + ay * by + az * bz) / (Math.hypot(ax, ay, az) * long || 1);
+        const quick = smooth(SLOW, FAST, long / Math.max(1e-3, p[i1 + 3]! - p[i2 + 3]!));
+        const width = b.width * Math.min(1, 0.15 + f * 0.35) * Math.pow(Math.max(0, 1 - age), 0.8) * quick * smooth(0.2, 0.85, turn);
         for (let s = 0; s < 2; s++) {
           const o = base + (i * 2 + s) * STRIDE;
           for (let a = 0; a < 3; a++) {
