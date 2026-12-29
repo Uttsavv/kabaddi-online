@@ -204,7 +204,7 @@ const SPENT = 0.8;
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 2.6, thigh: 3.8, waist: 4.4, block: 4.6, dash: 5 };
 /** How hard a man lurches on as the hold on him gives. */
 const BOLTS = 3.4;
-const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.6, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
+const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
 const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
@@ -713,7 +713,7 @@ export class Actor {
         break;
       }
       case 'whiff': {
-        this.falling = lerp(TOPPLES, 1, smooth(this.tilt(), 0.8, 1.3));
+        this.falling = lerp(TOPPLES, DROPPING, smooth(this.tilt(), 0.8, 1.3));
         const last = this.clip, styles = this.tilt() > DIVES || p.actSpan > SPRAWLS ? ['flat'] : MISS[p.tackle];
         const c = this.pick('whiff', (k) => (!styles.includes(k.style) ? 50 : k.take === last.take ? -3 : 0));
         this.heading(p, 0);
