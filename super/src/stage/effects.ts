@@ -33,7 +33,7 @@ const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, heat: 0.4, real: 1 }),
   dustA: look({ cell: CELL.dustA, drag: 3.6, grow: 2.4, add: 0, behind: 0.6 }),
   dustB: look({ cell: CELL.dustB, drag: 3.6, grow: 2.4, add: 0, behind: 0.6 }),
-  needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 2.6, gravity: 7, stretch: 3.4, bright: 5, heat: 0.7 }),
+  needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 4, gravity: 7, stretch: 3.4, bright: 4, heat: 0.7, fade: FADE.soft, real: 1 }),
   dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 9, stretch: 5, bright: 2.4, heat: 0.7, fade: FADE.soft, real: 1, behind: 0.5 }),
   flare: look({ cell: CELL.needle, face: FACE.velocity, drag: 16, stretch: 2.6, bright: 5, heat: 0.95, fade: FADE.soft, real: 1, behind: -1.1 }),
   sweat: look({ cell: CELL.glow, face: FACE.velocity, drag: 1.4, gravity: 7, stretch: 1.6, bright: 1.1, add: 0.8, heat: 0.8, fade: FADE.soft }),
@@ -54,6 +54,8 @@ interface Track {
   act: string;
   /** He is down on the mat, or not yet. */
   fell: boolean;
+  /** He missed and is on his way down. */
+  slides: boolean;
   stepAt: number;
   ghostAt: number;
   skidAt: number;
@@ -62,6 +64,12 @@ interface Track {
 }
 
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
+/** Seconds the blow of a grab waits for the hands, and how near a joint they are when they have him. */
+const LATE = 0.13, CLOSED = 0.24;
+/** Seconds that paper falls on a raider who brings points home. */
+const RAINS = 1.6;
+/** The least one shove moves the hold. */
+const SHOVED = 0.02;
 const GRIPPED = [JOINT.hips, JOINT.chest, JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
 const FEET = ['footL', 'footR'] as const;
 /** A hand further than this from the touch is not the one that made it. */
@@ -89,7 +97,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) {}
 
@@ -154,12 +162,12 @@ export class Effects {
   }
 
   /** A hard star at a contact, in front of the bodies and gone in a few frames: long points, uneven and never the same twice. */
-  private spikes(c: Ramp, x: number, y: number, z: number, n: number, size: number, life = 0.12, bright = K.flare.bright): void {
+  private spikes(c: Ramp, x: number, y: number, z: number, n: number, size: number): void {
     const turn = this.r(0, 6.283);
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     for (let i = 0; i < n; i++) {
       const a = turn + ((i + this.r(-0.25, 0.25)) / n) * 6.283, v = size * this.r(9, 17), s = Math.sin(a) * v, u = Math.cos(a) * v;
-      this.p.emit(K.flare, i % 2 ? c.main : c.hot, x, y, z, size * this.r(0.1, 0.17), life, EYE.x * u + LIFT.x * s, EYE.y * u + LIFT.y * s, EYE.z * u + LIFT.z * s, 0, 0, bright);
+      this.p.emit(K.flare, i % 2 ? c.main : c.hot, x, y, z, size * this.r(0.1, 0.17), 0.12, EYE.x * u + LIFT.x * s, EYE.y * u + LIFT.y * s, EYE.z * u + LIFT.z * s);
     }
   }
 
@@ -190,15 +198,62 @@ export class Effects {
     b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
   }
 
-  /** The joint of the raider that the tackler's hands are nearest to. */
-  private held(by: Float32Array | undefined, him: Float32Array | undefined): readonly [number, number, number] | null {
+  private reaching: { by: number; side: Side; at: readonly [number, number, number]; left: number } | null = null;
+
+  /** The blow of a grab lands when the hands do, a few pictures after the simulation says so at most. */
+  private clamp(raid: RaidView, poses: readonly Pose[], dt: number): void {
+    const g = this.reaching;
+    if (!g) return;
+    g.left -= dt;
+    const on = this.held(poses[g.by]?.world, poses[raid.players.findIndex((q) => q.raider)]?.world);
+    if (on && on[3] > CLOSED && g.left > 0) return;
+    this.reaching = null;
+    const [x, y, z] = on ?? g.at, c = ramp(g.side);
+    this.dust(x, z, 12, 3, 0.36);
+    this.spikes(c, x, y, z, 7, 1.2);
+    this.ring(x, z, c.hot, 1.2, 0.3, 0.16, 0.35);
+    this.p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
+    this.light(c.hot, 0.5, x, y, z);
+    this.rip = Math.max(this.rip, 0.4);
+    this.shock(x, y, z, 0.3, 0.4, 0.4);
+    this.wave(x, z, c.main, 1);
+  }
+
+  private rain = 0;
+
+  /** Paper goes on falling round the raider wherever he runs with his points. */
+  private shower(raid: RaidView, dt: number): void {
+    if (this.rain <= 0) return;
+    this.rain -= dt;
+    const r = raid.players.find((q) => q.raider);
+    if (!r || raid.phase === 'raid') return;
+    const c = ramp(r.side);
+    for (let i = 0; i < 2; i++) this.p.emit(K.confetti, i % 2 ? c.hot : this.r() < 0.3 ? WHITE : c.main, r.x + r.vx * 0.5 + this.r(-1.8, 1.8), this.r(2.2, 3.2), r.z + r.vz * 0.5 + this.r(-1.8, 1.8), this.r(0.03, 0.055), this.r(1.6, 2.4), this.r(-0.5, 0.5), -this.r(0.9, 1.5), this.r(-0.5, 0.5), this.r(0, 6), this.r(-9, 9));
+  }
+
+  private pull = 0;
+
+  /** Each shove sends a ring out from under the raider in the colour of the side that gained, stronger the nearer the hold is to its end. */
+  private heave(raid: RaidView): void {
+    const was = this.pull, gained = raid.struggle - was, r = raid.players.find((q) => q.raider);
+    this.pull = raid.struggle;
+    if (!r || r.act !== 'struggle' || was <= 0 || Math.abs(gained) < SHOVED) return;
+    const c = ramp(gained > 0 ? r.side : (1 - r.side) as Side), near = Math.abs(raid.struggle - 0.5) * 2;
+    this.ring(r.x, r.z, c.hot, 0.4, 3 + 2 * near, 0.3, 0.8 + 0.8 * near);
+    this.dust(r.x, r.z, 5 + Math.round(5 * near), 2.2 + 1.5 * near, 0.26, 0, 0, 0.2);
+    this.wave(r.x, r.z, c.main, 0.4 + 0.5 * near);
+    this.excite = Math.min(1.1, this.excite + 0.08);
+  }
+
+  /** The joint of the raider that the tackler's hands are nearest to, and how near. */
+  private held(by: Float32Array | undefined, him: Float32Array | undefined): readonly [number, number, number, number] | null {
     if (!by || !him) return null;
     let best = Infinity, at = 0;
     for (const j of GRIPPED) for (const h of [TIP.handL, TIP.handR]) {
       const d = Math.hypot(him[j]! - by[h]!, him[j + 1]! - by[h + 1]!, him[j + 2]! - by[h + 2]!);
       if (d < best) { best = d; at = j; }
     }
-    return [him[at]!, him[at + 1]!, him[at + 2]!];
+    return [him[at]!, him[at + 1]!, him[at + 2]!, best];
   }
 
   private event(e: GameEvent, raid: RaidView, poses: readonly Pose[]): void {
@@ -225,7 +280,6 @@ export class Effects {
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         this.spikes(c, x, y, z, 6, 0.75 + 0.35 * k);
-        this.spikes(c, x, y, z, 3, 1 + 0.4 * k, 0.32, 1.6);
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
@@ -275,20 +329,13 @@ export class Effects {
       }
       case 'tackleMiss':
         this.dust(e.x, e.z, 11, 1.8, 0.32, ax * 3, az * 3, 0.24);
-        for (let i = 0; i < 8; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.02, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 1.6); }
+        if (actor) this.tracks[at & 15]!.slides = true;
+        for (let i = 0; i < 12; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.02, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 1.6); }
         break;
-      case 'grab': {
-        const [x, y, z] = this.held(world, poses[P.findIndex((q) => q.raider)]?.world) ?? [e.x, e.y, e.z];
-        this.dust(x, z, 9, 2.6, 0.32);
-        this.spikes(c, x, y, z, 7, 1.2);
-        p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
-        this.light(c.hot, 0.5, x, y, z);
-        this.rip = Math.max(this.rip, 0.4);
-        this.shock(x, y, z, 0.3, 0.4, 0.4);
-        this.wave(x, z, c.main, 1);
+      case 'grab':
+        this.reaching = { by: at, side: actor?.side ?? raid.raidingSide, at: [e.x, e.y, e.z], left: LATE };
         this.excite = Math.min(1.1, this.excite + 0.25);
         break;
-      }
       case 'burst':
       case 'breakFree': {
         const { x, z } = e;
@@ -338,6 +385,8 @@ export class Effects {
           this.punch(ramp(e.side).main, q.x, 0.6, q.z);
           this.inkSpan = 7 * FRAME;
           this.dust(q.x, q.z, 9, 5, 0.3, 0, 0, 0.2);
+          for (let i = 0; i < 2; i++) this.ring(q.x, q.z, ramp(e.side).main, 0.5, 5 + i * 2, 0.45 + i * 0.15, 0.3 - i * 0.1, 0.12 + i * 0.14);
+          this.p.emit(K.halo, ramp(e.side).main, q.x, 0.3, q.z, 1.6, 0.9, 0, 0, 0, 0, 0, 0.8);
         }
         if (e.superTackle) this.rip = 0.8;
         if (won) this.lineRipple(0, P.find((q) => q.raider)?.z ?? 0, ramp(e.side).main, ramp(e.side).hot, 5);
@@ -346,9 +395,10 @@ export class Effects {
           let cx = 0, cz = 0;
           for (const q of P) if (q.raider) { cx = q.x; cz = q.z; }
           this.wave(cx, cz, team.main, 1.6);
-          for (let i = 0; i < 190; i++) {
-            const thrown = i % 2, far = thrown ? 0.7 : 4, a = this.r(0, 6.283), v = this.r(0.5, 3.4);
-            const o = p.emit(thrown ? K.popped : K.confetti, i % 3 ? team.main : i % 4 ? team.hot : WHITE, cx + this.r(-far, far), thrown ? this.r(0.8, 1.5) : this.r(1.6, 4), cz + this.r(-far, far), this.r(0.04, 0.075), this.r(2.2, 3.8), Math.cos(a) * v, thrown ? this.r(3, 8) : -this.r(0.6, 1.2), Math.sin(a) * v, this.r(0, 6), this.r(-7, 7));
+          this.rain = RAINS;
+          for (let i = 0; i < 110; i++) {
+            const thrown = i % 2, far = thrown ? 1.1 : 4, a = this.r(0, 6.283), v = this.r(0.5, 3.4);
+            const o = p.emit(thrown ? K.popped : K.confetti, i % 3 ? team.main : i % 4 ? team.hot : WHITE, cx + this.r(-far, far), thrown ? this.r(0.8, 1.5) : this.r(1.6, 4), cz + this.r(-far, far), thrown ? this.r(0.05, 0.11) : this.r(0.04, 0.075), this.r(2.2, 3.8), Math.cos(a) * v, thrown ? this.r(3, 8) : -this.r(0.6, 1.2), Math.sin(a) * v, this.r(0, 6), this.r(-7, 7));
             p.data[o + SLOT.delay] = p.data[o + SLOT.delay]! + (thrown ? 0 : 0.15);
           }
         }
@@ -364,7 +414,7 @@ export class Effects {
         const o = this.p.emit(K.ripple, i ? hot : main, x, 0.02, z + s * 0.1, 0.3, 0.45, 0, 0, s * (2 + i * 0.8), Math.PI / 2, 0, bright);
         d[o + SLOT.delay] = d[o + SLOT.delay]! + i * 0.05;
       }
-    for (let i = 0; i < 12; i++) this.p.emit(K.jump, hot, x + this.r(-0.04, 0.04), 0.03, z + this.r(-1.7, 1.7), 0.035, this.r(0.3, 0.6), 0, this.r(0.8, 2.6), 0, 0, 0, bright * 1.3);
+    for (let i = 0; i < 10; i++) { const off = this.r(-1, 1), tall = 1 - Math.abs(off) * 0.7; this.p.emit(K.jump, hot, x + this.r(-0.04, 0.04), 0.03, z + off * 1.6, 0.03 + 0.025 * tall, this.r(0.3, 0.7), this.r(-1.2, 1.2), this.r(1.5, 6.5) * tall, off * 2.2, 0, 0, bright * 1.3); }
   }
 
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView): void {
@@ -423,6 +473,15 @@ export class Effects {
 
   /** A body meets the mat: dust runs out low, further the way he slides. */
   private fall(p: PlayerView, w: Float32Array, speed: number): void {
+    const t = this.tracks[p.id & 15]!;
+    if (t.slides) {
+      t.slides = false;
+      const c = ramp(p.side), x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
+      this.ring(x, z, c.hot, 0.3, 4, 0.35, 0.9);
+      this.p.emit(K.scar, INK, x, 0.016, z, 0.8, 1.6, 0, 0, 0, this.r(0, 6));
+      this.dust(x, z, 10, 3.4, 0.36, p.vx * 0.3, p.vz * 0.3, 0.26);
+      this.rip = Math.max(this.rip, 0.3);
+    }
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);
     for (let i = 0; i < 12; i++) {
       const a = this.r(0, 6.283), v = this.r(1.2, 3) * k, o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x, 0.07, z, this.r(0.2, 0.36), this.r(0.5, 0.9), Math.cos(a) * v + ux * speed * 0.6, this.r(0.05, 0.35), Math.sin(a) * v + uz * speed * 0.6, this.r(0, 6.28), this.r(-0.8, 0.8));
@@ -472,6 +531,9 @@ export class Effects {
     s.hitFlash.value = damp(s.hitFlash.value, 0, 13, dt);
     for (const q of this.shocks) q.age += dt;
     for (const e of events) this.event(e, raid, poses);
+    this.clamp(raid, poses, dt);
+    this.heave(raid);
+    this.shower(raid, dt);
     const t = this.inkT;
     this.ink = t >= this.inkSpan ? 0 : this.inkStill ? 2 : t < 1.5 * FRAME ? 1 : t < 2.5 * FRAME ? 2 : 3;
     s.impact.value = this.ink ? 1 : 0;
