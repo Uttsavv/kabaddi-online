@@ -36,7 +36,6 @@ ACTIONS = [
     c('strike', '14_01', 936, 946, 960, 'hand', style='jab'),
     c('strike', '15_13', 563, 572, 585, 'hand', style='jab'),
     c('strike', '15_13', 2104, 2113, 2126, 'hand', style='jab'),
-    c('strike', '144_28', 262, 273, 292, 'hand', style='low'),
     c('strike', '13_17', 597, 607, 620, 'hand', style='low lunge'),
     c('strike', '135_09', 65, 76, 92, 'hand', style='lunge jab'),
     c('strike', '144_24', 306, 320, 338, 'hand', style='low'),

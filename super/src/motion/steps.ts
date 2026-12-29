@@ -77,7 +77,8 @@ export class Steps {
       this.stood[e] += dt;
       if (this.stood[e] < 0 && a.taut < 1.12 || this.brake === other) continue;
       const due = (a.air && far[e] > 0.05 && this.stood[e] > 0.07) || far[e] > most || a.taut > 1.03;
-      if (!due || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)))) continue;
+      const waits = this.done[other] === 1 && this.stood[other] > this.stood[e] && (asks[other].taut > 1 && asks[other].taut > a.taut || speed > 0.4 && this.stood[e] < 0.2 && far[e] < most * 1.8 && a.taut < 1.03);
+      if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)))) continue;
       const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5));
       this.span[e] = a.air ? clamp(a.down, usual * 0.8, 0.42) : usual;
       this.done[e] = 0; this.rest[e] = this.at[e * 3 + 1];
