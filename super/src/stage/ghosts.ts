@@ -19,6 +19,8 @@ interface Slot {
 
 /** Width of the line round a hidden man, as a share of his distance from the lens. */
 const RIM = 0.0045;
+/** Metres a body must stand in front of him before the line shows. The fill takes his whole hidden shape, so the line can only run round the outside. */
+const CLEAR = 0.25;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -92,7 +94,7 @@ export class Ghosts {
       blendDstAlpha: THREE.ZeroFactor,
       depthFunc: THREE.GreaterDepth,
       uniforms,
-      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\nvN = (.*?); vW/, (_, normal: string) => `vec3 out3 = ${normal}; mvPosition.xyz *= 1.0 - 0.25 / max(0.6, -mvPosition.z); mvPosition.xyz += mat3(viewMatrix) * out3 * (${rim.toFixed(5)} * -mvPosition.z); gl_Position = projectionMatrix * mvPosition;\nvN = out3; vW`),
+      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\nvN = (.*?); vW/, (_, normal: string) => `vec3 out3 = ${normal}; mvPosition.xyz *= 1.0 - ${(rim > 0 ? CLEAR : 0).toFixed(2)} / max(0.6, -mvPosition.z); mvPosition.xyz += mat3(viewMatrix) * out3 * (${rim.toFixed(5)} * -mvPosition.z); gl_Position = projectionMatrix * mvPosition;\nvN = out3; vW`),
       fragmentShader: /* glsl */ `
         uniform vec3 uMain; uniform float uPower;
         void main() { gl_FragColor = vec4(uMain * (${bright.toFixed(2)} * uPower), 1.0); }`,
