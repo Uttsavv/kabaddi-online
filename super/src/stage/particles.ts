@@ -100,7 +100,7 @@ export class Particles {
           float away = 1.0 + aLook.z / max(0.6, -mv.z);
           if (aMode.z < 0.5 && aLook.z > 0.0) {
             float below = -dot(viewMatrix[1].xyz, mv.xyz);
-            if (below > 0.0) away = min(away, (cameraPosition.y - 0.02) / below);
+            if (below > 0.0) away = min(away, (cameraPosition.y - 0.07) / below);
           }
           if (aLook.z < 0.0) away = max(away, min(1.0, ${CLOSEST.toFixed(1)} / max(0.1, -mv.z)));
           mv.xyz *= away;

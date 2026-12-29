@@ -99,7 +99,9 @@ export class Shades {
           float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38);
           float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, now * 0.3)).g;
           float w = 0.05 + 0.33 * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.6 + 0.75 * smoothstep(0.25, 0.75, high), low);
-          float f = 1.0 - d / w;
+          float spire = texture2D(tNoise, vec2(q.x * 0.62 + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * 1.7 - seed, now * 0.5)).g * 0.3;
+          float reach = (0.3 + 2.1 * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * (1.0 - pow(min(1.0, abs(vEdge.x) / 0.86), 2.0));
+          float f = 1.0 - d / w - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34);
           float body2 = f * (0.45 + 0.85 * tongue), cel = smoothstep(0.34, 0.40, body2), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue));
