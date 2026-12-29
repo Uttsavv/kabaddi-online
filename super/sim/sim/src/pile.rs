@@ -14,6 +14,7 @@ impl Sim {
         p.intent = 1.0;
         p.start(Act::Hold, 0.0, 0.0);
         let at = p.pos.lerp(r.pos, 0.6);
+        self.grip = (self.grip + T.heap_weight).min(0.96);
         self.emit(Event { kind: EventKind::Land, actor: i as i8, target: NOBODY, power: 0.4, pos: at, ..Event::default() });
     }
 

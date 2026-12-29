@@ -520,7 +520,8 @@ fn nobody_goes_out_gives_up_or_leaves_while_the_raid_is_live() {
                     assert!(!matches!(p.act, Act::Dejected | Act::Bench | Act::Blown | Act::Down), "seed {seed}: {:?}", p.act);
                     let held = p.act == Act::Hold;
                     let near = if matches!(p.act, Act::Stagger | Act::Rise) { -1.6 } else { 0.0 };
-                    assert!(held || p.pos.z.abs() < s.side_line() && p.pos.x > near && p.pos.x < T.court.half_length, "seed {seed}: {:?} {:?}", p.act, p.pos);
+                    let deep = T.court.half_length + if p.act == Act::Rise { 1.0 } else { 0.0 };
+                    assert!(held || p.pos.z.abs() < s.side_line() && p.pos.x > near && p.pos.x < deep, "seed {seed}: {:?} {:?}", p.act, p.pos);
                 }
             }
         }
@@ -1851,7 +1852,7 @@ fn a_dive_that_meets_the_pile_goes_no_further() {
 
 #[test]
 fn the_rest_crowd_round_a_man_who_is_held() {
-    let (mut near, mut all) = (0, 0);
+    let (mut near, mut over, mut all) = (0, 0, 0);
     for seed in 0..40 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         while s.phase != Phase::Over {
@@ -1861,15 +1862,20 @@ fn the_rest_crowd_round_a_man_who_is_held() {
             }
             for i in s.defenders().filter(|&i| s.p[i].active() && s.p[i].act == Act::Move) {
                 all += 1;
-                near += ((s.p[i].pos - s.r().pos).len() < 2.0) as u32;
+                let (gap, along) = (s.p[i].pos - s.r().pos, s.r().facing());
+                let long = T.half_length * s.low;
+                let clear = (gap - along * gap.dot(along).clamp(-long, long)).len();
+                near += (clear < 2.0) as u32;
+                over += (clear < 0.7) as u32;
             }
         }
     }
     assert!(all > 3000 && near * 10 > all * 8, "{near} of {all}");
+    assert!(over * 50 < all, "{over} of {all} stand over him");
 }
 
 #[test]
-fn men_drop_on_a_floored_raider_one_by_one_and_add_nothing_to_the_grip() {
+fn men_drop_on_a_floored_raider_one_by_one_and_add_less_than_a_holder() {
     let (mut heaped, mut floored, mut together) = (0, 0, 0);
     for seed in 0..40 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
@@ -1880,7 +1886,7 @@ fn men_drop_on_a_floored_raider_one_by_one_and_add_nothing_to_the_grip() {
             assert!(s.holders() <= T.max_holders as usize && s.heap() <= T.heap as usize);
             let landed = s.p.iter().filter(|p| p.heaped && p.act == Act::Hold).count();
             if s.phase == Phase::Raid && landed > heap && s.holders() == holders {
-                assert!(s.grip - grip < T.grip_join, "{} to {}", grip, s.grip);
+                assert!(s.low >= T.heap_low && s.grip - grip < T.grip_join, "{} to {}", grip, s.grip);
                 together += (last > 0 && s.tick - last < 6) as u32;
                 last = s.tick;
             }
