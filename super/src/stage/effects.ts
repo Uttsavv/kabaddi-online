@@ -35,8 +35,8 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 2.4, stretch: 2.1, add: 0, bright: 1.5, fade: FADE.puff, drag: 7, behind: 0.4, opacity: 0.8 }),
-  star: look({ grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
+  puff: look({ cell: CELL.dustA, grow: 2.6, stretch: 3, add: 0, bright: 1.15, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.55 }),
+  star: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   dustA: look({ cell: CELL.dustA, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
@@ -87,9 +87,11 @@ const RAINS = 1.6;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2;
 /** Seconds the star of a touch stands. */
-const STAR = 0.26;
+const STAR = 0.2;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
+/** Metres his ghost runs on the way a feint sells. */
+const SOLD = 0.9;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.2;
 /** Change of pace, in metres a second, that makes a shoe bite the mat. */
@@ -189,7 +191,7 @@ export class Effects {
     const from = this.r(0, 6.283);
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
-      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.6, this.r(0.28, 0.42), c * v + dx, 0, s * v + dz);
+      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.2, 0.34), c * v * 0.6 + dx * 1.8, 0, s * v * 0.6 + dz * 1.8);
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }
@@ -383,8 +385,12 @@ export class Effects {
     const l = Math.hypot(actor?.dirX ?? 1, actor?.dirZ ?? 0) || 1, ax = (actor?.dirX ?? 1) / l, az = (actor?.dirZ ?? 0) / l;
     switch (e.kind) {
       case 'feint':
-        this.puffs(e.x, e.z, 5, 1.6, 0.22);
-        if (actor?.raider) this.ghosts.spawn(at, c, 0.44, 1, true);
+        this.puffs(world?.[JOINT.footL] ?? e.x, world?.[JOINT.footL + 2] ?? e.z, 3, 1.2, 0.2, 0, -ax * 1.4, -az * 1.4);
+        this.puffs(world?.[JOINT.footR] ?? e.x, world?.[JOINT.footR + 2] ?? e.z, 3, 1.2, 0.2, 0, -ax * 1.4, -az * 1.4);
+        if (actor?.raider && world) {
+          const l = JOINT.upperArmL, r = JOINT.upperArmR, x = world[l]! - world[r]!, z = world[l + 2]! - world[r + 2]!, k = (actor.limb.endsWith('L') ? SOLD : -SOLD) / (Math.hypot(x, z) || 1);
+          this.ghosts.spawn(at, c, 0.45, 1.3, true, [x * k, z * k]);
+        }
         break;
       case 'bite':
         {
@@ -411,7 +417,7 @@ export class Effects {
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const on = this.struck(poses[P.findIndex((q) => q.id === e.target)]?.world, x, y, z);
-        this.pinned = { mark: this.star(c, on[0], on[1], on[2], (0.4 + 0.2 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz), on: P.findIndex((q) => q.id === e.target), joint: on[3], left: STAR };
+        this.pinned = { mark: this.star(c, x, y, z, (0.3 + 0.12 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz), on: reached ? at : P.findIndex((q) => q.id === e.target), joint: reached ? j : on[3], left: STAR };
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);

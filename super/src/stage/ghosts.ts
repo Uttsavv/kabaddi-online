@@ -14,7 +14,7 @@ interface Slot {
   bones: THREE.DataTexture;
   born: number;
   life: number;
-  real: boolean;
+  real: boolean; goes: readonly [number, number];
 }
 
 /** Width of the line round a hidden man, as a share of his distance from the lens. */
@@ -67,7 +67,9 @@ export class Ghosts {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float keep = (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.10, age) * uGhost.y, line = smoothstep(0.55, 1.0, edge);
           if (keep < 0.01) discard;
-          gl_FragColor = vec4((uMain * (0.35 + 1.5 * line * line) + uDeep * 0.35) * keep, min(0.95, 1.3 * keep));
+          float cut = smoothstep(0.35, 0.65, abs(fract(vW.y * 7.0 + vW.x * 2.0 + uGhost.z) - 0.5) * 2.0 + 0.55 - age), shell = max(0.18 * cut, line);
+          vec3 c = mix(uMain * 1.2 + uDeep * 0.3, vec3(1.0, 0.98, 0.95) * 1.6, line * line * line * 0.7);
+          gl_FragColor = vec4(c * shell, 0.85 * shell) * min(1.0, 1.3 * keep) * mix(cut, 1.0, 0.35);
         }`,
     }));
     mesh.frustumCulled = false;
@@ -75,7 +77,7 @@ export class Ghosts {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this.group.add(mesh);
-    return { mesh, bones, born: 0, life: 0, real: false };
+    return { mesh, bones, born: 0, life: 0, real: false, goes: [0, 0] };
   }
 
   /** One man's shape, drawn only where somebody stands in front of him. */
@@ -121,7 +123,8 @@ export class Ghosts {
     }
   }
 
-  spawn(index: number, ramp: Ramp, life: number, power: number, real = false): void {
+  /** `goes` is how far, in metres, it slides on along x and z while it fades. */
+  spawn(index: number, ramp: Ramp, life: number, power: number, real = false, goes: readonly [number, number] = [0, 0]): void {
     const from = this.sources[index];
     if (!from?.uniforms.uBones || !this.slots.length) return;
     let s = this.slots[0]!;
@@ -138,6 +141,7 @@ export class Ghosts {
     (u.uMain!.value as THREE.Color).copy(ramp.main);
     (u.uDeep!.value as THREE.Color).copy(ramp.deep);
     s.real = real;
+    s.goes = goes;
     s.born = real ? this.shared.time.value : this.shared.worldTime.value;
     s.life = life;
     (u.uGhost!.value as THREE.Vector4).set(0, power, (s.born * 7.3) % 1, 0);
@@ -148,6 +152,9 @@ export class Ghosts {
       const age = s.life > 0 ? ((s.real ? this.shared.time.value : this.shared.worldTime.value) - s.born) / s.life : 1;
       if (age >= 1 || age < 0) s.life = 0;
       s.mesh.visible = s.life > 0;
+      const far = 1 - (1 - age) ** 3;
+      s.mesh.matrix.setPosition(s.goes[0] * far, 0, s.goes[1] * far);
+      s.mesh.matrixWorldNeedsUpdate = true;
       (s.mesh.material.uniforms.uGhost!.value as THREE.Vector4).x = age;
     }
   }
