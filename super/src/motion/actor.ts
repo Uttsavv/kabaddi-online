@@ -244,7 +244,7 @@ const DARTS = 1.5;
 /** Radians his chest goes forward over his knees in a leap. */
 const BOUNDS = 0.55;
 /** Metres his hips sink before a leap. */
-const COILS = 0.28;
+const COILS = 0.18;
 /** Metres the hips of a waiting man go over the leg he rests on, and radians his trunk comes back over them. */
 const SWAYS = 0.055, TILTS = 0.07;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
@@ -2107,7 +2107,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const u = Math.max(0, (s0 - CROUCHES) / (1 - CROUCHES));
     const under = Math.max(0, clear), high = this.height;
     if (p.act === 'leap') { this.height = Math.max(under, LEAPS * 4 * u * (1 - u)); if (dt > 1e-4) this.climb = clamp((this.height - high) / dt, -3, u > 0.5 ? 0 : 3); }
-    else if (high > 0) { this.climb -= GRAVITY * dt; const next = high + this.climb * dt; this.height = jumped || LYING.has(p.act) || next < ALIGHTS ? 0 : next; }
+    else if (high > 0) { this.climb = Math.min(this.climb, Math.sqrt(2 * GRAVITY * Math.max(0, LEAPS - high))) - GRAVITY * dt; const next = high + this.climb * dt; this.height = jumped || LYING.has(p.act) || next < ALIGHTS ? 0 : next; }
     if (p.act === 'struggle') { const pulled = Math.min(this.height, this.dangling); this.height -= pulled; this.dangling -= pulled; }
     this.aloft = Math.max(0, this.height - under);
     this.lift = p.act === 'blown' ? (this.clip.style === 'stumble' ? 0 : flight(s0, p.actSpan)) : LYING.has(p.act) ? p.y : this.aloft;

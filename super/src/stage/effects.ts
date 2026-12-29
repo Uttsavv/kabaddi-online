@@ -245,6 +245,16 @@ export class Effects {
     this.puffs(p.x, p.z, 3, 0.8, 0.18, 0, x * 2, z * 2);
   }
 
+  /** Both hands shut on nothing: slashes hang for a moment where he thought the man was. */
+  private claws(c: Ramp, w: Float32Array, x: number, z: number): void {
+    for (const [e, h] of [TIP.handL, TIP.handR].entries()) {
+      const px = w[h]! + x * 0.25, y = Math.max(0.2, w[h + 1]!), pz = w[h + 2]! + z * 0.25;
+      this.strokes(c, px, y, pz, 5, 0.42, Math.atan2(z, x) + (e ? -0.35 : 0.35), 1.1, 0.2, 0.5);
+      this.p.emit(K.halo, c.main, px, y, pz, 0.3, 0.14, 0, 0, 0, 0, 0, 1.2);
+    }
+    this.dust(w[JOINT.hips]!, w[JOINT.hips + 2]!, 10, 3, 0.4, x * 2, z * 2);
+  }
+
   /** Droplets thrown along the blow, starting at the contact. */
   private spray(k: Readonly<Look>, c: THREE.Color, x: number, y: number, z: number, dx: number, dz: number, n: number, speed: number, size: number, life: number): void {
     for (let i = 0; i < n; i++) {
@@ -519,6 +529,7 @@ export class Effects {
           this.flash = Math.max(this.flash, 0.2);
           if (world && q.act !== 'struggle') this.snap(c, world, ax, az);
         }
+        if (world) this.claws(c, world, ax, az);
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
         break;
       case 'grab':
