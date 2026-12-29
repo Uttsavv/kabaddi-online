@@ -92,8 +92,8 @@ export class Ghosts {
         uniform vec3 uMain; uniform float uPower;
         varying vec3 vN, vW;
         void main() {
-          float line = smoothstep(0.45, 0.85, 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))));
-          gl_FragColor = vec4(uMain * (0.42 + 3.6 * line * line) * uPower, 0.0);
+          float line = smoothstep(0.6, 0.8, 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))));
+          gl_FragColor = vec4(uMain * (0.14 + 3.2 * line) * uPower, 0.0);
         }`,
     }));
     mesh.frustumCulled = false;
