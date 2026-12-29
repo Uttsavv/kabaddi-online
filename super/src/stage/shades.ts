@@ -4,6 +4,8 @@ import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './
 
 /** How far a fire that changes sides leaps above its height. */
 const LEAPS_UP = 0.9;
+/** Pictures a second the fire is drawn at, as on paper. */
+const DRAWN = 20;
 export const SHADES = 8;
 const at = (b: Bone): number => BONES.findIndex(([n]) => n === b) * 3;
 export const JOINT = Object.fromEntries(BONES.map(([n], i) => [n, i * 3])) as Record<Bone, number>;
@@ -71,12 +73,12 @@ export class Shades {
         varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
         const vec2 GIRTH[${SEGS}] = vec2[${SEGS}](${LIMB.map(([, , a, b]) => `vec2(${a.toFixed(3)}, ${b.toFixed(3)})`).join(', ')});
         void main() {
-          float power = vForm.x, seed = vForm.y, bolt = vDeep.w, low = vForm.z;
+          float power = vForm.x, seed = vForm.y, bolt = vDeep.w, low = vForm.z, now = floor(uTime * ${DRAWN}.0) / ${DRAWN}.0;
           vec2 p = vP;
-          float n1 = texture2D(tNoise, vec2(p.x * 0.55 + seed, p.y * 0.30 - uTime * 0.95)).r;
+          float n1 = texture2D(tNoise, vec2(p.x * 0.55 + seed, p.y * 0.30 - now * 0.95)).r;
           float d = 9.0, body = 9.0;
           float rise = max(0.0, p.y - vMain.w);
-          vec2 q = p + vec2((n1 - 0.5) * 0.16 + (0.05 * sin(p.y * 3.1 - uTime * 6.0 + seed * 9.0) + 0.14 * (n1 - 0.5)) * rise * 0.7, 0.0);
+          vec2 q = p + vec2((n1 - 0.5) * 0.16 + (0.05 * sin(p.y * 3.1 - now * 6.0 + seed * 9.0) + 0.14 * (n1 - 0.5)) * rise * 0.7, 0.0);
           for (int i = 0; i < ${SEGS}; i++) {
             vec4 s = texelFetch(tSeg, ivec2(i, vRow), 0); vec2 r = GIRTH[i];
             vec2 ba = s.zw - s.xy, pa = q - s.xy;
@@ -88,27 +90,25 @@ export class Shades {
             d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : 0.12 * low));
           }
           vec3 deep = vDeep.rgb, mainc = vMain.rgb;
-          float st = texture2D(tNoise, vec2(q.x * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - uTime * 1.35)).r;
-          float st2 = texture2D(tNoise, vec2(q.x * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - uTime * 2.3)).r;
+          float st = texture2D(tNoise, vec2(q.x * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;
+          float st2 = texture2D(tNoise, vec2(q.x * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - now * 2.3)).r;
           float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38);
-          float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, uTime * 0.3)).g;
+          float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, now * 0.3)).g;
           float w = 0.05 + 0.33 * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.6 + 0.75 * smoothstep(0.25, 0.75, high), low);
           float f = 1.0 - d / w;
           if (f < 0.0) discard;
-          float lick = smoothstep(0.02, 0.26, f - (1.0 - tongue) * 0.30);
-          float hot = smoothstep(0.40, 0.95, f * (0.45 + 0.85 * st2));
-          float band = smoothstep(0.02, 0.09, lick) * 0.35;
-          float cel = smoothstep(0.46, 0.54, lick) * 0.55 + smoothstep(0.52, 0.62, f * (0.45 + 0.85 * tongue)) * 0.7;
-          float core = smoothstep(0.60, 0.66, f * (0.55 + 0.75 * tongue));
-          vec3 c = deep * (band + lick * 0.45) + mainc * cel * 0.95 + mix(mainc, vec3(1.0, 0.95, 0.8), 0.6) * (hot * hot * 0.5 + core * 0.7);
-          float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(uTime * 14.0) * 0.37, uTime * 0.2)).b;
+          float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34);
+          float body2 = f * (0.45 + 0.85 * tongue), cel = smoothstep(0.34, 0.40, body2), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue));
+          vec3 c = mix(deep * 1.1 * lick, mainc * 1.15, cel * lick);
+          c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.6) * 1.5, core * lick);
+          float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
           float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.34 * (n1 - 0.35) - 0.12 * tongue);
-          c *= power * ground;
+          c *= clamp(power * 1.7, 0.0, 1.15) * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
           c *= 1.0 + 0.8 * step(mainc.b, mainc.r);
-          gl_FragColor = vec4(c, clamp((lick * 0.8 + cel * 0.5) * power * 2.2, 0.0, 0.92) * ground);
+          gl_FragColor = vec4(c, clamp(lick * power * 2.4, 0.0, 0.94) * ground);
         }`,
     }));
     this.mesh.frustumCulled = false;
