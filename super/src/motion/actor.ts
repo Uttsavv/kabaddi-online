@@ -49,7 +49,7 @@ const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrat
 /** Acts whose arms may whip. */
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
 /** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
-const FELT = 0.06;
+const FELT = 0.015;
 /** Reaches for the line in a second while he is held down. */
 const CLAW = 1.45, SHOVES = 2.1;
 /** Acts in which a man gives way to a body he runs into. */
@@ -172,6 +172,12 @@ const SWAYS = 0.055, TILTS = 0.07;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
 const PITCHED = 0.3, DRIVES = 0.015;
 /** How much later than the reaching arm the rest of the body gets there, and the seconds in which he bows half way after it. */
+/** Metres between the chests at a touch, radians his trunk stays bent at least, and how far it straightens at most. */
+const OFFISH = 0.78, UPRIGHT = 0.12, REARS = 0.7;
+/** Metres a second a touch throws a man back at. */
+const KNOCKS = 3.2;
+/** Metres from his man at which a raider need not bow to reach him, and at which he bows all he can. */
+const NEARLY = 0.85, FAR_OFF = 1.6;
 const FOLLOWS = 2.8, BOWS = 0.08;
 /** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
 const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
@@ -499,6 +505,8 @@ export class Actor {
   get diving(): boolean { return (this.act === 'tackle' || this.act === 'hold') && this.clip.take === FLAT_DIVE; }
 
   private pointed = 0;
+  private readonly knock = new Float64Array(2);
+  private readonly knockVel = new Float64Array(2);
   private landed = 0;
 
   /** Where the body stands: the simulated root, plus what the pile or a planted limb asks for. */
@@ -521,7 +529,8 @@ export class Actor {
       }
       if (dt > 1e-4) { const f = damp(0.03, dt); this.strayX += ((this.driftX - fromX) / dt - this.strayX) * f; this.strayZ += ((this.driftZ - fromZ) / dt - this.strayZ) * f; }
     }
-    this.x = p.x + this.driftX; this.z = p.z + this.driftZ;
+    for (let k = 0; k < 2; k++) spring(this.knock, this.knockVel, k, 0.13, dt);
+    this.x = p.x + this.driftX + this.knock[0]; this.z = p.z + this.driftZ + this.knock[1];
     this.haul(p, dt);
   }
 
@@ -562,7 +571,7 @@ export class Actor {
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
       if (d > 2.4) continue;
-      if (struck && o.raider) this.nerve.hit(dx / d, dz / d, 2.6, false);
+      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, 3.8, false); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (1.5 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') this.nerve.hit(dx / d, dz / d, 1.6 * smooth(d, 2.2, 0.7), true);
@@ -1103,7 +1112,8 @@ export class Actor {
     const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
     const near = p.raider && (act === 'move' || act === 'feint') && !this.landed ? this.probes(raid, p) : 0;
     this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.013 : 0.09, dt);
-    this.bow += (this.stretch - this.bow) * damp(this.stretch > this.bow ? BOWS : 0.03, dt);
+    const bow = this.stretch * (mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), NEARLY, FAR_OFF) : 1);
+    this.bow += (bow - this.bow) * damp(bow > this.bow ? BOWS : 0.03, dt);
     if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
 
     if (this.height > 0.02) this.landed = ABSORBS; else if (this.landed > 0) this.landed = Math.max(0, this.landed - dt);
@@ -1194,6 +1204,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
     this.weigh(speed, dt, jumped, grounded);
     this.feet(p, dt, jumped, grounded);
+    this.standOff(mark && !this.strikeFoot ? others[this.strikeOn] : undefined, dt);
     this.reach(raid, p, others, dt);
     if (holding) { this.clinch(raid, others, dt); this.crowd(raid, others); this.slump(dt); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
@@ -1921,7 +1932,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         let best = Infinity, pick = settled ? this.strikeJoint : 0;
         for (let i = 0; i < list.length && !settled; i++) {
           const j = list[i][0] * 3;
-          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - (this.strikeFoot ? this.clip.reach[1] : 0.8)) * 0.6 - (i === this.strikeJoint ? 0.45 : 0);
+          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - (this.strikeFoot ? this.clip.reach[1] : 1.05)) * 0.6 - (i === this.strikeJoint ? 0.45 : 0);
           if (s < best) { best = s; pick = i; }
         }
         const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1), k = this.strikeWeight < 0.05 ? 1 : damp(0.005, real);
@@ -1957,6 +1968,26 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const flat = Math.hypot(dx, dz) || 1, near = Math.sqrt(Math.max(0.05, len * len - dy * dy));
     const f = (clamp(flat - near, -0.42, 0.4) / flat) * w;
     this.lunge(b, dx * f, dz * f, real, others[at]);
+  }
+
+  private rear = 0;
+
+  /** Holds the chest an arm's length off the man he touches, so that the hand does the reaching. */
+  private standOff(o: Actor | undefined, dt: number) {
+    const b = this.body, c = J.chest * 3;
+    let goal = 0, x = Math.sin(this.reachYaw), z = Math.cos(this.reachYaw);
+    if (o) {
+      const dx = o.body.p[c] - b.p[c], dz = o.body.p[c + 2] - b.p[c + 2], d = Math.hypot(dx, dz) || 1;
+      if (dx * x + dz * z > 0) { x = dx / d; z = dz / d; }
+      goal = Math.max(0, OFFISH * b.scale - Math.max(0, dx * x + dz * z));
+    }
+    this.rear += (goal - this.rear) * damp(goal > this.rear ? 0.02 : 0.08, dt);
+    if (this.rear < 0.005) return;
+    const s = J.spine1 * 3, tall = Math.max(0.2, b.p[c + 1] - b.p[s + 1]), turn = Math.min(this.rear / tall, Math.max(0, b.pitch(this.reachYaw) - UPRIGHT), REARS);
+    qaxis(q0, 0, -z, 0, x, turn);
+    b.swing(J.spine1, J.thighL, q0);
+    const more = Math.max(0, this.rear - turn * tall), share = this.tether(b, -x * more, -z * more);
+    b.shift(0, JOINTS, -x * more * share, 0, -z * more * share);
   }
 
   /** Moves the whole body so that the hand or foot meets the man it is meant for and the rest stays out of him. */

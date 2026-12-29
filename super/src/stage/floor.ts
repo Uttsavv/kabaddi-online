@@ -137,6 +137,7 @@ export class Floor {
     if (!r) return;
     const live = raid.phase === 'raid', attack = raid.raidingSide === 0 ? 1 : -1, held = r.act === 'struggle' || r.act === 'pinned';
     const depth = r.x * attack;
+    const loud = 1 - this.arrow * (raid.warning && raid.warning.eta < CLOSING[1] ? 1 : 0);
     const team = ramp(r.side), reach = REACH * (r.awake ? LONG_REACH : 1), time = this.shared.time.value;
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, w = poses[i]?.world, k = i & 15;
@@ -153,7 +154,7 @@ export class Floor {
         const rate = p.actSpan > 0 && winding ? clamp(p.actTime / p.actSpan, 0, 1) : 0, c = ramp(p.side);
         for (let f = 0; f < 2; f++) {
           const j = f ? JOINT.toeR : JOINT.toeL;
-          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.34 + 0.16 * rate, 0.24, rate, coil * 0.7, winding ? c.hot : c.main, 1.1 + 0.9 * rate);
+          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.34 + 0.16 * rate, 0.24, rate, coil * 0.7 * loud, winding ? c.hot : c.main, 1.1 + 0.9 * rate);
         }
       }
     }
@@ -165,10 +166,10 @@ export class Floor {
     const steered = P[follow];
     if (this.lock > 0.02) {
       const size = 0.72 + (P[target] ? 0.45 * (1 - this.lock) : 0) + 0.02 * Math.sin(time * 9), tint = this.shut ? ramp(P[target]?.side ?? 1).main : GOLD, gain = this.shut ? 1.1 : 1.6;
-      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, this.shut ? 0.03 : 0.06, this.lock, tint, gain, 0.2);
+      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, this.shut ? 0.03 : 0.06, this.lock * loud, tint, gain, 0.2);
       if (steered) {
         const dx = this.aimX - steered.x, dz = this.aimZ - steered.z, d = Math.hypot(dx, dz), long = d - 0.62 - size * 0.86;
-        if (long > 0.08) this.mark(KIND.line, steered.x + (dx / d) * (0.62 + long / 2), steered.z + (dz / d) * (0.62 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.09, long / 2, 0, this.lock * 0.8, tint, gain);
+        if (long > 0.08) this.mark(KIND.line, steered.x + (dx / d) * (0.62 + long / 2), steered.z + (dz / d) * (0.62 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.09, long / 2, 0, this.lock * 0.8 * loud, tint, gain);
       }
     }
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
@@ -200,7 +201,7 @@ export class Floor {
     this.home = damp(this.home, live && earned ? 1 : 0, 5, dt);
     if (this.home > 0.02) {
       this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * 0.5, team.main, 1.5);
-      if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.26, 2.2, this.home * 0.7, team.hot, 1.2);
+      if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.26, 2.2, this.home * 0.7 * loud, team.hot, 1.2);
     }
   }
 
