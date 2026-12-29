@@ -50,6 +50,8 @@ const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrat
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
 /** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
 const FELT = 0.015;
+/** Seconds of real time a touch goes on shaking him. */
+const FLINCHES = 0.45;
 /** Reaches for the line in a second while he is held down. */
 const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
 /** The share of a knee drive left to a man with two or more on him. */
@@ -475,9 +477,11 @@ export class Actor {
     this.low = p.raider || p.act === 'hold' ? raid.low : 0;
     this.pinners = 0;
     if (p.raider) for (const q of raid.players) if (q.act === 'hold') this.pinners++;
+    this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
+    this.seenTick = raid.tick;
     this.settleRoot(p, others, dt);
     const watched = p.raider ? undefined : others.find((o) => raid.players[o.index]?.raider)?.nerve;
-    this.nerve.update(raid, p, watched, dt, Math.hypot(p.vx, p.vz));
+    this.nerve.update(raid, p, watched, this.flinch(p, dt), Math.hypot(p.vx, p.vz));
     this.frights(raid, p, dt);
     this.advance(raid, p, others, dt);
 
@@ -531,7 +535,7 @@ export class Actor {
       }
       if (dt > 1e-4) { const f = damp(0.03, dt); this.strayX += ((this.driftX - fromX) / dt - this.strayX) * f; this.strayZ += ((this.driftZ - fromZ) / dt - this.strayZ) * f; }
     }
-    for (let k = 0; k < 2; k++) spring(this.knock, this.knockVel, k, 0.13, dt);
+    for (let k = 0; k < 2; k++) spring(this.knock, this.knockVel, k, 0.13, this.flinch(p, dt));
     this.x = p.x + this.driftX + this.knock[0]; this.z = p.z + this.driftZ + this.knock[1];
     this.haul(p, dt);
   }
@@ -564,9 +568,14 @@ export class Actor {
   /** Seconds since the raider's hand landed on him. */
   private felt = 0;
 
+  /** The one who is touched flinches in real time, while the rest of the picture hangs. */
+  private flinch(p: PlayerView, dt: number): number {
+    return dt > 0 && p.touched && this.felt < FLINCHES ? Math.max(dt, this.real) : dt;
+  }
+
   private frights(raid: RaidView, p: PlayerView, dt: number) {
     const was = this.felt;
-    this.felt = p.touched ? was + dt : 0;
+    this.felt = p.touched ? was + this.flinch(p, dt) : 0;
     const struck = was < FELT && this.felt >= FELT;
     if (dt <= 0 || !p.onMat || raid.phase !== 'raid') return;
     for (const o of raid.players) {
@@ -1800,6 +1809,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private twist = 0;
   private dip = 0;
   private seenTick = 0;
+  /** Seconds that really passed this frame, however slowly the game runs. */
+  private real = 0;
   private readonly lunged: [number, number] = [0, 0];
   private stoop = 0;
   private readonly closing: [number, number] = [0, 0];
@@ -1925,8 +1936,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Finds the point on the target to touch and brings the shoulders toward it. */
   private reach(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
-    const b = this.body, on = p.act === 'strike' && this.strikePart >= 0, real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
-    this.seenTick = raid.tick;
+    const b = this.body, on = p.act === 'strike' && this.strikePart >= 0, { real } = this;
     let goal = 0, quick = this.strikeFoot ? 0.022 : 0.012;
     if (!on) for (let i = 0; i < raid.players.length; i++) { if (raid.players[i].touched) this.wereTouched.add(i); else this.wereTouched.delete(i); }
     else {

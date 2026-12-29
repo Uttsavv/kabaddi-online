@@ -54,6 +54,7 @@ export class Particles {
     g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       ...OVERLAY,
+      side: THREE.DoubleSide,
       uniforms: { tFx: uniform(tex.fx), uTime: shared.time, uWorld: shared.worldTime },
       vertexShader: /* glsl */ `
         attribute vec4 aPos, aVel, aSize, aColor, aForm, aMode, aLook;
@@ -81,7 +82,7 @@ export class Particles {
             mv.xy += vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) * size;
           } else if (aMode.z < 1.5) {
             vec3 dir = length(vel) > 0.01 ? normalize(vel) : vec3(1.0, 0.0, 0.0);
-            vec3 side = normalize(cross(dir, cameraPosition - p) + 1e-4);
+            vec3 side = normalize(cross(cameraPosition - p, dir) + 1e-4);
             float st = 1.0 + aSize.z * length(vel) * 0.055;
             mv = viewMatrix * vec4(p + dir * q.x * size * st + side * q.y * size, 1.0);
           } else if (aMode.z < 2.5) {
@@ -93,7 +94,12 @@ export class Particles {
             vec3 side = normalize(vec3(toCam.z, 0.0, -toCam.x));
             mv = viewMatrix * vec4(p + side * q.x * size + vec3(0.0, (q.y + 1.0) * size * aSize.z, 0.0), 1.0);
           }
-          mv.xyz *= 1.0 + aLook.z / max(0.6, -mv.z);
+          float away = 1.0 + aLook.z / max(0.6, -mv.z);
+          if (aMode.z < 0.5 && aLook.z > 0.0) {
+            float below = -dot(viewMatrix[1].xyz, mv.xyz);
+            if (below > 0.0) away = min(away, (cameraPosition.y - 0.02) / below);
+          }
+          mv.xyz *= away;
           vUv = (vec2(mod(aForm.x, 4.0), 3.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.494) / 4.0;
           vColor = vec4(aColor.rgb * aColor.a, aMode.w);
           vAge = vec4(k, aMode.y, aLook.x, aLook.y * (rests && aMode.z < 1.5 ? 0.6 : 1.0));
