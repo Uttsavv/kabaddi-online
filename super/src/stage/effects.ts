@@ -88,6 +88,8 @@ const NEAR_MISS = 2.2;
 const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
+/** How much bigger the star of each further touch in one raid is. */
+const BUILDS = 0.2;
 /** Change of pace, in metres a second, that makes a shoe bite the mat. */
 const CUTS = { raider: 1.7, defender: 1.35 } as const;
 /** Seconds after the last strain in which getting home still tears a grip open. */
@@ -214,7 +216,7 @@ export class Effects {
   private whoosh(p: PlayerView, w: Float32Array, c: Ramp): void {
     const j = TIP[p.limb], h = JOINT.chest, dx = w[j]! - w[h]!, dz = w[j + 2]! - w[h + 2]!, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l;
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
-    this.strokes(c, w[j]!, w[j + 1]!, w[j + 2]!, 6, 0.32, Math.atan2(x * EYE.x + z * EYE.z, x * LIFT.x + z * LIFT.z), 1.3, 0.26, 0.5);
+    this.strokes({ ...c, main: WHITE }, w[j]!, w[j + 1]!, w[j + 2]!, 3, 0.3, Math.atan2(x * EYE.x + z * EYE.z, x * LIFT.x + z * LIFT.z), 1.3, 0.26, 0.5);
     for (let i = 0; i < 12; i++) { const s = this.r(-0.3, 0.3), v = this.r(5, 9); this.p.emit(K.dash, i % 3 ? WHITE : c.hot, w[j]! - z * s, w[j + 1]! + this.r(-0.25, 0.25), w[j + 2]! + x * s, 0.03, this.r(0.14, 0.26), x * v, 0, z * v, 0, 0, 2.6); }
     this.dust(p.x, p.z, 6, 1.8, 0.3, x * 2, z * 2, 0.24);
   }
@@ -401,14 +403,16 @@ export class Effects {
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const on = this.struck(poses[P.findIndex((q) => q.id === e.target)]?.world, x, y, z);
-        this.pinned = { mark: this.star(c, on[0], on[1], on[2], (0.4 + 0.2 * k) * (e.combo > 1 ? 0.8 : 1), STAR, dx, dz), on: P.findIndex((q) => q.id === e.target), joint: on[3], left: STAR };
+        this.pinned = { mark: this.star(c, on[0], on[1], on[2], (0.4 + 0.2 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz), on: P.findIndex((q) => q.id === e.target), joint: on[3], left: STAR };
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
         for (let i = 0; i < 7; i++) { const a = this.r(-0.8, 0.8), v = this.r(1.2, 2.6); p.emit(K.mote, i % 3 ? c.main : c.hot, x, y, z, this.r(0.018, 0.035), this.r(0.35, 0.5), (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-0.2, 1.4), (dx * Math.sin(a) + dz * Math.cos(a)) * v, this.r(0, 6), this.r(-5, 5)); }
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.light(c.hot, 0.35 * k, x, y, z);
-        if (e.combo < 2) this.wave(x, z, c.main, 0.6 + 0.6 * k);
+        this.wave(x, z, c.main, 0.6 + 0.6 * k + 0.2 * (e.combo - 1));
+        if (e.combo > 1) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, 0.26 + 0.06 * e.combo, 0, 5.8, 0.26, 0.5);
+        if (e.combo > 2) this.blast(x, z, c.main, 0.5, 4, 0.3);
         this.ribbons.drop(id);
         this.flash = Math.max(this.flash, 0.15 * k);
         this.rip = Math.max(this.rip, 0.3);

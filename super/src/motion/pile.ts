@@ -1,6 +1,6 @@
 import type { RaidView, Tackle } from '../contract.ts';
 import type { Actor } from './actor.ts';
-import { clamp, damp, wrap } from './math.ts';
+import { clamp, damp, lerp, smooth, wrap } from './math.ts';
 
 export type Role = 'ankle' | 'thigh' | 'waist' | 'high';
 const CHOICE: Record<Tackle, readonly Role[]> = {
@@ -57,5 +57,8 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     const d = wrap(want[j] - want[i]), short = room - Math.abs(d);
     if (short > 0) { const s = (d >= 0 ? 1 : -1) * short * 0.5; want[i] -= s; want[j] += s; }
   }
-  for (let i = 0; i < n; i++) men[i].ring += clamp(wrap(want[i] - men[i].ring) * damp(0.07, dt), -5 * dt, 5 * dt);
+  for (let i = 0; i < n; i++) {
+    const goes = (raid.low > 0.1 ? 5 : lerp(5, 1.8, smooth(raid.players[men[i].index].actTime, 0.25, 0.5))) * dt;
+    men[i].ring += clamp(wrap(want[i] - men[i].ring) * damp(0.07, dt), -goes, goes);
+  }
 }

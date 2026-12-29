@@ -113,7 +113,8 @@ export class Shades {
       s = this.free();
       s.owner = owner; s.power = 0; s.seed = owner * 0.31 + 0.13;
     }
-    s.life = 1; s.want = want; s.ramp = ramp; s.bolt = bolt;
+    s.life = 1; s.want = want; s.bolt = bolt;
+    if (want > 0.01 || !s.ramp) s.ramp = ramp;
     s.world.set(world);
   }
 

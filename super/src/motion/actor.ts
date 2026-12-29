@@ -646,7 +646,7 @@ export class Actor {
         if (p.raider && near > 0.1) { this.alarm = Math.max(this.alarm, near); this.lookAt = o.id; this.lookFor = MARKS; this.marking = true; }
       }
       else if (foe && o.act === 'burst' && fresh) this.nerve.hit(dx / d, dz / d, 2.6 * smooth(d, 2.4, 0.8), false);
-      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.hit(o.dirX, o.dirZ, SLAMS[o.tackle], false);
+      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle]);
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
         const close = ((o.vx - p.vx) * dx + (o.vz - p.vz) * dz) / d;
         if (close > 1.2) this.nerve.hit(dx / d, dz / d, Math.min(1.2, close * 0.25) * dt * 12, false);
@@ -1756,7 +1756,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const low = grabber >= 0 && others[grabber].role === 'ankle';
     this.legged += ((low ? 1 - smooth(this.low, 0.2, 0.6) : 0) - this.legged) * damp(0.08, dt);
     const home = raid.raidingSide === 0 ? 1 : -1;
-    const bowed = b.pitch(this.theta), strain = clamp(BENT - bowed, 0, STRAINS) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
+    const bowed = b.pitch(this.theta), strain = clamp(BENT + 0.3 * this.legged - bowed, 0, STRAINS + 0.3 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
     if (strain > 0.01) { qaxis(q0, 0, lx, 0, lz, strain); b.swing(J.spine1, J.thighL, q0); }
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, push = this.pushWeight;

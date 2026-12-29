@@ -12,6 +12,8 @@ const SETTLING: ReadonlySet<string> = new Set(['strike', 'whiff', 'awaken', 'dod
 
 /** How far a tackler's open hands come up in front while he loads. */
 const LOADS = 0.75;
+/** Metres a second a blow gives the hips for each point of its power, and the half life of getting them back. */
+const ROCKS = 0.35, RECOVERS = 0.09;
 /** Seconds a touched man stays thrown open. */
 const REELS = 0.17;
 
@@ -114,6 +116,14 @@ export class Nerve {
     this.joltVel[3] += z * power * k; this.joltVel[5] -= x * power * k;
   }
 
+  /** A man's whole weight runs into him: the hips are knocked away over planted feet and sink, then he fights them back. */
+  slam(x: number, z: number, power: number) {
+    this.hit(x, z, power, false);
+    this.rockVel[0] += x * power * ROCKS; this.rockVel[1] += z * power * ROCKS;
+  }
+  private readonly rock = new Float64Array(2);
+  private readonly rockVel = new Float64Array(2);
+
   /** Sinks, bounces and feints. `theta` is the way he faces. */
   body(b: Body, p: PlayerView, theta: number, dt: number) {
     const w = this.weight, sx = Math.cos(theta), sz = -Math.sin(theta), fx = -sz, fz = sx;
@@ -149,6 +159,9 @@ export class Nerve {
       qaxis(q, 0, 0, 1, 0, this.hurt * 0.55 * k);
       b.swing(J.spine2, J.thighL, q);
     }
+    for (let k = 0; k < 2; k++) { const y = 1.386 / RECOVERS, j = this.rockVel[k] + this.rock[k] * y, e = Math.exp(-y * dt); this.rock[k] = e * (this.rock[k] + j * dt); this.rockVel[k] = e * (this.rockVel[k] - j * y * dt); }
+    const far = Math.hypot(this.rock[0], this.rock[1]);
+    if (far > 0.003) b.shift(0, JOINTS, this.rock[0], -1.2 * far, this.rock[1]);
     const { jolt } = this;
     if (Math.abs(jolt[0]) + Math.abs(jolt[1]) + Math.abs(jolt[2]) > 0.004) { qexp(q, 0, jolt[0], jolt[1], jolt[2]); b.swing(J.spine1, J.thighL, q); }
   }
