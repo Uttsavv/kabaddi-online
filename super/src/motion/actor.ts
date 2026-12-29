@@ -69,7 +69,7 @@ const UNDER = 0.85;
 /** How much fight is left in a pile once the whistle has gone. */
 const BEATEN = 0.45;
 /** How hard a man works his knees while he is dragged along by an ankle. */
-const HAULED = 0.7;
+const HAULED = 0.85, SCRABBLES = 0.6;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
 const BENT = 0.75, STRAINS = 0.35;
 /** Acts in which a man gives way to a body he runs into. */
@@ -1315,7 +1315,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
-    if (holding) this.drive(this.role === 'ankle' ? Math.max(this.bucking, HAULED * this.holdWeight[0]) : this.bucking);
+    if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
+    if (holding && this.low > 0.5) this.thighsLie();
     this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.clear(act);
@@ -1531,7 +1532,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (w < 0.02) return;
     const fx = Math.sin(this.theta), fz = Math.cos(this.theta), m = e === 0 ? 1 : -1, l = J.thighL + e * 4, h = (l + 2) * 3, back = b.leg * 0.6, aside = b.leg * 0.3 * m;
     qdiv(q1, 0, b.g, (l + 1) * 4, b.g, (l + 2) * 4);
-    b.limb(l, lerp(b.p[h], b.p[l * 3] - fx * back + fz * aside, w), lerp(b.p[h + 1], 0.08 * b.scale, w), lerp(b.p[h + 2], b.p[l * 3 + 2] - fz * back - fx * aside, w), fz * m + fx * 0.6, 0.5, -fx * m + fz * 0.6, 0.6 * w, 0.985);
+    b.limb(l, lerp(b.p[h], b.p[l * 3] - fx * back + fz * aside, w), lerp(b.p[h + 1], 0.08 * b.scale, w) + 0.34 * b.scale * hard * w * (1 - w), lerp(b.p[h + 2], b.p[l * 3 + 2] - fz * back - fx * aside, w), fz * m + fx * 0.6, 0.5, -fx * m + fz * 0.6, 0.6 * w, 0.985);
     qmul(b.g, (l + 2) * 4, b.g, (l + 1) * 4, q1, 0);
     qmul(b.g, (l + 3) * 4, b.g, (l + 1) * 4, q1, 0);
     qrot(v0, 0, b.g, (l + 2) * 4, b.off[(l + 3) * 3], b.off[(l + 3) * 3 + 1], b.off[(l + 3) * 3 + 2]);
@@ -2243,6 +2244,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.shift(0, JOINTS, 0, -this.slumped, 0);
     qbetween(q0, 0, fx, fy, fz, fx, fy + this.slumped, fz);
     b.swing(J.spine1, J.thighL, q0);
+    this.thighsLie();
+  }
+
+  /** Thighs turn up at the hip rather than prop a lying man on his knees. */
+  private thighsLie() {
+    const b = this.body;
     for (const [t, end] of LEGS) {
       const h = t * 3, k = h + 3, sunk = KNEELS * b.scale - b.p[k + 1];
       if (sunk <= 0) continue;
