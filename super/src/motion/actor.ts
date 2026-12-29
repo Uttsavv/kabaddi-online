@@ -26,6 +26,8 @@ const WALK = GROUPS.indexOf('PendulumHands');
 const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['mid'], thigh: ['mid'], waist: ['mid', 'high'], block: ['high'], dash: ['mid', 'high'] };
 /** The take in which both feet leave the mat. */
 const FLAT_DIVE = '90_16';
+/** Metres to the side of the raider's chest that a tackler's head goes in. */
+const SIDLES = 0.27;
 /** The lean from which a missed tackle ends on the chest; short of it he stumbles on. */
 const DIVES = 1.05;
 /** Seconds from which a miss has put him on the mat. */
@@ -1484,6 +1486,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
     if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? this.clip.stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
+    this.veer(raid, p, others, dt);
     if (this.seize > 0.02) this.snatch(raid, p, others);
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
@@ -1598,6 +1601,28 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
       b.p[k * 3] = b.p[a * 3] + v0[0]; b.p[k * 3 + 1] = b.p[a * 3 + 1] + v0[1]; b.p[k * 3 + 2] = b.p[a * 3 + 2] + v0[2];
     }
+  }
+
+  /** Metres his head is to the left of the line through the other man's chest. */
+  private beside(o: Body) {
+    const h = J.head * 3, c = J.chest * 3;
+    return (this.body.p[h] - o.p[c]) * Math.cos(this.theta) - (this.body.p[h + 2] - o.p[c + 2]) * Math.sin(this.theta);
+  }
+
+  private veers = 0;
+
+  /** Going in on his feet he takes his head past the outside of the raider, not into his face. */
+  private veer(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, o = p.act === 'windup' || p.act === 'tackle' && this.clip.take !== FLAT_DIVE ? others[raid.players.findIndex((q) => q.raider)]?.body : undefined, sin = Math.sin(this.theta), cos = Math.cos(this.theta);
+    let goal = 0;
+    if (o) {
+      const h = J.head * 3, c = J.chest * 3, ahead = (o.p[c] - b.p[h]) * sin + (o.p[c + 2] - b.p[h + 2]) * cos, aside = this.beside(o);
+      goal = (aside < 0 ? -1 : 1) * Math.max(0, SIDLES * b.scale - Math.abs(aside)) * smooth(ahead, 0.9, 0.4) * smooth(ahead, -0.35, -0.1);
+    }
+    this.veers += (goal - this.veers) * damp(o ? 0.03 : 0.1, dt);
+    if (Math.abs(this.veers) < 0.004) return;
+    qaxis(q0, 0, -sin, 0, -cos, clamp(this.veers / (0.55 * b.scale), -0.5, 0.5));
+    b.swing(J.spine1, J.thighL, q0);
   }
 
   /** A holder's head goes beside the other man, not into him. */
