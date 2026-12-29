@@ -303,7 +303,7 @@ test('the cut to a hold keeps men on their side of the picture and turns no furt
   const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
   const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false }, turns: number[] = [];
   let swaps = 0;
-  for (let seed = 200; seed < 240; seed++) {
+  for (let seed = 200; seed < 280; seed++) {
     const raid = new kit.Raid(sim, { seed, difficulty: seed % 2 ? 'first' : 'easy', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), d = new kit.Director(), v = raid.view;
     let was = { x: 0, z: 0, staged: null as string | null, phase: '' };
     while (v.phase !== 'over') {
@@ -325,7 +325,26 @@ test('the cut to a hold keeps men on their side of the picture and turns no furt
   }
   turns.sort((a, b) => a - b);
   const wide = turns[Math.floor(turns.length * 0.9)]!;
-  assert.ok(turns.length > 60 && swaps <= turns.length * 0.04 && wide < 75, `${swaps} swaps and ${wide.toFixed(0)} degrees in ${turns.length} cuts`);
+  assert.ok(turns.length > 120 && swaps <= turns.length * 0.04 && wide < 75, `${swaps} swaps and ${wide.toFixed(0)} degrees in ${turns.length} cuts`);
+});
+
+test('a second man is not long in reaching a raider who is held', async () => {
+  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
+  const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false }, waits: number[] = [];
+  for (let seed = 300; seed < 380; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: 'first', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), v = raid.view;
+    let held = 0;
+    while (v.phase !== 'over') {
+      raid.step(rest);
+      const men = v.phase === 'raid' ? v.players.filter((p) => p.act === 'hold').length : 0;
+      if (men > 1 && held > 0) { waits.push(held); held = -Infinity; }
+      held = men ? held + 1 : 0;
+    }
+    raid.dispose();
+  }
+  waits.sort((a, b) => a - b);
+  const slow = waits[Math.floor(waits.length * 0.9)]!;
+  assert.ok(waits.length > 50 && slow < 125, `${slow} ticks in ${waits.length} holds`);
 });
 
 test('a pull in a hold nudges the lens, and a catch goes at once to the face of the man who made it', async () => {
