@@ -1547,7 +1547,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     this.press[0] = this.press[0] * 0.96 + out2[0] * 0.6; this.press[1] = this.press[1] * 0.96 + out2[1] * 0.6;
     this.squeeze = Math.hypot(out2[0], out2[1]);
-    const l = Math.hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.44;
+    const l = Math.hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.6;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }
 
