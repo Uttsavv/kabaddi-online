@@ -391,6 +391,7 @@ pub struct Tune {
     pub crowd_long: f32,
     pub heap_reach: f32,
     pub heap_offset: f32,
+    pub heap_abreast: f32,
     /// They only spend themselves on a hold that is at least this firm.
     pub heap_grip: f32,
     /// How far round towards his head they may come from, as a cosine.
@@ -762,6 +763,7 @@ pub const GAME: Tune = Tune {
     crowd_long: 0.6,
     heap_reach: 2.2,
     heap_offset: 0.7,
+    heap_abreast: 0.45,
     heap_grip: 0.35,
     heap_side: 0.4,
 
