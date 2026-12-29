@@ -298,3 +298,32 @@ test('ink never covers a touch or a hold', () => {
   assert.ok(!inked({ kind: 'grab', ...at, tackle: 'waist', holders: 1 }));
   assert.ok(inked({ kind: 'raidEnd', result: 'caught', points: 2, side: 1, superRaid: false, superTackle: true }));
 });
+
+test('the cut to a hold keeps men on their side of the picture and turns no further than it must', async () => {
+  const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
+  const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false }, turns: number[] = [];
+  let swaps = 0;
+  for (let seed = 200; seed < 240; seed++) {
+    const raid = new kit.Raid(sim, { seed, difficulty: seed % 2 ? 'first' : 'easy', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), d = new kit.Director(), v = raid.view;
+    let was = { x: 0, z: 0, staged: null as string | null, phase: '' };
+    while (v.phase !== 'over') {
+      raid.step(rest);
+      if (v.phase === 'intro' && was.phase !== 'intro') d.reset();
+      d.update(v, raid.events, DT);
+      const x = d.look.x - d.position.x, z = d.look.z - d.position.z, l = Math.hypot(x, z), now = { x: x / l, z: z / l, staged: d.staged, phase: v.phase };
+      if (now.staged === 'clinch' && was.staged !== 'clinch') {
+        const r = v.players[v.raider]!;
+        turns.push((Math.acos(Math.min(1, now.x * was.x + now.z * was.z)) * 180) / Math.PI);
+        if (v.players.some((p) => {
+          const dx = p.x - r.x, dz = p.z - r.z, before = dz * was.x - dx * was.z, after = dz * now.x - dx * now.z;
+          return p.act === 'hold' && Math.min(Math.abs(before), Math.abs(after)) > 0.12 && before * after < 0;
+        })) swaps++;
+      }
+      was = now;
+    }
+    raid.dispose();
+  }
+  turns.sort((a, b) => a - b);
+  const wide = turns[Math.floor(turns.length * 0.9)]!;
+  assert.ok(turns.length > 60 && swaps <= turns.length * 0.04 && wide < 75, `${swaps} swaps and ${wide.toFixed(0)} degrees in ${turns.length} cuts`);
+});
