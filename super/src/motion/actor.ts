@@ -202,6 +202,8 @@ const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.6, LANDS = 0.2, ABSOR
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
 const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
+/** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
+const RINGS = 2.6, CROUCHED = 1.3;
 /** Radians his chest goes forward over his knees in a leap. */
 const BOUNDS = 0.55;
 /** Metres his hips sink before a leap. */
@@ -931,10 +933,14 @@ export class Actor {
   /** He stands over the pile ready to drop on it. */
   private hovering = false;
   private loom = 0;
+  /** He is one of those who stand round a raider who is still fighting. */
+  private ringing = false;
 
   /** Leans over the men on the mat with both hands out for him, beating time as he shouts them on. */
   private looms(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
-    const on = this.hovering && p.act === 'move', i = raid.players.findIndex((q) => q.raider), him = others[i];
+    const i = raid.players.findIndex((q) => q.raider), him = others[i], r = raid.players[i];
+    this.ringing = !!r && r.act === 'struggle' && r.side !== p.side && p.act === 'move' && Math.hypot(r.x - p.x, r.z - p.z) < RINGS;
+    const on = (this.hovering || this.ringing) && p.act === 'move';
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
     if (this.loom < 0.02 || !him) return;
     const b = this.body, w = this.loom, o = him.body.p, c = J.chest * 3, dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
@@ -1266,7 +1272,7 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? p.intent * 0.5 * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
