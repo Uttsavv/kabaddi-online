@@ -179,6 +179,8 @@ const SHOWS = 0.11;
 const CLAWS = 1.5;
 /** Metres between two hands about to close, and seconds they stay out after closing on nothing. */
 const JAWS = 0.44, SNATCHES = 0.14;
+/** Seconds a man who missed on his feet keeps grabbing, when he starts to turn after the raider, and the radians he stays bent over. */
+const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6;
 /** Metres a man in his stride comes down at most to reach the mat. */
 const SAGS = 0.05;
 /** Height of a knee that a man kneels on. */
@@ -421,6 +423,10 @@ export class Actor {
     if (p.act !== 'whiff') { this.regained = false; return p; }
     if (this.act === 'whiff' && this.clip.act === 'whiff' && this.clip.style !== 'flat' && this.time > this.clip.n - 3 && p.actTime > this.actTime) this.regained = true;
     const foe = this.regained ? raid.players.find((q) => q.raider) : undefined;
+    if (this.act === 'whiff' && p.actTime > this.actTime && this.clip.style !== 'flat' && p.actTime > TURNS) {
+      const away = raid.players.find((q) => q.raider);
+      if (away && !foe) return { ...p, yaw: Math.atan2(away.z - p.z, away.x - p.x) };
+    }
     return foe ? { ...p, act: 'move', yaw: Math.atan2(foe.z - p.z, foe.x - p.x) } : p;
   }
   private regained = false;
@@ -478,8 +484,9 @@ export class Actor {
     const step = wrap(goal - this.twist) * damp(free ? 0.07 : 0.05, dt);
     this.twist += clamp(step, -9 * dt, 9 * dt);
     const way = wrap(face + this.twist);
-    if (!free || this.actTime === 1e9) return (this.pointed = way);
-    const short = wrap(way - this.pointed), most = (this.height > 0.02 ? TWISTS : PIVOTS) * dt;
+    const chases = p.act === 'whiff' && this.act === 'whiff' && this.clip.style !== 'flat';
+    if (!free && !chases || this.actTime === 1e9) return (this.pointed = way);
+    const short = wrap(way - this.pointed), most = (this.height > 0.02 || chases ? TWISTS : PIVOTS) * dt;
     return (this.pointed = wrap(this.pointed + clamp(short, -most, most)));
   }
 
@@ -1104,7 +1111,7 @@ export class Actor {
       }
     }
 
-    const seizing = act === 'tackle' || act === 'whiff' && p.actTime < SNATCHES ? 1 : 0;
+    const seizing = act === 'tackle' || act === 'whiff' && p.actTime < (this.clip.style === 'flat' ? SNATCHES : CLUTCHES) ? 1 : 0;
     this.seize += (seizing - this.seize) * (jumped ? 1 : damp(seizing ? 0.05 : 0.09, dt));
     if (this.seize > 0.02 && !holding) {
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(THROWS[p.tackle] * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
@@ -1132,7 +1139,7 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'whiff' && this.clip.style !== 'flat' ? Math.min(0, pitch - STAYS_LOW) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
     this.rears += (excess - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
