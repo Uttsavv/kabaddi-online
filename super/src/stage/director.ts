@@ -59,6 +59,9 @@ const SLAM = { near: 3.5, past: 0.3, back: 0.9, rise: 0.25, look: 0.45, out: 11,
 /** Seconds from a catch to the picture of the men who made it: once one of them is getting up, and at the latest. */
 const PROUD = { rising: 0.45, latest: 1.35, escaped: 0.22 } as const;
 
+/** What makes a man in the way of a staged shot: hiding its subject, or standing in the lens. */
+const COVERS = { view: 0.6, lens: 1.2, tall: 1.6, soon: [0.3, 0.6, 0.9], near: 3.2 } as const;
+
 /** A man close to the lens who hides the raider thins out, but can still be seen coming. */
 const THIN = { near: 2.8, far: 3.6, most: 0.6, beside: 0.7, apart: 1.1 } as const;
 
@@ -724,8 +727,10 @@ export class Director {
       const waiting = play && !q.onMat ? smooth(6.4, 5.6, away) : 0;
       const veil = Math.max(front, waiting, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play ? 0 : this.blocked[i]!);
       if (play && q.side !== s.side && q.onMat) { this.veil[i] = Math.max(veil, THIN.most * this.blocked[i]! * smooth(THIN.far, THIN.near, away) * smooth(THIN.beside, THIN.apart, run - along)); continue; }
-      // A man in a portrait, or beside the one we follow, is shown whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
-      const was = this.veil[i]!, goal = veil > (was > 0.5 ? this.shot?.kind === 'hero' && away < 3.6 ? -1 : 0.2 : 0.45) ? 1.02 : 0;
+      // In a staged shot the cut decides who is shown, whole or not at all. After it a man goes only if he covers the view, and returns only to join in.
+      const was = this.veil[i]!, gone = was > 0.5, covers = this.blocked[i]! > COVERS.view || away < (tall > 1.2 ? COVERS.tall : COVERS.lens);
+      const comes = this.cut && !play && !helping && tall > 1.2 && COVERS.soon.some((k) => Math.hypot(ex + q.vx * k, ez + q.vz * k) < COVERS.near);
+      const hide = comes ? true : play || this.cut ? veil > (gone && !this.cut ? 0.2 : 0.45) : gone ? !helping || veil > 0.2 : covers, goal = hide ? 1.02 : 0;
       this.veil[i] = this.cut ? Math.min(1, goal) : clamp(damp(was, goal, play ? 16 : 45, dt), 0, 1);
     }
   }
