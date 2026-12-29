@@ -143,8 +143,8 @@ export class Nerve {
     }
     if (this.reel > 0.01) {
       const k = this.reel, [x, z] = this.from;
-      b.shift(0, JOINTS, x * 0.1 * k, -0.07 * k, z * 0.1 * k);
-      qaxis(q, 0, z, 0, -x, 0.4 * k);
+      b.shift(0, JOINTS, x * 0.05 * k, -0.02 * k, z * 0.05 * k);
+      qaxis(q, 0, z, 0, -x, 0.34 * k);
       b.swing(J.spine1, J.thighL, q);
       qaxis(q, 0, 0, 1, 0, this.hurt * 0.55 * k);
       b.swing(J.spine2, J.thighL, q);
@@ -177,7 +177,7 @@ export class Nerve {
   private fling(b: Body, theta: number) {
     const fx = Math.sin(theta), fz = Math.cos(theta), lx = fz, lz = -fx, s = b.arm, k = this.reel;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, hit = m === this.hurt, on = hit ? -0.3 : 0.5, up = hit ? -0.12 : 0.22, wide = hit ? 0.7 : 0.5;
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, hit = m === this.hurt, on = hit ? -0.4 : 0.12, up = hit ? -0.2 : 0.1, wide = hit ? 0.6 : 0.72;
       b.limb(a, lerp(b.p[h], b.p[a * 3] + (fx * on + lx * m * wide) * s, k), lerp(b.p[h + 1], b.p[a * 3 + 1] + up * s, k), lerp(b.p[h + 2], b.p[a * 3 + 2] + (fz * on + lz * m * wide) * s, k), lx * m * 0.5 - fx * 0.5, -0.8, lz * m * 0.5 - fz * 0.5, 0.5 * k, 0.97);
     }
   }

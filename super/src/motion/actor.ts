@@ -226,6 +226,10 @@ const TOED: ReadonlySet<Act> = new Set<Act>(['ready', 'watch', 'bench', 'dejecte
 const RIBS = 0.16;
 /** A sliding foot is kept this far off the mat. */
 const CLEAR = 0.04;
+/** Metres a held man's lower foot may skim over the mat. */
+const SKIMS = 0.025;
+/** Metres from the mat to the bone of a knee that lies on it. */
+const KNEELS = 0.062;
 
 export class Actor {
   readonly body: Body;
@@ -1162,6 +1166,8 @@ export class Actor {
   }
 
   private hover = 0;
+  /** Metres both feet of a held man would be off the mat. */
+  private dangling = 0;
 
   /** The solve of a tackle can leave the tackler hanging off the man he holds, so he drops until a knee or foot is all but on the mat. */
   private alight(holding: boolean, dt: number, jumped: boolean) {
@@ -1315,6 +1321,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
     this.alight(holding || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     if (holding) this.dig(smooth(p.actTime, 0, 0.1));
+    const hung = act === 'struggle' ? Math.max(0, Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe - SKIMS) * (1 - smooth(this.low, 0.1, 0.4)) : 0;
+    this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
+    if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);
@@ -1684,6 +1693,24 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** His eyes, not his chest, are on that tackler. */
   private marking = false;
 
+  private glee = 0;
+  /** A man who has won cannot stand still: raised arms beat the air, the chest heaves and turns with them. */
+  private pump(p: PlayerView, dt: number) {
+    const on = p.act === 'celebrate' && this.clip.act === 'celebrate' && this.clip.style !== 'jump' && this.clip.style !== 'clap';
+    this.glee += ((on ? 1 : 0) - this.glee) * damp(0.09, dt);
+    if (this.glee < 0.02) return;
+    const b = this.body, t = this.clock * lerp(11, 15, this.seed) + this.seed * 40, sx = Math.cos(this.theta), sz = -Math.sin(this.theta), slow = Math.sin(t * 0.31);
+    qaxis(q0, 0, sx, 0, sz, (0.05 * Math.sin(t) + 0.07 * slow) * this.glee);
+    b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, 0, 1, 0, 0.16 * Math.sin(t * 0.5) * this.glee);
+    b.swing(J.spine2, J.thighL, q0);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, beat = Math.max(0, Math.sin(t + e * 0.6)) * (0.6 + 0.4 * slow * (e ? 1 : -1));
+      qaxis(q0, 0, sx, 0, sz, 0.5 * beat * this.glee);
+      b.swing(a, a + 3, q0);
+    }
+  }
+
   /** Fists drawn to the hips while power gathers, arms thrown open when it goes off. */
   private accents(p: PlayerView, dt: number) {
     const b = this.body, blast = (p.act === 'burst' && p.actTime > 0.03) || (p.act === 'awaken' && p.actTime > p.actHit - 0.02 && p.actTime < p.actHit + 0.22);
@@ -1691,6 +1718,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const wide = blast ? 0.92 : p.act === 'move' ? this.alarm * 0.6 : 0;
     this.flare += (wide - this.flare) * damp(wide > this.flare ? 0.022 : 0.1, dt);
     this.alarm = Math.max(0, this.alarm - dt / STARTLES);
+    this.pump(p, dt);
     if (this.fist < 0.02 && this.flare < 0.02) return;
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
     const l = Math.hypot(v0[0], v0[2]) || 1, fx = v0[0] / l, fz = v0[2] / l;
@@ -2211,6 +2239,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.shift(0, JOINTS, 0, -this.slumped, 0);
     qbetween(q0, 0, fx, fy, fz, fx, fy + this.slumped, fz);
     b.swing(J.spine1, J.thighL, q0);
+    for (const [t, end] of LEGS) {
+      const h = t * 3, k = h + 3, sunk = KNEELS * b.scale - b.p[k + 1];
+      if (sunk <= 0) continue;
+      const x = b.p[k] - b.p[h], y = b.p[k + 1] - b.p[h + 1], z = b.p[k + 2] - b.p[h + 2];
+      qbetween(q0, 0, x, y, z, x, y + sunk, z);
+      b.swing(t, end, q0);
+    }
   }
 
   private legsLie() {
