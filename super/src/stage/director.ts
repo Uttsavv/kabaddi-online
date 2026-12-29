@@ -28,7 +28,7 @@ const STILL = { drop: 0.75, near: 0.5, lift: 0.35 } as const;
 const GUARD = { back: 4.1, height: 2.55, ahead: 3.0, look: 0.5, lens: 54 } as const;
 
 /** The lens slides over to hold the raider and the man in his reach together, clear of the thumbs. */
-const PAIR = { share: 0.55, most: 1.1, back: 0.3, pace: 3.5, under: 0.7 } as const;
+const PAIR = { share: 0.55, most: 1.1, back: 0.3, pace: 3.5, under: 0.7, apart: 0.62, round: 1.6 } as const;
 
 /** As the Zone opens the lens leans in through the dark, and is thrown back when the light returns. */
 const OPENING = { near: 0.7, lens: -9, throw: 5.5, wide: 210 } as const;
@@ -220,6 +220,7 @@ export class Director {
         break;
       case 'tag': {
         const p = 0.35 + 0.65 * e.power, yaw = this.yaw;
+        this.struck = e.target;
         this.kickDist.v -= 2.4 * p;
         this.kickLens.v += 60 * p;
         const right = -Math.sin(yaw) * e.dirX + Math.cos(yaw) * e.dirZ;
@@ -509,9 +510,10 @@ export class Director {
     this.opening = raid.opening > 0;
     const lateral = r.vx * rtX + r.vz * rtZ;
     this.tilt.to(clamp(-lateral * 0.004, -0.025, 0.025), 4, dt);
-    const prey = held || run > 0.5 ? undefined : raid.players[this.target];
+    const prey = held || run > 0.5 ? undefined : raid.still && this.struck >= 0 ? raid.players[this.struck] : raid.players[this.target];
+    if (!raid.still) this.struck = -1;
     const low = this.under.to(prey ? clamp((r.x - prey.x) * attack, 0, 1.8) : 0, PAIR.pace, dt);
-    const slid = this.pair.to(prey ? clamp(((prey.x - r.x) * rtX + (prey.z - r.z) * rtZ) * PAIR.share, -PAIR.most, PAIR.most) : 0, PAIR.pace, dt);
+    const slid = this.pair.to(prey ? this.beyond((prey.x - r.x) * rtX + (prey.z - r.z) * rtZ, (prey.x - r.x) * fwX + (prey.z - r.z) * fwZ) : 0, PAIR.pace, dt);
     const kd = this.kickDist.to(0, 13, dt), kl = this.kickLens.to(0, 13, dt), kr = this.kickRoll.to(0, 11, dt);
     const kx = this.kickX.to(0, 12, dt), kz = this.kickZ.to(0, 12, dt);
 
@@ -526,6 +528,18 @@ export class Director {
     this.roll = this.tilt.x + kr;
     this.hold(r);
   }
+
+  /** How far to slide so that the raider's back does not cover the man in his reach, `across` to the right of him and `ahead`. */
+  private beyond(across: number, ahead: number): number {
+    const share = clamp(across * PAIR.share, -PAIR.most, PAIR.most);
+    if (ahead < 0.3) return share;
+    if (Math.abs(across) > 0.12) this.past = Math.sign(across);
+    const d = this.dist.x, need = (PAIR.apart * (d + ahead) - Math.abs(across) * d) / ahead - this.past * this.shoulder.x;
+    return Math.abs(share) >= need ? share : this.past * Math.min(PAIR.round, need);
+  }
+  private past = 1;
+  /** The man just touched, while the picture hangs on him. */
+  private struck = -1;
 
   /** Picks the bearing with the clearest line of sight near the wished one, and moves to it no faster than the eye can follow. */
   private swingTo(raid: RaidView, r: PlayerView, want: number, dt: number): void {
@@ -668,7 +682,7 @@ export class Director {
       const veil = Math.max(front, waiting, play && q.side === s.side && !helping ? smooth(3.6, 2.6, away) : smooth(play ? caught && !helping ? 2.4 : 1.45 : 2.7, play ? caught && !helping ? 1.7 : RULES.clearance : 2, away), play && !(caught && s === r) ? 0 : this.blocked[i]!);
       if (play && q.side !== s.side && q.onMat) { this.veil[i] = veil; continue; }
       // A man in a portrait, or beside the one we follow, is shown whole or not at all: half hidden, he hangs in the picture as a dotted ghost.
-      const was = this.veil[i]!, goal = veil > (was > 0.5 ? 0.2 : 0.45) ? 1.02 : 0;
+      const was = this.veil[i]!, goal = veil > (was > 0.5 ? this.shot?.kind === 'hero' ? -1 : 0.2 : 0.45) ? 1.02 : 0;
       this.veil[i] = this.cut ? Math.min(1, goal) : clamp(damp(was, goal, this.shot?.kind === 'clinch' ? 45 : 16, dt), 0, 1);
     }
   }

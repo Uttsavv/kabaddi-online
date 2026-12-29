@@ -36,7 +36,7 @@ const K = {
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 2.6, gravity: 7, stretch: 3.4, bright: 5, heat: 0.7 }),
   dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 9, stretch: 5, bright: 2.4, heat: 0.7, fade: FADE.soft, real: 1, behind: 0.5 }),
   flare: look({ cell: CELL.needle, face: FACE.velocity, drag: 16, stretch: 2.6, bright: 5, heat: 0.95, fade: FADE.soft, real: 1, behind: -1.1 }),
-  sweat: look({ cell: CELL.drops, face: FACE.velocity, drag: 1.4, gravity: 9, stretch: 0.6, bright: 0.85, add: 0.55, heat: 0.8 }),
+  sweat: look({ cell: CELL.glow, face: FACE.velocity, drag: 1.4, gravity: 7, stretch: 1.6, bright: 1.1, add: 0.8, heat: 0.8, fade: FADE.soft }),
   halo: look({ cell: CELL.glow, grow: 1.2, bright: 0.45, fade: FADE.soft, real: 1, behind: 1 }),
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
@@ -154,12 +154,12 @@ export class Effects {
   }
 
   /** A hard star at a contact, in front of the bodies and gone in a few frames: long points, uneven and never the same twice. */
-  private spikes(c: Ramp, x: number, y: number, z: number, n: number, size: number): void {
+  private spikes(c: Ramp, x: number, y: number, z: number, n: number, size: number, life = 0.12, bright = K.flare.bright): void {
     const turn = this.r(0, 6.283);
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     for (let i = 0; i < n; i++) {
       const a = turn + ((i + this.r(-0.25, 0.25)) / n) * 6.283, v = size * this.r(9, 17), s = Math.sin(a) * v, u = Math.cos(a) * v;
-      this.p.emit(K.flare, i % 2 ? c.main : c.hot, x, y, z, size * this.r(0.1, 0.17), 0.12, EYE.x * u + LIFT.x * s, EYE.y * u + LIFT.y * s, EYE.z * u + LIFT.z * s);
+      this.p.emit(K.flare, i % 2 ? c.main : c.hot, x, y, z, size * this.r(0.1, 0.17), life, EYE.x * u + LIFT.x * s, EYE.y * u + LIFT.y * s, EYE.z * u + LIFT.z * s, 0, 0, bright);
     }
   }
 
@@ -225,9 +225,10 @@ export class Effects {
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         this.spikes(c, x, y, z, 6, 0.75 + 0.35 * k);
+        this.spikes(c, x, y, z, 3, 1 + 0.4 * k, 0.32, 1.6);
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
-        this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.05, 0.65);
+        this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.light(c.hot, 0.35 * k, x, y, z);
         this.wave(x, z, c.main, 0.6 + 0.6 * k);
@@ -295,7 +296,7 @@ export class Effects {
         this.slashes(c, x, 0.9, z, 12);
         this.shock(x, 0.9, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
-        for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.05, 0.6);
+        for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
         this.dust(x, z, 13, 5, 0.42);
         this.light(c.hot, 0.6, x, 0.9, z);
         this.flash = 0.5;
@@ -427,7 +428,7 @@ export class Effects {
       const a = this.r(0, 6.283), v = this.r(1.2, 3) * k, o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x, 0.07, z, this.r(0.2, 0.36), this.r(0.5, 0.9), Math.cos(a) * v + ux * speed * 0.6, this.r(0.05, 0.35), Math.sin(a) * v + uz * speed * 0.6, this.r(0, 6.28), this.r(-0.8, 0.8));
       this.p.data[o + SLOT.opacity] = 0.2 * k;
     }
-    this.spray(K.sweat, SWEAT, x, 0.2, z, ux, uz, 6, 3.5 * k, 0.05, 0.5);
+    this.spray(K.sweat, SWEAT, x, 0.2, z, ux, uz, 6, 3.5 * k, 0.02, 0.3);
   }
 
   /** Two thin lines of light that hang where his eyes have been. */

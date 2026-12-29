@@ -50,8 +50,14 @@ const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrat
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
 /** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
 const FELT = 0.015;
-/** Seconds of real time a touch goes on shaking him. */
-const FLINCHES = 0.45;
+/** Seconds in which a touch snaps him back in real time; from its peak on he hangs with the rest of the picture. */
+const FLINCHES = 0.1;
+/** The part of each celebration worth showing, in frames after its start and before its end. */
+const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 14], clap: [16, 18], aloft: [15, 4], jump: [0, 14] };
+/** Seconds until the last man of a team joins the cheering. */
+const CATCHES_ON = 0.45;
+/** A team roars once he lies this flat, each man after his own moment. */
+const FLAT = 0.9, ROARS = 0.7;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
 /** Reaches for the line in a second while he is held down. */
@@ -181,7 +187,7 @@ const PITCHED = 0.3, DRIVES = 0.015;
 /** Metres between the chests at a touch, radians his trunk stays bent at least, and how far it straightens at most. */
 const OFFISH = 0.78, UPRIGHT = 0.12, REARS = 0.7;
 /** Metres a second a touch throws a man back at. */
-const KNOCKS = 3.2;
+const KNOCKS = 4.2;
 /** Metres from his man at which a raider need not bow to reach him, and at which he bows all he can. */
 const NEARLY = 0.85, FAR_OFF = 1.6;
 const FOLLOWS = 2.8, BOWS = 0.08;
@@ -483,6 +489,7 @@ export class Actor {
     this.seenTick = raid.tick;
     this.settleRoot(p, others, dt);
     const watched = p.raider ? undefined : others.find((o) => raid.players[o.index]?.raider)?.nerve;
+    this.nerve.eased = this.roused > 0 ? this.overlayWeight : 0;
     this.nerve.update(raid, p, watched, this.flinch(p, dt), Math.hypot(p.vx, p.vz));
     this.frights(raid, p, dt);
     this.advance(raid, p, others, dt);
@@ -705,8 +712,9 @@ export class Actor {
         break;
       default: {
         if (p.act === 'dejected' && speed > STROLL) { this.searchIn = 0; break; }
+        if (p.act === 'celebrate' && !p.raider && this.clip.act !== 'celebrate') { this.play(this.pick('ready', () => 0), 0, 0.12); break; }
         const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : 0));
-        this.play(c, c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
+        this.play(c, p.act === 'celebrate' ? CHEERS[c.style][0] : c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
       }
     }
   }
@@ -859,6 +867,23 @@ export class Actor {
     this.facing = this.theta;
   }
 
+  /** A defender with no part in the hold throws his arms up once the raider is flat. */
+  private urge(raid: RaidView, p: PlayerView, dt: number) {
+    const won = !p.raider && raid.phase === 'raid' && raid.low > FLAT && raid.players.some((q) => q.raider && q.side !== p.side && (q.act === 'struggle' || q.act === 'pinned'));
+    this.roused = won ? this.roused + dt : 0;
+    if (this.roused < ROARS * this.seed) { if (!won) this.overlayGoal = 0; return; }
+    if (!won) return;
+    if (this.overlayGoal === 0 || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
+      this.overlay = this.pick('celebrate', (k) => (k.style === 'jump' ? 50 : 0));
+      this.overlayMirror = this.rng.next() < 0.5 ? 1 : 0;
+      this.overlayTime = CHEERS[this.overlay.style][0];
+      this.overlayGoal = 1;
+    }
+    this.overlayTime += dt * FPS;
+  }
+  /** Seconds since he saw the raider flat. */
+  private roused = 0;
+
   private advance(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const c = this.clip, t = p.actTime, speed = Math.hypot(p.vx, p.vz);
     switch (p.act) {
@@ -867,6 +892,7 @@ export class Actor {
         this.locomotion(p, dt, 'guard'); return;
       case 'move':
         if (this.height > 0.02 && (c.act === 'leap' || this.height > DROPS)) { this.comeDown(dt); return; }
+        this.urge(raid, p, dt);
         this.locomotion(p, dt, 'guard'); return;
       case 'watch':
         if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { this.strollArms(dt); this.locomotion(p, dt, 'walk'); return; }
@@ -942,7 +968,7 @@ export class Actor {
       }
       case 'celebrate':
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
-        if (this.time >= c.n - 1.1) { const next = this.pick('celebrate', () => 0); this.play(next, 0, 0.18); }
+        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', () => 0); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       default: this.settle(dt); this.cycle(dt); if (!LYING.has(p.act)) this.facing = this.theta;
