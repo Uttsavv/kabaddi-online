@@ -194,6 +194,14 @@ export class Effects {
     }
   }
 
+  /** Two hands shut on nothing: a few strokes fly on from between them the way he dived. */
+  private snap(c: Ramp, w: Float32Array, dx: number, dz: number): void {
+    const l = TIP.handL, r = TIP.handR;
+    EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
+    const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
+    this.strokes(c, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 3, 0.27, way, 1.7, 0.26);
+  }
+
   /** Droplets thrown along the blow, starting at the contact. */
   private spray(k: Readonly<Look>, c: THREE.Color, x: number, y: number, z: number, dx: number, dz: number, n: number, speed: number, size: number, life: number): void {
     for (let i = 0; i < n; i++) {
@@ -423,6 +431,7 @@ export class Effects {
         for (const [i, q] of P.entries()) if (q.raider && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
           this.light(ramp(q.side).hot, 0.45, q.x, 0.9, q.z);
           this.ghosts.spawn(i, ramp(q.side), 0.26, 0.7, true);
+          if (world && q.act !== 'struggle') this.snap(c, world, ax, az);
         }
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
         break;

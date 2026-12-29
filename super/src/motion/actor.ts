@@ -30,6 +30,8 @@ const FLAT_DIVE = '90_16';
 const DIVES = 1.05;
 /** Seconds from which a miss has put him on the mat. */
 const SPRAWLS = 1;
+/** Radians a holder's trunk pitches over while the man he holds goes down. */
+const DRAGS = 1.4;
 /** Hips of a man lying on his front. */
 const LAID = 0.118;
 /** Seconds a hop takes; the least speed and the greatest height of a dive that he hops over. */
@@ -1023,7 +1025,7 @@ export class Actor {
       case 'celebrate':
         this.settle(dt); this.facing = this.theta;
         this.cycle(dt, p.raider ? 1 : lerp(1.2, 0.85, this.seed));
-        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', (k) => (k.style === c.style ? 0 : 1)); this.play(next, CHEERS[next.style][0], 0.18); }
+        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', (k) => (k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       default: this.settle(dt); this.cycle(dt); if (!LYING.has(p.act)) this.facing = this.theta;
@@ -1329,6 +1331,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.buck(raid, p, dt);
     this.flyLow(dt);
     this.smother(dt);
+    this.dragged(holding, dt);
     b.hinge(1 - this.low);
     b.human(J.spine1, J.clavL);
 
@@ -1606,13 +1609,24 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** A man who comes down on a floored raider's back lies across it, chest up on him and hips on the mat. */
   private smother(dt: number) {
-    const b = this.body, over = this.act === 'hold' && (this.role === 'waist' || this.role === 'high') ? smooth(this.low, 0.4, 1) : 0;
+    const b = this.body, over = this.act === 'hold' && (this.role === 'waist' || this.role === 'high') ? smooth(this.low, 0.75, 1) : 0;
     this.drape += (over - this.drape) * damp(0.06, dt);
     if (this.drape < 0.02) return;
     b.shift(0, JOINTS, 0, 0.05 * this.drape * b.scale, 0);
     qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -0.34 * this.drape);
     b.swing(J.spine1, J.thighL, q0);
   }
+
+  /** As the raider goes down, each man on him pitches after him instead of sinking upright onto his knees. */
+  private dragged(holding: boolean, dt: number) {
+    const goal = holding ? DRAGS * smooth(this.low, 0.02, 0.3) * (1 - smooth(this.low, 0.75, 1)) : 0;
+    this.dragging += (goal - this.dragging) * damp(goal > this.dragging ? 0.03 : 0.08, dt);
+    const short = Math.min(1, this.dragging / DRAGS * 1.5) * (this.dragging - this.body.pitch(this.theta));
+    if (this.dragging < 0.02 || short <= 0) return;
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short);
+    this.body.swing(J.spine1, J.thighL, q0);
+  }
+  private dragging = 0;
 
   /** One arm after the other stretches along the mat for the line. */
   private claw() {
@@ -2339,7 +2353,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.sit += ((!prone && raid.players[this.holds].act === 'pinned' ? 1 : prone ? 0 : 0.5 * (1 - this.low)) - this.sit) * damp(0.11, dt);
     if (this.sit > 0.01) b.shift(0, JOINTS, 0, -Math.min(0.36 * this.sit * b.scale, Math.max(0, b.p[1] - 0.34)), 0);
     const shX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, shY = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2, shZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
-    const gapY = prone ? 0 : clamp(cy + 0.12 * b.scale - shY, -0.4, 0.45);
+    const gapY = prone ? 0 : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45);
     this.stoop += (gapY - this.stoop) * damp(0.04, hand);
     if (!prone && Math.abs(this.stoop) > 0.01) {
       const fx = shX - b.p[0], fy = shY - b.p[1], fz = shZ - b.p[2];
