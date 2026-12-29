@@ -69,6 +69,8 @@ const CATCHES_ON = 0.2;
 const FLAT = 0.5, ROARS = 0.3;
 /** Share of real time at which men in a hold wrestle on at least, however slowly the game runs. */
 const FIGHTS_ON = 0.7;
+/** How far the hold must swing at once to be a heave. */
+const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
 /** Reaches for the line in a second while he is held down. */
@@ -504,6 +506,7 @@ export class Actor {
     if (jumped) { this.driftX = this.driftZ = 0; this.heft.fill(0); this.going[0] = p.vx; this.going[1] = p.vz; this.aim[0] = p.x; this.aim[1] = p.z; }
     this.clock += dt;
     this.fight += dt > 0 && !raid.still ? Math.max(dt, FIGHTS_ON * clamp(raid.tick - this.seenTick, 1, 3) / 60) : dt;
+    this.heaves(raid, p, others, dt);
     if (p.act === 'hold' && this.holds >= 0 && others[this.holds]) this.fight = others[this.holds].fight;
     if (jumped) { this.vx = p.vx; this.vz = p.vz; this.theta = rootTheta; this.facing = rootTheta; this.locked.fill(0); this.slip.fill(0); this.slipVel.fill(0); }
     if (dt > 1e-5) {
@@ -957,8 +960,8 @@ export class Actor {
     qaxis(q0, 0, fz, 0, -fx, -bend * 0.7);
     b.swing(J.neck, J.clavL, q0);
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, goes = snatch * ((Math.floor(turn) + e) % 2 ? 1 : 0.2), r = b.arm * Math.min(0.96, 0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6) + 0.24 * goes), k = 0.85 * w, wide = this.ringing ? lerp(0.14 + 0.6 * (this.seed * 3.7 % 1), 0.1, goes) : 0.14, out = Math.sqrt(0.725 - wide * wide);
-      const x = b.p[a * 3] + (fx * out + lx * wide) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat) * r, z = b.p[a * 3 + 2] + (fz * out + lz * wide) * r;
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, goes = snatch * ((Math.floor(turn) + e) % 2 ? 1 : 0.2), r = b.arm * Math.min(0.96, 0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6) + 0.24 * goes), shut = this.ringing ? smooth(him.low, 0.3, 0.7) * (1 - goes) : 0, k = 0.85 * w, wide = lerp(this.ringing ? lerp(0.14 + 0.6 * (this.seed * 3.7 % 1), 0.1, goes) : 0.14, 0.68, shut), out = Math.sqrt(0.725 - wide * wide);
+      const x = b.p[a * 3] + (fx * out + lx * wide) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat + 0.2 * shut) * r, z = b.p[a * 3 + 2] + (fz * out + lz * wide) * r;
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx - fx * 0.4, -0.5, lz - fz * 0.4, 0.6 * k, 0.97);
     }
   }
@@ -1695,6 +1698,21 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
+  /** Fades from 1 after either side has heaved at the hold. */
+  private surge = 0;
+  private pulled = 0;
+  /** Each heave throws the man who makes it the way he pulls, and jerks those who hang on the other end. */
+  private heaves(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const gained = raid.struggle - this.pulled, fresh = this.pulled > 0 && Math.abs(gained) >= HEAVES;
+    this.pulled = raid.struggle;
+    this.surge *= 1 - damp(0.16, dt);
+    if (p.act !== 'struggle' && p.act !== 'hold') { this.surge = 0; return; }
+    if (!fresh) return;
+    this.surge = 1;
+    const home = (raid.raidingSide === 0 ? -1 : 1) * (gained > 0 ? 1 : -1), r = p.act === 'hold' && this.holds >= 0 ? others[this.holds] : undefined, side = (this.seed + this.fight * 0.37) % 1 - 0.5, k = p.act === 'struggle' ? (gained > 0 ? 1.7 : 1.3) : gained > 0 ? 1.3 : 2;
+    if (r && gained < 0) { const dx = this.x - r.x, dz = this.z - r.z, l = Math.hypot(dx, dz) || 1; this.nerve.hit(dx / l, dz / l, k, false); } else this.nerve.hit(home, side, k, false);
+  }
+
   private wrestleWeight = 0;
   /** Where the weight on him hangs, seen from above. */
   private readonly hung = new Float64Array(2);
@@ -1735,7 +1753,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const low = grabber >= 0 && others[grabber].role === 'ankle';
     this.legged += ((low ? 1 - smooth(this.low, 0.2, 0.6) : 0) - this.legged) * damp(0.08, dt);
     const home = raid.raidingSide === 0 ? 1 : -1;
-    const bowed = b.pitch(this.theta), strain = clamp(BENT - bowed, 0, STRAINS) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS));
+    const bowed = b.pitch(this.theta), strain = clamp(BENT - bowed, 0, STRAINS) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
     if (strain > 0.01) { qaxis(q0, 0, lx, 0, lz, strain); b.swing(J.spine1, J.thighL, q0); }
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, push = this.pushWeight;
@@ -1767,7 +1785,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.act !== 'struggle' || w < 0.05) return;
     const held = others.find((o) => o.act === 'hold' && o.role === 'ankle'), b = this.body;
     if (!held) return;
-    const e = held.leg === 0 ? 1 : 0, t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.fight * STAMPS)), up = beat ** 1.5 * w * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const e = held.leg === 0 ? 1 : 0, t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.fight * STAMPS)), up = beat ** 1.5 * w * (1 + 0.4 * this.surge) * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
     b.limb(t, b.p[f] + fx * 0.14 * up, b.p[f + 1] + 0.3 * up, b.p[f + 2] + fz * 0.14 * up, fx, 0.3, fz, 0.3 * w);
     b.human(t, t + 1);
