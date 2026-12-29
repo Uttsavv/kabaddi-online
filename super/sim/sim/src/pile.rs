@@ -239,11 +239,12 @@ impl Sim {
                 w.p[i].offset += (v2(1.0, 0.0) - held * held.x).norm_or(side) * (T.fall_round * TICK);
             }
             for j in i + 1..foes.end {
-                if w.p[j].act != Act::Hold || w.p[i].heaped != w.p[j].heaped {
+                if w.p[j].act != Act::Hold {
                     continue;
                 }
+                let room = if w.p[i].heaped == w.p[j].heaped { T.abreast } else { T.heap_abreast };
                 let d = w.p[j].offset - w.p[i].offset;
-                if d.len() < T.abreast {
+                if d.len() < room {
                     let n = d.norm_or(w.p[i].offset.right().norm_or(v2(0.0, 1.0))) * 0.02;
                     w.p[i].offset = w.p[i].offset - n;
                     w.p[j].offset += n;
