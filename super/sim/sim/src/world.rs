@@ -98,6 +98,7 @@ wire! {
         pub spin: f32,
         pub turned: bool,
         pub clasp: u8,
+        pub heaped: bool,
         pub bit: bool,
         pub open_coil: bool,
         pub brain: Brain,
@@ -121,6 +122,7 @@ wire! {
         pub join_t: f32,
         pub turn_t: f32,
         pub trap_t: f32,
+        pub heap_t: f32,
         pub quiet: f32,
         pub guard: Guard,
         pub thin: f32,
@@ -215,7 +217,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0007;
+const VERSION: u32 = 0x5355_0008;
 pub const SNAPSHOT_MAX: usize = 4608;
 
 impl core::ops::Deref for Sim {
@@ -320,7 +322,11 @@ impl World {
         self.defenders().filter(|&i| self.p[i].active()).count()
     }
     pub fn holders(&self) -> usize {
-        self.defenders().filter(|&i| self.p[i].act == Act::Hold).count()
+        self.defenders().filter(|&i| self.p[i].grips()).count()
+    }
+    /// Men lying on a floored raider for good measure, who add nothing to the grip.
+    pub fn heap(&self) -> usize {
+        self.defenders().filter(|&i| self.p[i].heaped).count()
     }
     pub fn last_stand(&self) -> bool {
         self.active() <= T.last_stand as usize
@@ -354,7 +360,7 @@ impl World {
         if side == self.raiding {
             return self.raider as i8;
         }
-        let holder = own.clone().find(|&i| self.p[i].act == Act::Hold).filter(|_| self.r().act == Act::Struggle);
+        let holder = own.clone().find(|&i| self.p[i].grips()).filter(|_| self.r().act == Act::Struggle);
         let late = |c: usize| self.p[c].act != Act::Hold && (matches!(self.p[c].act, Act::Whiff | Act::Stagger) || (self.p[c].pos - self.r().pos).len() > T.reach_hold);
         if usize::try_from(current).is_ok_and(|c| own.contains(&c) && able(&self.p[c]) && !(holder.is_some() && late(c))) {
             return current;
@@ -389,6 +395,7 @@ impl Player {
         self.act_t = 0.0;
         self.act_span = span;
         self.act_hit = hit;
+        self.heaped &= matches!(act, Act::Windup | Act::Tackle | Act::Hold);
     }
     pub fn go(&mut self, act: Act) {
         self.start(act, 0.0, 0.0);
@@ -409,6 +416,9 @@ impl Player {
         self.pos = at;
     }
     /// His tackle takes him off his feet.
+    pub fn grips(&self) -> bool {
+        self.act == Act::Hold && !self.heaped
+    }
     pub fn dives(&self) -> bool {
         !matches!(self.tackle, TackleKind::Waist | TackleKind::Block)
     }

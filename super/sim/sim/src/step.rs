@@ -242,10 +242,10 @@ impl Sim {
             if !p.solid() || matches!(p.act, Act::Hold | Act::Tackle) {
                 continue;
             }
-            if full && p.act == Act::Windup && !p.human {
+            if full && p.act == Act::Windup && !p.human && !p.heaped {
                 p.go(Act::Move);
             }
-            if full && !p.human {
+            if full && !p.human && !p.heaped {
                 p.brain.plan = Plan::Stalk;
             }
             let gap = p.pos - at;
@@ -281,7 +281,7 @@ impl Sim {
                 let out = gap.norm_or(-self.p[i].dir);
                 if self.p[i].act == Act::Tackle && self.p[i].clasp == 0 && gap.len() < T.beside + T.lean && (past || gap.len() < T.beside || out.dot(self.p[i].dir) < 0.0) {
                     let near = (self.p[i].pos - self.r().pos).len() < T.pile_join;
-                    if near && self.p[i].live && self.r().act == Act::Struggle && self.holders() < T.max_holders as usize {
+                    if near && self.p[i].live && self.r().act == Act::Struggle && (self.p[i].heaped || self.holders() < T.max_holders as usize) {
                         self.grab(i);
                         break;
                     }

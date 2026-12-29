@@ -1867,3 +1867,29 @@ fn the_rest_crowd_round_a_man_who_is_held() {
     }
     assert!(all > 3000 && near * 10 > all * 8, "{near} of {all}");
 }
+
+#[test]
+fn men_drop_on_a_floored_raider_one_by_one_and_add_nothing_to_the_grip() {
+    let (mut heaped, mut floored, mut together) = (0, 0, 0);
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        let (mut down, mut last) = (0, 0);
+        while s.phase != Phase::Over {
+            let (grip, holders, heap) = (s.grip, s.holders(), s.p.iter().filter(|p| p.heaped && p.act == Act::Hold).count());
+            s.step(&ROBOTS);
+            assert!(s.holders() <= T.max_holders as usize && s.heap() <= T.heap as usize);
+            let landed = s.p.iter().filter(|p| p.heaped && p.act == Act::Hold).count();
+            if s.phase == Phase::Raid && landed > heap && s.holders() == holders {
+                assert!(s.grip - grip < T.grip_join, "{} to {}", grip, s.grip);
+                together += (last > 0 && s.tick - last < 6) as u32;
+                last = s.tick;
+            }
+            down = if s.phase == Phase::Raid && s.low > 0.9 { down + 1 } else { 0 };
+            if down == 60 && s.grip > T.heap_grip && s.active() > 4 {
+                floored += 1;
+                heaped += (s.heap() > 0) as u32;
+            }
+        }
+    }
+    assert!(floored > 20 && heaped * 10 > floored * 7 && together == 0, "{heaped} of {floored}, {together} together");
+}

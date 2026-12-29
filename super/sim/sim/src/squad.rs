@@ -357,13 +357,33 @@ impl Sim {
         if self.defenders().any(|i| self.p[i].human && self.p[i].act == Act::Hold) { T.rally } else { 1.0 }
     }
 
+    /// Once he is down the nearest drop on him one after another, whoever is holding.
+    fn heap_up(&mut self, dt: f32) {
+        self.squad.heap_t = if self.low < T.heap_low { T.heap_gap } else { self.squad.heap_t - dt };
+        if self.squad.heap_t > 0.0 || self.grip < T.heap_grip || self.heap() >= T.heap as usize {
+            return;
+        }
+        let at = self.r().pos;
+        let ahead = self.r().facing();
+        let far = |i: usize| (self.p[i].pos - at).len();
+        let behind = |i: usize| (self.p[i].pos - at).dot(ahead) < far(i) * T.heap_side;
+        let next = self.defenders().filter(|&i| self.robots_ready(i) && far(i) < T.heap_reach && behind(i)).min_by(|&a, &b| far(a).total_cmp(&far(b)));
+        if let Some(i) = next {
+            self.squad.heap_t = T.heap_gap;
+            self.start_windup(i);
+            self.p[i].heaped = true;
+            self.send(i, Plan::Commit, 0.0);
+        }
+    }
+
     fn pile_in(&mut self, level: &Level, dt: f32) {
+        self.heap_up(dt);
         self.squad.join_t = (self.squad.join_t - dt).min(level.join_delay * self.urgency());
         if self.squad.join_t > 0.0 {
             return;
         }
         let at = self.r().pos;
-        let going = self.defenders().filter(|&i| self.p[i].act == Act::Hold || BUSY.contains(&self.p[i].brain.plan)).count();
+        let going = self.defenders().filter(|&i| !self.p[i].heaped && (self.p[i].act == Act::Hold || BUSY.contains(&self.p[i].brain.plan))).count();
         if going >= T.max_holders as usize {
             return;
         }
@@ -371,7 +391,9 @@ impl Sim {
             let d = |i: usize| (self.p[i].pos - at).len();
             d(a).total_cmp(&d(b))
         });
-        if let Some(i) = next {
+        if !self.dig_in()
+            && let Some(i) = next
+        {
             self.send(i, Plan::Close, 0.0);
         }
         self.squad.join_t = level.join_delay * self.w.rng.range(0.7, 1.4) * self.urgency();
