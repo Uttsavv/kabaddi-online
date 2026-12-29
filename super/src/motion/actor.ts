@@ -162,7 +162,7 @@ const BOLTS = 3.4;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
-const LEAPS = 0.55, CROUCHES = 0.14, GRAVITY = 11;
+const LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
 /** Metres his hips sink before a leap. */
 const COILS = 0.2;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
@@ -371,7 +371,7 @@ export class Actor {
     const { gait, foot, body: b } = this, k = b.legScale, s = Math.sin(this.theta), c = Math.cos(this.theta);
     if (!this.striding) {
       this.striding = this.fresh = true;
-      this.halflife = 0.1;
+      this.halflife = lerp(0.18, 0.1, smooth(b.p[1] / b.scale, 0.45, 0.65));
       for (let e = 0; e < 2; e++) { const x = foot[e * 3] - this.x, z = foot[e * 3 + 2] - this.z; stood[e * 2] = (x * c - z * s) / k; stood[e * 2 + 1] = (x * s + z * c) / k; }
       gait.start(lvx / k, lvz / k, stood);
     } else gait.update(lvx / k, lvz / k, dt);
@@ -858,7 +858,7 @@ export class Actor {
         this.settle(dt);
         if (p.act === 'whiff' && c.style !== 'flat') { this.until(t, dt, c.n - 1, Math.min(p.actSpan, (c.n - 1) / FPS), 2.2); this.turnHome(t, p.actSpan, dt); return; }
         if (p.act === 'whiff' && c.style === 'flat' && t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS); return; }
-        this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.2); this.turnHome(t, p.actSpan, dt); return;
+        this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
@@ -1120,7 +1120,7 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch + ARCHES) * (1 - this.low) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch + ARCHES) * (1 - this.low) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
     this.rears += (excess - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
