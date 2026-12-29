@@ -388,7 +388,10 @@ impl Sim {
             return;
         }
         let next = self.defenders().filter(|&i| self.robots_ready(i)).min_by(|&a, &b| {
-            let d = |i: usize| (self.p[i].pos - at).len();
+            let d = |i: usize| {
+                let gap = self.p[i].pos - at;
+                gap.len() + if self.low > 0.0 && gap.norm_or(V2::ZERO).dot(self.r().facing()) > T.round_from { T.round_cost } else { 0.0 }
+            };
             d(a).total_cmp(&d(b))
         });
         if !self.dig_in()

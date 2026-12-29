@@ -314,6 +314,7 @@ pub struct Tune {
     /// How wide a helper runs round a floored man, and how far towards his head counts as in front.
     pub round: f32,
     pub round_from: f32,
+    pub round_cost: f32,
     pub rally: f32,
     /// How much closer, in metres, the others stand while a person is up against the raider, and over which distances that sets in.
     pub net: f32,
@@ -695,6 +696,7 @@ pub const GAME: Tune = Tune {
     pile_windup: 0.25,
     round: 2.4,
     round_from: 0.2,
+    round_cost: 1.2,
     rally: 0.05,
     net: 0.9,
     net_from: [3.4, 2.2],
@@ -908,7 +910,7 @@ pub const GAME: Tune = Tune {
             lead: 0.2,
             feint: 0.0,
             evade: 0.0,
-            join_delay: 1.4,
+            join_delay: 0.95,
             heat: 0.12,
             nerve: 0.4,
             lull: 6.0,
