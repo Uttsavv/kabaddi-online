@@ -123,6 +123,12 @@ export class Nerve {
     this.hit(x, z, power, false);
     this.rockVel[0] += x * power * ROCKS; this.rockVel[1] += z * power * ROCKS;
   }
+  /** Forgets every blow and every scare. */
+  steady() {
+    this.duck = this.reel = this.show = this.weight = this.guard = 0; this.turn.fill(0); this.turnVel.fill(0);
+    this.jolt.fill(0); this.joltVel.fill(0); this.rock.fill(0); this.rockVel.fill(0);
+  }
+
   private readonly rock = new Float64Array(2);
   private readonly rockVel = new Float64Array(2);
 

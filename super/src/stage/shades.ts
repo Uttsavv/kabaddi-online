@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { BONES, type Bone } from '../contract';
 import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './shared';
 
+/** How far a fire that changes sides leaps above its height. */
+const LEAPS_UP = 0.9;
 export const SHADES = 8;
 const at = (b: Bone): number => BONES.findIndex(([n]) => n === b) * 3;
 export const JOINT = Object.fromEntries(BONES.map(([n], i) => [n, i * 3])) as Record<Bone, number>;
@@ -22,6 +24,9 @@ class Shade {
   seed = 0;
   bolt = 0;
   ramp: Ramp | null = null;
+  /** The colour that takes over once the fire he has now is out. */
+  next: Ramp | null = null;
+  surge = 0;
   readonly world = new Float32Array(BONES.length * 3);
 }
 
@@ -115,10 +120,10 @@ export class Shades {
     if (!s) {
       if (want <= 0.01) return;
       s = this.free();
-      s.owner = owner; s.power = 0; s.seed = owner * 0.31 + 0.13;
+      s.owner = owner; s.power = s.surge = 0; s.ramp = s.next = null; s.seed = owner * 0.31 + 0.13;
     }
     s.life = 1; s.want = want; s.bolt = bolt;
-    if (want > 0.01 || !s.ramp) s.ramp = ramp;
+    if (!s.ramp) s.ramp = ramp; else if (want > 0.01) s.next = ramp === s.ramp ? null : ramp;
     s.world.set(world);
   }
 
@@ -140,7 +145,10 @@ export class Shades {
     let n = 0;
     for (const s of this.pool) {
       if (s.life <= 0 || !s.ramp) continue;
-      s.power += (s.want - s.power) * Math.min(1, dt * 7);
+      if (s.next && s.power < 0.06) { s.ramp = s.next; s.next = null; s.surge = LEAPS_UP; }
+      const goal = s.next ? 0 : s.want + s.surge;
+      s.power += (goal - s.power) * Math.min(1, dt * (s.next || s.surge > 0.1 ? 24 : 7));
+      s.surge *= Math.exp(-dt * 5);
       if (s.want <= 0.01 && s.power < 0.03) { s.life = 0; s.owner = -1; continue; }
       s.want = 0;
       const w = s.world;

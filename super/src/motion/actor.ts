@@ -70,7 +70,7 @@ const FIGHTS_ON = 0.7;
 /** Metres from the middle of a floored man's trunk that a wrist on him keeps. */
 const GIRTH = 0.2;
 /** Metres a holder gives way at most to the bodies round him, and the room each man past the third takes in a pile. */
-const YIELDS = 0.75, SPREADS = 0.1;
+const YIELDS = 0.75, SPREADS = 0.12;
 /** How far the hold must swing at once to be a heave. */
 const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
@@ -207,7 +207,7 @@ const BOLTS = 3.4;
 /** Seconds in which a man about to dive has squared up to the raider. */
 const SIGHTS = 0.2;
 /** Seconds a hand stays on the man it touches. */
-const LINGERS = 0.075;
+const LINGERS = 0.075, PAYS_OUT = 0.08;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -649,12 +649,16 @@ export class Actor {
     return dt > 0 && p.touched && this.felt < FLINCHES ? Math.max(dt, this.real) : dt;
   }
 
+  /** The men whose weight he has already taken. */
+  private readonly felled = new Set<number>();
+
   private frights(raid: RaidView, p: PlayerView, dt: number) {
     const was = this.felt;
     this.felt = p.touched ? was + this.flinch(p, dt) : 0;
     const struck = was < FELT && this.felt >= FELT;
     if (dt <= 0 || !p.onMat || raid.phase !== 'raid') return;
     for (const o of raid.players) {
+      if (o.act !== 'hold') this.felled.delete(o.id);
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
       if (d > 2.4) continue;
@@ -667,7 +671,7 @@ export class Actor {
         if (p.raider && near > 0.1) { this.alarm = Math.max(this.alarm, near); this.lookAt = o.id; this.lookFor = MARKS; this.marking = true; }
       }
       else if (foe && o.act === 'burst' && fresh) this.nerve.hit(dx / d, dz / d, 2.6 * smooth(d, 2.4, 0.8), false);
-      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh) this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle]);
+      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh && !this.felled.has(o.id)) { this.felled.add(o.id); this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle]); }
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
         const close = ((o.vx - p.vx) * dx + (o.vz - p.vz) * dz) / d;
         if (close > 1.2) this.nerve.hit(dx / d, dz / d, Math.min(1.2, close * 0.25) * dt * 12, false);
@@ -1334,9 +1338,17 @@ export class Actor {
     return (f >> (this.mirror ? 1 - side : side)) & 1;
   }
 
+  /** Lets go of every lean and crouch he carried from where he was. */
+  private afresh() {
+    this.coil = this.stretch = this.bow = this.seize = this.rears = this.rear = this.wrestleWeight = this.guarding = this.crouch = this.leanX = this.leanZ = 0;
+    this.brace.fill(0); this.leash.fill(1);
+    this.nerve.steady();
+  }
+
   private solve(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, shared: number) {
     const b = this.body, act = p.act, lying = LYING.has(act), speed = Math.hypot(p.vx, p.vz);
     b.roll = jumped ? 9 : 0.06 + dt * 24;
+    if (jumped) this.afresh();
     b.ease = jumped ? 1 : 3 * dt;
     const holding = act === 'hold' && this.holds >= 0;
     const reel = act === 'blown' && this.clip.style === 'stumble';
@@ -2343,20 +2355,25 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private rear = 0;
 
   /** Holds the chest an arm's length off the man he touches, so that the hand does the reaching. */
+  /** The way he leans off from. */
+  private readonly wary = new Float64Array([0, 1]);
+
   private standOff(o: Actor | undefined, dt: number) {
     const b = this.body, c = J.chest * 3;
-    let goal = 0, x = Math.sin(this.reachYaw), z = Math.cos(this.reachYaw);
+    let goal = 0, [x, z] = this.wary;
     if (o) {
+      x = Math.sin(this.reachYaw); z = Math.cos(this.reachYaw);
       const dx = o.body.p[c] - b.p[c], dz = o.body.p[c + 2] - b.p[c + 2], d = Math.hypot(dx, dz) || 1;
       if (dx * x + dz * z > 0) { x = dx / d; z = dz / d; }
       goal = Math.max(0, OFFISH * b.scale - Math.max(0, dx * x + dz * z));
+      this.wary[0] = x; this.wary[1] = z;
     }
     this.rear += (goal - this.rear) * damp(goal > this.rear ? 0.02 : 0.08, dt);
     if (this.rear < 0.005) return;
-    const s = J.spine1 * 3, tall = Math.max(0.2, b.p[c + 1] - b.p[s + 1]), turn = Math.min(this.rear / tall, Math.max(0, b.pitch(this.reachYaw) - UPRIGHT), REARS);
+    const s = J.spine1 * 3, tall = Math.max(0.2, b.p[c + 1] - b.p[s + 1]), turn = Math.min(this.rear / tall, Math.max(0, b.pitch(Math.atan2(x, z)) - UPRIGHT), REARS);
     qaxis(q0, 0, -z, 0, x, turn);
     b.swing(J.spine1, J.thighL, q0);
-    const more = Math.max(0, this.rear - turn * tall), share = this.tether(b, -x * more, -z * more);
+    const more = Math.max(0, this.rear - turn * tall), share = this.pay(0, this.tether(b, -x * more, -z * more), dt);
     b.shift(0, JOINTS, -x * more * share, 0, -z * more * share);
   }
 
@@ -2364,7 +2381,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private lunge(b: Body, x: number, z: number, real: number, mark: Actor | undefined) {
     const k = damp(0.03, real);
     this.lunged[0] += (x - this.lunged[0]) * k; this.lunged[1] += (z - this.lunged[1]) * k;
-    const { arrear } = this, far = this.act === 'strike' ? this.tether(b, this.lunged[0] + arrear[0], this.lunged[1] + arrear[1]) : 1, x0 = (this.lunged[0] + arrear[0]) * far, z0 = (this.lunged[1] + arrear[1]) * far;
+    const { arrear } = this, far = this.pay(1, this.act === 'strike' ? this.tether(b, this.lunged[0] + arrear[0], this.lunged[1] + arrear[1]) : 1, real), x0 = (this.lunged[0] + arrear[0]) * far, z0 = (this.lunged[1] + arrear[1]) * far;
     if (Math.hypot(x0, z0) > 1e-4) {
       b.shift(0, JOINTS, x0, 0, z0);
       if (this.act === 'strike') for (let e = 0; e < 2; e++) if (!this.locked[e]) { this.foot[e * 3] += x0; this.foot[e * 3 + 2] += z0; }
@@ -2377,6 +2394,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (l > 0.35) { arrear[0] *= 0.35 / l; arrear[1] *= 0.35 / l; }
   }
   /** The share of a move by which the legs under him still reach the feet he stands on. */
+  private readonly leash = new Float64Array([1, 1]);
+
+  /** A leash tightens at once, but a foot that lets go gives its slack back over a step. */
+  private pay(k: number, share: number, dt: number): number {
+    return (this.leash[k] = share < this.leash[k] ? share : this.leash[k] + (share - this.leash[k]) * damp(PAYS_OUT, dt));
+  }
+
   private tether(b: Body, x: number, z: number): number {
     let share = 1;
     const step = Math.hypot(x, z);
