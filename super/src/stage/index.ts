@@ -5,7 +5,7 @@ import { Arena, parseArena } from './arena';
 import { Crowd } from './crowd';
 import { Director } from './director';
 import { Effects } from './effects';
-import { CLOSING, Floor } from './floor';
+import { CLOSING, Floor, REACH } from './floor';
 import { Ghosts } from './ghosts';
 import { Pacer } from './pace';
 import { Particles } from './particles';
@@ -21,6 +21,8 @@ export { TEAM, PHANTOM } from './shared';
 const HUSHES = 0.6;
 /** Metres from a man in mid dive at which the raider is not drawn through him: it would look as if they ran into one body. */
 const DIVED = 2.4;
+/** Seconds the boards stay wordless after the last defender in reach. */
+const WORDLESS = 1.5;
 const MASKED = [['hips', 'chest'], ['chest', 'head'], ['upperArmL', 'foreArmL'], ['upperArmR', 'foreArmR'], ['foreArmL', 'handL'], ['foreArmR', 'handR'], ['thighL', 'calfL'], ['thighR', 'calfR'], ['calfL', 'footL'], ['calfR', 'footR']] as const;
 const MAX_ATHLETES = 14;
 /** Shares of the opening by which the colour is gone, the light goes, all is black, and the line of light starts. */
@@ -197,11 +199,11 @@ export class Stage {
     box.rotation.x = Math.PI / 2;
     this.scene.add(box);
     this.scene.position.y = -1.1;
-    const { excitement, show, spot } = this.shared, was = [excitement.value, show.value, spot.value.z] as const;
-    [excitement.value, show.value, spot.value.z] = [0.25, 1, 0];
+    const { excitement, show, spot, wordless } = this.shared, was = [excitement.value, show.value, spot.value.z, wordless.value] as const;
+    [excitement.value, show.value, spot.value.z, wordless.value] = [0.25, 1, 0, 0];
     const gen = new THREE.PMREMGenerator(this.renderer);
     const env = gen.fromScene(this.scene, 0.02, 0.1, 80);
-    [excitement.value, show.value, spot.value.z] = was;
+    [excitement.value, show.value, spot.value.z, wordless.value] = was;
     this.scene.position.y = 0;
     this.scene.remove(box);
     box.geometry.dispose();
@@ -328,6 +330,7 @@ export class Stage {
 
   /** How clearly the raider shows through men in front of him. */
   private shown = 0;
+  private wordless = 0;
   /** The player the camera belongs to while his side defends, or -1 to follow the raider. */
   follow = -1;
   /** The player a touch or grab would land on now, or -1. */
@@ -474,6 +477,9 @@ export class Stage {
     this.energy.distance = team ? 14 : 7;
     MIX.copy(NEUTRAL).lerp(ramp(raid.raidingSide).main, smooth(0.45, 0.9, s.excitement.value) * 0.9).lerp(COLD, ph);
     s.show.value = damp(s.show.value, raid.phase === 'raid' ? 0 : 1, 3, dt);
+    const reached = raid.phase === 'raid' && raider && raid.players.some((q) => q.side !== raider.side && q.onMat && Math.hypot(q.x - x, q.z - z) < REACH);
+    this.wordless = reached ? WORDLESS : Math.max(0, this.wordless - dt);
+    s.wordless.value = this.wordless > 0 ? 1 : 0;
     p.arena.update(MIX, 1);
     p.crowd.wash.value.lerp(MIX, Math.min(1, dt * 4));
   }
