@@ -51,7 +51,9 @@ const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', '
 /** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
 const FELT = 0.015;
 /** Reaches for the line in a second while he is held down. */
-const CLAW = 1.45, SHOVES = 2.1;
+const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
+/** The share of a knee drive left to a man with two or more on him. */
+const UNDER = 0.6;
 /** Acts in which a man gives way to a body he runs into. */
 const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'watch', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
 /** Metres a second he gives for each metre of overlap. */
@@ -1395,6 +1397,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const load = Math.hypot(hung[0], hung[1]);
     b.shift(0, JOINTS, 0, -0.1 * load * w * b.scale, 0);
     if (load > 0.01) { qaxis(q0, 0, hung[1] / load, 0, -hung[0] / load, 0.34 * load * w); b.swing(J.spine1, J.thighL, q0); }
+    const tug = Math.max(0, Math.sin(this.clock * TUGS)) ** 2 * this.legged * w;
+    if (tug > 0.01) {
+      b.shift(0, JOINTS, Math.sin(this.theta) * 0.09 * tug, -0.05 * tug, Math.cos(this.theta) * 0.09 * tug);
+      qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), 0.22 * tug); b.swing(J.spine1, J.thighL, q0);
+      qaxis(q0, 0, 0, 1, 0, (this.pushSide === 0 ? 1 : -1) * 0.4 * (this.legged * w - tug)); b.swing(J.spine2, J.thighL, q0);
+    }
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
     const heave = Math.sin(this.clock * 5.1 + this.seed * 6), upright = smooth(Math.hypot(v0[0], v0[2]), 0.25, 0.7), off = clamp(wrap(this.theta - Math.atan2(v0[0], v0[2])), -1.2, 1.2) * upright;
     this.squaring = w < 0.1 ? off : this.squaring + (off - this.squaring) * damp(0.06, dt);
@@ -1409,8 +1417,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.bucking += ((fight ? smooth(this.low, 0.6, 1) : 0) - this.bucking) * damp(0.08, dt);
     if (this.bucking < 0.02) return;
     const w = this.bucking * (p.raider ? 1 : 0.6), late = p.raider ? 0 : 0.35, roll = Math.sin(this.clock * 4.6 - late), heave = Math.sin(this.clock * 7.4 - late);
-    b.shift(0, JOINTS, Math.cos(this.theta) * 0.05 * roll * w, Math.max(0, heave) * 0.06 * w * b.scale, -Math.sin(this.theta) * 0.05 * roll * w);
-    qaxis(q0, 0, 0, 1, 0, 0.2 * roll * w);
+    b.shift(0, JOINTS, Math.cos(this.theta) * 0.07 * roll * w, Math.max(0, heave) * (p.raider ? 0.08 : 0.055) * w * b.scale, -Math.sin(this.theta) * 0.07 * roll * w);
+    qaxis(q0, 0, 0, 1, 0, 0.28 * roll * w);
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), 0.16 * roll * w);
     b.swing(J.spine2, J.thighL, q0);
@@ -1420,9 +1428,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, 0, 1, 0, -side * 0.34 * haul);
     b.swing(J.spine2, J.thighL, q0);
-    if (this.pinners > 1) return;
+    const free = this.pinners > 1 ? UNDER : 1;
     const e = side > 0 ? 1 : 0, l = J.thighL + e * 4, h = (l + 2) * 3, out = e === 0 ? 1 : -1, r = b.leg * 0.62;
-    b.limb(l, lerp(b.p[h], b.p[l * 3] + (sx * out * 0.75 + sz * -0.2) * r, haul), lerp(b.p[h + 1], 0.1 * b.scale, haul), lerp(b.p[h + 2], b.p[l * 3 + 2] + (sz * out * 0.75 + sx * -0.2) * r, haul), sx * out - sz, 0.2, sz * out + sx, 0.6 * haul, 0.985);
+    b.limb(l, lerp(b.p[h], b.p[l * 3] + (sx * out * 0.75 + sz * -0.2) * r, haul * free), lerp(b.p[h + 1], 0.1 * b.scale, haul * free), lerp(b.p[h + 2], b.p[l * 3 + 2] + (sz * out * 0.75 + sx * -0.2) * r, haul * free), sx * out - sz, 0.2, sz * out + sx, 0.6 * haul * free, 0.985);
   }
   private bucking = 0;
 
@@ -1509,6 +1517,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private sit = 0;
   private sway = 0;
   private pushSide = 0;
+  /** How far he fights a man who has only his leg, still on his feet. */
+  private legged = 0;
   private pushTurn = 0;
   private readonly pushWeight = new Float64Array(2);
   /** Where his two hands are shoving, from the hips. */
@@ -1530,12 +1540,16 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       this.pushSide = (o[J.chest * 3] - b.p[J.chest * 3]) * lx + (o[J.chest * 3 + 2] - b.p[J.chest * 3 + 2]) * lz > 0 ? 0 : 1;
       this.pushTurn = 0.7;
     }
-    const low = grabber >= 0 && raid.players[grabber].tackle === 'ankle', home = raid.raidingSide === 0 ? 1 : -1;
+    const low = grabber >= 0 && raid.players[grabber].tackle === 'ankle';
+    this.legged += ((low ? 1 - smooth(this.low, 0.2, 0.6) : 0) - this.legged) * damp(0.08, dt);
+    const home = raid.raidingSide === 0 ? 1 : -1;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, push = this.pushWeight;
       push[e] += ((grabber < 0 || low ? 0 : e === this.pushSide ? 1 : 0.6) - push[e]) * damp(0.09, dt);
       const beat = 0.6 * Math.sin(this.clock * 7.3 + e * 2.4 + this.seed * 5) + 0.4 * Math.sin(this.clock * 4.1 + e * 1.3 + this.seed * 9), out = b.arm * (0.72 + 0.2 * beat);
-      const cx = b.p[a * 3] + fx * out + lx * m * 0.08, cy = b.p[a * 3 + 1] + b.arm * (0.02 - 0.2 * beat), cz = b.p[a * 3 + 2] + fz * out + lz * m * 0.08;
+      const legged = this.legged, shoves = e === this.pushSide ? 1 : 0, dn = [o[J.neck * 3] - b.p[a * 3], o[J.neck * 3 + 1] - b.p[a * 3 + 1], o[J.neck * 3 + 2] - b.p[a * 3 + 2]], far1 = (b.arm * (0.8 + 0.16 * beat)) / (Math.hypot(dn[0], dn[1], dn[2]) || 1);
+      const swing = Math.sin(this.clock * TUGS), sx1 = shoves ? dn[0] * far1 : (fx * 0.45 * swing + lx * m * 0.62) * b.arm, sy1 = shoves ? dn[1] * far1 : (-0.18 - 0.22 * swing) * b.arm, sz1 = shoves ? dn[2] * far1 : (fz * 0.45 * swing + lz * m * 0.62) * b.arm;
+      const cx = b.p[a * 3] + lerp(fx * out + lx * m * 0.08, sx1, legged), cy = b.p[a * 3 + 1] + lerp(b.arm * (0.02 - 0.2 * beat), sy1, legged), cz = b.p[a * 3 + 2] + lerp(fz * out + lz * m * 0.08, sz1, legged);
       const s = J.neck * 3, gx = b.p[0] - o[s], gz = b.p[2] - o[s + 2], gl = Math.hypot(gx, gz) || 1;
       const k = push[e], w = this.wrestleWeight * lerp(0.72, 0.92, k);
       let x = lerp(cx, o[s] + (gx / gl) * 0.1, k) - b.p[a * 3], y = lerp(cy, o[s + 1] + 0.06 + 0.03 * beat, k) - b.p[a * 3 + 1], z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k) - b.p[a * 3 + 2];
