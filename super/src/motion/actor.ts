@@ -89,6 +89,8 @@ const BASE = 0.2, TRACK = 0.04;
 /** Radians a second at which hips turn at most. */
 const PIVOTS = 7.5;
 /** Metres between two feet that pass each other. */
+/** Metres a man who is not running sets his feet apart at least. */
+const SQUARE = 0.44;
 const PASSING = 0.17, SHUFFLES = 0.34;
 /** Metres a foot comes up before it moves along. */
 const PEEL = 0.013;
@@ -1830,6 +1832,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const wx = this.x + warped[0] - b.p[h], wz = this.z + warped[1] - b.p[h + 2], near = Math.min(1, most / (Math.hypot(wx, wz) || 1));
       const short = steps.brake === e && speed > 0.05 ? Math.max(0, Math.min(PLANTS * b.scale, most) - (wx * p.vx + wz * p.vz) * near / speed) / speed : 0;
       out.x = b.p[h] + wx * near + gx + p.vx * short; out.z = b.p[h + 2] + wz * near + gz + p.vz * short;
+      const o = (1 - e) * 3, still = steps.done[1 - e] >= ON ? 1 - smooth(speed, 2, 3.6) : 0, base = SQUARE * b.scale * still;
+      let ox = out.x - steps.at[o], oz = out.z - steps.at[o + 2], apart = Math.hypot(ox, oz);
+      if (apart < base) {
+        if (apart < 0.05) { ox = e === 0 ? cos : -cos; oz = e === 0 ? -sin : sin; apart = 1; }
+        const more = (base - Math.min(apart, base)) / apart;
+        out.x += ox * more; out.z += oz * more;
+      }
     });
     const apart = (steps.at[0] - steps.at[3]) * cos - (steps.at[2] - steps.at[5]) * sin, ahead = (steps.at[0] - steps.at[3]) * sin + (steps.at[2] - steps.at[5]) * cos;
     const sideways = Math.abs(p.vx * cos - p.vz * sin) / Math.max(1, speed);
