@@ -365,8 +365,15 @@ impl Sim {
                 }
                 for j in i + 1..foes.end {
                     if takes_room(&w.p[j]) {
-                        let reaching = [i, j].iter().any(|&k| matches!(w.p[k].act, Act::Windup | Act::Tackle | Act::Whiff | Act::Celebrate));
-                        push_apart(&mut w.p, i, j, 0.5, T.body * 2.0 + if reaching { T.lean } else { 0.0 });
+                        let either = |acts: &[Act]| [i, j].iter().any(|&k| acts.contains(&w.p[k].act));
+                        let extra = if either(&[Act::Celebrate]) {
+                            T.cheer
+                        } else if either(&[Act::Windup, Act::Tackle, Act::Whiff]) {
+                            T.lean
+                        } else {
+                            0.0
+                        };
+                        push_apart(&mut w.p, i, j, 0.5, T.body * 2.0 + extra);
                     }
                 }
             }
@@ -459,7 +466,8 @@ fn push_apart(p: &mut [Player; PLAYERS], a: usize, b: usize, share: f32, gap: f3
         return false;
     }
     let n = d.norm_or(v2(1.0, 0.0));
-    let most = if p[a].act == Act::Rise && p[b].act == Act::Rise { T.pile_back * TICK } else { GIVE };
+    let easy = |q: &Player| matches!(q.act, Act::Rise | Act::Celebrate);
+    let most = if easy(&p[a]) && easy(&p[b]) { T.pile_back * TICK } else { GIVE };
     let over = (gap - l).min(most);
     p[a].pos += n * (-over * share);
     p[b].pos += n * (over * (1.0 - share));
