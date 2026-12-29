@@ -500,7 +500,39 @@ impl Sim {
         input
     }
 
+    /// Someone has him, so the rest run in and crowd round, low and facing him, ready for the next opening.
+    fn crowd_round(&mut self, i: usize, dt: f32) -> Input {
+        let me = self.p[i];
+        let r = *self.r();
+        let gap = me.pos - r.pos;
+        let mut way = gap.norm_or(v2(1.0, 0.0));
+        for j in self.defenders().filter(|&j| j != i && self.p[j].active()) {
+            let apart = me.pos - self.p[j].pos;
+            let near = (T.crowd_gap - apart.len()).max(0.0) / T.crowd_gap;
+            way += apart.norm_or(v2(0.0, if i < j { -1.0 } else { 1.0 })) * near;
+        }
+        let mut angle = way.norm_or(v2(1.0, 0.0)).yaw();
+        if r.human {
+            angle = angle.clamp(-T.crowd_arc, T.crowd_arc);
+        }
+        let line = self.side_line() - 0.45;
+        let to = r.pos + V2::from_yaw(angle) * T.crowd;
+        let to = v2(to.x.clamp(0.6, T.court.half_length - 0.45), to.z.clamp(-line, line));
+        let err = to - me.pos;
+        let settled = err.len() < if me.brain.settled { T.crowd_shift } else { T.reach_spot };
+        let want = if settled { V2::ZERO } else { (err * T.crowd_ease).clamp_len(1.0) };
+        let p = &mut self.p[i];
+        p.intent = toward(p.intent, lerp(0.5, 0.2, ramp(err.len(), 0.4, 1.2)), 2.6 * dt);
+        p.brain.settled = settled;
+        p.brain.spot = to;
+        p.brain.place = to;
+        Input { stick: me.brain.stick + (want - me.brain.stick).clamp_len(T.crowd_turn * dt), ..Input::default() }
+    }
+
     fn stalk(&mut self, i: usize, g: &Glimpse, dt: f32) -> Input {
+        if self.r().act == Act::Struggle && self.held_t > T.crowd_react {
+            return self.crowd_round(i, dt);
+        }
         let me = self.p[i];
         let level = self.level();
         let person = T.person(me.temper);

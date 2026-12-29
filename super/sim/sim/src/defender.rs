@@ -324,10 +324,14 @@ impl Sim {
             }
             p.clasp = 0;
             p.live = false;
+            if r.act == Act::Struggle {
+                p.vel = p.vel.clamp_len(T.pile_drop);
+                self.miss(i);
+            }
             self.near_miss(near_miss);
             return;
         }
-        if p.human && p.live {
+        if (p.human || r.act == Act::Struggle) && p.live {
             p.dir = V2::from_yaw(turn(p.dir.yaw(), (r.pos - p.pos).yaw(), T.dive_steer * dt));
             p.vel = p.dir * p.vel.len();
         }
@@ -349,25 +353,26 @@ impl Sim {
                 return;
             }
         }
-        let p = &mut self.p[i];
-        if p.act_t >= p.act_span {
-            p.live = false;
-            p.start(
-                Act::Whiff,
-                hold.whiff
-                    * if p.bit {
-                        T.bite_whiff
-                    } else if p.human {
-                        T.own_whiff
-                    } else {
-                        1.0
-                    },
-                0.0,
-            );
-            let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos, ..Event::default() };
-            self.emit(e);
+        if self.p[i].act_t >= self.p[i].act_span {
+            self.miss(i);
             self.break_him(i);
         }
+    }
+
+    /// The dive is over and he has nobody.
+    pub(crate) fn miss(&mut self, i: usize) {
+        let ri = self.raider;
+        let p = &mut self.p[i];
+        let longer = match p {
+            Player { bit: true, .. } => T.bite_whiff,
+            Player { human: true, .. } => T.own_whiff,
+            _ => 1.0,
+        };
+        p.live = false;
+        p.clasp = 0;
+        p.start(Act::Whiff, T.hold(p.tackle).whiff * longer, 0.0);
+        let e = Event { kind: EventKind::TackleMiss, actor: i as i8, target: ri as i8, tackle: p.tackle, pos: p.pos, ..Event::default() };
+        self.emit(e);
     }
 
     fn near_miss(&mut self, dodged: bool) {
