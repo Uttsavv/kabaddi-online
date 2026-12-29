@@ -69,6 +69,8 @@ const CATCHES_ON = 0.2;
 const FLAT = 0.5, ROARS = 0.3;
 /** Share of real time at which men in a hold wrestle on at least, however slowly the game runs. */
 const FIGHTS_ON = 0.7;
+/** Metres from the middle of a floored man's trunk that a wrist on him keeps. */
+const GIRTH = 0.2;
 /** Metres a holder gives way at most to the bodies round him, and the room each man past the third takes in a pile. */
 const YIELDS = 0.75, SPREADS = 0.04;
 /** How far the hold must swing at once to be a heave. */
@@ -2462,6 +2464,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const apart = (grip[0] - grip[3]) * lx + (grip[2] - grip[5]) * lz;
     if (Math.abs(apart) > (this.holdWeight[0] < 0.1 ? 0 : REGRIP)) this.crossed = apart < 0;
     const cross = this.crossed;
+    const over = this.role === 'waist' || this.role === 'high' ? smooth(this.low, 0.3, 0.7) : 0;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = a + 2, i = (cross ? 1 - e : e) * 3, w = this.holdWeight[e], m = e === 0 ? 1 : -1;
       let x = grip[i], y = grip[i + 1], z = grip[i + 2];
@@ -2470,7 +2473,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
       const s = a * 3, behind = Math.max(0, FRONT * b.arm - (x - b.p[s]) * v0[0] - (y - b.p[s + 1]) * v0[1] - (z - b.p[s + 2]) * v0[2]);
       x += v0[0] * behind; y += v0[1] * behind; z += v0[2] * behind;
-      b.limb(a, lerp(b.p[h * 3], x, w), lerp(b.p[h * 3 + 1], y, w), lerp(b.p[h * 3 + 2], z, w), lx * m, -0.5, lz * m, 0.45, 0.99);
+      if (over > 0) {
+        const t = target.body.p, n = J.neck * 3, ux = t[n] - t[0], uy = t[n + 1] - t[1], uz = t[n + 2] - t[2], along = clamp(((x - t[0]) * ux + (y - t[1]) * uy + (z - t[2]) * uz) / (ux * ux + uy * uy + uz * uz || 1), 0, 1);
+        const ox = x - t[0] - ux * along, oy = y - t[1] - uy * along, oz = z - t[2] - uz * along;
+        y += Math.max(0, Math.sqrt(Math.max(0, (GIRTH * target.body.scale) ** 2 - ox * ox - oz * oz)) - oy) * over;
+      }
+      b.limb(a, lerp(b.p[h * 3], x, w), lerp(b.p[h * 3 + 1], y, w), lerp(b.p[h * 3 + 2], z, w), lx * m, lerp(-0.5, 1.2, over), lz * m, lerp(0.45, 0.8, over), 0.99);
       qrot(v0, 0, b.g, h * 4, m, 0, 0);
       qbetween(q0, 0, v0[0], v0[1], v0[2], dx - lx * m * 0.7, this.role === 'ankle' ? -0.1 : 0, dz - lz * m * 0.7);
       qlog(v0, 0, q0, 0);

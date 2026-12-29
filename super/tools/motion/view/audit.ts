@@ -43,12 +43,26 @@ const add = (t: Table, k: string, v: number) => { (t[k] ??= []).push(v); };
 
 export interface Worst { value: number; where: string }
 
+/** Metres from the bone between two joints to the line from another man's hips to his neck. */
+function clear(w: Float32Array, a: number, b: number, o: Float32Array): number {
+  const h = at.hips * 3, n = at.neck * 3, ux = o[n] - o[h], uy = o[n + 1] - o[h + 1], uz = o[n + 2] - o[h + 2], uu = ux * ux + uy * uy + uz * uz || 1;
+  let least = Infinity;
+  for (let k = 0; k <= 4; k++) {
+    const x = w[a * 3] + (w[b * 3] - w[a * 3]) * k / 4 - o[h], y = w[a * 3 + 1] + (w[b * 3 + 1] - w[a * 3 + 1]) * k / 4 - o[h + 1], z = w[a * 3 + 2] + (w[b * 3 + 2] - w[a * 3 + 2]) * k / 4 - o[h + 2];
+    const t = Math.max(0, Math.min(1, (x * ux + y * uy + z * uz) / uu));
+    least = Math.min(least, Math.hypot(x - ux * t, y - uy * t, z - uz * t));
+  }
+  return least;
+}
+
 /** What a spectator could fault in raids played by the real simulation on the real bodies. */
 export class Audit {
   readonly skate: Table = {};
   readonly spin: Table = {};
   readonly pile: Table = {};
   readonly self: Table = {};
+  /** Metres from a holder's forearm to the middle of the trunk of the floored man he lies on, by his grip. */
+  readonly pierced: Table = {};
   /** Degrees from a joint to the nearest way the capture ever turned it. */
   readonly bent: Table = {};
   /** Degrees the head bends forward, back and to a side on the chest, by act. */
@@ -221,6 +235,8 @@ export class Audit {
         add(this.past, held[0].act, far); this.note('past', far, `${label}@${tick} ${held[0].act} ${raid.low.toFixed(2)}`);
       }
       if (held.length) for (const [k, h] of holders.entries()) {
+        const lies = troupe.actors[h.id].role;
+        if (raid.low > 0.6 && (lies === 'waist' || lies === 'high')) for (const [a, b] of [['foreArmL', 'handL'], ['foreArmR', 'handR']] as const) add(this.pierced, lies, clear(world[h.id], at[a], at[b], world[held[0].id]));
         const d = overlap(meat[h.id], meat[held[0].id]), name = `${holders.length} on 1`;
         add(this.pile, `raider, ${name}`, d); this.note('pile', d, `${label}@${tick} ${h.id}>${held[0].id} ${h.tackle} of ${holders.length}`);
         for (const g of holders.slice(k + 1)) { const e = overlap(meat[h.id], meat[g.id]); add(this.pile, `holders, ${name}`, e); this.note('between', e, `${label}@${tick} ${h.id}:${h.tackle} ${g.id}:${g.tackle} of ${holders.length}`); }

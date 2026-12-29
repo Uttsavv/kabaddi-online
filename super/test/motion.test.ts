@@ -182,6 +182,15 @@ test('real raids: a pile is bodies round a body', () => {
   for (const [who, list] of Object.entries(real.pile)) if (list.length > 200) under(who, list, 0.95, 0.155);
 });
 
+/** Share of the time that a forearm may be deep in a floored man's trunk. */
+const PIERCED = 0.2;
+test('real raids: arms lie on a floored man and not through him', () => {
+  for (const [grip, list] of Object.entries(real.pierced)) {
+    const through = list.filter((d) => d < 0.07).length / list.length;
+    assert.ok(list.length > 300 && through <= PIERCED, `${grip}: ${(through * 100).toFixed(1)}% of ${list.length} forearms, at most ${PIERCED * 100}%`);
+  }
+});
+
 test('real raids: heads stay on necks and beaten men stand on their legs', () => {
   for (const [name, most] of Object.entries({ 'watch side': 8, 'watch forward': 17, 'dejected side': 10, 'dejected forward': 36, 'celebrate side': 13, 'celebrate back': 28, 'move side': 12, 'move back': 32, 'ready back': 32, 'others side': 24 })) under(name, real.neck[name], 0.99, most);
   under('beaten knee', real.stance['dejected knee'], 0.75, 60);
