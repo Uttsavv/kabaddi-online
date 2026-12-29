@@ -201,7 +201,7 @@ export class Floor {
     this.home = damp(this.home, live && earned ? 1 : 0, live ? 5 : 16, dt);
     if (this.home > 0.02) {
       this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * 0.5, team.main, 1.5);
-      if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.26, 2.2, this.home * 0.7 * loud, team.hot, 1.2);
+      if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.26, 2.2, this.home * 0.7 * loud * (1 - 0.85 * this.lock), team.hot, 1.2);
     }
   }
 

@@ -120,10 +120,10 @@ export class Particles {
           else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
           else if (vAge.y > 6.5) {
             float x = vAt.x, up = vAt.y + 0.75, side = 1.0 - x * x;
-            float top = side * (0.75 + 0.3 * abs(sin(x * 4.0 + vSeed * 20.0)) + 0.22 * abs(sin(x * 7.0 + vSeed * 51.0))) * (1.0 - 0.35 * k);
-            float soft = fwidth(vAt.y) * 2.0 + 0.03;
+            float top = side * (0.95 + 0.16 * sin(x * 3.0 + vSeed * 20.0) + 0.07 * sin(x * 6.0 + vSeed * 51.0)) * (1.0 - 0.35 * k);
+            float soft = fwidth(vAt.y) * 2.0 + 0.22;
             a = smoothstep(-soft, soft, top - up) * smoothstep(0.0, 0.25, up) * (1.0 - k) * smoothstep(k * 1.1 - 0.25, k * 1.1, side * 0.9 + 0.3 * abs(sin(x * 9.0 + vSeed * 33.0)));
-            t.b = 0.1 + 0.6 * smoothstep(0.35, 0.05, top - up);
+            t.b = 0.1 + 0.25 * smoothstep(0.6, 0.0, top - up);
           } else if (vAge.y > 5.5) {
             float open = 1.0 - smoothstep(0.0, 0.16, k), half_ = vAt.x < 0.0 ? -1.0 : 1.0;
             vec2 q = vec2(vAt.x - half_ * open * 0.34, vAt.y) / (0.72 + 0.1 * k);

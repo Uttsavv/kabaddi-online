@@ -35,7 +35,7 @@ const K = {
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.2, heat: 1 }),
   jaws: look({ grow: 1.05, bright: 1.5, add: 0, heat: 1, fade: FADE.jaws, real: 1, behind: -0.9 }),
   puff: look({ grow: 1.7, stretch: 2.1, add: 0, bright: 0.95, fade: FADE.puff, drag: 7, behind: 0.4, opacity: 0.6 }),
-  star: look({ grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -0.9 }),
+  star: look({ grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   dustA: look({ cell: CELL.dustA, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   dustB: look({ cell: CELL.dustB, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
@@ -194,6 +194,14 @@ export class Effects {
     }
   }
 
+  /** Two hands shut on nothing: a few strokes fly on from between them the way he dived. */
+  private snap(c: Ramp, w: Float32Array, dx: number, dz: number): void {
+    const l = TIP.handL, r = TIP.handR;
+    EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
+    const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
+    this.strokes(c, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 3, 0.27, way, 1.7, 0.26);
+  }
+
   /** Droplets thrown along the blow, starting at the contact. */
   private spray(k: Readonly<Look>, c: THREE.Color, x: number, y: number, z: number, dx: number, dz: number, n: number, speed: number, size: number, life: number): void {
     for (let i = 0; i < n; i++) {
@@ -258,7 +266,7 @@ export class Effects {
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
     this.dust(x, z, 12, 3, 0.36);
     const hips = poses[raid.players.findIndex((q) => q.raider)]?.world, h = JOINT.hips;
-    if (raid.players.filter((q) => q.act === 'hold').length > 1) this.strokes(c, x, y, z, 3, 0.24, this.r(-0.6, 0.6), 1.5, 0.16);
+    if (raid.players.filter((q) => q.act === 'hold').length > 1) this.bite(c, x, y, z, 0.38);
     else if (hips) this.p.emit(K.jaws, c.main, (x + hips[h]!) / 2, (y + hips[h + 1]!) / 2, (z + hips[h + 2]!) / 2, 0.62, 0.3, 0, 0, 0, this.r(-0.3, 0.3));
     this.struckAt = this.shared.time.value;
     this.ring(x, z, c.main, 0.4, 3, 0.24, 1);
@@ -294,7 +302,7 @@ export class Effects {
     if (!r || r.act !== 'struggle' || was <= 0 || this.reaching) return;
     const near = Math.abs(raid.struggle - 0.5) * 2, shoved = Math.abs(gained) >= SHOVED, c = ramp((shoved ? gained > 0 : raid.struggle > 0.5) ? r.side : (1 - r.side) as Side), w = poses[raid.players.indexOf(r)]?.world, now = this.shared.time.value;
     if (now > this.struckAt + CLEARS && (shoved || now > this.strainAt)) {
-      this.strainAt = now + 0.24 - 0.08 * near;
+      this.strainAt = now + 0.1;
       let grip: ReturnType<Effects['held']> = null;
       for (let i = 0; i < raid.players.length; i++) {
         const on = raid.players[i]!.act === 'hold' ? this.held(poses[i]?.world, w) : null;
@@ -302,13 +310,19 @@ export class Effects {
       }
       if (grip) { this.gripped = grip; this.grippedAt = now; }
       const mine = c === ramp(r.side), j = JOINT.chest;
-      if (grip && w) this.strokes(c, mine ? w[j]! : grip[0], mine ? w[j + 1]! : grip[1], mine ? w[j + 2]! : grip[2], shoved ? 5 : 3, (shoved ? 0.24 : 0.15) + 0.1 * near, mine ? this.r(-0.3, 0.3) : this.r(0, 6.283), mine ? 2.6 : 1.4, shoved ? 0.2 : 0.14);
+      if (shoved && mine && w) this.strokes(c, w[j]!, w[j + 1]!, w[j + 2]!, 5, 0.22 + 0.2 * near, this.r(-0.3, 0.3), 2.6, 0.22);
+      else if (shoved && grip) this.bite(c, grip[0], grip[1], grip[2], 0.32 + 0.3 * near);
     }
     if (!shoved) return;
     this.ring(r.x, r.z, c.main, 0.5, 3 + near, 0.26, 1);
     this.dust(r.x, r.z, 3 + Math.round(3 * near), 2.6 + 1.5 * near, 0.24, 0, 0, 0.16);
     this.wave(r.x, r.z, c.main, 0.4 + 0.5 * near);
     this.excite = Math.min(1.1, this.excite + 0.08);
+  }
+
+  /** Hands shut: two blades close on the spot. */
+  private bite(c: Ramp, x: number, y: number, z: number, size: number): void {
+    this.p.emit(K.jaws, c.main, x, y, z, size, 0.24, 0, 0, 0, this.r(-0.5, 0.5));
   }
 
   private pinned: { mark: number; on: number; joint: number; left: number } | null = null;
@@ -353,7 +367,7 @@ export class Effects {
       case 'bite':
         {
           const fooled = poses[P.findIndex((q) => q.id === e.target)]?.world;
-          if (fooled) this.strokes(PHANTOM, fooled[JOINT.head]!, fooled[JOINT.head + 1]! + 0.1, fooled[JOINT.head + 2]!, 3, 0.27, 0, 1.5, 0.3);
+          if (fooled) this.strokes(PHANTOM, fooled[JOINT.head]!, fooled[JOINT.head + 1]! - 0.3, fooled[JOINT.head + 2]!, 1, 0.34, 0.2, 0, 0.34);
         }
         break;
       case 'strike':
@@ -423,6 +437,7 @@ export class Effects {
         for (const [i, q] of P.entries()) if (q.raider && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
           this.light(ramp(q.side).hot, 0.45, q.x, 0.9, q.z);
           this.ghosts.spawn(i, ramp(q.side), 0.26, 0.7, true);
+          if (world && q.act !== 'struggle') this.snap(c, world, ax, az);
         }
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
         break;
@@ -498,14 +513,15 @@ export class Effects {
           this.rip = Math.max(this.rip, 0.6);
         }
         this.gripped = null;
-        if (won) this.lineRipple(0, P.find((q) => q.raider)?.z ?? 0, ramp(e.side).main, ramp(e.side).hot, 5);
+        if (won) for (let i = 0; i < clamp(e.points, 1, 4); i++) this.lineRipple(0, (P.find((q) => q.raider)?.z ?? 0) + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.7, ramp(e.side).main, ramp(e.side).hot, 5);
         if (e.points > 0 || e.superTackle) {
           const team = ramp(e.side);
           let cx = 0, cz = 0;
           for (const q of P) if (q.raider) { cx = q.x; cz = q.z; }
           this.wave(cx, cz, team.main, 1.6);
           this.rain = RAINS;
-          for (let i = 0; i < 110; i++) {
+          if (e.points > 2) this.blast(cx, cz, team.main, 0.8, 6, 0.5);
+          for (let i = 0; i < 70 + 40 * Math.min(4, e.points); i++) {
             const s = i % 2 ? 1 : -1, tint = i % 5 === 0 ? WHITE : i % 3 ? team.main : team.hot;
             this.paper.throw(tint, cx + s * this.r(1.6, 2.2), this.r(0.4, 0.9), cz + s * this.r(-1.2, 1.2), -s * this.r(0.5, 6), this.r(5, 11), this.r(-3, 3), this.r(2.4, 3.4), this.r(0, 0.12));
           }
