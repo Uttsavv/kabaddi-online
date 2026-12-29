@@ -28,6 +28,8 @@ const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = {
 const FLAT_DIVE = '90_16';
 /** The lean from which a missed tackle ends on the chest; short of it he stumbles on. */
 const DIVES = 1.05;
+/** Seconds from which a miss has put him on the mat. */
+const SPRAWLS = 1;
 /** Hips of a man lying on his front. */
 const LAID = 0.13;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
@@ -615,7 +617,7 @@ export class Actor {
         break;
       }
       case 'whiff': {
-        const last = this.clip, styles = this.tilt() > DIVES ? ['flat'] : MISS[p.tackle];
+        const last = this.clip, styles = this.tilt() > DIVES || p.actSpan > SPRAWLS ? ['flat'] : MISS[p.tackle];
         const c = this.pick('whiff', (k) => (!styles.includes(k.style) ? 50 : k.take === last.take ? -3 : 0));
         this.heading(p, 0);
         this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.09);
