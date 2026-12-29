@@ -80,14 +80,14 @@ export class Shades {
             float rad = mix(r.x, r.y, h);
             body = min(body, length(v) - rad);
             v.y *= v.y > 0.0 ? 0.42 : 1.4;
-            d = min(d, length(v) - rad * 0.8);
+            d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : 0.12 * low));
           }
           vec3 deep = vDeep.rgb, mainc = vMain.rgb;
           float st = texture2D(tNoise, vec2(q.x * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - uTime * 1.35)).r;
           float st2 = texture2D(tNoise, vec2(q.x * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - uTime * 2.3)).r;
           float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38);
           float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, uTime * 0.3)).g;
-          float w = 0.05 + 0.33 * tongue * (0.5 + 0.5 * power) * mix(1.0, 0.35 + 1.15 * smoothstep(0.25, 0.75, high), low);
+          float w = 0.05 + 0.33 * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.6 + 0.75 * smoothstep(0.25, 0.75, high), low);
           float f = 1.0 - d / w;
           if (f < 0.0) discard;
           float lick = smoothstep(0.02, 0.26, f - (1.0 - tongue) * 0.30);
@@ -99,7 +99,7 @@ export class Shades {
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(uTime * 14.0) * 0.37, uTime * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
-          float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + 0.34, p.y + 0.10 * n1);
+          float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.10 * n1);
           c *= power * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
           c *= 1.0 + 0.8 * step(mainc.b, mainc.r);

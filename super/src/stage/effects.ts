@@ -23,6 +23,8 @@ const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
 /** How long the picture of a beaten man holds. */
 const STILL = 5 * FRAME;
+/** How long the bodies stand in their own light on a dark hall before the ink lets go. */
+const GLIMPSE = 2 * FRAME;
 /** Seconds the world stays violet after a clean dodge at most. */
 const VIOLET = 0.4;
 /** From the head joint to just outside each eye, in the head's own axes. */
@@ -31,9 +33,9 @@ const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).m
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
 const K = {
-  ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.4 }),
+  ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ grow: 1.7, stretch: 2.1, add: 0, bright: 0.95, fade: FADE.puff, drag: 7, behind: 0.4, opacity: 0.6 }),
+  puff: look({ cell: CELL.dustA, grow: 2.4, stretch: 2.1, add: 0, bright: 1.5, fade: FADE.puff, drag: 7, behind: 0.4, opacity: 0.8 }),
   star: look({ grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
@@ -187,7 +189,7 @@ export class Effects {
     const from = this.r(0, 6.283);
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
-      const o = this.p.emit(K.puff, DUST, x + c * 0.45, r * 0.35, z + s * 0.45, r * 0.55, this.r(0.28, 0.42), c * v + dx, 0, s * v + dz);
+      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.6, this.r(0.28, 0.42), c * v + dx, 0, s * v + dz);
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }
@@ -212,13 +214,11 @@ export class Effects {
     this.strokes({ ...c, main: WHITE }, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 4, 0.22, way, 1.1, 0.2, 0.5);
   }
 
-  /** A swipe through empty air: a sheaf of strokes flies on past the hand, and the wind of it. */
+  /** A swipe through empty air: the wind of it flies on past the hand. */
   private whoosh(p: PlayerView, w: Float32Array, c: Ramp): void {
     const j = TIP[p.limb], h = JOINT.chest, dx = w[j]! - w[h]!, dz = w[j + 2]! - w[h + 2]!, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l;
-    EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
-    this.strokes({ ...c, main: WHITE }, w[j]!, w[j + 1]!, w[j + 2]!, 3, 0.3, Math.atan2(x * EYE.x + z * EYE.z, x * LIFT.x + z * LIFT.z), 1.3, 0.26, 0.5);
     for (let i = 0; i < 12; i++) { const s = this.r(-0.3, 0.3), v = this.r(5, 9); this.p.emit(K.dash, i % 3 ? WHITE : c.hot, w[j]! - z * s, w[j + 1]! + this.r(-0.25, 0.25), w[j + 2]! + x * s, 0.03, this.r(0.14, 0.26), x * v, 0, z * v, 0, 0, 2.6); }
-    this.dust(p.x, p.z, 6, 1.8, 0.3, x * 2, z * 2, 0.24);
+    this.puffs(p.x, p.z, 3, 0.8, 0.18, 0, x * 2, z * 2);
   }
 
   /** Droplets thrown along the blow, starting at the contact. */
@@ -383,7 +383,7 @@ export class Effects {
     const l = Math.hypot(actor?.dirX ?? 1, actor?.dirZ ?? 0) || 1, ax = (actor?.dirX ?? 1) / l, az = (actor?.dirZ ?? 0) / l;
     switch (e.kind) {
       case 'feint':
-        this.dust(e.x, e.z, 5, 1.2, 0.26);
+        this.puffs(e.x, e.z, 5, 1.6, 0.22);
         if (actor?.raider) this.ghosts.spawn(at, c, 0.44, 1, true);
         break;
       case 'bite':
@@ -391,8 +391,12 @@ export class Effects {
           const fooled = poses[P.findIndex((q) => q.id === e.target)]?.world;
           if (fooled) {
             const k = ramp((1 - (actor?.side ?? 0)) as Side);
-            this.strokes({ ...k, main: WHITE }, fooled[JOINT.head]!, fooled[JOINT.head + 1]!, fooled[JOINT.head + 2]!, 3, 0.3, this.r() < 0.5 ? 1 : -1, 0.9, 0.22);
-            this.puffs(fooled[JOINT.footL]!, fooled[JOINT.footL + 2]!, 3, 1.6, 0.16);
+            for (const f of FEET) {
+              const x = fooled[JOINT[f]]!, z = fooled[JOINT[f] + 2]!;
+              this.puffs(x, z, 3, 1.2, 0.18, 0, ax * 1.8, az * 1.8);
+              for (let i = 0; i < 6; i++) { const v = this.r(3, 7); p.emit(K.dash, i % 2 ? WHITE : k.hot, x, 0.03 + 0.03 * i, z, 0.04, this.r(0.16, 0.26), ax * v - az * this.r(-1, 1), this.r(0.2, 1), az * v + ax * this.r(-1, 1), 0, 0, 1.8); }
+            }
+            this.light(k.hot, 0.35, fooled[JOINT.chest]!, 1, fooled[JOINT.chest + 2]!);
           }
         }
         break;
@@ -460,7 +464,7 @@ export class Effects {
         break;
       }
       case 'tackleMiss':
-        this.dust(e.x, e.z, 11, 1.8, 0.32, ax * 3, az * 3, 0.24);
+        this.puffs(e.x, e.z, 7, 1.8, 0.28, 0, ax * 3, az * 3);
         if (actor) this.tracks[at & 15]!.slides = true;
         this.rip = Math.max(this.rip, 0.35);
         for (const [i, q] of P.entries()) if (q.raider && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
@@ -529,7 +533,6 @@ export class Effects {
           this.inkSpan = 7 * FRAME;
           this.haze = 0;
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
-          this.ring(q.x, q.z, ramp(e.side).hot, 0.6, 7, 0.55, 1.1, 0.2);
           for (let i = 0; i < 46; i++) {
             const a = this.r(0, 6.283), d = this.r(0.6, 2.4);
             this.p.emit(K.ember, i % 3 ? ramp(e.side).main : ramp(e.side).hot, q.x + Math.cos(a) * d, this.r(0.02, 0.5), q.z + Math.sin(a) * d, this.r(0.014, 0.03), this.r(0.8, 1.7), Math.cos(a) * 0.4, this.r(0.5, 1.7), Math.sin(a) * 0.4, this.r(0, 6), this.r(-4, 4));
@@ -647,7 +650,7 @@ export class Effects {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR, x = -turnX / turn, z = -turnZ / turn;
       if (w[f + 1]! < 0.13) {
         t.scuffAt = now + 0.35;
-        if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 5, 0.9, 0.24, 0, x * 2.6, z * 2.6); else this.dust(w[f]!, w[f + 2]!, 4, 1.1, 0.3, x * 1.6, z * 1.6, 0.42);
+        if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 5, 0.9, 0.24, 0, x * 2.6, z * 2.6); else this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 3, 0.7, 0.17, 0, x * 2, z * 2);
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
     }
@@ -673,7 +676,7 @@ export class Effects {
     }
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);
     this.dust(x, z, 9, 3.4 * k, 0.3, ux * speed * 0.6, uz * speed * 0.6, 0.2 * k);
-    this.puffs(x, z, 7, 5 * k, 0.24 * k + 0.06, 0, ux * speed * 0.5, uz * speed * 0.5);
+    this.puffs(x, z, 9, 5 * k, 0.32 * k + 0.08, 0, ux * speed * 0.5, uz * speed * 0.5);
     this.spray(K.sweat, SWEAT, x, 0.2, z, ux, uz, 6, 3.5 * k, 0.02, 0.3);
   }
 
@@ -725,7 +728,7 @@ export class Effects {
     this.paper.flush();
     this.shower(raid, dt);
     const t = this.inkT;
-    this.ink = t >= this.inkSpan ? 0 : this.inkStill ? 2 : t < 1.5 * FRAME ? 1 : t < 2.5 * FRAME ? 2 : 3;
+    this.ink = t >= this.inkSpan ? 0 : this.inkStill ? 2 : t < 1.5 * FRAME ? 1 : t < Math.max(2.5 * FRAME, this.inkSpan - GLIMPSE) ? 2 : 3;
     s.impact.value = this.ink ? 1 : 0;
 
     this.phantomFor += dt;

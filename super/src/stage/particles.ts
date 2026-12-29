@@ -118,11 +118,14 @@ export class Particles {
           if (vAge.y < 0.5) { float th = k * k * 1.12 - 0.06; a *= smoothstep(th - 0.05, th + 0.09, t.g) * (1.0 - pow(k, 6.0)); }
           else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
           else if (vAge.y > 5.5) {
-            float x = vAt.x, up = vAt.y + 0.75, side = 1.0 - x * x;
-            float top = side * (0.95 + 0.16 * sin(x * 3.0 + vSeed * 20.0) + 0.07 * sin(x * 6.0 + vSeed * 51.0)) * (1.0 - 0.35 * k);
-            float soft = fwidth(vAt.y) * 2.0 + 0.22;
-            a = smoothstep(-soft, soft, top - up) * smoothstep(0.0, 0.25, up) * (1.0 - k) * smoothstep(k * 1.1 - 0.25, k * 1.1, side * 0.9 + 0.3 * abs(sin(x * 9.0 + vSeed * 33.0)));
-            t.b = 0.1 + 0.25 * smoothstep(0.6, 0.0, top - up);
+            vec2 q = vec2(vAt.x * 2.1, vAt.y + 0.8); float lit = 0.0, rough = texture2D(tFx, vUv).g, soft = fwidth(q.y) + 0.24 + 0.2 * k; a = 0.0;
+            for (float i = -2.0; i < 2.5; i++) {
+              float r = (0.62 - 0.13 * abs(i) + 0.22 * jag(i + 9.0)) * (1.0 - k * k * (0.5 + 0.5 * jag(i + 21.0)));
+              vec2 v = q - vec2(i * 0.62 + 0.2 * (jag(i + 3.0) - 0.5), r * 0.75 + 0.25 * k * jag(i + 15.0));
+              float on = smoothstep(soft, -soft, length(v) - r + 0.45 * (0.5 - rough));
+              lit = mix(lit, smoothstep(-0.5, 0.9, dot(v, vec2(-0.35, 0.94)) / max(r, 0.05)), on); a = max(a, on);
+            }
+            a *= smoothstep(0.0, 0.4, q.y) * (1.0 - k) * smoothstep(k * 0.9 - 0.25, k * 0.9 + 0.15, rough + 0.2); t.b = 0.02 + 0.36 * lit * (0.6 + 0.6 * rough);
           } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, wide = 0.9 * pow(along, 0.8) * sqrt(max(0.0, 1.0 - along)) * 1.6 * (1.0 - k * k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
@@ -134,10 +137,12 @@ export class Particles {
             a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
             t.b = smoothstep(edge * 0.86, edge * 0.55, r);
           } else if (vAge.y > 2.5) {
-            float way = atan(vAt.y, vAt.x), wide = (0.065 + 0.045 * vAge.z) * (1.0 - k) * smoothstep(-0.35, 0.75, sin(way * 2.0) * 0.6 + sin(way * 5.0 + 1.7) * 0.5 + vAge.z * (1.0 - k) * 2.0);
+            float way = atan(vAt.y, vAt.x), wide = mix(0.065, 0.045, vAge.z) * (1.0 - k) * smoothstep(-0.35, 0.75, sin(way * 2.0) * 0.6 + sin(way * 5.0 + 1.7) * 0.5 + vAge.z * (1.0 - k) * 2.0);
             float off = abs(length(vAt) - mix(0.92, 0.78, vAge.z)) - wide, soft = fwidth(length(vAt)) + 1e-4;
             a = wide < 0.004 ? 0.0 : smoothstep(soft, -soft, off); t.b = 0.0;
-            a *= mix(1.0, step(k * 1.15, jag(floor(length(vAt) * 26.0)) + 0.25 * sin(way * 3.0 + jag(floor(length(vAt) * 26.0) + 7.0) * 6.28) + 0.3), vAge.z);
+            float inner = clamp((0.78 + wide - length(vAt)) / max(1e-4, 2.0 * wide), 0.0, 1.0);
+            t.b = vAge.z * smoothstep(0.35, 0.0, inner);
+            a *= mix(1.0, smoothstep(0.0, 0.2, 1.25 - k - inner * (0.7 + 0.5 * sin(way * 7.0 + vSeed * 40.0) * sin(way * 11.0))), vAge.z);
           }
           else a *= smoothstep(1.02 - k * 9.0, 1.12 - k * 9.0, t.g + 0.05) * (1.0 - smoothstep(0.55, 1.0, k + (1.0 - t.g) * 0.25));
           a *= vAge.w;
