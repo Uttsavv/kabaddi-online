@@ -76,15 +76,16 @@ export class Floor {
           } else if (vKind < 3.5) {
             float along = q.x * 0.5 + 0.5, m = along * vForm.x * 2.0;
             float chev = fract(m * 1.4 - abs(q.y) * 0.8 - uTime * p);
-            v = smoothstep(1.0, 0.86, abs(q.y)) * (0.10 + 0.40 * smoothstep(0.42, 0.5, chev) * smoothstep(1.0, 0.9, chev)) * smoothstep(0.0, 0.25, along) * smoothstep(1.0, 0.97, along)
-              + smoothstep(0.93, 0.965, along) * smoothstep(1.0, 0.985, along) * 0.8;
+            float w = fwidth(m * 1.4) + fwidth(q.y) + 0.02;
+            v = smoothstep(1.0, 0.8, abs(q.y)) * smoothstep(0.38 - w, 0.38, chev) * smoothstep(0.58 + w, 0.58, chev) * step(0.02, chev) * step(chev, 0.98) * smoothstep(0.0, 0.35, along) * smoothstep(1.0, 0.8, along);
           } else if (vKind < 4.5) v = (exp(-q.x * q.x * 9.0) * 0.45 + smoothstep(0.2, 0.05, abs(q.x))) * smoothstep(1.0, 0.8, abs(q.y));
           else if (vKind > 6.5) {
             float r = length(q), w = fwidth(r), turn = fract(atan(q.y, q.x) * 0.15915 + 0.5);
-            v = smoothstep(0.08 + w, 0.08, abs(r - 0.86)) * (turn < p ? 1.0 : 0.2);
+            v = smoothstep(0.032 + w, 0.032, abs(r - 0.86)) * (turn < p ? 1.0 : 0.16) + 0.10 * smoothstep(0.30, 0.0, abs(r - 0.86)) * step(r, 0.86);
           } else if (vKind > 5.5) {
             float r = length(q), w = fwidth(r);
-            v = smoothstep(p + w, p, abs(r - 0.86)) + 0.7 * smoothstep(p * 0.4 + w, p * 0.4, abs(r - 0.6)) + 0.22 * smoothstep(1.0, 0.8, r);
+            float part = abs(fract(atan(q.y, q.x) * 0.63662 + 0.5) - 0.5), cut = fwidth(part) + 0.01;
+            v = smoothstep(p + w, p, abs(r - 0.86)) * smoothstep(0.34 + cut, 0.34, part) + 0.10 * smoothstep(0.9, 0.2, r);
           } else {
             float r = length(q), w = fwidth(r);
             v = smoothstep(p + w, p, abs(r - 0.86)) * (0.6 + 0.4 * step(0.5, fract(atan(q.y, q.x) * 0.9549 + uTime * 0.25)));
@@ -136,6 +137,7 @@ export class Floor {
     if (!r) return;
     const live = raid.phase === 'raid', attack = raid.raidingSide === 0 ? 1 : -1, held = r.act === 'struggle' || r.act === 'pinned';
     const depth = r.x * attack;
+    const loud = 1 - this.arrow * (raid.warning && raid.warning.eta < CLOSING[1] ? 1 : 0);
     const team = ramp(r.side), reach = REACH * (r.awake ? LONG_REACH : 1), time = this.shared.time.value;
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, w = poses[i]?.world, k = i & 15;
@@ -152,28 +154,28 @@ export class Floor {
         const rate = p.actSpan > 0 && winding ? clamp(p.actTime / p.actSpan, 0, 1) : 0, c = ramp(p.side);
         for (let f = 0; f < 2; f++) {
           const j = f ? JOINT.toeR : JOINT.toeL;
-          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.42 + 0.2 * rate, 0.3, rate, coil, winding ? c.hot : c.main, 1.1 + 0.9 * rate);
+          this.mark(KIND.print, w[j]!, w[j + 2]!, Math.atan2(-dz, -dx), 0.34 + 0.16 * rate, 0.24, rate, coil * 0.7 * loud, winding ? c.hot : c.main, 1.1 + 0.9 * rate);
         }
       }
     }
-    this.lock = damp(this.lock, P[target] ? 1 : 0, P[target] ? 20 : 10, dt);
+    this.lock = damp(this.lock, P[target] ? 1 : 0, P[target] ? 20 : 26, dt);
     if (P[target]) {
       this.aimX = P[target].x; this.aimZ = P[target].z;
       this.shut = P[target].set;
     }
     const steered = P[follow];
     if (this.lock > 0.02) {
-      const size = 0.72 + 0.7 * (1 - this.lock) + 0.03 * Math.sin(time * 9), tint = this.shut ? ramp(P[target]?.side ?? 1).main : GOLD, gain = this.shut ? 1 : 2.6;
-      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, this.shut ? 0.05 : 0.13, this.lock, tint, gain, 0.5);
+      const size = 0.72 + (P[target] ? 0.45 * (1 - this.lock) : 0) + 0.02 * Math.sin(time * 9), tint = this.shut ? ramp(P[target]?.side ?? 1).main : GOLD, gain = this.shut ? 1.1 : 1.6;
+      this.mark(KIND.target, this.aimX, this.aimZ, 0, size, size, this.shut ? 0.03 : 0.06, this.lock * loud, tint, gain, 0.2);
       if (steered) {
         const dx = this.aimX - steered.x, dz = this.aimZ - steered.z, d = Math.hypot(dx, dz), long = d - 0.62 - size * 0.86;
-        if (long > 0.08) this.mark(KIND.line, steered.x + (dx / d) * (0.62 + long / 2), steered.z + (dz / d) * (0.62 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.09, long / 2, 0, this.lock * 0.8, tint, gain);
+        if (long > 0.08) this.mark(KIND.line, steered.x + (dx / d) * (0.62 + long / 2), steered.z + (dz / d) * (0.62 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.09, long / 2, 0, this.lock * 0.8 * loud, tint, gain);
       }
     }
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     const own = P[follow], mine = own === r;
     if (mine) this.wind(r, r.x, r.z, attack, this.ring);
-    else this.mark(KIND.ring, r.x, r.z, 0, 0.62, 0.62, 0.09, this.ring * 0.9, team.hot, 1.3);
+    else this.mark(KIND.ring, r.x, r.z, 0, 0.62, 0.62, 0.03, this.ring * 0.9, team.hot, 1.2);
     const under = own?.act === 'hold' ? poses[follow]?.world : undefined;
     if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, under?.[JOINT.hips] ?? own.x, under?.[JOINT.hips + 2] ?? own.z, -attack, 1);
     this.warn(raid, own);
@@ -199,7 +201,7 @@ export class Floor {
     this.home = damp(this.home, live && earned ? 1 : 0, 5, dt);
     if (this.home > 0.02) {
       this.mark(KIND.line, 0, 0, 0, 0.34, COURT.halfWidth, 0, this.home * 0.5, team.main, 1.5);
-      if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.42, 2.2, this.home * 0.85, WHITE, 1.2);
+      if (depth > 0.8) this.mark(KIND.lane, r.x - (attack * depth) / 2 - attack * 0.2, r.z, attack > 0 ? Math.PI : 0, Math.max(0.2, depth / 2 - 0.3), 0.26, 2.2, this.home * 0.7 * loud, team.hot, 1.2);
     }
   }
 
@@ -226,8 +228,8 @@ export class Floor {
     const w = raid.warning, by = w ? raid.players[w.by] : undefined;
     if (!w || !own || !by || w.eta > CLOSING[1]) return;
     const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : OUT, gain = 2;
-    this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.16 : 0.07, 0.55 + 0.45 * near, tint, gain, 0.3);
-    this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.16, 0.5 + 0.5 * near, tint, gain, 0.3);
+    this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.07 : 0.04, 0.55 + 0.45 * near, tint, gain, 0.3);
+    this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.06, 0.5 + 0.5 * near, tint, gain, 0.3);
     const dx = own.x - by.x, dz = own.z - by.z, d = Math.hypot(dx, dz), long = d - 1.1;
     if (long > 0.1) this.mark(KIND.line, by.x + (dx / d) * (0.5 + long / 2), by.z + (dz / d) * (0.5 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.16, long / 2, 0, 0.45 + 0.4 * near, tint, gain);
   }

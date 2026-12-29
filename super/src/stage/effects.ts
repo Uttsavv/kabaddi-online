@@ -16,12 +16,14 @@ export type Ink = 0 | 1 | 2 | 3;
 
 const INK = new THREE.Color(0.012, 0.01, 0.018);
 const WHITE = new THREE.Color(1, 0.97, 0.92);
-const DUST = new THREE.Color(0.30, 0.29, 0.31);
+const DUST = new THREE.Color(0.50, 0.56, 0.70);
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
 /** How long the picture of a beaten man holds. */
 const STILL = 5 * FRAME;
+/** Seconds the world stays violet after a clean dodge at most. */
+const VIOLET = 0.6;
 /** From the head joint to just outside each eye, in the head's own axes. */
 const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 0.075, 0.085)] as const;
 const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
@@ -29,36 +31,27 @@ const EYE = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE
 
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, heat: 0.4, real: 1 }),
-  ringUp: look({ cell: CELL.ring, bright: 1.5, grow: 3.8, real: 1, behind: 0.8 }),
   dustA: look({ cell: CELL.dustA, drag: 3.6, grow: 2.4, add: 0, behind: 0.6 }),
   dustB: look({ cell: CELL.dustB, drag: 3.6, grow: 2.4, add: 0, behind: 0.6 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 2.6, gravity: 7, stretch: 3.4, bright: 5, heat: 0.7 }),
+  dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 5, stretch: 9, bright: 3.4, heat: 0.7, real: 1, behind: 0.5 }),
   sweat: look({ cell: CELL.drops, face: FACE.velocity, drag: 1.4, gravity: 9, stretch: 0.6, bright: 0.85, add: 0.55, heat: 0.8 }),
-  brush: look({ cell: CELL.brush, face: FACE.velocity, drag: 7, grow: 1.35, stretch: 3, bright: 2.2, heat: 0.45, real: 1 }),
-  brushBack: look({ cell: CELL.brush, face: FACE.velocity, drag: 7, grow: 1.35, stretch: 3, bright: 3, heat: 0.45, real: 1, behind: 0.7 }),
-  streak: look({ cell: CELL.brush, face: FACE.ground, bright: 1.8, heat: 0.3 }),
-  streakSoft: look({ cell: CELL.brush, face: FACE.ground, bright: 1.4, heat: 0.3, fade: FADE.soft }),
-  splat: look({ cell: CELL.splat, grow: 1.5, add: 0, opacity: 0.94, real: 1, behind: 0.9 }),
-  star: look({ cell: CELL.star, grow: 1.35, bright: 2.2, heat: 0.4, real: 1, behind: 0.75 }),
-  spark: look({ cell: CELL.star, grow: 1.5, bright: 5, heat: 1, real: 1 }),
   halo: look({ cell: CELL.glow, grow: 1.2, bright: 0.45, fade: FADE.soft, real: 1, behind: 1 }),
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
-  arcUp: look({ cell: CELL.arc, grow: 1.7, bright: 0.7, heat: 0.2, real: 1, behind: 0.6 }),
   mote: look({ cell: CELL.shard, bright: 2.2, real: 1, fade: FADE.soft }),
-  chip: look({ cell: CELL.shard, add: 0, gravity: 9.8, fade: FADE.soft }),
-  grit: look({ cell: CELL.shard, add: 0, fade: FADE.soft, real: 1 }),
   confetti: look({ cell: CELL.shard, add: 0, stretch: 0.5, bright: 2.4, fade: FADE.soft, real: 1 }),
   rise: look({ cell: CELL.needle, face: FACE.velocity, drag: 0.7, stretch: 3.8, bright: 4, heat: 0.7, real: 1 }),
   ripple: look({ cell: CELL.ripple, face: FACE.ground, drag: 1.6, stretch: 4.2, grow: 1.5, heat: 0.7 }),
   jump: look({ cell: CELL.needle, face: FACE.velocity, drag: 1.5, stretch: 4, heat: 0.6 }),
   skid: look({ cell: CELL.skid, face: FACE.ground, add: 0, opacity: 0.55, stretch: 1.9, fade: FADE.soft }),
-  step: look({ cell: CELL.arc, face: FACE.ground, grow: 2.2, bright: 0.4 }),
 } as const;
 
 interface Track {
   id: number;
   act: string;
+  /** He is down on the mat, or not yet. */
+  fell: boolean;
   stepAt: number;
   ghostAt: number;
   skidAt: number;
@@ -67,11 +60,9 @@ interface Track {
 }
 
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
-const HANDS = ['handL', 'handR'] as const, FEET = ['footL', 'footR'] as const;
+const FEET = ['footL', 'footR'] as const;
 /** A hand further than this from the touch is not the one that made it. */
 const REACH = 1.2;
-/** Metres a second from which a raider leaves a trail. */
-const SPRINT = 3.6;
 const TIP: Readonly<Record<Limb, number>> = { handL: JOINT.fingers1L, handR: JOINT.fingers1R, footL: JOINT.toeL, footR: JOINT.toeR };
 
 export class Effects {
@@ -93,7 +84,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, crack: 0 }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) {}
 
@@ -149,13 +140,16 @@ export class Effects {
     }
   }
 
-  private crack(x: number, z: number, size: number, life: number, c: THREE.Color, bright: number): void {
-    this.p.emit(K.crack, c, x, 0.018, z, size, life, 0, 0, 0, this.r(0, 6), 0, bright);
+  /** Short blades of light thrown out all round from one point. */
+  private slashes(c: Ramp, x: number, y: number, z: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + this.r(-0.3, 0.3), v = this.r(8, 13);
+      this.p.emit(K.dash, i % 3 ? c.main : c.hot, x, y + this.r(-0.1, 0.3), z, this.r(0.025, 0.045), 0.2, Math.cos(a) * v, this.r(-1, 5), Math.sin(a) * v);
+    }
   }
 
-  private streak(k: Readonly<Look>, x: number, z: number, dx: number, dz: number, long: number, wide: number, c: THREE.Color, life: number, bright: number): void {
-    const o = this.p.emit(k, c, x + dx * long * 0.5, 0.015, z + dz * long * 0.5, wide, life, 0, 0, 0, Math.atan2(dz, dx), 0, bright);
-    this.p.data[o + SLOT.stretch] = long / wide / 2;
+  private crack(x: number, z: number, size: number, life: number, c: THREE.Color, bright: number): void {
+    this.p.emit(K.crack, c, x, 0.018, z, size, life, 0, 0, 0, this.r(0, 6), 0, bright);
   }
 
   /** A few frames of ink, only for the moments that decide a raid. */
@@ -193,7 +187,7 @@ export class Effects {
         this.dust(e.x, e.z, 3, 1.0, 0.2);
         break;
       case 'bite':
-        this.ring(e.x, e.z, PHANTOM.hot, 0.3, 2.4, 0.4, 1.4);
+        this.ring(e.x, e.z, PHANTOM.main, 0.3, 2.4, 0.35, 0.5);
         break;
       case 'strike':
         this.dust(e.x, e.z, 3 + Math.round(4 * e.power), 1.6, 0.22, -ax * 1.4, -az * 1.4);
@@ -203,10 +197,9 @@ export class Effects {
         const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, foot = e.limb.startsWith('foot');
         const j = TIP[e.limb], reached = world && Math.hypot(world[j]! - e.x, world[j + 2]! - e.z) < REACH;
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
-        p.emit(K.star, c.main, x, y, z, 0.6 * k, 0.2, 0, 0, 0, this.r(0, 6), 0.6, 1.7);
-        p.emit(K.spark, WHITE, x, y, z, 0.11 + 0.08 * k, 0.12, 0, 0, 0, this.r(0, 6));
-        for (let i = -1; i < 2; i++) p.emit(K.brushBack, i ? c.main : c.hot, x + dx * 0.25, y + i * 0.2, z + dz * 0.25, 0.17 * k * this.r(0.8, 1.3), 0.4, dx * 5, i * 1.6 + 0.5, dz * 5);
-        this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.05, 0.45);
+        for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
+        p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
+        this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.11, 0.65);
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.light(c.hot, 0.35 * k, x, y, z);
@@ -221,8 +214,7 @@ export class Effects {
         this.phantomFor = 0;
         this.ghosts.spawn(at, PHANTOM, 1.0, 1, true);
         this.ring(e.x, e.z, PHANTOM.main, 0.35, 5, 0.6, 0.35);
-        p.emit(K.arcUp, PHANTOM.main, e.x, 1.4, e.z, 0.5, 0.42, 0, 0, 0, this.r(0, 6), 4);
-        this.shock(e.x, 1, e.z, 0.7, 1.1, 1.1);
+        this.shock(e.x, 1, e.z, 0.5, 1.1, 0.4);
         this.wave(e.x, e.z, PHANTOM.main, 0.5);
         this.flash = Math.max(this.flash, 0.25);
         for (let i = 0; i < 14; i++) p.emit(K.mote, PHANTOM.hot, e.x + this.r(-0.8, 0.8), this.r(0.2, 1.8), e.z + this.r(-0.8, 0.8), this.r(0.015, 0.04), 1.3, this.r(-0.3, 0.3), this.r(0.1, 0.5), this.r(-0.3, 0.3), 0, this.r(-2, 2));
@@ -230,11 +222,9 @@ export class Effects {
         break;
       case 'dodge':
         if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.32, actor.raider ? 0.8 : 0.4);
-        if (actor?.raider) this.streak(K.streak, e.x, e.z, ax, az, 2.4, 0.26, c.main, 0.45, 1);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         break;
       case 'leapOver':
-        this.ring(e.x, e.z, c.main, 0.35, 3.4, 0.4, 1.8);
         this.dust(e.x, e.z, 7, 2.2, 0.28);
         break;
       case 'bonus':
@@ -246,7 +236,6 @@ export class Effects {
         this.punch(c.main, w?.[JOINT.chest] ?? e.x, w?.[JOINT.chest + 1] ?? 0.6, w?.[JOINT.chest + 2] ?? e.z);
         this.inkSpan = STILL;
         this.inkStill = true;
-        this.ring(e.x, e.z, WHITE, 0.35, 3.6, 0.5, 1.2, STILL);
         this.dust(e.x, e.z, 10, 2.6, 0.36);
         this.excite = Math.min(1.1, this.excite + 0.4);
         break;
@@ -256,24 +245,19 @@ export class Effects {
         this.lineRipple(over ? Math.sign(e.x) * COURT.halfLength : e.x, e.z, c.hot, c.hot, 2.4);
         break;
       }
-      case 'telegraph': {
-        const t = P.find((q) => q.id === e.target);
-        if (!t || !actor) break;
-        const dx = t.x - e.x, dz = t.z - e.z, d = Math.hypot(dx, dz) || 1;
-        this.streak(K.streakSoft, e.x, e.z, dx / d, dz / d, Math.min(d, 2.6), 0.22, c.main, 0.42, 1.4);
-        break;
-      }
       case 'tackleMiss':
         this.dust(e.x, e.z, 6, 1.6, 0.3, ax * 2, az * 2);
-        p.emit(K.brush, WHITE, e.x, 0.5, e.z, 0.12, 0.3, ax * 5, 0.1, az * 5, 0, 0, 0.6);
         break;
       case 'grab': {
         const { x, y, z } = e;
         this.spray(K.sweat, SWEAT, x, y, z, ax, az, 6, 3.5, 0.1, 0.5);
         this.dust(x, z, 12, 2.6, 0.36);
+        this.slashes(c, x, y, z, 9);
+        p.emit(K.halo, c.main, x, y, z, 0.5, 0.16, 0, 0, 0, 0, 0, 1.4);
+        this.light(c.hot, 0.5, x, y, z);
+        this.rip = Math.max(this.rip, 0.4);
         this.shock(x, y, z, 0.3, 0.4, 0.4);
         this.wave(x, z, c.main, 1);
-        p.emit(K.star, WHITE, x, y, z, 0.4, 0.14, 0, 0, 0, this.r(0, 6), 0, 2);
         this.excite = Math.min(1.1, this.excite + 0.25);
         break;
       }
@@ -281,13 +265,8 @@ export class Effects {
       case 'breakFree': {
         const { x, z } = e;
         this.punch(c.main, x, 0.9, z);
-        for (let i = 0; i < 3; i++) this.ring(x, z, i === 1 ? c.hot : c.main, 0.4, 4 + i * 1.4, 0.4 + i * 0.1, 1.0 - i * 0.25, i * 0.05);
-        p.emit(K.star, c.main, x, 0.9, z, 0.7, 0.2, 0, 0, 0, this.r(0, 6), 0, 2.2);
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * 6.283 + this.r(-0.2, 0.2), dx = Math.cos(a), dz = Math.sin(a);
-          p.emit(K.brushBack, i % 3 ? c.main : c.hot, x + dx * 0.5, this.r(0.4, 1.4), z + dz * 0.5, this.r(0.12, 0.2), 0.42, dx * 6, 0.12, dz * 6, 0, 0, 1.6);
-        }
-        this.shock(x, 0.9, z, 0.55, 1, 1.1);
+        this.slashes(c, x, 0.9, z, 12);
+        this.shock(x, 0.9, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
         for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.1, 0.6);
         this.dust(x, z, 13, 5, 0.42);
@@ -301,7 +280,6 @@ export class Effects {
         const f = clamp(e.force, 0, 1);
         this.dust(e.x, e.z, 3 + Math.round(6 * f), 1.2 + 2.4 * f, 0.24 + 0.14 * f);
         if (f > 0.35) {
-          this.ring(e.x, e.z, WHITE, 0.3, 3 + 2 * f, 0.38, 0.8 * f);
           p.emit(K.scar, INK, e.x, 0.016, e.z, 0.5 + 0.7 * f, 1.6, 0, 0, 0, this.r(0, 6));
         }
         break;
@@ -316,7 +294,7 @@ export class Effects {
           p.emit(K.rise, c.hot, x + Math.cos(a) * d, 0.05, z + Math.sin(a) * d, this.r(0.04, 0.08), this.r(0.5, 1.1), -Math.sin(a) * 1.4, this.r(2.2, 6), Math.cos(a) * 1.4);
         }
         this.dust(x, z, 11, 4.2, 0.4);
-        this.shock(x, 1, z, 0.7, 1.3, 1.4);
+        this.shock(x, 1, z, 0.6, 1.3, 0.7);
         this.wave(x, z, c.hot, 1.6);
         this.light(c.hot, 0.8, x, 0.6, z);
         this.flash = 0.8;
@@ -328,12 +306,14 @@ export class Effects {
         const won = e.result === 'escape';
         this.excite = won ? 1.2 : 1;
         this.phantomOn = false;
-        if (e.superTackle) {
-          for (const q of P) if (q.raider) this.punch(ramp((1 - q.side) as Side).main, q.x, 0.9, q.z);
-          this.rip = 0.8;
+        if (e.result === 'caught') for (const q of P) if (q.raider) {
+          this.punch(ramp(e.side).main, q.x, 0.6, q.z);
+          this.dust(q.x, q.z, 14, 4, 0.4, 0, 0, 0.4);
         }
+        if (e.superTackle) this.rip = 0.8;
+        if (won) this.lineRipple(0, P.find((q) => q.raider)?.z ?? 0, ramp(e.side).main, ramp(e.side).hot, 5);
         if (e.points > 0 || e.superTackle) {
-          const team = ramp(won ? e.side : ((1 - e.side) as Side));
+          const team = ramp(e.side);
           let cx = 0, cz = 0;
           for (const q of P) if (q.raider) { cx = q.x; cz = q.z; }
           this.wave(cx, cz, team.main, 1.6);
@@ -370,51 +350,52 @@ export class Effects {
       if (this.r() < 0.2) this.dust(p.x + ca * d, p.z + sa * d, 1, 1.4, 0.24, ca, sa, 0.2);
     }
     if (p.act === 'strike') {
-      this.strikeTrail(p, p.limb, w, c, 0.08 + 0.10 * p.charge, now);
-      if (p.charge > 0.4 && now > t.ghostAt) {
-        t.ghostAt = now + 0.05;
-        this.ghosts.spawn(i, c, 0.28, 0.85);
-      }
+      this.strikeTrail(p, p.limb, w, c, 0.045 + 0.04 * p.charge, now, 0.15, 2);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      for (const l of FEET) this.strikeTrail(p, l, w, k, 0.05, now, 0.7, 1.6, 0.22);
+      for (const l of FEET) this.strikeTrail(p, l, w, k, 0.035, now, 0.15, 1.3, 0.22);
       if (now > t.ghostAt) {
         t.ghostAt = now + 0.08;
         this.ghosts.spawn(i, k, 0.3, 0.65);
       }
-    } else if (p.act === 'tackle') {
-      for (const l of HANDS) this.strikeTrail(p, l, w, c, 0.045, now, 0.8, 1.6, 0.16);
-    } else if (p.raider && live && !p.awake && speed > SPRINT) {
-      const k = clamp((speed - SPRINT) / 2, 0.35, 1);
-      for (const l of FEET) this.strikeTrail(p, l, w, c, 0.04, now, 0.6 * k, 1.5 * k, 0.24);
-      if (speed > SPRINT + 1 && now > t.ghostAt) {
-        t.ghostAt = now + 0.12;
-        this.ghosts.spawn(i, c, 0.26, 0.4);
-      }
     } else if (p.act === 'blown') {
       const b = this.ribbons.take(p.id, 'core'), j = JOINT.chest;
-      b.ramp = ramp((1 - p.side) as Side); b.width = 0.15; b.ink = 0.95; b.bright = 1.3; b.span = 0.3; b.life = 1;
+      b.ramp = ramp((1 - p.side) as Side); b.width = 0.08; b.ink = 0.2; b.bright = 1; b.span = 0.3; b.life = 1;
       b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
       if (w[JOINT.hips + 1]! < 0.55 && speed > 1.5 && now > t.skidAt) {
         this.skid(p, t, now, 0.5);
         this.dust(p.x, p.z, 2, 0.8, 0.24, p.vx * 0.3, p.vz * 0.3);
       }
     } else if (p.awake && speed > 2 && raid.zone === 0) {
-      for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.04 : 0.03, now, 0.35, 1.4, 0.26);
+      for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.04 : 0.03, now, 0.15, 1.4, 0.26);
     }
     if (p.awake && speed > 4 && now > t.ghostAt) {
       t.ghostAt = now + 0.1;
       this.ghosts.spawn(i, c, 0.3, 0.6);
     }
 
+    const low = Math.min(w[JOINT.hips + 1]!, w[JOINT.chest + 1]!) < (t.fell ? 0.55 : 0.32);
+    if (low && !t.fell && now > 0.1) this.fall(p, w, speed);
+    t.fell = low;
+    if (low && speed > 1.2 && now > t.skidAt) { this.skid(p, t, now, 0.5); this.dust(p.x, p.z, 2, 0.7, 0.24, p.vx * 0.35, p.vz * 0.35, 0.3); }
+
     if (p.act === 'move' && speed > 3.4 && now > t.stepAt) {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
       if (w[f + 1]! < 0.13) {
         t.stepAt = now + 0.17;
         this.dust(w[f]!, w[f + 2]!, p.raider ? 2 : 1, 0.5, 0.11 + 0.014 * speed, -p.vx * 0.16, -p.vz * 0.16, 0.12);
-        if (p.raider && speed > 5.5) this.p.emit(K.step, WHITE, w[f]!, 0.015, w[f + 2]!, 0.2, 0.3, 0, 0, 0, Math.atan2(-p.vz, -p.vx));
       }
     }
+  }
+
+  /** A body meets the mat: dust runs out low, further the way he slides. */
+  private fall(p: PlayerView, w: Float32Array, speed: number): void {
+    const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);
+    for (let i = 0; i < 12; i++) {
+      const a = this.r(0, 6.283), v = this.r(1.2, 3) * k, o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x, 0.07, z, this.r(0.2, 0.36), this.r(0.5, 0.9), Math.cos(a) * v + ux * speed * 0.6, this.r(0.05, 0.35), Math.sin(a) * v + uz * speed * 0.6, this.r(0, 6.28), this.r(-0.8, 0.8));
+      this.p.data[o + SLOT.opacity] = 0.4 * k;
+    }
+    this.spray(K.sweat, SWEAT, x, 0.2, z, ux, uz, 6, 3.5 * k, 0.09, 0.5);
   }
 
   /** Two thin lines of light that hang where his eyes have been. */
@@ -433,7 +414,7 @@ export class Effects {
   /** The hall comes back all at once. */
   private slam(r: PlayerView): void {
     const c = ramp(r.side);
-    this.shock(r.x, 1.2, r.z, 0.7, 1.3, 1.4);
+    this.shock(r.x, 1.2, r.z, 0.6, 1.3, 0.7);
     this.light(c.hot, 0.8, r.x, 1.2, r.z);
     for (let i = 0; i < 2; i++) this.ring(r.x, r.z, i ? c.hot : c.main, 0.4, 5 + i * 1.6, 0.5 + i * 0.12, 1.2 - i * 0.3, i * 0.06);
     for (let i = 0; i < 24; i++) {
@@ -463,7 +444,7 @@ export class Effects {
     s.impact.value = this.ink ? 1 : 0;
 
     this.phantomFor += dt;
-    if (this.phantomOn && this.phantomFor > 0.15 && raid.flow > 0.7) this.phantomOn = false;
+    if (this.phantomOn && (this.phantomFor > VIOLET || this.phantomFor > 0.15 && raid.flow > 0.7)) this.phantomOn = false;
     this.phantom = damp(this.phantom, this.phantomOn ? 1 : 0, this.phantomOn ? 16 : 6, dt);
     s.phantom.value = this.phantom;
 

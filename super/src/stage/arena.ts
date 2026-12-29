@@ -282,12 +282,12 @@ export class Arena {
           }
           totalEmissiveRadiance += refl * fres * polish;
           float seam = 1.0 - smoothstep(0.55, 0.92, gTile.b), reach = max(abs(vMat.x) - 1.5, 0.0) / 8.0;
-          totalEmissiveRadiance += endLight(vMat.x) * (0.13 * reach * reach + 0.55 * reach * seam) * (0.55 + 0.9 * uExcite) * inPlay;
+          totalEmissiveRadiance += endLight(vMat.x) * (0.13 * reach * reach + 0.12 * reach * seam) * (0.55 + 0.9 * uExcite) * inPlay;
           totalEmissiveRadiance += uSpotColor * lit * 0.022;
           for (int i = 0; i < ${WAVES}; i++) {
             float k = length(vMat.xz - uWaves[i].xy) - uWaves[i].z;
-            float front = exp(-k * k * 5.0) + (k < 0.0 ? 0.35 * exp(k * 0.9) : 0.0);
-            totalEmissiveRadiance += uWaveColors[i] * uWaves[i].w * front * (0.14 + 4.0 * seam + 0.8 * gPaint);
+            float front = exp(-k * k * 60.0) + (k < 0.0 ? 0.22 * exp(k * 1.6) : 0.0);
+            totalEmissiveRadiance += uWaveColors[i] * uWaves[i].w * front * (0.22 + 0.6 * gPaint);
           }
           float ed = length(vMat - vec3(uEnergyPoint.x, 0.0, uEnergyPoint.z));
           totalEmissiveRadiance += uEnergyColor * uEnergy * (0.55 * exp(-ed * ed * 0.9) + 0.10 * exp(-ed * 0.8)) * (0.35 + 0.65 * gTile.b);`)

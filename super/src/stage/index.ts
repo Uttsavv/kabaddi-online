@@ -29,7 +29,7 @@ interface Body {
   meshes: THREE.Mesh[];
   sphere: THREE.Sphere;
   veil: THREE.IUniform<number>;
-  /** Gold on his outline once he is touched, the flash of the touch itself, how far he steps back out of the light, and red while he comes for the player. */
+  /** How far his colour drains once he is touched, the flash of the touch itself, how far he steps back out of the light, and red while he comes for the player. */
   tell: THREE.IUniform<THREE.Vector4>;
   lead: boolean;
 }
@@ -169,7 +169,7 @@ export class Stage {
     const ribbons = new Ribbons(tex);
     const shades = new Shades(tex, this.shared);
     const floor = new Floor(this.shared);
-    const ghosts = new Ghosts(this.tier.ghosts, tex, this.shared);
+    const ghosts = new Ghosts(this.tier.ghosts, this.shared);
     const effects = new Effects(particles, ribbons, shades, ghosts, this.shared);
     const post = new Post(this.renderer, tex, this.tier, this.shared.time);
     crowd.mesh.renderOrder = -2;
@@ -309,7 +309,8 @@ export class Stage {
         s.fragmentShader = s.fragmentShader.replace(/}\s*$/, () => `
             gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.25, 0.65, 0.10))) * 0.35, uTell.z);
             float tell = ${edge};
-            gl_FragColor.rgb += vec3(1.0, 0.62, 0.05) * (tell * (1.5 * uTell.x * (1.0 - uTell.w) + 1.6 * uTell.y) + 0.03 * uTell.y);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15))), gl_FragColor.rgb, 0.7) * 0.4, uTell.x * (1.0 - uTell.w));
+            gl_FragColor.rgb += vec3(1.0, 0.82, 0.6) * tell * tell * 1.8 * uTell.y;
             gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * (tell * 3.2 + 0.07) * uTell.w;
           }`);
       };
@@ -380,7 +381,7 @@ export class Stage {
     for (let i = 0; i < this.athletes.length && i < raid.players.length; i++) {
       const q = raid.players[i]!, t = this.athletes[i]!.tell.value;
       const apart = raid.still && this.hit >= 0 && !q.raider && i !== this.hit ? 0.75 : 0;
-      t.x = damp(t.x, live && q.touched ? (caught ? 0.12 : 0.28) : 0, live ? 8 : 4, dt);
+      t.x = damp(t.x, live && q.touched ? (caught ? 0.2 : 0.5) : 0, live ? 8 : 4, dt);
       t.y = damp(t.y, 0, 5, dt);
       t.z = damp(t.z, apart, apart > t.z ? 22 : 4, dt);
       const comes = live && !caught && raid.warning?.by === i && raid.warning.eta < CLOSING[1] ? 1 : 0;

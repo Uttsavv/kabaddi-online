@@ -1,11 +1,16 @@
 import * as THREE from 'three';
-import { OVERLAY, type Ramp, type StageTextures, uniform } from './shared';
+import { OVERLAY, smooth, type Ramp, type StageTextures, uniform } from './shared';
 
 export const RIBBONS = 28;
 const POINTS = 18;
 const SPLIT = 2;
 const ROWS = (POINTS - 1) * SPLIT + 1;
 const STRIDE = 16;
+/** Metres a second at which a limb begins to leave a trail, and at which the trail is whole. */
+const SLOW = 3, FAST = 7;
+/** The share of the way a trail follows its limb each frame, which rounds its corners. */
+const EASES = 0.6;
+const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 
 export class Ribbon {
   readonly pts = new Float32Array(POINTS * 4);
@@ -26,6 +31,7 @@ export class Ribbon {
       const d = Math.hypot(p[0]! - x, p[1]! - y, p[2]! - z);
       if (d < 0.02) return;
       if (d > 2.5) this.count = 0;
+      else { x = lerp(p[0]!, x, EASES); y = lerp(p[1]!, y, EASES); z = lerp(p[2]!, z, EASES); }
     }
     p.copyWithin(4, 0, (POINTS - 1) * 4);
     p[0] = x; p[1] = y; p[2] = z; p[3] = now;
@@ -109,12 +115,17 @@ export class Ribbons {
       }
       any = true;
       const p = b.pts, n = b.count, c = b.ramp.main;
+      let whole = 1;
       for (let i = 0; i < ROWS; i++) {
         const f = Math.min(i / SPLIT, n - 1);
         const k = Math.min(n - 2, Math.floor(f)), t = f - k;
         const i0 = Math.max(0, k - 1) * 4, i1 = k * 4, i2 = (k + 1) * 4, i3 = Math.min(n - 1, k + 2) * 4;
         const age = (now - (p[i1 + 3]! * (1 - t) + p[i2 + 3]! * t)) / b.span;
-        const width = b.width * Math.min(1, 0.25 + f * 0.5) * Math.pow(Math.max(0, 1 - age), 0.6);
+        const ax = p[i0]! - p[i1]!, ay = p[i0 + 1]! - p[i1 + 1]!, az = p[i0 + 2]! - p[i1 + 2]!, bx = p[i1]! - p[i2]!, by = p[i1 + 1]! - p[i2 + 1]!, bz = p[i1 + 2]! - p[i2 + 2]!;
+        const long = Math.hypot(bx, by, bz), turn = i0 === i1 ? 1 : (ax * bx + ay * by + az * bz) / (Math.hypot(ax, ay, az) * long || 1);
+        const quick = smooth(SLOW, FAST, long / Math.max(1e-3, p[i1 + 3]! - p[i2 + 3]!));
+        const width = b.width * Math.min(1, 0.15 + f * 0.35) * Math.pow(Math.max(0, 1 - age), 0.8);
+        whole = Math.min(whole, i < SPLIT ? 1 : quick * smooth(0.2, 0.85, turn));
         for (let s = 0; s < 2; s++) {
           const o = base + (i * 2 + s) * STRIDE;
           for (let a = 0; a < 3; a++) {
@@ -122,7 +133,7 @@ export class Ribbons {
             d[o + a] = 0.5 * (2 * v1 + (v2 - v0) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t * t + (3 * v1 - v0 - 3 * v2 + v3) * t * t * t);
             d[o + 4 + a] = v1 - v2 + (v0 - v3) * 0.3;
           }
-          d[o + 7] = width;
+          d[o + 7] = width * whole;
           d[o + 8] = c.r; d[o + 9] = c.g; d[o + 10] = c.b; d[o + 11] = b.bright;
           d[o + 12] = s ? 1 : -1; d[o + 13] = Math.min(1, Math.max(0, age)); d[o + 14] = b.ink; d[o + 15] = r * 0.137;
         }

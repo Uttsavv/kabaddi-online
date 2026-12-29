@@ -41,7 +41,7 @@ const fakeTextures = () => Object.fromEntries(kit.TEXTURE_FILES.map((f) => [f, n
 
 test('pools never grow, whatever the raid throws at them', () => {
   const shared = kit.makeShared(), tex = fakeTextures(), cap = kit.TIERS.low.particles;
-  const p = new kit.Particles(cap, tex, shared), r = new kit.Ribbons(tex), s = new kit.Shades(tex, shared), g = new kit.Ghosts(4, tex, shared), floor = new kit.Floor(shared), fx = new kit.Effects(p, r, s, g, shared);
+  const p = new kit.Particles(cap, tex, shared), r = new kit.Ribbons(tex), s = new kit.Shades(tex, shared), g = new kit.Ghosts(4, shared), floor = new kit.Floor(shared), fx = new kit.Effects(p, r, s, g, shared);
   const script = new kit.Script(), rng = noise(5);
   const poses = script.raid.players.map(() => ({ rot: new Float32Array(41 * 4), hips: new Float32Array(3), world: new Float32Array(41 * 3).map(() => rng() * 2) }));
   let peak = 0;
@@ -283,7 +283,7 @@ test('resolution comes back after a passing load', () => {
 
 test('ink never covers a touch or a hold', () => {
   const shared = kit.makeShared(), tex = fakeTextures();
-  const fx = new kit.Effects(new kit.Particles(400, tex, shared), new kit.Ribbons(tex), new kit.Shades(tex, shared), new kit.Ghosts(2, tex, shared), shared), s = new kit.Script();
+  const fx = new kit.Effects(new kit.Particles(400, tex, shared), new kit.Ribbons(tex), new kit.Shades(tex, shared), new kit.Ghosts(2, shared), shared), s = new kit.Script();
   const at = { actor: 0, target: 1, x: 1, y: 1, z: 0 };
   const inked = (e: import('../src/contract').GameEvent): boolean => {
     let any = false;
