@@ -75,6 +75,8 @@ const YIELDS = 0.75, SPREADS = 0.12;
 const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
+/** How fast a raider who has just been grabbed gives while the picture hangs, against real time, and for how many seconds. */
+const GIVES = [0.6, 0.25] as const;
 /** How far short of the raider's chest the head of a man who holds him on his feet stays. */
 const BESIDE = 0.27;
 /** Reaches for the line in a second while he is held down. */
@@ -525,9 +527,12 @@ export class Actor {
 
   update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
     const p = this.regain(raid, seen);
-    const gone = p.actTime - this.actTime, dt = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
+    const gone = p.actTime - this.actTime, own = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
+    this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
+    this.caught = p.act === 'struggle' ? this.caught + this.real : 0;
+    const dt = own > 0 && this.caught > 0 && this.caught < GIVES[1] ? Math.max(own, this.real * GIVES[0]) : own;
     this.tick = dt;
-    if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
+    if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(own / shared, 0.02, 30);
     const rootTheta = this.stance(p, dt);
     const jumped = Math.hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over' && p.actTime < this.actTime) && this.phase !== null && this.phase !== raid.phase);
     this.phase = raid.phase;
@@ -558,7 +563,6 @@ export class Actor {
     this.low = p.raider || p.act === 'hold' ? raid.low : 0;
     this.pinners = 0;
     if (p.raider) for (const q of raid.players) if (q.act === 'hold') this.pinners++;
-    this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
     this.seenTick = raid.tick;
     this.settleRoot(p, others, dt);
     const watched = p.raider ? undefined : others.find((o) => raid.players[o.index]?.raider)?.nerve;
@@ -593,6 +597,8 @@ export class Actor {
   get diving(): boolean { return (this.act === 'tackle' || this.act === 'hold') && this.clip.take === FLAT_DIVE; }
 
   private pointed = 0;
+  /** Seconds he has been in their hands, by the clock on the wall. */
+  private caught = 0;
   private readonly knock = new Float64Array(2);
   private readonly knockVel = new Float64Array(2);
   private landed = 0;
