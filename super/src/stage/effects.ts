@@ -734,9 +734,9 @@ export class Effects {
   /** The push that throws him aside: blades of light fan out behind the foot, the longest straight back. */
   private shoves(x: number, z: number, dx: number, dz: number, c: Ramp, k = 1): void {
     const l = Math.hypot(dx, dz) || 1, way = Math.atan2(-dz / l, -dx / l);
-    for (let i = -2; i <= 2; i++) {
-      const a = way + i * 0.34, size = k * (0.3 - 0.055 * Math.abs(i)), ca = Math.cos(a), sa = Math.sin(a), far = 0.2 + size * 1.8;
-      this.p.emit(K.gash, i % 2 ? c.main : c.hot, x + ca * far, 0.016, z + sa * far, size, 0.3, ca * 3 * k, 0, sa * 3 * k, a, 0, 3.2);
+    for (let i = -1; i <= 1; i++) {
+      const a = way + i * 0.42, size = k * (0.24 - 0.06 * Math.abs(i)), ca = Math.cos(a), sa = Math.sin(a), far = 0.2 + size * 1.8;
+      this.p.emit(K.gash, i % 2 ? c.main : c.hot, x + ca * far, 0.016, z + sa * far, size, 0.18, ca * 5 * k, 0, sa * 5 * k, a, 0, 3.2);
     }
     for (let i = 0; i < 16 * k; i++) {
       const a = way + this.r(-0.8, 0.8), v = this.r(5, 11) * k;

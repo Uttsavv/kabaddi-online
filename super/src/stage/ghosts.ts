@@ -11,6 +11,8 @@ interface Source {
 }
 interface Slot {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** Lays down his depth first, so that each pixel of him is painted once. */
+  mask: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   bones: THREE.DataTexture;
   born: number;
   life: number;
@@ -63,21 +65,16 @@ export class Ghosts {
         varying vec3 vN, vW;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          float keep = (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.10, age) * uGhost.y, line = smoothstep(0.55, 1.0, edge);
-          if (keep < 0.01) discard;
-          float rim = smoothstep(0.42, 0.56, edge), slit = fract((vW.x + vW.z) * 3.1 + vW.y * 1.3 + uGhost.z * 7.0 + sin(vW.y * 9.0) * 0.1);
-          if (slit < (age - 0.45) * 1.9) discard;
-          float shell = mix(0.34, 1.0, rim);
-          vec3 c = mix(uDeep * 1.1 + uMain * 0.25, mix(uMain * 1.7, vec3(1.0, 0.98, 0.95) * 1.7, line * 0.7), rim);
-          gl_FragColor = vec4(c * shell, 0.9 * shell) * min(1.0, 1.3 * keep);
+          float keep = (age < 0.34 ? 0.58 : age < 0.67 ? 0.38 : 0.2) * smoothstep(0.0, 0.10, age) * uGhost.y;
+          float slit = fract((vW.x + vW.z) * 4.0 + vW.y * 11.0 + uGhost.z * 7.0);
+          if (keep < 0.01 || slit < (age - 0.45) * 1.5) discard;
+          vec3 c = mix(uDeep * 0.7 + uMain * 0.5, uMain * 1.5, smoothstep(0.62, 0.72, edge));
+          gl_FragColor = vec4(c, 1.0) * min(1.0, 1.3 * keep);
         }`,
     }));
-    mesh.frustumCulled = false;
-    mesh.matrixAutoUpdate = false;
-    mesh.renderOrder = 6;
-    mesh.visible = false;
-    this.group.add(mesh);
-    return { mesh, bones, born: 0, life: 0, real: false, goes: [0, 0] };
+    const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));
+    for (const m of [mask, mesh]) { m.frustumCulled = m.matrixAutoUpdate = m.visible = false; m.renderOrder = m === mask ? 5.9 : 6; this.group.add(m); }
+    return { mesh, mask, bones, born: 0, life: 0, real: false, goes: [0, 0] };
   }
 
   /** One man's shape, drawn only where somebody stands in front of him. */
@@ -137,7 +134,7 @@ export class Ghosts {
     for (const [k, v] of from.frozen) if (u[k]) u[k].value = v;
     (s.bones.image.data as Float32Array).set((from.uniforms.uBones.value as THREE.DataTexture).image.data as Float32Array);
     s.bones.needsUpdate = true;
-    s.mesh.geometry = from.geometry;
+    s.mesh.geometry = s.mask.geometry = from.geometry;
     (u.uMain!.value as THREE.Color).copy(ramp.main);
     (u.uDeep!.value as THREE.Color).copy(ramp.deep);
     s.real = real;
@@ -151,10 +148,9 @@ export class Ghosts {
     for (const s of this.slots) {
       const age = s.life > 0 ? ((s.real ? this.shared.time.value : this.shared.worldTime.value) - s.born) / s.life : 1;
       if (age >= 1 || age < 0) s.life = 0;
-      s.mesh.visible = s.life > 0;
+      s.mesh.visible = s.mask.visible = s.life > 0;
       const far = 1 - (1 - age) ** 3;
-      s.mesh.matrix.setPosition(s.goes[0] * far, 0, s.goes[1] * far);
-      s.mesh.matrixWorldNeedsUpdate = true;
+      for (const m of [s.mask, s.mesh]) { m.matrix.setPosition(s.goes[0] * far, 0, s.goes[1] * far); m.matrixWorldNeedsUpdate = true; }
       (s.mesh.material.uniforms.uGhost!.value as THREE.Vector4).x = age;
     }
   }
