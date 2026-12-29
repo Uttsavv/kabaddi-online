@@ -52,6 +52,8 @@ const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', '
 const FELT = 0.015;
 /** Seconds of real time a touch goes on shaking him. */
 const FLINCHES = 0.45;
+/** Share of real time in which hands close on a man however slowly the game runs. */
+const CLAMPS = 0.6;
 /** Reaches for the line in a second while he is held down. */
 const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
 /** The share of a knee drive left to a man with two or more on him. */
@@ -1222,9 +1224,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
     if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? this.clip.stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
+    if (this.seize > 0.02) this.snatch(raid, p, others);
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
-    if (this.seize > 0.02 && !holding) this.snatch(raid, p, others);
     this.strikeArm();
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
     this.claw();
@@ -2152,7 +2154,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!target) return;
     const o = target.body;
     this.gripPoints(o);
-    const k = damp(0.035, dt);
+    const hand = dt > 0 ? Math.max(dt, this.real * CLAMPS) : 0, k = damp(0.03, hand);
     this.holdWeight[0] += (1 - this.holdWeight[0]) * k; this.holdWeight[1] += (1 - this.holdWeight[1]) * k;
     const w = this.holdWeight[0];
     const cx = (grip[0] + grip[3]) / 2, cy = (grip[1] + grip[4]) / 2, cz = (grip[2] + grip[5]) / 2;
@@ -2162,7 +2164,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.sit > 0.01) b.shift(0, JOINTS, 0, -Math.min(0.36 * this.sit * b.scale, Math.max(0, b.p[1] - 0.34)), 0);
     const shX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, shY = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2, shZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gapY = prone ? 0 : clamp(cy + 0.12 * b.scale - shY, -0.4, 0.45);
-    this.stoop += (gapY - this.stoop) * damp(0.04, dt);
+    this.stoop += (gapY - this.stoop) * damp(0.04, hand);
     if (!prone && Math.abs(this.stoop) > 0.01) {
       const fx = shX - b.p[0], fy = shY - b.p[1], fz = shZ - b.p[2];
       qbetween(q0, 0, fx, fy, fz, fx, fy + this.stoop, fz);
@@ -2178,7 +2180,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     let ox = gx - mx, oz = gz - mz;
     const far = Math.hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
-    const h = damp(0.025, dt);
+    const h = damp(0.025, hand);
     this.closing[0] += (ox * w - this.closing[0]) * h; this.closing[1] += (oz * w - this.closing[1]) * h;
     b.shift(0, JOINTS, this.closing[0], 0, this.closing[1]);
     this.carryFeet(this.closing[0], this.closing[1]);
