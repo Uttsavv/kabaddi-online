@@ -175,7 +175,7 @@ export class Stage {
     crowd.mesh.renderOrder = -2;
     this.scene.add(arena.group, crowd.mesh);
     this.light();
-    this.scene.add(floor.mesh, ghosts.group, shades.mesh, ribbons.mesh, particles.mesh);
+    this.scene.add(floor.mesh, ghosts.group, shades.mesh, ribbons.mesh, particles.mesh, effects.paper.mesh);
     arena.mirror.value = post.mirror.texture;
     arena.mirrorOn.value = this.tier.mirror ? 1 : 0;
     this.parts = { arena, crowd, particles, ribbons, shades, floor, ghosts, effects, post };
@@ -212,8 +212,8 @@ export class Stage {
   async warm(): Promise<void> {
     const p = this.parts;
     if (!p) return;
-    const { shades, ribbons, particles, floor, ghosts } = p;
-    const all = [shades.mesh, ribbons.mesh, particles.mesh, floor.mesh, ...ghosts.slots.map((s) => s.mesh)], skins = new Set<THREE.Material>();
+    const { shades, ribbons, particles, floor, ghosts, effects } = p;
+    const all = [shades.mesh, ribbons.mesh, particles.mesh, floor.mesh, effects.paper.mesh, ...ghosts.slots.map((s) => s.mesh)], skins = new Set<THREE.Material>();
     for (const b of this.athletes) b.object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       if (o.material.transparent) all.push(o);
