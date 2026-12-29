@@ -366,7 +366,7 @@ export class Stage {
     p.ribbons.update(s.worldTime.value, dt);
     p.shades.update(this.camera, dt);
     p.ghosts.update();
-    const lead = raid.players.findIndex((q) => q.raider), seen = raid.phase === 'raid' && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
+    const lead = raid.players.findIndex((q) => q.raider), seen = raid.phase === 'raid' && (raider?.act !== 'struggle' || raid.low < 0.3) && !p.effects.ink && this.director.staged !== 'hero';
     this.shown = damp(this.shown, seen ? 1 : 0, 14, dt);
     p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
@@ -388,7 +388,7 @@ export class Stage {
       const q = raid.players[i]!, t = this.athletes[i]!.tell.value;
       const apart = raid.still && this.hit >= 0 && !q.raider && i !== this.hit ? 0.75 : 0;
       t.x = damp(t.x, live && q.touched ? (caught ? 0.2 : 0.5) : 0, live ? 8 : 4, dt);
-      t.y = damp(t.y, 0, 5, dt);
+      t.y = damp(t.y, raid.still && i === this.hit ? 0.8 : 0, 5, dt);
       t.z = damp(t.z, apart, apart > t.z ? 22 : 4, dt);
       const comes = live && !caught && raid.warning?.by === i && raid.warning.eta < CLOSING[1] ? 1 : 0;
       t.w = damp(t.w, comes, comes ? 25 : 8, dt);
@@ -400,7 +400,7 @@ export class Stage {
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
-      b.lead = q.raider || q.id === raid.players[this.follow]?.id;
+      b.lead = q.raider || q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
       b.veil.value = this.director.veil[i]!;
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
