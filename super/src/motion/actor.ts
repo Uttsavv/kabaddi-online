@@ -75,6 +75,8 @@ const YIELDS = 0.75, SPREADS = 0.12;
 const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
+/** Times a holder's arms are set again after his joints have had their say. */
+const REGRIPS = 2;
 /** How far a raider's weight may hang outside his feet when he is not speeding up or braking, and how much further each m/s² of that takes it. */
 const HANGS = [0.08, 0.03, 0.12] as const;
 /** Radians a man who leans back out over nothing brings his trunk forward to. */
@@ -1495,6 +1497,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
+    if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
     if (this.slumped > 0.005) this.legsLie();
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
@@ -1915,7 +1918,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Hands and head let go of whatever they were solved onto over a few frames instead of one. */
   private echo(dt: number, jumped: boolean) {
-    const b = this.body, { residue, localLast } = this, start = this.switched && !jumped, fade = 1 - damp(0.038, dt);
+    const b = this.body, { residue, localLast } = this, start = this.switched && !jumped, fade = 1 - damp(0.038, this.act === 'hold' && dt > 0 ? Math.max(dt, this.real * CLAMPS) : dt);
     this.switched = false;
     if (jumped) residue.fill(0);
     for (let i = 0; i < ECHO.length; i++) {

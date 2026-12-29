@@ -235,6 +235,7 @@ export class Effects {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
     this.strokes({ ...c, main: WHITE }, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 7, 0.36, way, 1.5, 0.22, 0.5);
+    for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, w[JOINT.hips]! - dz * i * 0.28, 0.016, w[JOINT.hips + 2]! + dx * i * 0.28, i ? 0.07 : 0.1, 0.6, dx * 5, 0, dz * 5, Math.atan2(dz, dx), 0, 3.2);
   }
 
   /** A swipe through empty air: the wind of it flies on past the hand. */
@@ -504,6 +505,7 @@ export class Effects {
       }
       case 'tackleMiss':
         this.puffs(e.x, e.z, 7, 1.8, 0.28, 0, ax * 3, az * 3);
+        this.dust(e.x + ax * 0.5, e.z + az * 0.5, 12, 3.2, 0.4, ax * 2.4, az * 2.4);
         if (actor) this.tracks[at & 15]!.slides = true;
         this.rip = Math.max(this.rip, 0.6);
         for (const [i, q] of P.entries()) if (q.raider && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
@@ -659,9 +661,9 @@ export class Effects {
     else if (t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, w, c); }
     if (p.act === 'strike' && !raid.still) {
       this.strikeTrail(p, p.limb, w, c, 0.17 + 0.06 * p.charge, now, 0, 3, 0.16);
-    } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.25) {
-      this.strikeTrail(p, 'handL', w, c, 0.13, now, 0, 3.2, 0.2);
-      this.strikeTrail(p, 'handR', w, c, 0.13, now, 0, 3.2, 0.2);
+    } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.3) {
+      this.strikeTrail(p, 'handL', w, c, 0.17, now, 0, 3.2, 0.3);
+      this.strikeTrail(p, 'handR', w, c, 0.17, now, 0, 3.2, 0.3);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, 0.08, now, 0.5, 2.2, 0.26);
