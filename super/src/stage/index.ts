@@ -410,7 +410,7 @@ export class Stage {
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
       b.lead = q.raider || q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
-      b.veil.value = this.director.veil[i]!;
+      b.veil.value = smooth(0.12, 0.45, this.director.veil[i]!);
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
       else b.sphere.center.set(q.x, q.y + 1, q.z);
