@@ -23,7 +23,7 @@ const CLAPS = 0.4;
 const OWN_WAY = 0.4;
 const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
-const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['mid'], thigh: ['mid'], waist: ['mid'], block: ['high'], dash: ['mid'] };
+const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['mid'], thigh: ['mid'], waist: ['mid', 'high'], block: ['high'], dash: ['mid', 'high'] };
 /** The take in which both feet leave the mat. */
 const FLAT_DIVE = '90_16';
 /** The lean from which a missed tackle ends on the chest; short of it he stumbles on. */
@@ -414,7 +414,17 @@ export class Actor {
 
   private bearing(p: PlayerView) { return Math.atan2(p.dirX, p.dirZ); }
 
-  update(raid: RaidView, p: PlayerView, others: readonly Actor[], shared: number) {
+  /** A man who has caught his balance after a miss turns to the raider and stands on guard again, though the simulation still holds him. */
+  private regain(raid: RaidView, p: PlayerView): PlayerView {
+    if (p.act !== 'whiff') { this.regained = false; return p; }
+    if (this.act === 'whiff' && this.clip.act === 'whiff' && this.clip.style !== 'flat' && this.time > this.clip.n - 3 && p.actTime > this.actTime) this.regained = true;
+    const foe = this.regained ? raid.players.find((q) => q.raider) : undefined;
+    return foe ? { ...p, act: 'move', yaw: Math.atan2(foe.z - p.z, foe.x - p.x) } : p;
+  }
+  private regained = false;
+
+  update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
+    const p = this.regain(raid, seen);
     const gone = p.actTime - this.actTime, dt = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(dt / shared, 0.02, 30);
@@ -854,7 +864,6 @@ export class Actor {
       case 'leap': this.settle(dt); this.turnHome(t, p.actSpan, dt); if (t < p.actSpan * 0.5) this.until(t, dt, c.hit, p.actSpan * 0.5); else this.until(t, dt, c.n - 1, p.actSpan * 1.08); return;
       case 'tackle': this.settle(dt); if (t < p.actSpan * 0.7) this.until(t, dt, c.hit, p.actSpan * 0.7, 2.6); else this.time = Math.min(Math.max(this.time, Math.min(c.n - 1, c.hit + 2)), this.time + dt * FPS * 0.8); return;
       case 'whiff': case 'stagger': case 'burst':
-        if (p.act === 'whiff' && c.style !== 'flat' && (c.act !== 'whiff' || this.time > c.n - 3)) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt);
         if (p.act === 'whiff' && c.style !== 'flat') { this.until(t, dt, c.n - 1, Math.min(p.actSpan, (c.n - 1) / FPS), 2.2); this.turnHome(t, p.actSpan, dt); return; }
         if (p.act === 'whiff' && c.style === 'flat' && t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS); return; }

@@ -120,7 +120,6 @@ ACTIONS = [
 
     c('whiff', '90_16', 107, 114, 120, 'reach', then=('140_01', 60, 128), style='flat'),
     c('whiff', '90_16', 105, 114, 119, 'reach', then=('Male2_A10_LieToCrouch', 40, 90), style='flat'),
-    c('whiff', '127_37', 53, 57, 84, 'travel', style='mid'),
     c('whiff', '78_18', 20, 26, 46, 'travel', style='mid'),
     c('whiff', '127_05', 0, 0, 0, 'travel', auto='stop', style='high'),
     c('whiff', '127_19', 14, 28, 46, 'travel', style='high'),
