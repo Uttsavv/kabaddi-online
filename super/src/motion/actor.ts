@@ -82,6 +82,8 @@ const HANGS = [0.08, 0.03, 0.12] as const;
 /** Radians a man who leans back out over nothing brings his trunk forward to. */
 const TILTS_IN = 0.3;
 const POISED: ReadonlySet<Act> = new Set<Act>(['strike', 'feint', 'move']);
+/** What a defender does on his feet between tackles, his weight never behind his heels. */
+const BIDES = new Set<Act>(['move', 'windup']);
 /** How fast a raider who has just been grabbed gives while the picture hangs, against real time, and for how many seconds. */
 const GIVES = [0.6, 0.25] as const;
 /** How far short of the raider's chest the head of a man who holds him on his feet stays. */
@@ -231,7 +233,7 @@ const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
-const COMES = 1.7, ARRIVES = 0.47, STEPS_IN = 1.1, SQUATS = 0.1, HUNCHES = 0.35;
+const COMES = 1.7, ARRIVES = 0.47, STEPS_IN = 1.1, SQUATS = 0.18, HUNCHES = 0.35;
 /** Metres further he would go for the raider than for a man lying on him, and before he changes what he presses on. */
 const SECOND = 0.2, KEEPS = 0.2;
 const RINGS = 2.6, CROUCHED = 1.3;
@@ -2392,12 +2394,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private poise(p: PlayerView, dt: number, jumped: boolean, grounded: boolean) {
     const b = this.body, { foot, tilted } = this, n = J.neck * 3;
     let gx = 0, gz = 0;
-    const on = !p.raider || !grounded || this.height > 0.02 || !POISED.has(p.act) ? 0 : p.act === 'strike' ? (this.strikeFoot ? 0 : smooth(p.actTime, p.actHit, p.actHit + 0.08)) : 1;
+    const on = !grounded || this.height > 0.02 || !(p.raider ? POISED : BIDES).has(p.act) ? 0 : p.act === 'strike' ? (this.strikeFoot ? 0 : smooth(p.actTime, p.actHit, p.actHit + 0.08)) : 1;
     if (on > 0) {
       const ux = foot[3] - foot[0], uz = foot[5] - foot[2], cx = b.p[0] * 0.45 + b.p[n] * 0.55, cz = b.p[2] * 0.45 + b.p[n + 2] * 0.55;
       const k = clamp(((cx - foot[0]) * ux + (cz - foot[2]) * uz) / (ux * ux + uz * uz || 1), 0, 1), a = Math.hypot(this.ax, this.az), most = Math.min(1, HANGS[2] / (a * HANGS[1] || 1)) * HANGS[1];
       const ox = cx - foot[0] - ux * k - this.ax * most, oz = cz - foot[2] - uz * k - this.az * most, l = Math.hypot(ox, oz) || 1, over = (Math.max(0, l - HANGS[0] * b.scale) / l) * on;
-      gx = -ox * over; gz = -oz * over;
+      const back = p.raider ? 1 : (p.act === 'windup' ? 1 : this.piling) * smooth(-(ox * Math.sin(this.theta) + oz * Math.cos(this.theta)) / l, 0.2, 0.7);
+      gx = -ox * over * back; gz = -oz * over * back;
     }
     const h = jumped ? 1 : damp(0.03, dt);
     tilted[0] += (gx - tilted[0]) * h; tilted[1] += (gz - tilted[1]) * h;

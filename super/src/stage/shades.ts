@@ -3,7 +3,7 @@ import { BONES, type Bone } from '../contract';
 import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './shared';
 
 /** How far a fire that changes sides leaps above its height. */
-const LEAPS_UP = 0.9;
+const LEAPS_UP = 1.5;
 /** Seconds the fire of the other side takes to burn up over the old one. */
 const TAKES = 0.17;
 /** Pictures a second the fire is drawn at, as on paper. */
@@ -89,7 +89,7 @@ export class Shades {
             vec2 v = pa - ba * h;
             float rad = mix(r.x, r.y, h);
             body = min(body, length(v) - rad);
-            v.y *= v.y > 0.0 ? 0.42 : 1.4;
+            v.y *= v.y > 0.0 ? mix(0.42, 0.42 / (1.0 + 1.1 * power), low) : 1.4;
             d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : 0.12 * low));
           }
           float front = vNextDeep.w - p.y + (n1 - 0.5) * 0.7, turned = step(0.0, front), edge = turned * step(front, 0.2) * step(0.001, vNextMain.w);
@@ -100,7 +100,7 @@ export class Shades {
           float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, now * 0.3)).g;
           float w = 0.05 + 0.33 * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.6 + 0.75 * smoothstep(0.25, 0.75, high), low);
           float spire = texture2D(tNoise, vec2(q.x * 0.62 + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * 1.7 - seed, now * 0.5)).g * 0.3;
-          float reach = (0.3 + 2.1 * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * (1.0 - pow(min(1.0, abs(vEdge.x) / 0.86), 2.0));
+          float reach = (mix(0.3, 0.75, low) + 2.1 * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * (1.0 - pow(min(1.0, abs(vEdge.x) / 0.86), 2.0));
           float f = 1.0 - d / w - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34);
@@ -114,7 +114,7 @@ export class Shades {
           float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.34 * (n1 - 0.35) - 0.12 * tongue);
           c *= clamp(power * 1.7, 0.0, 1.15) * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
-          c *= 1.0 + 0.8 * step(mainc.b, mainc.r);
+          c *= 1.35 + 0.45 * step(mainc.b, mainc.r);
           gl_FragColor = vec4(c, clamp(lick * power * 2.4, 0.0, 0.94) * ground);
         }`,
     }));
@@ -182,11 +182,12 @@ export class Shades {
           far = Math.max(far, Math.abs(u), Math.abs(v));
         }
       }
-      d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62;
+      const low = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3));
+      d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62 + 0.5 * Math.min(1.4, s.power) * low;
       d[o + 4] = s.power; d[o + 5] = s.seed;
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
       d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = -py * this.up.y - 0.05;
-      d[o + 6] = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3)); d[o + 7] = n;
+      d[o + 6] = low; d[o + 7] = n;
       const { deep, main } = s.next ?? s.ramp, foot = d[o + 15]!, top = far * 1.5;
       d[o + 16] = deep.r; d[o + 17] = deep.g; d[o + 18] = deep.b; d[o + 19] = s.next ? foot - 0.4 + (top - foot + 0.8) * s.taken : -99;
       d[o + 20] = main.r; d[o + 21] = main.g; d[o + 22] = main.b; d[o + 23] = s.next ? 1 : 0;
