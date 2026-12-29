@@ -50,9 +50,10 @@ export class Shades {
       uniforms: { tSeg: uniform(this.tex), tNoise: uniform(tex.noise), uTime: shared.time },
       vertexShader: /* glsl */ `
         attribute vec4 aBox, aForm, aDeep, aMain;
-        varying vec2 vP; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
+        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
         void main() {
-          vRow = gl_InstanceID;
+          vEdge = position.xy;
+          vRow = int(aForm.w);
           vP = position.xy * aBox.w + vec2(0.0, aBox.w * 0.22);
           vForm = aForm; vDeep = aDeep; vMain = aMain;
           vec4 mv = viewMatrix * vec4(aBox.xyz, 1.0);
@@ -62,10 +63,10 @@ export class Shades {
         }`,
       fragmentShader: /* glsl */ `
         uniform highp sampler2D tSeg; uniform sampler2D tNoise; uniform float uTime;
-        varying vec2 vP; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
+        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
         const vec2 GIRTH[${SEGS}] = vec2[${SEGS}](${LIMB.map(([, , a, b]) => `vec2(${a.toFixed(3)}, ${b.toFixed(3)})`).join(', ')});
         void main() {
-          float power = vForm.x, seed = vForm.y, bolt = vDeep.w;
+          float power = vForm.x, seed = vForm.y, bolt = vDeep.w, low = vForm.z;
           vec2 p = vP;
           float n1 = texture2D(tNoise, vec2(p.x * 0.55 + seed, p.y * 0.30 - uTime * 0.95)).r;
           float d = 9.0, body = 9.0;
@@ -82,10 +83,11 @@ export class Shades {
             d = min(d, length(v) - rad * 0.8);
           }
           vec3 deep = vDeep.rgb, mainc = vMain.rgb;
-          float st = texture2D(tNoise, vec2(q.x * 1.9 + seed * 3.0 + n1 * 0.25, p.y * 0.26 - uTime * 1.35)).r;
-          float st2 = texture2D(tNoise, vec2(q.x * 3.6 - seed + n1 * 0.3, p.y * 0.50 - uTime * 2.3)).r;
+          float st = texture2D(tNoise, vec2(q.x * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - uTime * 1.35)).r;
+          float st2 = texture2D(tNoise, vec2(q.x * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - uTime * 2.3)).r;
           float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38);
-          float w = 0.05 + 0.33 * tongue * (0.5 + 0.5 * power);
+          float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, uTime * 0.3)).g;
+          float w = 0.05 + 0.33 * tongue * (0.5 + 0.5 * power) * mix(1.0, 0.35 + 1.15 * smoothstep(0.25, 0.75, high), low);
           float f = 1.0 - d / w;
           if (f < 0.0) discard;
           float lick = smoothstep(0.02, 0.26, f - (1.0 - tongue) * 0.30);
@@ -96,7 +98,7 @@ export class Shades {
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(uTime * 14.0) * 0.37, uTime * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
-          float ground = smoothstep(vMain.w - 0.02, vMain.w + 0.34, p.y + 0.10 * n1);
+          float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + 0.34, p.y + 0.10 * n1);
           c *= power * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
           gl_FragColor = vec4(c, clamp(lick * 0.42 * power, 0.0, 0.5) * ground);
@@ -159,10 +161,10 @@ export class Shades {
         }
       }
       d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62;
-      d[o + 4] = s.power; d[o + 5] = s.seed; d[o + 6] = d[o + 7] = 0;
+      d[o + 4] = s.power; d[o + 5] = s.seed;
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
       d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = -py * this.up.y - 0.05;
-      n++;
+      d[o + 6] = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3)); d[o + 7] = n; n++;
     }
     this.geometry.instanceCount = n;
     this.mesh.visible = n > 0;
