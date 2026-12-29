@@ -50,6 +50,22 @@ test('no foot skips ahead in a running clip', () => {
   }
 });
 
+test('nobody spins on his belly in a floor clip', () => {
+  const b = new Body(db, defaultSkeleton(1.8)), rot = new Float64Array(JOINTS * 4), hips = new Float64Array(3);
+  for (const c of db.clips) if (c.act === 'whiff' && c.style === 'flat') {
+    const lies = Array.from({ length: c.n }, (_, f) => {
+      db.sample(c, f, 0, rot, hips);
+      b.fk(rot, 0, 0, 0);
+      const x = b.p[J.head * 3], y = b.p[J.head * 3 + 1], z = b.p[J.head * 3 + 2];
+      return hips[1] < 0.4 && Math.abs(y) < Math.hypot(x, z) ? Math.atan2(x, z) : NaN;
+    });
+    for (let f = 5; f < c.n; f++) {
+      const turn = Math.abs(Math.atan2(Math.sin(lies[f] - lies[f - 5]), Math.cos(lies[f] - lies[f - 5])));
+      assert.ok(!(turn > 0.4), `${c.take} frame ${f}: ${turn.toFixed(2)} rad`);
+    }
+  }
+});
+
 test('every pose is finite', () => assert.equal(runs.reduce((n, g) => n + g.bad, 0), 0));
 
 test('planted feet do not slide', () => {
