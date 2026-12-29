@@ -189,7 +189,7 @@ def slab(dr, x, y, w, h, skew, fill): dr.polygon([(x + skew, y), (x + w + skew, 
 
 BRANDS = [('VAYUKA', 'RUN THE WIND', (12, 14, 22), (255, 106, 26), (255, 235, 214)), ('DHRUVON', 'HOLD YOUR GROUND', (6, 40, 62), (62, 224, 255), (235, 252, 255)),
           ('MITTIVO', 'EARTH MADE', (120, 26, 14), (255, 190, 70), (255, 240, 220)), ('OJASRA', 'ONE MORE BREATH', (6, 30, 22), (84, 206, 134), (232, 250, 240)),
-          ('KABADDI ONLINE', 'RAID. TOUCH. RUN.', (8, 8, 12), (255, 84, 20), (255, 255, 255)), ('ZORANTI', 'STEEL FOR LIFE', (222, 226, 232), (14, 40, 120), (12, 20, 40))]
+          ('KABADDI ONLINE', 'RAID. TOUCH. RUN.', (8, 8, 12), (255, 84, 20), (255, 255, 255)), ('ZORANTI', 'STEEL FOR LIFE', (12, 12, 26), (122, 140, 255), (228, 232, 255))]
 sg = Image.new('RGB', (2048, 2048)); d = ImageDraw.Draw(sg)
 for i, (nm, tag, bg, ac, fg) in enumerate(BRANDS):
     y = i * 128; d.rectangle([0, y, 2048, y + 128], fill=bg); x = 0; F1, F2 = font(104, 112), font(40, 100, 700)

@@ -42,20 +42,20 @@ vec3 endLight(float x) { return mix(WARM, COOL, smoothstep(-9.0, 9.0, x)); }`;
 
 const SIGNS = /* glsl */ `
 uniform sampler2D tSigns;
-uniform float uTime, uExcite;
+uniform float uTime, uExcite, uShow, uWordless;
 /** The three slashes off a sign, with no words: hot off the first, cold off the last. */
 vec2 slashes(float x, float y, float cold) {
   return vec2(mix(0.012, 0.176, cold) + fract(x) * 0.054, 1.0 - (cold * 7.0 + clamp(1.0 - y, 0.03, 0.97)) / 16.0);
 }
 vec3 boardAd(float s, float h, float side, float lod) {
   float row = mod(floor(uTime / 7.0 + side * 1.7) * 5.0 + side * 2.0, 6.0);
-  row = mix(row, 6.0 + mod(side, 2.0), step(0.72, uExcite));
+  row = mix(row, 6.0 + mod(side, 2.0), max(step(0.72, uExcite), uWordless));
   float speed = mix(0.35, 3.5, step(0.72, uExcite));
   vec2 uv = vec2(fract((s + uTime * speed) / 13.6), 1.0 - (row + clamp(1.0 - h, 0.03, 0.97)) / 16.0);
   if (row > 5.5) uv = slashes((s + uTime * speed) / 0.734, h, row - 6.0);
   vec2 g = vec2(1.0 / 13.6, 1.0 / 16.0);
   vec3 c = textureGrad(tSigns, uv, vec2(dFdx(s), dFdx(h)) * g * lod, vec2(dFdy(s), dFdy(h)) * g * lod).rgb;
-  return c * c * 1.1 + c * 0.25;
+  return (c * c * 1.1 + c * 0.25) * (row > 5.5 ? 1.0 : mix(0.3, 1.0, uShow));
 }`;
 
 export class Arena {
@@ -77,7 +77,7 @@ export class Arena {
   }
 
   private base() {
-    return { uTime: this.shared.time, uExcite: this.shared.excitement, uWash: this.wash, uHouse: this.house, uShow: this.shared.show, uSpot: this.shared.spot, uSpotColor: this.shared.spotColor };
+    return { uTime: this.shared.time, uExcite: this.shared.excitement, uWash: this.wash, uHouse: this.house, uShow: this.shared.show, uWordless: this.shared.wordless, uSpot: this.shared.spot, uSpotColor: this.shared.spotColor };
   }
 
   private buildShell(data: ArenaData): THREE.Mesh {
@@ -155,7 +155,6 @@ export class Arena {
         attribute vec2 kind; varying vec2 vUv, vKind; varying float vDist;
         void main() { vUv = uv; vKind = kind; vec4 mv = viewMatrix * vec4(position, 1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */ `
-        uniform float uShow;
         varying vec2 vUv, vKind; varying float vDist;
         ${SIGNS}
         void main() {

@@ -20,8 +20,8 @@ export class Crowd {
       rnd.push(hash(i, 1), hash(i, 2), hash(i, 3), hash(i, 4));
       shirt.push(...(c ? [c.r * 0.34 * v + 0.05, c.g * 0.34 * v + 0.05, c.b * 0.34 * v + 0.05] : m.map((k) => k * v * 0.8)), own);
     };
-    for (let i = 0; i < 10; i++) push((i < 5 ? -6.6 + i * 0.85 : 3.2 + (i - 5) * 0.85), 0, -8.24, 2, i + 9000, i < 5 ? 0 : 1);
-    for (let i = 0; i < 4; i++) push(-1.2 + i * 0.8, 0, 8.7, 2, i + 9100, -1);
+    for (let i = 0; i < 10; i++) push((i < 5 ? -6.6 + i * 0.85 : 3.2 + (i - 5) * 0.85), 0.34, -10.14, 2, i + 9000, i < 5 ? 0 : 1);
+    for (let i = 0; i < 4; i++) push(-1.2 + i * 0.8, 0.2, 10.4, 2, i + 9100, -1);
     for (let i = 0; i < 46; i++) {
       const a = hash(i, 20), side = i % 4;
       const [x, z] = side < 2 ? [(side ? -1 : 1) * 11.7, (a - 0.5) * 18] : [(a - 0.5) * 20, (side === 2 ? 1 : -1) * 10.35];
