@@ -71,7 +71,7 @@ const BASE = 0.2, TRACK = 0.04;
 /** Radians a second at which hips turn at most. */
 const PIVOTS = 7.5;
 /** Metres between two feet that pass each other. */
-const PASSING = 0.17;
+const PASSING = 0.17, SHUFFLES = 0.34;
 /** Metres a foot comes up before it moves along. */
 const PEEL = 0.013;
 /** The least an ankle keeps from the hip, in leg lengths. */
@@ -1686,7 +1686,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       out.x = b.p[h] + wx * near + gx + p.vx * short; out.z = b.p[h + 2] + wz * near + gz + p.vz * short;
     });
     const apart = (steps.at[0] - steps.at[3]) * cos - (steps.at[2] - steps.at[5]) * sin, ahead = (steps.at[0] - steps.at[3]) * sin + (steps.at[2] - steps.at[5]) * cos;
-    const clash = Math.max(0, PASSING * b.scale - apart) * smooth(Math.abs(ahead), 0.45, 0.2) * damp(0.02, dt);
+    const sideways = Math.abs(p.vx * cos - p.vz * sin) / Math.max(1, speed);
+    const clash = Math.max(0, lerp(PASSING, SHUFFLES, sideways) * b.scale - apart) * smooth(Math.abs(ahead), 0.45, 0.2) * damp(0.02, dt);
     for (let e = 0; e < 2; e++) {
       const o = e * 3, stands = steps.done[e] >= ON, aside = stands ? 0 : e === 0 ? clash : -clash;
       steps.at[o] += cos * aside; steps.at[o + 2] -= sin * aside;
