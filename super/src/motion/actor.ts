@@ -53,7 +53,7 @@ const FELT = 0.015;
 /** Seconds in which a touch snaps him back in real time; from its peak on he hangs with the rest of the picture. */
 const FLINCHES = 0.1;
 /** The part of each celebration worth showing, in frames after its start and before its end. */
-const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 14], clap: [16, 18], aloft: [15, 4], jump: [0, 14] };
+const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 6], clap: [16, 18], aloft: [18, 4], jump: [0, 14] };
 /** Seconds until the last man of a team joins the cheering. */
 const CATCHES_ON = 0.45;
 /** A team roars once he lies this flat, each man after his own moment. */
@@ -715,9 +715,10 @@ export class Actor {
       default: {
         if (p.act === 'dejected' && speed > STROLL) { this.searchIn = 0; break; }
         if (p.act === 'celebrate' && this.roused > 0 && this.overlayWeight > 0.3) { this.mirror = this.overlayMirror; this.play(this.overlay, this.overlayTime, 0.16); break; }
-        if (p.act === 'celebrate' && !p.raider && this.clip.act !== 'celebrate') { this.play(this.pick('ready', () => 0), 0, 0.12); break; }
+        if (p.act === 'celebrate' && !p.raider && raid.players.some((q) => q !== p && q.side === p.side && q.act !== 'bench')) { this.play(this.pick('ready', () => 0), 0, 0.12); break; }
         const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : 0));
-        this.play(c, p.act === 'celebrate' ? CHEERS[c.style][0] : c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
+        if (p.act === 'celebrate') { this.play(c, CHEERS[c.style][0], 0.16); break; }
+        this.play(c, c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
       }
     }
   }
@@ -970,8 +971,9 @@ export class Actor {
         return;
       }
       case 'celebrate':
-        this.settle(dt); this.cycle(dt); this.facing = this.theta;
-        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', () => 0); this.play(next, CHEERS[next.style][0], 0.18); }
+        this.settle(dt); this.facing = this.theta;
+        this.cycle(dt, p.raider ? 1 : lerp(1.2, 0.85, this.seed));
+        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', (k) => (k.style === c.style ? 0 : 1)); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       default: this.settle(dt); this.cycle(dt); if (!LYING.has(p.act)) this.facing = this.theta;
