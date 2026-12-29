@@ -61,11 +61,15 @@ const FLAT = 0.5, ROARS = 0.3;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
 /** Reaches for the line in a second while he is held down. */
+/** How hard a man held by the trunk throws himself forward, against one held by the leg. */
+const SURGES = 0.8;
 const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
 /** The share of a knee drive left to a man with two or more on him. */
 const UNDER = 0.85;
 /** How much fight is left in a pile once the whistle has gone. */
 const BEATEN = 0.45;
+/** How hard a man works his knees while he is dragged along by an ankle. */
+const HAULED = 0.7;
 /** Acts in which a man gives way to a body he runs into. */
 const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'watch', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
 /** Metres a second he gives for each metre of overlap. */
@@ -1269,7 +1273,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (this.slumped > 0.005) this.legsLie();
-    if (holding && this.bucking > 0.02) this.drive();
+    if (holding) this.drive(this.role === 'ankle' ? Math.max(this.bucking, HAULED * this.holdWeight[0]) : this.bucking);
     this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.clear(act);
@@ -1439,11 +1443,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const load = Math.hypot(hung[0], hung[1]);
     b.shift(0, JOINTS, 0, -0.1 * load * w * b.scale, 0);
     if (load > 0.01) { qaxis(q0, 0, hung[1] / load, 0, -hung[0] / load, 0.34 * load * w); b.swing(J.spine1, J.thighL, q0); }
-    const tug = Math.max(0, Math.sin(this.clock * TUGS)) ** 2 * this.legged * w;
+    const grip = Math.max(this.legged, SURGES) * w, tug = Math.max(0, Math.sin(this.clock * TUGS)) ** 2 * grip;
     if (tug > 0.01) {
       b.shift(0, JOINTS, Math.sin(this.theta) * 0.09 * tug, -0.05 * tug, Math.cos(this.theta) * 0.09 * tug);
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), 0.22 * tug); b.swing(J.spine1, J.thighL, q0);
-      qaxis(q0, 0, 0, 1, 0, (this.pushSide === 0 ? 1 : -1) * 0.4 * (this.legged * w - tug)); b.swing(J.spine2, J.thighL, q0);
+      qaxis(q0, 0, 0, 1, 0, (this.pushSide === 0 ? 1 : -1) * 0.4 * (grip - tug)); b.swing(J.spine2, J.thighL, q0);
     }
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
     const heave = Math.sin(this.clock * 5.1 + this.seed * 6), upright = smooth(Math.hypot(v0[0], v0[2]), 0.25, 0.7), off = clamp(wrap(this.theta - Math.atan2(v0[0], v0[2])), -1.2, 1.2) * upright;
@@ -1477,8 +1481,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private bucking = 0;
 
   /** A man lying on a hold shoves into it off one knee, then the other. */
-  private drive() {
-    const b = this.body, t = this.clock * SHOVES + this.seed, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking * smooth(b.pitch(this.theta), 0.9, 1.3);
+  private drive(hard: number) {
+    const b = this.body, t = this.clock * SHOVES + this.seed, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * hard * smooth(b.pitch(this.theta), 0.9, 1.3);
     if (w < 0.02) return;
     const fx = Math.sin(this.theta), fz = Math.cos(this.theta), m = e === 0 ? 1 : -1, l = J.thighL + e * 4, h = (l + 2) * 3, back = b.leg * 0.6, aside = b.leg * 0.3 * m;
     qdiv(q1, 0, b.g, (l + 1) * 4, b.g, (l + 2) * 4);
