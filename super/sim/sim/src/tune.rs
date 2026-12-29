@@ -749,7 +749,7 @@ pub const GAME: Tune = Tune {
     result_empty: 0.8,
     result_super: 1.9,
     wave_on: 0.6,
-    tackler_up: 0.3,
+    tackler_up: 0.13,
     back_over: 4.0,
     stray: 0.1,
     welcome: 1.3,
