@@ -208,6 +208,8 @@ const BOLTS = 3.4;
 const SIGHTS = 0.2;
 /** Metres ahead of his hips that a dodging raider plants a foot, and seconds it is in the air. */
 const STRIDES = 0.38, FLINGS = 0.09;
+/** Seconds in which a man who joins a pile leads with his chest. */
+const FLOPS = 0.22;
 /** Seconds a hand stays on the man it touches. */
 const LINGERS = 0.075, PAYS_OUT = 0.08;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
@@ -1752,8 +1754,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** As the raider goes down, each man on him pitches after him instead of sinking upright onto his knees. */
   private dragged(holding: boolean, dt: number) {
-    const goal = holding ? DRAGS * smooth(this.low, 0.02, 0.3) * (1 - smooth(this.low, 0.75, 1)) : 0;
-    this.dragging += (goal - this.dragging) * damp(goal > this.dragging ? 0.03 : 0.08, dt);
+    const goal = holding ? DRAGS * smooth(this.low, 0.02, 0.3) * (1 - smooth(this.low, 0.75, 1) * smooth(this.actTime, FLOPS, 2.2 * FLOPS)) : 0;
+    this.dragging += (goal - this.dragging) * damp(goal > this.dragging ? this.low > 0.75 ? 0.012 : 0.03 : 0.08, dt);
     const short = Math.min(1, this.dragging / DRAGS * 1.5) * (this.dragging - this.body.pitch(this.theta));
     if (this.dragging < 0.02 || short <= 0) return;
     qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short);
