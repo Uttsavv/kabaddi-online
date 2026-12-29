@@ -146,7 +146,7 @@ export class Nerve {
     if (this.show > 0.02) {
       const m = this.hand === 0 ? 1 : -1, k = this.show;
       b.shift(0, JOINTS, (fx * 0.2 + sx * m * 0.34) * k, -0.2 * k, (fz * 0.2 + sz * m * 0.34) * k);
-      qaxis(q, 0, sx, 0, sz, 0.29 * k);
+      qaxis(q, 0, sx, 0, sz, 0.12 * k);
       b.swing(J.spine1, J.thighL, q);
       qaxis(q, 0, 0, 1, 0, -m * 0.8 * k);
       b.swing(J.spine2, J.thighL, q);

@@ -389,7 +389,11 @@ export class Effects {
       case 'bite':
         {
           const fooled = poses[P.findIndex((q) => q.id === e.target)]?.world;
-          if (fooled) this.strokes(PHANTOM, fooled[JOINT.head]!, fooled[JOINT.head + 1]!, fooled[JOINT.head + 2]!, 7, 0.22, 0, 2.4, 0.3, 0.4);
+          if (fooled) {
+            const k = ramp((1 - (actor?.side ?? 0)) as Side);
+            this.strokes({ ...k, main: WHITE }, fooled[JOINT.head]!, fooled[JOINT.head + 1]!, fooled[JOINT.head + 2]!, 3, 0.3, this.r() < 0.5 ? 1 : -1, 0.9, 0.22);
+            this.puffs(fooled[JOINT.footL]!, fooled[JOINT.footL + 2]!, 3, 1.6, 0.16);
+          }
         }
         break;
       case 'strike':
@@ -643,7 +647,7 @@ export class Effects {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR, x = -turnX / turn, z = -turnZ / turn;
       if (w[f + 1]! < 0.13) {
         t.scuffAt = now + 0.35;
-        this.dust(w[f]!, w[f + 2]!, p.raider ? 7 : 4, 1.1, 0.3, x * 1.6, z * 1.6, 0.42);
+        if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 5, 0.9, 0.24, 0, x * 2.6, z * 2.6); else this.dust(w[f]!, w[f + 2]!, 4, 1.1, 0.3, x * 1.6, z * 1.6, 0.42);
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
     }
