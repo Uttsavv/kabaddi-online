@@ -84,7 +84,6 @@ ACTIONS = [
     c('leap', '127_25', 12, 24, 40, 'travel'),
     c('leap', '49_04', 34, 46, 60, 'travel'),
     c('leap', '49_05', 6, 18, 33, 'travel'),
-    c('leap', '75_03', 17, 25, 36, 'travel'),
     c('leap', '127_33', 18, 30, 44, 'travel'),
     c('leap', 'Male1_C20_Run2Jump2Walk', 24, 40, 58, 'travel'),
     c('leap', 'Male1_C19_Run2Hop2Walk', 13, 23, 36, 'travel'),

@@ -87,9 +87,9 @@ const KICK = 0.5;
 /** How firmly a body follows the simulation, the most it can speed up in metres a second squared, and the furthest it may trail. */
 const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
-const BRACE = 0.013, WIDEST = 0.32, SINKS = 0.08;
-/** The share of a lean away from where he faces that he allows himself. */
-const TIPS = 0.35;
+const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
+/** The share of a lean away from where he faces that he allows himself while he brakes. */
+const TIPS = 0.8;
 /** Hip height, for a man of standard size, below which he could not spring. */
 const SPRUNG = 0.67;
 /** Radians a man low on guard keeps his trunk forward over his hips. */
@@ -161,7 +161,7 @@ const SPENT = 0.8;
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 1.8, thigh: 2.6, waist: 3, block: 3.2, dash: 3.6 };
 /** How hard a man lurches on as the hold on him gives. */
 const BOLTS = 3.4;
-const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.13, ABSORBS = 0.3, PROBES = 0.35;
+const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
 const LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
@@ -169,8 +169,8 @@ const LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
 const COILS = 0.2;
 /** Radians a man at full pace leans on, and how much more for each metre a second squared. */
 const PITCHED = 0.3, DRIVES = 0.015;
-/** Radians a man on guard bows at most, and a held man on his feet arches back. */
-const STOOPS = 1, ARCHES = 0.12;
+/** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
+const STOOPS = 1, DRIVEN = 0.3, ARCHES = 0.12;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -1075,7 +1075,7 @@ export class Actor {
     const run = speed / 7;
     let gx = clamp(this.ax * 0.011, -0.3, 0.3) * free, gz = clamp(this.az * 0.011, -0.3, 0.3) * free;
     if (act === 'move' && speed > 2) { gx += (p.vx / 7) * 0.11 * run; gz += (p.vz / 7) * 0.11 * run; }
-    const back = Math.min(0, gx * Math.sin(this.theta) + gz * Math.cos(this.theta)) * (1 - TIPS);
+    const ahead = p.vx * Math.sin(this.theta) + p.vz * Math.cos(this.theta), back = Math.min(0, gx * Math.sin(this.theta) + gz * Math.cos(this.theta)) * (1 - TIPS * smooth(ahead, 0, 1.5));
     gx -= back * Math.sin(this.theta); gz -= back * Math.cos(this.theta);
     const push = Math.hypot(this.ax, this.az), braced = STEPS.has(act) ? (Math.min(BRACE * push, WIDEST) / (push || 1)) * free : 0, bk = jumped ? 1 : damp(0.04, dt);
     this.brace[0] -= (this.ax * braced + this.brace[0]) * bk; this.brace[1] -= (this.az * braced + this.brace[1]) * bk;
@@ -1131,7 +1131,7 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch + ARCHES) * (1 - this.low) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
     this.rears += (excess - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
@@ -1293,7 +1293,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const o = raid.players[i];
       if (o.act === 'hold') this.flesh.press(others[i].flesh, out2, 0.03);
     }
-    this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.35; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.35;
+    this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.48; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.48;
     const l = Math.hypot(this.press[0], this.press[1]);
     if (l > 0.45) { this.press[0] *= 0.45 / l; this.press[1] *= 0.45 / l; }
     const h = damp(0.04, this.tick);
