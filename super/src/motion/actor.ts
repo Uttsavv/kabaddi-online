@@ -56,7 +56,7 @@ const STEPPING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrat
 /** Acts whose arms may whip. */
 const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', 'awaken']);
 /** How long a touch rests on a man before he jolts away from it, so that the contact is seen. */
-const FELT = 0.015;
+const FELT = 0.07;
 /** Seconds in which a touch snaps him back in real time; from its peak on he hangs with the rest of the picture. */
 const FLINCHES = 0.1;
 /** The part of each celebration worth showing, in frames after its start and before its end. */
@@ -70,7 +70,7 @@ const FIGHTS_ON = 0.7;
 /** Metres from the middle of a floored man's trunk that a wrist on him keeps. */
 const GIRTH = 0.2;
 /** Metres a holder gives way at most to the bodies round him, and the room each man past the third takes in a pile. */
-const YIELDS = 0.75, SPREADS = 0.04;
+const YIELDS = 0.75, SPREADS = 0.1;
 /** How far the hold must swing at once to be a heave. */
 const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
@@ -206,6 +206,8 @@ const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 2.
 const BOLTS = 3.4;
 /** Seconds in which a man about to dive has squared up to the raider. */
 const SIGHTS = 0.2;
+/** Seconds a hand stays on the man it touches. */
+const LINGERS = 0.075;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -2309,8 +2311,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const len = this.strikeFoot ? b.leg : b.arm;
       const front = smooth(((this.strikePoint[0] - this.x) * Math.sin(this.facing) + (this.strikePoint[2] - this.z) * Math.cos(this.facing)) / flat, -0.6, -0.05);
       if (tagged) {
-        if (this.strikeFrozen === 0) { this.knockVel[0] += nx * SPRINGS_OFF; this.knockVel[1] += nz * SPRINGS_OFF; }
-        goal = this.strikeFrozen > 0.06 ? 0 : 1; this.strikeFrozen += dt; quick = 0;
+        const held = this.strikeFrozen;
+        this.strikeFrozen += dt; quick = 0;
+        if (held < LINGERS && this.strikeFrozen >= LINGERS) { this.knockVel[0] += nx * SPRINGS_OFF; this.knockVel[1] += nz * SPRINGS_OFF; }
+        goal = held >= LINGERS ? 0 : 1;
       }
       else goal = smooth(d, len + 0.75 + speed * 0.05, len + 0.3 + speed * 0.02) * smooth(p.actTime, Math.max(0, p.actHit - 0.06), p.actHit + 0.01);
       goal *= front;
