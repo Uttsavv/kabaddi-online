@@ -378,6 +378,16 @@ pub struct Tune {
     pub burst_stamina: f32,
     pub burst_radius: f32,
     pub max_holders: u8,
+    /// How many more drop on him once he is down, how far down that is, how long apart, from how near, and how far out they lie.
+    pub heap: u8,
+    pub heap_low: f32,
+    pub heap_gap: f32,
+    pub heap_reach: f32,
+    pub heap_offset: f32,
+    /// They only spend themselves on a hold that is at least this firm.
+    pub heap_grip: f32,
+    /// How far round towards his head they may come from, as a cosine.
+    pub heap_side: f32,
 
     pub last_stand: u8,
     pub stand_speed: f32,
@@ -672,7 +682,7 @@ pub const GAME: Tune = Tune {
     pile_join: 1.35,
     pile_drop: 1.5,
     crowd: 1.5,
-    crowd_gap: 1.4,
+    crowd_gap: 1.5,
     crowd_arc: 1.9,
     crowd_shift: 0.45,
     crowd_react: 0.15,
@@ -733,6 +743,13 @@ pub const GAME: Tune = Tune {
     burst_stamina: 0.4,
     burst_radius: 1.9,
     max_holders: 3,
+    heap: 2,
+    heap_low: 0.6,
+    heap_gap: 0.3,
+    heap_reach: 2.2,
+    heap_offset: 0.7,
+    heap_grip: 0.5,
+    heap_side: 0.4,
 
     last_stand: 3,
     stand_speed: 1.1,

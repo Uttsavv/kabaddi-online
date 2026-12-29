@@ -4,7 +4,34 @@ use crate::tune::{T, TICK};
 use crate::world::*;
 
 impl Sim {
+    /// He drops on a raider who is already down. It costs him his place if the raider gets home, and adds nothing to the grip.
+    fn fall_on(&mut self, i: usize) {
+        self.touch(i);
+        let r = *self.r();
+        let p = &mut self.p[i];
+        p.offset = (p.pos - r.pos).norm_or(-p.dir) * T.heap_offset;
+        p.live = false;
+        p.intent = 1.0;
+        p.start(Act::Hold, 0.0, 0.0);
+        let at = p.pos.lerp(r.pos, 0.6);
+        self.emit(Event { kind: EventKind::Land, actor: i as i8, target: NOBODY, power: 0.4, pos: at, ..Event::default() });
+    }
+
+    /// One who lies on him already takes hold in earnest.
+    pub(crate) fn dig_in(&mut self) -> bool {
+        let Some(i) = self.defenders().find(|&i| self.p[i].heaped && self.p[i].act == Act::Hold) else {
+            return false;
+        };
+        self.p[i].heaped = false;
+        self.grip = (self.grip + T.grip_join).min(0.96);
+        true
+    }
+
     pub(crate) fn grab(&mut self, i: usize) {
+        if self.p[i].heaped {
+            self.fall_on(i);
+            return;
+        }
         let first = self.holders() == 0;
         let room = self.room();
         let open = self.raider_open();
@@ -79,7 +106,7 @@ impl Sim {
 
     /// A block can drive a held man over a boundary. A grip cannot put him out.
     pub(crate) fn dashed(&self) -> bool {
-        self.defenders().any(|i| self.p[i].act == Act::Hold && matches!(self.p[i].tackle, TackleKind::Block | TackleKind::Dash))
+        self.defenders().any(|i| self.p[i].grips() && matches!(self.p[i].tackle, TackleKind::Block | TackleKind::Dash))
     }
 
     /// Everyone's pull on the raider, and his on them. `grip` 1 is pinned, 0 is free.
@@ -114,7 +141,7 @@ impl Sim {
         let led = foes.clone().any(|i| self.p[i].human && self.p[i].act == Act::Hold);
         for i in foes.clone() {
             let p = &mut self.w.p[i];
-            if p.act != Act::Hold {
+            if !p.grips() {
                 continue;
             }
             p.stamina = (p.stamina - 0.1 * dt).max(0.0);
@@ -211,7 +238,7 @@ impl Sim {
                 w.p[i].offset += (v2(1.0, 0.0) - held * held.x).norm_or(side) * (T.fall_round * TICK);
             }
             for j in i + 1..foes.end {
-                if w.p[j].act != Act::Hold {
+                if w.p[j].act != Act::Hold || w.p[i].heaped != w.p[j].heaped {
                     continue;
                 }
                 let d = w.p[j].offset - w.p[i].offset;
@@ -222,7 +249,7 @@ impl Sim {
                 }
             }
             let p = &mut w.p[i];
-            p.offset = p.offset.norm_or(v2(1.0, 0.0)) * T.hold(p.tackle).offset;
+            p.offset = p.offset.norm_or(v2(1.0, 0.0)) * if p.heaped { T.heap_offset } else { T.hold(p.tackle).offset };
             let to = rpos + p.offset;
             p.pos += ((to - p.pos) * 0.35).clamp_len(T.hold_pull * TICK);
             p.vel = rvel;

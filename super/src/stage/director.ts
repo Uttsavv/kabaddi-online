@@ -50,6 +50,9 @@ const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.9
 /** Each pull in a hold nudges the lens, harder the nearer it is to being decided. */
 const PULL = { least: 0.02, lens: 34, edge: 50, jolt: 0.22, more: 0.2, back: 14 } as const;
 
+/** A portrait looks over the men still lying there: what one costs in the way, and how far the lens lifts for them. */
+const OVERLOOK = { cost: 0.08, rise: 0.75 } as const;
+
 /** Seconds from a catch to the picture of the men who made it: once one of them is getting up, and at the latest. */
 const PROUD = { rising: 0.45, latest: 1.35, escaped: 0.22 } as const;
 
@@ -165,6 +168,7 @@ export class Director {
   private rise = 0;
   private trauma = 0;
   private lean = 0;
+  private above = 0;
   private shot: Shot | null = null;
   private readonly was = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, fov: 50, roll: 0 };
   private heading = 0;
@@ -284,13 +288,13 @@ export class Director {
   }
 
   /** What stands in the way of a lens at a bearing and distance from a subject. */
-  private crowding(raid: RaidView, s: PlayerView, cx: number, cz: number, d: number, lead: number, room = 1.5): number {
+  private crowding(raid: RaidView, s: PlayerView, cx: number, cz: number, d: number, lead: number, room = 1.5, over = false): number {
     let cost = 0;
     const lx = s.x + cx * d, lz = s.z + cz * d;
     for (const p of raid.players) {
       if (p.id === s.id) continue;
       const px = p.x + p.vx * lead, pz = p.z + p.vz * lead, dx = px - s.x, dz = pz - s.z;
-      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx), tall = stature(p) > 1.2 && !(p.act === 'hold' && this.low > 0.5) ? 1 : 0.35;
+      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx), tall = stature(p) > 1.2 && !(p.act === 'hold' && this.low > 0.5) ? 1 : over ? OVERLOOK.cost : 0.35;
       if (along > 0.3 && along < d) cost += tall * clamp(1.25 - across / (0.62 + 0.25 * (along / d)), 0, 1) * (0.8 + 0.5 * (along / d));
       cost += tall * 0.9 * clamp(room - Math.hypot(px - lx, pz - lz), 0, 1);
     }
@@ -360,14 +364,14 @@ export class Director {
     let best = front, top = -Infinity;
     for (let i = 0; i < 32; i++) {
       const a = (i / 32) * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a), turn = Math.abs(wrap(a - front));
-      let score = -2 * Math.max(0, turn - 0.6) - 0.3 * Math.max(0, 0.35 - turn) - 1.8 * this.crowding(raid, s, cx, cz, d, 0, 2.3);
+      let score = -2 * Math.max(0, turn - 0.6) - 0.3 * Math.max(0, 0.35 - turn) - 1.8 * this.crowding(raid, s, cx, cz, d, 0, 2.3, true);
       if (keep !== null) score -= 0.9 * Math.abs(wrap(a - keep));
       let mates = 0;
       for (const p of raid.players) {
         if (p.id === s.id) continue;
         const dx = p.x - s.x, dz = p.z - s.z, back = -(dx * cx + dz * cz), across = Math.abs(dx * cz - dz * cx);
         if (p.side !== s.side) {
-          if (back < 0.2 && back > -d - 0.5) score -= 1.6 * smooth(1.9, 0.9, across) + 3 * smooth(0.5, 1.6, -back) * smooth(3, 2, across);
+          if (stature(p) > 1.2 && back < 0.2 && back > -d - 0.5) score -= 1.6 * smooth(1.9, 0.9, across) + 3 * smooth(0.5, 1.6, -back) * smooth(3, 2, across);
           continue;
         }
         if (back > 0.6 && across < 0.5 + 0.8 * (back + d) * 0.8) mates += 1 / (1 + back * 0.12);
@@ -669,7 +673,13 @@ export class Director {
           if (Math.abs(x) < 3.5) lean += x * 0.12;
         }
         this.lean = this.cut ? clamp(lean, -0.7, 0.7) : damp(this.lean, clamp(lean, -0.7, 0.7), 2, dt);
-        p.set(subject.x + Math.cos(a) * d, 0.5 + 0.12 * smooth(0, 3, s.t), subject.z + Math.sin(a) * d);
+        let pile = 0;
+        for (const q of raid.players) if (q !== subject && q.onMat && (stature(q) < 1.2 || q.act === 'hold')) {
+          const x = q.x - subject.x, z = q.z - subject.z, along = x * Math.cos(a) + z * Math.sin(a);
+          pile = Math.max(pile, smooth(0.2, 0.8, along) * smooth(1.6, 0.8, Math.abs(x * Math.sin(a) - z * Math.cos(a))));
+        }
+        this.above = this.cut ? pile : damp(this.above, pile, 2, dt);
+        p.set(subject.x + Math.cos(a) * d, 0.5 + 0.12 * smooth(0, 3, s.t) + OVERLOOK.rise * this.above, subject.z + Math.sin(a) * d);
         l.set(subject.x - Math.sin(a) * this.lean, 1.22 * low + up, subject.z + Math.cos(a) * this.lean);
         fov = 45; roll = s.side * 0.025;
         break;
