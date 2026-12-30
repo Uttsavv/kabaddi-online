@@ -53,5 +53,14 @@ export class Paper {
     this.buffer.needsUpdate = true;
   }
 
+  /** Every sheet still in the air is gone within `left` seconds. */
+  sweep(left: number): void {
+    const now = this.shared.time.value;
+    if (this.until <= now + left) return;
+    for (let o = 0; o < this.data.length; o += STRIDE) this.data[o + 7] = Math.min(this.data[o + 7]!, now - this.data[o + 3]! + left);
+    this.until = now + left;
+    this.buffer.needsUpdate = true;
+  }
+
   flush(): void { this.mesh.visible = this.shared.time.value < this.until; }
 }
