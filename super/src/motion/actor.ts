@@ -17,6 +17,8 @@ import { TAU, clamp, damp, hypot, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix,
 const FPS = 30;
 /** Metres a second below which a waiting man is standing. */
 const STROLL = 0.35;
+/** Metres a second above which a winner still runs before he cheers on the spot. */
+const RUNS_ON = 1.2;
 /** How often a man on his toes claps his team mate on. */
 const CLAPS = 0.4;
 /** How often a man keeps to his own way of standing even when it gets tense. */
@@ -110,6 +112,10 @@ const BEATEN = 0.75;
 const KEELS = 0.9;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
+/** How deep, in metres, a man who cheers sinks at the knees with every beat. */
+const JOYS = 0.08;
+/** How deep, in metres, a raider about to go in loads one leg and then the other. */
+const LOADS = 0.06;
 /** Metres from spine to spine of two men who lie on each other, and how far a man climbs onto the others at most. */
 const THICK = 0.24, MOUNTS = 0.4;
 const BACKS = [J.hips, J.spine2, J.chest] as const;
@@ -966,7 +972,7 @@ export class Actor {
         if (speed > STROLL) this.searchIn = 0; else this.standEasy(p.intent, others);
         break;
       default: {
-        if (p.act === 'dejected' && speed > STROLL) { this.searchIn = 0; break; }
+        if (p.act === 'dejected' && speed > STROLL || p.act === 'celebrate' && speed > RUNS_ON) { this.searchIn = 0; break; }
         if (p.act === 'celebrate' && this.roused > 0 && this.overlayWeight > 0.3) { this.mirror = this.overlayMirror; this.play(this.overlay, this.overlayTime, 0.16); break; }
         if (p.act === 'celebrate' && !p.raider && this.piling < 0.3 && raid.players.some((q) => q !== p && q.side === p.side && q.act !== 'bench')) { this.play(this.pick('ready', () => 0), 0, 0.12); break; }
         const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : 0));
@@ -1326,6 +1332,7 @@ export class Actor {
         return;
       }
       case 'celebrate':
+        if (c.act !== 'celebrate' && speed > (this.afoot ? STROLL : RUNS_ON)) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt); this.facing = this.theta;
         this.cycle(dt, p.raider ? 1 : lerp(1.2, 0.85, this.seed));
         if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', (k) => (k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
@@ -1758,8 +1765,8 @@ export class Actor {
     const idle = act === 'ready' ? 1 : 0;
     this.sway += (idle - this.sway) * damp(0.12, dt);
     if (this.sway > 0.02) {
-      const side = Math.sin(this.clock * 4.1 + this.seed * 9) * 0.03 * this.sway;
-      b.shift(0, JOINTS, Math.cos(this.theta) * side, -0.012 * this.sway, -Math.sin(this.theta) * side);
+      const beat = this.clock * 4.1 + this.seed * 9, side = Math.sin(beat) * (p.raider ? 0.055 : 0.03) * this.sway;
+      b.shift(0, JOINTS, Math.cos(this.theta) * side, (p.raider ? -LOADS * Math.sin(beat) ** 2 : -0.012) * this.sway, -Math.sin(this.theta) * side);
     }
     this.crouch += ((act === 'strike' && this.strikeFoot ? this.nerve.tension : 0) - this.crouch) * damp(0.05, dt);
     if (this.crouch > 0.02) b.shift(0, JOINTS, 0, -clamp(b.p[1] - 0.8 * b.scale, 0, 0.2) * this.crouch, 0);
@@ -2067,9 +2074,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), give); b.swing(J.spine1, J.thighL, q0);
     }
     if (this.bucking < 0.02) return;
-    const eases = 1 - 0.45 * this.weighed, w = this.bucking * (p.raider ? eases : 0.85), late = p.raider ? 0 : 0.35, roll = Math.sin(this.fight * 4.6 - late), heave = Math.sin(this.fight * 7.4 - late);
-    b.shift(0, JOINTS, Math.cos(this.theta) * 0.07 * roll * w, Math.max(0, heave) * (p.raider ? 0.1 : 0.055) * w * b.scale, -Math.sin(this.theta) * 0.07 * roll * w);
-    qaxis(q0, 0, 0, 1, 0, (p.raider ? 0.36 : 0.28) * roll * w);
+    const eases = 1 - 0.15 * this.weighed, w = this.bucking * (p.raider ? eases : 0.85), late = p.raider ? 0 : 0.35, roll = Math.sin(this.fight * 7 - late), heave = Math.sin(this.fight * 11 - late);
+    b.shift(0, JOINTS, Math.cos(this.theta) * 0.07 * roll * w, Math.max(0, heave) * (p.raider ? 0.18 : 0.11) * w * b.scale, -Math.sin(this.theta) * 0.07 * roll * w);
+    qaxis(q0, 0, 0, 1, 0, (p.raider ? 0.52 : 0.4) * roll * w);
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), 0.16 * roll * w);
     b.swing(J.spine2, J.thighL, q0);
@@ -2517,19 +2524,23 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private marking = false;
 
   private glee = 0;
+  private springing = 0;
   /** A man who has won cannot stand still: raised arms beat the air, the chest heaves and turns with them. */
   private pump(p: PlayerView, dt: number) {
     const on = p.act === 'celebrate' && this.clip.act === 'celebrate' && this.clip.style !== 'jump' && this.clip.style !== 'clap';
     this.glee += ((on ? 1 : 0) - this.glee) * damp(0.09, dt);
+    this.springing += ((p.act === 'celebrate' && this.clip.act === 'celebrate' && this.clip.style !== 'jump' && !this.afoot ? 1 : 0) - this.springing) * damp(0.09, dt);
+    const b = this.body, t = this.clock * lerp(11, 15, this.seed) + this.seed * 40;
+    if (this.springing > 0.02) this.crouches(b.p[1] - JOYS * (0.5 - 0.5 * Math.cos(t * 0.8)) * this.springing * b.scale, 1);
     if (this.glee < 0.02) return;
-    const b = this.body, t = this.clock * lerp(11, 15, this.seed) + this.seed * 40, sx = Math.cos(this.theta), sz = -Math.sin(this.theta), slow = Math.sin(t * 0.31);
+    const sx = Math.cos(this.theta), sz = -Math.sin(this.theta), slow = Math.sin(t * 0.31);
     qaxis(q0, 0, sx, 0, sz, (0.05 * Math.sin(t) + 0.07 * slow) * this.glee);
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, 0, 1, 0, 0.16 * Math.sin(t * 0.5) * this.glee);
     b.swing(J.spine2, J.thighL, q0);
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, beat = Math.max(0, Math.sin(t + e * 0.6)) * (0.6 + 0.4 * slow * (e ? 1 : -1));
-      qaxis(q0, 0, sx, 0, sz, 0.5 * beat * this.glee);
+      qaxis(q0, 0, sx, 0, sz, (this.clip.style === 'aloft' ? 0.85 : 0.5) * beat * this.glee);
       b.swing(a, a + 3, q0);
     }
   }

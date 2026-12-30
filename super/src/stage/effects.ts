@@ -110,6 +110,8 @@ const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
+/** Metres a second at which the player's man begins to trail light from his heels, and trails it in full. */
+const PACES = [2.6, 4.8] as const;
 const TEARS = 1.4, TORN = 0.28;
 const STAR = 0.26;
 /** The least one shove moves the hold. */
@@ -722,6 +724,7 @@ export class Effects {
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
+    if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
@@ -765,6 +768,10 @@ export class Effects {
       }
     } else if (p.awake && speed > 2 && raid.zone === 0) {
       for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.04 : 0.03, now, 0.15, 1.4, 0.26);
+    }
+    if (live && !p.awake && p.act === 'move' && (p.raider || p.human)) {
+      const run = smooth(PACES[0], PACES[1], speed);
+      if (run > 0.05) for (const l of FEET) this.strikeTrail(p, l, w, c, 0.04 + 0.07 * run, now, 0, 0.8 + run, 0.13 + 0.12 * run);
     }
     if (p.awake && speed > 4 && now > t.ghostAt) {
       t.ghostAt = now + 0.1;

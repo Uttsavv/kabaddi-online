@@ -398,7 +398,7 @@ export class Stage {
     const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && (q.act === 'tackle' || q.act === 'whiff') && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
     this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
     p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown * (1 - 0.85 * this.bared));
-    p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
+    p.floor.update(raid, poses, dt, this.follow, this.target, this.unseen);
     p.floor.flush();
     this.tell(raid, events, dt);
     this.sort(raid, poses, dt);
@@ -437,6 +437,8 @@ export class Stage {
     return smooth(0.6 * wide, 0.3 * wide, Math.abs(dx * z - dz * x) / far) * smooth(held ? 0.1 : 0.25, held ? 0.3 : 0.6, far - (dx * x + dz * z) / far);
   }
 
+  private readonly unseen = new Float32Array(MAX_ATHLETES);
+
   private sort(raid: RaidView, poses: readonly Pose[], dt: number): void {
     const own = raid.players[this.follow];
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
@@ -452,7 +454,7 @@ export class Stage {
       if (beside) b.thin = 0;
       const veil = q === own && raid.phase === 'raid' || beside ? 0 : this.director.veil[i]!;
       b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, 45, dt), 0, 1);
-      b.veil.value = Math.max(b.thin, b.away);
+      b.veil.value = this.unseen[i] = Math.max(b.thin, b.away);
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
       else b.sphere.center.set(q.x, q.y + 1, q.z);
