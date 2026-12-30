@@ -247,6 +247,16 @@ const SIGHTS = 0.2;
 /** Metres ahead of his hips that a dodging raider plants a foot, and seconds it is in the air. */
 /** Seconds into a dodge at which his other foot takes his weight, and at which the first gives it up. */
 const PASSES = [0.24, 0.28] as const;
+/** Metres a second from which a reach is a lunge, with a foot thrown out ahead to land on. */
+const DASHES = 4;
+/** Seconds after a hand lands from which he walks out of the reach. */
+const WALKS_OUT = 0.12;
+/** Metres in front of his hips that a man who reaches keeps one foot at least. */
+const RESTS = 0.08;
+/** Metres behind that at which the foot steps up, in real time, so that a stopped picture never leaves him on his knees. */
+const LEAVES = 0.12;
+/** Seconds into a lunge from which he gathers a foot under him again. */
+const STEPS_UP = 0.17;
 const STRIDES = 0.38, FLINGS = 0.09;
 /** How far a floored man's shins fly up as a weight lands on him, and as he kicks; and his face. */
 const KICKS = [0.95, 0.5] as const, FACE_UP = 0.4, FOLDED = 1.9, HEAVES_AT = 8;
@@ -903,6 +913,7 @@ export class Actor {
   }
 
   private enterStrike(p: PlayerView, target: number) {
+    this.dashed = this.leads = this.rests = -1;
     this.strikeSide = p.limb.endsWith('L') ? 0 : 1;
     this.strikeFoot = p.limb.startsWith('foot');
     const dash = p.actHit < 0.02;
@@ -2456,11 +2467,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.act === 'struggle') { const pulled = Math.min(this.height, this.dangling); this.height -= pulled; this.dangling -= pulled; }
     this.aloft = Math.max(0, this.height - under);
     this.lift = p.act === 'blown' ? (this.clip.style === 'stumble' ? 0 : flight(s0, p.actSpan)) : LYING.has(p.act) ? p.y : this.aloft;
-    if (grounded && this.height < 0.02 && this.lift < 0.02 && STEPS.has(p.act) && (p.act !== 'dodge' || !p.raider)) { this.walk(p, speed, dt, jumped, warp); return; }
+    if (grounded && this.height < 0.02 && this.lift < 0.02 && (STEPS.has(p.act) && (p.act !== 'dodge' || !p.raider) || p.act === 'strike' && !this.strikeFoot && p.actTime > p.actHit + WALKS_OUT)) { this.walk(p, speed, dt, jumped, warp); return; }
     const walked = this.stepping && !jumped;
     this.stepping = false;
-    const lands = p.act === 'dodge' && p.raider ? smooth(p.actTime, 0, 0.05) * (1 - smooth(p.actTime, 0.16, 0.3)) : 0, ahead = (e: number) => (b.p[(J.toeL + e * 4) * 3] - b.p[0]) * ux + (b.p[(J.toeL + e * 4) * 3 + 2] - b.p[2]) * uz;
-    if (p.act !== 'dodge' || !p.raider) this.leads = -1; else if (this.leads < 0 && speed > 1) { const left = ux * Math.cos(this.theta) - uz * Math.sin(this.theta); this.leads = Math.abs(left) > 0.3 ? left > 0 ? 0 : 1 : ahead(0) > ahead(1) ? 0 : 1; }
+    const reaches = p.act === 'strike' && !this.strikeFoot;
+    if (!reaches) this.dashed = -1; else if (this.dashed >= 0) this.dashed += dt; else if (speed > DASHES) this.dashed = 0;
+    const flung = reaches ? this.dashed : p.act === 'dodge' && p.raider ? p.actTime : -1, lands = flung >= 0 ? smooth(flung, 0, reaches ? 0.07 : 0.05) * (1 - smooth(flung, 0.16, 0.3)) : 0, ahead = (e: number) => (b.p[(J.toeL + e * 4) * 3] - b.p[0]) * ux + (b.p[(J.toeL + e * 4) * 3 + 2] - b.p[2]) * uz;
+    const sx = Math.sin(this.facing), sz = Math.cos(this.facing), fore = (e: number) => (b.p[(J.toeL + e * 4) * 3] - b.p[0]) * sx + (b.p[(J.toeL + e * 4) * 3 + 2] - b.p[2]) * sz;
+    if (!reaches || flung >= 0 && flung < STEPS_UP) this.rests = -1; else if (this.rests < 0) this.rests = fore(0) > fore(1) ? 0 : 1;
+    if (flung < 0) this.leads = -1; else if (this.leads < 0 && speed > 1) { const left = ux * Math.cos(this.theta) - uz * Math.sin(this.theta); this.leads = reaches && locked[0] !== locked[1] ? locked[0] ? 1 : 0 : Math.abs(left) > 0.3 ? left > 0 ? 0 : 1 : ahead(0) > ahead(1) ? 0 : 1; }
     for (let e = 0; e < 2; e++) {
       const t = J.toeL + e * 4, o = e * 3;
       let x = b.p[t * 3] - this.x, z = b.p[t * 3 + 2] - this.z;
@@ -2468,11 +2483,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       warp(x, z, e);
       x = warped[0] + this.x; z = warped[1] + this.z;
       const short = e === this.leads ? lands * Math.max(0, STRIDES * b.scale - (x - b.p[0]) * ux - (z - b.p[2]) * uz) : follows * Math.max(0, CATCHES_UP * b.scale - (x - b.p[0]) * ux - (z - b.p[2]) * uz);
-      x += ux * short; z += uz * short;
+      const under = e === this.rests ? Math.max(0, RESTS * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : 0;
+      x += ux * short + sx * under; z += uz * short + sz * under;
       if (walked) { slip[o] = clamp(footBefore[o] - x, -0.5, 0.5); slip[o + 2] = clamp(footBefore[o + 2] - z, -0.5, 0.5); slipVel[o] = slipVel[o + 2] = 0; }
       const low = this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && hypot(p.vx, p.vz) < 0.8;
-      const catches = grounded && this.lift < 0.02 && this.leads >= 0 && (e === this.leads ? p.actTime >= FLINGS && p.actTime < PASSES[1] : p.actTime >= PASSES[0]);
-      const down = (grounded && this.lift < 0.02 && this.planted(e) === 1 && !(e === this.leads && p.actTime < FLINGS)) || low || catches;
+      const catches = grounded && this.lift < 0.02 && this.leads >= 0 && (e === this.leads ? flung >= FLINGS && flung < PASSES[1] : !reaches && flung >= PASSES[0]);
+      const down = (grounded && this.lift < 0.02 && this.planted(e) === 1 && !(e === this.leads && flung < FLINGS)) || low || catches;
       if (!down) barred[e] = 0;
       const drift = dt > 1e-4 && !this.reseat ? hypot(x - this.bare[e * 2], z - this.bare[e * 2 + 1]) / dt : 0;
       if (jumped) locked[e] = 0;
@@ -2488,7 +2504,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const dx = lock[e * 2] - x, dz = lock[e * 2 + 1] - z, far = hypot(dx - carry[0], dz - carry[1]);
         const hipFar = hypot(lock[e * 2] - carry[0] - b.p[(t - 3) * 3], lock[e * 2 + 1] - carry[1] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle);
         const limit = catches ? 0.6 : this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? 0.34 : this.squeeze > 0.02 && (p.act === 'celebrate' || p.act === 'dejected') ? 0.05 : 0.17 + speed * 0.02;
-        if (!down || far > limit || hipFar > b.leg * 1.06 || this.strained[e]) {
+        if (!down || far > limit || under > LEAVES || hipFar > b.leg * 1.06 || this.strained[e]) {
           locked[e] = 0;
           if (this.strained[e]) this.tired[e] = 0.3;
           if (down) { barred[e] = 1; this.step[e] = Math.min(1, far * 3); }
@@ -2498,8 +2514,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         } else { slip[o] = dx; slip[o + 2] = dz; }
       }
       if (!locked[e]) {
-        const hl = barred[e] ? 0.06 : 0.055;
-        spring(slip, slipVel, o, hl, dt); spring(slip, slipVel, o + 2, hl, dt);
+        const hl = barred[e] ? 0.06 : 0.055, runs = e === this.rests ? this.real : dt;
+        spring(slip, slipVel, o, hl, runs); spring(slip, slipVel, o + 2, hl, runs);
         this.tired[e] -= dt;
         if (barred[e] && this.tired[e] <= 0 && hypot(slip[o], slip[o + 2]) < 0.025) { barred[e] = 0; }
       }
@@ -2908,6 +2924,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** How far a touch has had to hold his body back from the man he touches. */
   private readonly arrear: [number, number] = [0, 0];
   private strikeJoint = -1;
+  /** Seconds since his reach became a lunge, or -1. */
+  private dashed = -1;
+  /** The foot that stays under him in a reach from where he stands, or -1. */
+  private rests = -1;
   private strikeOn = -1;
   private readonly wereTouched = new Set<number>();
 

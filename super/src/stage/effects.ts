@@ -43,8 +43,8 @@ const K = {
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   slash: look({ bright: 2.6, add: 0.5, heat: 1, fade: FADE.slash, real: 1, behind: 0.7, drag: 9 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
-  dustA: look({ cell: CELL.dustA, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
-  dustB: look({ cell: CELL.dustB, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
+  dustA: look({ cell: CELL.dustA, fade: FADE.soft, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
+  dustB: look({ cell: CELL.dustB, fade: FADE.soft, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 4, gravity: 7, stretch: 3.4, bright: 4, heat: 0.7, fade: FADE.soft, real: 1 }),
   dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 9, stretch: 5, bright: 2.4, heat: 0.7, fade: FADE.soft, real: 1, behind: 0.5 }),
   wake: look({ cell: CELL.needle, face: FACE.velocity, drag: 3, stretch: 16, bright: 3, heat: 0.6, fade: FADE.soft, behind: 0.3 }),
@@ -111,6 +111,8 @@ const SHOVED = 0.02;
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.2;
+/** Seconds after a touch in which another gets a small burst and no ring of its own. */
+const AGAIN = 0.7;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
 const SWAYS = 0.03, CATCHES = 0.12, HOLDS_ON = 0.6;
 /** Seconds in which his feet draw the way he cut. */
@@ -300,6 +302,7 @@ export class Effects {
   /** A few frames of ink, only for the moments that decide a raid. */
   private punch(c: THREE.Color, x: number, y: number, z: number, man = c): void {
     this.inkT = 0;
+    this.ghosts.clear();
     this.inkSpan = 4 * FRAME;
     this.inkStill = false;
     this.inkColor.copy(c);
@@ -366,6 +369,7 @@ export class Effects {
   private gripped: readonly [number, number, number, number] | null = null;
   private grippedAt = -1;
   private struckAt = -1;
+  private touchedAt = -1;
 
   /** Each shove sends a ring out from under the raider in the colour of the side that gained, stronger the nearer the hold is to its end. */
   private heave(raid: RaidView, poses: readonly Pose[]): void {
@@ -469,8 +473,9 @@ export class Effects {
         const x = reached ? world[j]! : on[0], y = reached ? world[j + 1]! : on[1], z = reached ? world[j + 2]! : on[2];
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, 0.19 + 0.06 * k, STAR, dx, dz);
-        const way = Math.atan2(dz, dx), burst = (0.7 + 0.2 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
-        p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
+        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.7 + 0.2 * k) * (again ? 0.6 : 1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        this.touchedAt = this.shared.time.value;
+        if (!again) p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
         p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
         p.emit(K.halo, c.main, x, y, z, 0.18 + 0.1 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
@@ -478,9 +483,11 @@ export class Effects {
         for (let i = 0; i < 7; i++) { const a = this.r(-0.8, 0.8), v = this.r(1.2, 2.6); p.emit(K.mote, i % 3 ? c.main : c.hot, x, y, z, this.r(0.018, 0.035), this.r(0.35, 0.5), (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-0.2, 1.4), (dx * Math.sin(a) + dz * Math.cos(a)) * v, this.r(0, 6), this.r(-5, 5)); }
         this.dust(x, z, 3 + Math.round(4 * e.power), 2.4, 0.3, dx * 1.6, dz * 1.6);
         this.light(c.hot, 0.35 * k, x, y, z);
-        this.wave(x, z, c.main, 0.6 + 0.6 * k + 0.2 * (e.combo - 1));
-        if (e.combo > 1) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, 0.26 + 0.06 * e.combo, 0, 5.8, 0.26, 0.5);
-        this.blast(x, z, c.main, 0.45 + 0.12 * Math.min(3, e.combo), 4, 0.42);
+        if (!again) {
+          this.wave(x, z, c.main, 0.6 + 0.6 * k + 0.2 * (e.combo - 1));
+          this.blast(x, z, c.main, 0.45 + 0.12 * Math.min(3, e.combo), 4, 0.42);
+        }
+        if (e.combo > 1 && !again) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, 0.26 + 0.06 * e.combo, 0, 5.8, 0.26, 0.5);
         for (const q of P) this.ribbons.drop(q.id);
         this.flash = Math.max(this.flash, 0.15 * k);
         this.rip = Math.max(this.rip, 0.3);
