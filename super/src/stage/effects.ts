@@ -115,6 +115,8 @@ const SOLD = 1.2;
 const BUILDS = 0.2;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
 const DRAWS = 0.4, BILLOWS = 0.6;
+/** Drawn clouds that may hang over the mat at once, and how fast they are forgotten. */
+const CLOUDS = 8, WAFTS = 3;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
 const AGAIN = 0.7;
 /** Metres to the side of the raider within which his back hides the burst from the lens, and how far it then moves out and up. */
@@ -230,7 +232,9 @@ export class Effects {
   /** Drawn clouds that roll out low from under a body and are eaten away from above. */
   private puffs(x: number, z: number, n: number, speed: number, size: number, delay = 0, dx = 0, dz = 0): void {
     const from = this.r(0, 6.283);
-    n = Math.ceil(n * BILLOWS);
+    n = Math.ceil(Math.min(n * BILLOWS, CLOUDS - this.smoke));
+    if (n <= 0) return;
+    this.smoke += n;
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
       const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(2.4, 0.9 + 0.35 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
@@ -245,6 +249,7 @@ export class Effects {
   breaking = 0;
   private homed = 0;
   private haze = 0;
+  private smoke = 0;
   private eluded = 0;
 
   /** A diver has just gone past him. */
@@ -896,6 +901,7 @@ export class Effects {
     this.clamp(raid, poses, dt);
     this.heave(raid, poses);
     this.haze *= Math.exp(-dt * SETTLES);
+    this.smoke *= Math.exp(-dt * WAFTS);
     this.paper.flush();
     this.shower(raid, dt);
     const t = this.inkT;

@@ -34,8 +34,8 @@ const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2,
 
 /** Acts in which a man is part of the fight and stays solid. */
 const BUSY: ReadonlySet<string> = new Set(['tackle', 'hold', 'whiff']);
-/** How far a man who covers the player's man thins out. */
-const THINS = 0.6;
+/** How far a man who covers the player's man thins out: a whole step of the samples, or he would be drawn in dots. */
+const THINS = 0.75;
 interface Body {
   object: THREE.Object3D;
   meshes: THREE.Mesh[];
@@ -342,6 +342,8 @@ export class Stage {
 
   /** How clearly the raider shows through men in front of him. */
   private shown = 0;
+  /** How far the men in front of him have thinned out, which shows him without it. */
+  private bared = 0;
   private wordless = 0;
   /** The player the camera belongs to while his side defends, or -1 to follow the raider. */
   follow = -1;
@@ -388,7 +390,7 @@ export class Stage {
     p.ghosts.update(this.camera.position, raid.players);
     const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && (q.act === 'tackle' || q.act === 'whiff') && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
     this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
-    p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
+    p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown * (1 - 0.85 * this.bared));
     p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
     p.floor.flush();
     this.tell(raid, events, dt);
@@ -415,8 +417,8 @@ export class Stage {
       t.x = damp(t.x, live && caught && !q.raider ? SHADED : live && q.touched ? 0.5 : 0, live ? 8 : 4, dt);
       t.y = damp(t.y, raid.still && i === this.hit ? 0.8 : 0, 5, dt);
       t.z = damp(t.z, apart, apart > t.z ? 22 : 4, dt);
-      const comes = live && !caught && raid.warning?.by === i && raid.warning.eta < CLOSING[1] ? 1 : 0;
-      t.w = damp(t.w, comes, comes ? 25 : 8, dt);
+      const comes = live && !caught && !q.touched && raid.warning?.by === i && raid.warning.eta < CLOSING[1] ? 1 : 0;
+      t.w = damp(t.w, comes, comes ? 25 : q.touched ? 60 : 8, dt);
     }
   }
 
@@ -430,16 +432,20 @@ export class Stage {
   private sort(raid: RaidView, poses: readonly Pose[], dt: number): void {
     const own = raid.players[this.follow];
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
+    let through = 0;
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
       b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
-      b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && !BUSY.has(q.act) ? THINS * this.covers(q, own) : 0, 14, dt);
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && !BUSY.has(q.act) && this.covers(q, own) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 24, dt);
+      if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
+      through = Math.max(through, b.thin / THINS);
       b.veil.value = q === own && raid.phase === 'raid' ? 0 : Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
       else b.sphere.center.set(q.x, q.y + 1, q.z);
       order[i] = b.sphere.center.distanceTo(camera.position);
     }
+    this.bared = through;
     for (let i = 0; i < n; i++) {
       let nearer = 0;
       for (let k = 0; k < n; k++) if (order[k]! < order[i]!) nearer++;

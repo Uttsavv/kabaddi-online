@@ -2195,10 +2195,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Until he is home his fingertips stay a hand's breadth short of the line, however far he stretches. */
   private stopShort(raid: RaidView, p: PlayerView, dt: number) {
-    const caught = p.act === 'struggle' || p.act === 'pinned';
+    const b = this.body, side = raid.raidingSide === 0 ? 1 : -1, room = SHORT * b.scale;
+    const caught = (p.act === 'struggle' || p.act === 'pinned') && b.p[0] * side > 0;
     this.shy += ((caught ? 1 : 0) - this.shy) * damp(caught ? 0.015 : 0.08, dt);
     if (this.shy < 0.02) return;
-    const b = this.body, side = raid.raidingSide === 0 ? 1 : -1, room = SHORT * b.scale;
     for (const a of [J.upperArmL, J.upperArmR]) {
       const h = (a + 2) * 3, over = room - b.p[h] * side;
       if (over > 0) b.limb(a, b.p[h] + side * over * this.shy, b.p[h + 1], b.p[h + 2], 0, 0.4, b.p[a * 3 + 2] < b.p[2] ? -1 : 1, 0.4 * this.shy, 0.985);

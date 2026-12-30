@@ -41,7 +41,7 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
   const legged = men.some((m) => m.role === 'ankle' || m.role === 'thigh');
   for (const a of men) {
     const p = raid.players[a.index], from = Math.atan2(p.z - r.z, p.x - r.x);
-    const flank = Math.sign(wrap((a.role === null ? from : a.ring) - behind)), crowded = down && men.some((m) => m !== a && (m.role === 'waist' || m.role === 'high') && Math.sign(wrap(m.ring - behind)) === flank);
+    const round = wrap((a.role === null ? from : a.ring) - behind), crowded = down && men.some((m) => { const his = wrap(m.ring - behind); return m !== a && (m.role === 'waist' || m.role === 'high') && his * round > 0 && (a.role === null || Math.abs(his) >= Math.abs(round)); });
     if (a.role === null || crowded && (a.role === 'waist' || a.role === 'high')) {
       if (a.role === null) a.ring = from;
       const free = (c: Role) => men.every((m) => m === a || m.role !== c);

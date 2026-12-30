@@ -159,6 +159,20 @@ test('a leap is one arc', () => {
   }
 });
 
+test('a man brought down past the line falls on his hands', () => {
+  for (let seed = 0; seed < 4; seed++) {
+    const s = new Stage(), r = s.add(-1.6, 0, -Math.PI / 2, true), h = s.add(-0.9, 0.1, -Math.PI / 2), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), seed);
+    r.mind = h.mind = null;
+    s.begin(r, 'struggle'); s.begin(h, 'hold');
+    let w = c.update(s.view, 1 / 60)[0].world;
+    for (let i = 0; i < 90; i++) { s.step(1 / 60); s.view.low = Math.min(1, i / 60); w = c.update(s.view, 1 / 60)[0].world; }
+    for (const hand of [at.handL, at.handR]) {
+      assert.ok(w[hand * 3 + 1] < 0.25, `a hand is ${w[hand * 3 + 1].toFixed(2)} m up`);
+      assert.ok(w[at.hips * 3] - w[hand * 3] > 0.2, `a hand is ${(w[at.hips * 3] - w[hand * 3]).toFixed(2)} m ahead of his hips`);
+    }
+  }
+});
+
 test('a touch is felt by the man it lands on', () => {
   const head = (touched: boolean) => {
     const s = new Stage(), f = (s.add(0, 0, Math.PI / 2, true), s.add(1.1, 0, -Math.PI / 2)), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];
