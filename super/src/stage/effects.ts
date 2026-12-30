@@ -17,7 +17,7 @@ export type Ink = 0 | 1 | 2 | 3;
 
 const INK = new THREE.Color(0.012, 0.01, 0.018);
 const WHITE = new THREE.Color(1, 0.97, 0.92);
-const DUST = new THREE.Color(0.50, 0.56, 0.70);
+const DUST = new THREE.Color(0.40, 0.50, 0.82);
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -35,7 +35,7 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 2.4, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.94 }),
+  puff: look({ cell: CELL.dustA, grow: 2.4, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.8 }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -110,7 +110,7 @@ const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.2;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
-const DRAWS = 0.4;
+const DRAWS = 0.4, BILLOWS = 0.6;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
 const AGAIN = 0.7;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
@@ -217,13 +217,14 @@ export class Effects {
     for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.3, 0.55);
       const o = this.p.emit(K.puff, DUST, x + c * from, wide * 0.8, z + s * from, wide, this.r(0.24, 0.4), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(-0.1, 0.1));
-      this.p.data[o + SLOT.opacity] = Math.min(0.94, 4.5 * opacity);
+      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity);
     }
   }
 
   /** Drawn clouds that roll out low from under a body and are eaten away from above. */
   private puffs(x: number, z: number, n: number, speed: number, size: number, delay = 0, dx = 0, dz = 0): void {
     const from = this.r(0, 6.283);
+    n = Math.ceil(n * BILLOWS);
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
       const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(2.4, 0.9 + 0.35 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
