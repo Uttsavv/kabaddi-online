@@ -250,16 +250,19 @@ const DRIVES_IN = 0.17;
 const PRESSES = [0.2, 0.3] as const;
 /** How far over his hips a man goes as he shapes to join a pile and as he lands on it, and seconds in which his hips follow his chest down. */
 const PLUNGES = [1.2, 1.5] as const, TRAILS_IN = [0.05, 0.3] as const;
-/** Seconds a hand stays on the man it touches. */
+/** Hips under which a man is in his dive, and seconds he takes to finish it once the raid is decided. */
+const UNDER_WAY = 0.68, FINISHES = 0.95;
+const OUTCOME: ReadonlySet<Act> = new Set(['celebrate', 'dejected', 'watch', 'ready']);
 /** Radians across his own chest at which a man leaves the touch to his other hand, how far an arm reaches by itself, and how far the ribs turn to help it. */
 const SWAPS = 1.05, ACROSS = 0.2, OPENS = 0.9;
 /** Metres within which a man touched in passing is touched with a hand. */
 const BRUSHES = 1.2;
+/** Seconds a hand stays on the man it touches. */
 const LINGERS = 0.11, PAYS_OUT = 0.08;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.27, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
-const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
+const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
@@ -576,9 +579,14 @@ export class Actor {
   private regain(raid: RaidView, p: PlayerView): PlayerView {
     if (p.act !== 'whiff') {
       this.regained = false;
+      if (OUTCOME.has(p.act) && this.finishing >= 0) {
+        if (this.finishing + p.actTime < FINISHES) return { ...p, act: 'whiff', actTime: this.finishing + p.actTime, actSpan: FINISHES };
+        this.finishing = -1;
+      } else this.finishing = p.act === 'tackle' && !p.raider && this.body.p[1] < UNDER_WAY * this.body.scale ? 0.001 : -1;
       const prey = p.act === 'windup' ? raid.players.find((q) => q.raider) : undefined;
       return prey ? { ...p, yaw: p.yaw + wrap(Math.atan2(prey.z - p.z, prey.x - p.x) - p.yaw) * smooth(p.actTime, 0, SIGHTS) } : p;
     }
+    this.finishing = this.body.p[1] < UNDER_WAY * this.body.scale ? p.actTime : -1;
     if (this.act === 'whiff' && this.clip.act === 'whiff' && this.clip.style !== 'flat' && this.time > this.clip.n - 3 && p.actTime > this.actTime) this.regained = true;
     const foe = this.regained ? raid.players.find((q) => q.raider) : undefined;
     if (this.act === 'whiff' && p.actTime > this.actTime && this.clip.style !== 'flat' && p.actTime > TURNS) {
@@ -588,6 +596,8 @@ export class Actor {
     return foe ? { ...p, act: 'move', yaw: Math.atan2(foe.z - p.z, foe.x - p.x) } : p;
   }
   private regained = false;
+  /** Seconds since his dive missed, for one who was in it when the raid was decided. */
+  private finishing = -1;
 
   update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
     const p = this.regain(raid, seen);
@@ -1390,11 +1400,17 @@ export class Actor {
   /** Over a man in one bound: chest forward, both knees drawn up under him and out again in time to land. */
   private frog(p: PlayerView, dt: number) {
     const u = p.act === 'leap' && p.actSpan > 0 ? clamp((p.actTime / p.actSpan - CROUCHES) / (1 - CROUCHES), 0, 1) : 0;
-    this.tucked += (smooth(u, 0, 0.35) * (1 - smooth(u, 0.6, 0.95)) - this.tucked) * damp(0.02, dt);
+    this.tucked += (smooth(u, 0, 0.22) * (1 - smooth(u, 0.6, 0.95)) - this.tucked) * damp(0.02, dt);
     const w = this.tucked, b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     if (w < 0.02) return;
     qaxis(q0, 0, fz, 0, -fx, Math.max(0, BOUNDS - b.pitch(this.theta)) * w);
     b.swing(J.spine1, J.thighL, q0);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, m = e === 0 ? 1 : -1, x = b.p[s + 3] - b.p[s], y = b.p[s + 4] - b.p[s + 1], z = b.p[s + 5] - b.p[s + 2], l = hypot(x, y, z), k = w * 0.75;
+      qbetween(q0, 0, x, y, z, lerp(x, (fx * 0.6 + fz * 0.75 * m) * l, k), lerp(y, (e === this.pushSide ? 0.3 : -0.1) * l, k), lerp(z, (fz * 0.6 - fx * 0.75 * m) * l, k));
+      b.swing(a, a + 3, q0);
+      b.human(a, a + 1);
+    }
     for (let e = 0; e < 2; e++) {
       const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, h = t * 3, x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
       const trails = e === this.pushSide, up = Math.max(0, b.p[h + 1] - (trails ? 0.5 : 0.6) * b.leg - b.p[f + 1]) * w, near = w * 0.85, on = (trails ? -0.5 : 0.42) * b.leg;
@@ -2401,7 +2417,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const s0 = p.actSpan > 0 ? clamp(p.actTime / p.actSpan, 0, 1) : 1;
     const u = Math.max(0, (s0 - CROUCHES) / (1 - CROUCHES));
     const under = Math.max(0, clear), high = this.height;
-    if (p.act === 'leap') { this.height = Math.max(under, LEAPS * 4 * u * (1 - u)); if (dt > 1e-4) this.climb = clamp((this.height - high) / dt, -3, u > 0.5 ? 0 : 3); }
+    if (p.act === 'leap') { this.height = Math.max(under, LEAPS * (4 * u * (1 - u)) ** 0.7); if (dt > 1e-4) this.climb = clamp((this.height - high) / dt, -3, u > 0.5 ? 0 : 3); }
     else if (high > 0) { this.climb = Math.min(this.climb, Math.sqrt(2 * GRAVITY * Math.max(0, LEAPS - high))) - GRAVITY * dt; const next = high + this.climb * dt; this.height = jumped || LYING.has(p.act) || next < ALIGHTS ? 0 : next; }
     if (p.act === 'struggle') { const pulled = Math.min(this.height, this.dangling); this.height -= pulled; this.dangling -= pulled; }
     this.aloft = Math.max(0, this.height - under);
