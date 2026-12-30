@@ -33,7 +33,7 @@ const V = new THREE.Vector3(), W = new THREE.Vector3();
 const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2, 1), MIX = new THREE.Color();
 
 /** Acts in which a man is part of the fight and stays solid. */
-const BUSY: ReadonlySet<string> = new Set(['windup', 'tackle', 'hold', 'whiff']);
+const BUSY: ReadonlySet<string> = new Set(['tackle', 'hold', 'whiff']);
 /** How far a man who covers the player's man thins out. */
 const THINS = 0.6;
 interface Body {
@@ -432,9 +432,9 @@ export class Stage {
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
-      b.lead = q.raider || q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
+      b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
       b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && !BUSY.has(q.act) ? THINS * this.covers(q, own) : 0, 14, dt);
-      b.veil.value = Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
+      b.veil.value = q === own && raid.phase === 'raid' ? 0 : Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
       else b.sphere.center.set(q.x, q.y + 1, q.z);

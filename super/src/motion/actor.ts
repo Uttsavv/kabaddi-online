@@ -297,6 +297,8 @@ const SWINGS = 0.8;
 const STRIDING: ReadonlySet<Act> = new Set(['strike', 'dodge']);
 /** Metres of height between which a man still on his way down from a leap keeps his knees up. */
 const TUCKS = [0.12, 0.4] as const;
+/** Height of his hips over the feet he leaps off, which from there on fly one arc however his legs fold. */
+const HIPS_UP = 0.82;
 const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
@@ -1834,10 +1836,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     out2.fill(0);
     this.flesh.wrap(b);
     this.flesh.press(others[this.holds].flesh, out2, 0.03);
-    const deep = hypot(out2[0], out2[1]), cx = Math.cos(this.ring), cz = Math.sin(this.ring), across = out2[0] * cx + out2[1] * cz < 0, asideX = across ? cx * deep - out2[0] : 0, asideZ = across ? cz * deep - out2[1] : 0;
-    for (let i = 0; i < this.index; i++) {
+    const deep = hypot(out2[0], out2[1]), cx = Math.cos(this.ring), cz = Math.sin(this.ring), asideX = 0.9 * (cx * deep - out2[0]), asideZ = 0.9 * (cz * deep - out2[1]);
+    const mine = raid.players[this.index].actTime;
+    for (let i = 0; i < raid.players.length; i++) {
       const o = raid.players[i];
-      if (o.act === 'hold') this.flesh.press(others[i].flesh, out2, 0.03);
+      if (i !== this.index && o.act === 'hold' && (o.actTime > mine || o.actTime === mine && i < this.index)) this.flesh.press(others[i].flesh, out2, 0.03);
     }
     this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.48; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.48;
     const l = hypot(this.press[0], this.press[1]);
@@ -2485,6 +2488,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     else if (high > 0) { this.climb = Math.min(this.climb, Math.sqrt(2 * GRAVITY * Math.max(0, LEAPS - high))) - GRAVITY * dt; const next = high + this.climb * dt; this.height = jumped || LYING.has(p.act) || next < ALIGHTS ? 0 : next; }
     if (p.act === 'struggle') { const pulled = Math.min(this.height, this.dangling); this.height -= pulled; this.dangling -= pulled; }
     this.aloft = Math.max(0, this.height - under);
+    if (p.act === 'leap') this.aloft = lerp(this.aloft, Math.max(0, HIPS_UP * b.scale + LEAPS * 4 * u * (1 - u) - b.p[1]), smooth(this.height, 0, 0.2));
     this.lift = p.act === 'blown' ? (this.clip.style === 'stumble' ? 0 : flight(s0, p.actSpan)) : LYING.has(p.act) ? p.y : this.aloft;
     if (grounded && this.height < 0.02 && this.lift < 0.02 && (STEPS.has(p.act) || p.act === 'strike' && !this.strikeFoot && p.actTime > p.actHit + WALKS_OUT)) { this.walk(p, speed, dt, jumped, warp); return; }
     const walked = this.stepping && !jumped;
