@@ -4,6 +4,7 @@ export const TAU = Math.PI * 2;
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export const hypot = (x: number, y: number, z = 0, w = 0) => Math.sqrt(x * x + y * y + z * z + w * w);
 export const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 export const damp = (halflife: number, dt: number) => 1 - Math.exp((-0.6931 * dt) / Math.max(1e-5, halflife));
 

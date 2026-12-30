@@ -5,7 +5,7 @@ import type { MotionDb } from './db.ts';
 import { PART_COUNT, spare, sunk, THIGH_PARTS, TRUNK } from './girth.ts';
 import { rangeOf } from './range.ts';
 import type { Range } from './range.ts';
-import { clamp, qaxis, qbetween, qcopy, qdiv, qlog, qmix, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
+import { clamp, hypot, qaxis, qbetween, qcopy, qdiv, qlog, qmix, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
 
 const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const CAPTURED: readonly number[] = (Object.keys(J) as (keyof typeof J)[]).map((n) => BONE[n]);
@@ -25,7 +25,7 @@ const fanned = new Float64Array(4);
 
 type Turn = readonly [x: number, y: number, z: number, degrees: number];
 const FINGERS = ['index', 'fingers', 'ring', 'little'] as const;
-const hinged = (turns: readonly Turn[]) => turns.map(([x, y, z, d]) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l, d * Math.PI / 180] as const; });
+const hinged = (turns: readonly Turn[]) => turns.map(([x, y, z, d]) => { const l = hypot(x, y, z); return [x / l, y / l, z / l, d * Math.PI / 180] as const; });
 /** How each finger of a left hand closes into a fist, knuckle to tip: the hinge of each joint and the degrees it turns; then how far it runs ahead of the others on the way, and the radians it fans out. */
 const CLOSE = {
   index: { turns: hinged([[-0.05, 0.18, -0.98, 70], [-0.07, 0.13, -0.99, 90], [-0.12, 0.1, -0.99, 60]]), ahead: -0.32, fan: -0.13 },
@@ -94,9 +94,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       this.fix[j * 4 + 3] = 1;
       for (let k = 0; k < 3; k++) this.off[j * 3 + k] = PARENT[j] < 0 ? 0 : r[CAPTURED[j] * 3 + k] - r[CAPTURED[PARENT[j]] * 3 + k];
     }
-    const len = (a: number) => Math.hypot(this.off[a * 3], this.off[a * 3 + 1], this.off[a * 3 + 2]);
+    const len = (a: number) => hypot(this.off[a * 3], this.off[a * 3 + 1], this.off[a * 3 + 2]);
     const ref = (j: number, k: number) => db.rest[j * 3 + k] - db.rest[PARENT[j] * 3 + k];
-    const refLen = (j: number) => Math.hypot(ref(j, 0), ref(j, 1), ref(j, 2));
+    const refLen = (j: number) => hypot(ref(j, 0), ref(j, 1), ref(j, 2));
     for (const [j, child] of ALIGN) {
       qbetween(this.fix, j * 4, this.off[child * 3], this.off[child * 3 + 1], this.off[child * 3 + 2], ref(child, 0), ref(child, 1), ref(child, 2));
       const k = len(child) / refLen(child);
@@ -182,15 +182,15 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   /** Two-bone solve from joint `a`, keeping the present bend plane. The end joint keeps its world rotation. */
   limb(a: number, tx: number, ty: number, tz: number, poleX: number, poleY: number, poleZ: number, poleW: number, reach = 0.9985) {
     const { g, p, off } = this, b = a + 1, c = a + 2;
-    const l1 = Math.hypot(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]), l2 = Math.hypot(off[c * 3], off[c * 3 + 1], off[c * 3 + 2]);
+    const l1 = hypot(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]), l2 = hypot(off[c * 3], off[c * 3 + 1], off[c * 3 + 2]);
     const ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
     let dx = tx - ax, dy = ty - ay, dz = tz - az;
-    const raw = Math.hypot(dx, dy, dz) || 1e-6;
-    const ex = p[c * 3] - ax, ey = p[c * 3 + 1] - ay, ez = p[c * 3 + 2] - az, el = Math.hypot(ex, ey, ez) || 1e-6;
+    const raw = hypot(dx, dy, dz) || 1e-6;
+    const ex = p[c * 3] - ax, ey = p[c * 3 + 1] - ay, ez = p[c * 3 + 2] - az, el = hypot(ex, ey, ez) || 1e-6;
     const near = Math.max(0, (l1 + l2) * 0.5 - raw) / el;
     if (near > 0) {
       dx += ex * near; dy += ey * near; dz += ez * near;
-      const k = raw / (Math.hypot(dx, dy, dz) || 1e-6);
+      const k = raw / (hypot(dx, dy, dz) || 1e-6);
       dx *= k; dy *= k; dz *= k;
     }
     let d = clamp(raw, Math.abs(l1 - l2) + (l1 + l2) * 0.273, (l1 + l2) * reach);
@@ -205,14 +205,14 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     qrot(v1, 0, g, a * 4, 0, 0, a >= J.thighL ? 1 : -1);
     qrot(v1, 0, q0, 0, v1[0], v1[1], v1[2]);
     k = v1[0] * dx + v1[1] * dy + v1[2] * dz;
-    const hx = v1[0] - dx * k, hy = v1[1] - dy * k, hz = v1[2] - dz * k, hl = Math.hypot(hx, hy, hz) || 1;
-    let bl = Math.hypot(bx, by, bz) || 1e-6;
+    const hx = v1[0] - dx * k, hy = v1[1] - dy * k, hz = v1[2] - dz * k, hl = hypot(hx, hy, hz) || 1;
+    let bl = hypot(bx, by, bz) || 1e-6;
     const side = clamp((bx * hx + by * hy + bz * hz) / (hl * l1 * 0.08), 0, 1), m = (1 - side) / hl;
     bx = (bx / bl) * side + hx * m; by = (by / bl) * side + hy * m; bz = (bz / bl) * side + hz * m;
     k = poleX * dx + poleY * dy + poleZ * dz;
-    const px = poleX - dx * k, py = poleY - dy * k, pz = poleZ - dz * k, pl = Math.hypot(px, py, pz) || 1, w = poleW;
+    const px = poleX - dx * k, py = poleY - dy * k, pz = poleZ - dz * k, pl = hypot(px, py, pz) || 1, w = poleW;
     bx = bx * (1 - w) + (px / pl) * w; by = by * (1 - w) + (py / pl) * w; bz = bz * (1 - w) + (pz / pl) * w;
-    bl = Math.hypot(bx, by, bz) || 1;
+    bl = hypot(bx, by, bz) || 1;
     bx /= bl; by /= bl; bz /= bl; bl = 1;
     const ca = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
     if (a < J.thighL) {
@@ -224,7 +224,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     }
     const o = LIMB_AT[a] * 3, ps = this.past[o] * dx + this.past[o + 1] * dy + this.past[o + 2] * dz;
     let ox = this.past[o] - dx * ps, oy = this.past[o + 1] - dy * ps, oz = this.past[o + 2] - dz * ps;
-    const ol = Math.hypot(ox, oy, oz);
+    const ol = hypot(ox, oy, oz);
     if (ol > 0.35) {
       ox /= ol; oy /= ol; oz /= ol;
       const tx = dy * oz - dz * oy, ty = dz * ox - dx * oz, tz = dx * oy - dy * ox, turn = Math.atan2(bx * tx + by * ty + bz * tz, bx * ox + by * oy + bz * oz);
@@ -320,12 +320,12 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
 
   /** Rolls the upper bone so the joint below bends about its own hinge. */
   private square(a: number, last: number, nx: number, ny: number, nz: number) {
-    const { g, off } = this, b = a + 1, c = a + 2, leg = a >= J.thighL, n = (Math.hypot(nx, ny, nz) || 1) * (leg || a !== J.upperArmL ? 1 : -1);
+    const { g, off } = this, b = a + 1, c = a + 2, leg = a >= J.thighL, n = (hypot(nx, ny, nz) || 1) * (leg || a !== J.upperArmL ? 1 : -1);
     nx /= n; ny /= n; nz /= n;
     for (let j = a; j <= last; j++) {
       const k = j === a ? b : c;
       qrot(v0, 0, g, j * 4, leg ? 1 : 0, leg ? 0 : 1, 0);
-      const ox = off[k * 3], oy = off[k * 3 + 1], oz = off[k * 3 + 2], ol = Math.hypot(ox, oy, oz);
+      const ox = off[k * 3], oy = off[k * 3 + 1], oz = off[k * 3 + 2], ol = hypot(ox, oy, oz);
       qrot(v1, 0, g, j * 4, ox / ol, oy / ol, oz / ol);
       const c1 = v0[0] * nx + v0[1] * ny + v0[2] * nz;
       const s1 = (v0[1] * nz - v0[2] * ny) * v1[0] + (v0[2] * nx - v0[0] * nz) * v1[1] + (v0[0] * ny - v0[1] * nx) * v1[2];
@@ -394,7 +394,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       qmul(q1, 0, q0, 0, q1, 0);
       qmul(g, clav * 4, g, c, q1, 0);
       qrot(v0, 0, g, clav * 4, off[arm * 3], off[arm * 3 + 1], off[arm * 3 + 2]);
-      const s = arm * 3, reach = Math.hypot(p[s + 6] - p[s], p[s + 7] - p[s + 1], p[s + 8] - p[s + 2]);
+      const s = arm * 3, reach = hypot(p[s + 6] - p[s], p[s + 7] - p[s + 1], p[s + 8] - p[s + 2]);
       for (let k = 0; k < 3; k++) p[s + k] = p[clav * 3 + k] + v0[k];
       this.follow(arm, reach);
     }
@@ -446,7 +446,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   /** From 0 for a limb with a bend to give to 1 for one with none. */
   private straight(a: number): number {
     const { p, off } = this, s = a * 3, b = s + 3, h = s + 6;
-    return smooth(Math.hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]) / (Math.hypot(off[b], off[b + 1], off[b + 2]) + Math.hypot(off[h], off[h + 1], off[h + 2])), 0.94, 0.995);
+    return smooth(hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]) / (hypot(off[b], off[b + 1], off[b + 2]) + hypot(off[h], off[h + 1], off[h + 2])), 0.94, 0.995);
   }
 
   /** Legs pass each other: the knee gives way first, and the foot of a straight leg goes with it. */
@@ -466,7 +466,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
           if (t > 1) for (let k = 0; k < 3; k++) p[h + 3 + k] += [spare.x, Math.max(0, spare.y), spare.z][k] * d * foot;
           for (const [j, w] of [[b, knee], [h, foot]] as const) { p[j] += spare.x * d * w; p[j + 1] += (j === h ? Math.max(0, spare.y) : spare.y) * d * w; p[j + 2] += spare.z * d * w; }
         }
-        if (hit) this.follow(a, Math.hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]));
+        if (hit) this.follow(a, hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]));
       }
       if (!moved) return;
     }
@@ -483,7 +483,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     qdiv(q0, 0, frame, J.hips * 4, frame, J.chest * 4);
     const bulge = 0.045 * smooth(2 * Math.abs(q0[0]), 0.2, 0.9);
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, s = a * 3, b = s + 3, h = s + 6, o = this.palm[e], l = Math.hypot(o[0], o[1], o[2]), curl = hands[e].curl * 1.2, fist = 0.02 * smooth(curl, 0.7, 1.4), m = 1 + (l * Math.cos(curl) * 0.9) / l;
+      const a = J.upperArmL + e * 4, s = a * 3, b = s + 3, h = s + 6, o = this.palm[e], l = hypot(o[0], o[1], o[2]), curl = hands[e].curl * 1.2, fist = 0.02 * smooth(curl, 0.7, 1.4), m = 1 + (l * Math.cos(curl) * 0.9) / l;
       qrot(v0, 0, frame, (a + 2) * 4, o[0], o[1], o[2]);
       qrot(v1, 0, frame, (a + 2) * 4, o[0] * m, o[1] * m - l * Math.sin(curl) * 0.9, o[2] * m);
       reach.set(v0); reach.set(v1, 3);
@@ -504,7 +504,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
           for (const [q, w] of [[b, up], [h, down]] as const) { p[q] += spare.x * d * w; p[q + 1] += (p[q + 1] < 0.1 ? Math.max(0, spare.y) : spare.y) * d * w; p[q + 2] += spare.z * d * w; }
         }
         if (!moved) break;
-        this.follow(a, Math.hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]));
+        this.follow(a, hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]));
       }
     }
   }
@@ -516,31 +516,31 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       const a = LIMBS[i], s = a * 3, o = i * 9;
       let most = 0;
       for (let k = 0; k < (i < 2 ? 6 : 9); k += 3) {
-        const at = (n: number) => p[s + 3 + k + n] - bareP[s + 3 + k + n] - gave[o + k + n], w = Math.min(1, this.ease / (Math.hypot(at(0), at(1), at(2)) || 1));
+        const at = (n: number) => p[s + 3 + k + n] - bareP[s + 3 + k + n] - gave[o + k + n], w = Math.min(1, this.ease / (hypot(at(0), at(1), at(2)) || 1));
         for (let n = 0; n < 3; n++) { gave[o + k + n] += at(n) * w; most = Math.max(most, Math.abs(gave[o + k + n])); }
       }
       for (let k = a * 4; k < a * 4 + 8; k++) g[k] = bareG[k];
       for (let k = s + 3; k < s + (i < 2 ? 9 : 12); k++) p[k] = bareP[k] + (most > 1e-4 ? gave[o + k - s - 3] : 0);
-      if (most > 1e-4) this.follow(a, Math.hypot(p[s + 6] - p[s], p[s + 7] - p[s + 1], p[s + 8] - p[s + 2]));
+      if (most > 1e-4) this.follow(a, hypot(p[s + 6] - p[s], p[s + 7] - p[s + 1], p[s + 8] - p[s + 2]));
     }
   }
   private readonly gave = new Float64Array(36);
 
   /** An arm re-hung from a shoulder that has moved a little: the hand and the plane of the elbow stay as near as they can. A straight arm stays straight, because taking up a finger's breadth would throw its elbow far out. */
   private follow(a: number, reach: number) {
-    const { g, p, off } = this, s = a * 3, e = s + 3, h = s + 6, l1 = Math.hypot(off[e], off[e + 1], off[e + 2]), l2 = Math.hypot(off[h], off[h + 1], off[h + 2]);
+    const { g, p, off } = this, s = a * 3, e = s + 3, h = s + 6, l1 = hypot(off[e], off[e + 1], off[e + 2]), l2 = hypot(off[h], off[h + 1], off[h + 2]);
     let x = p[h] - p[s], y = p[h + 1] - p[s + 1], z = p[h + 2] - p[s + 2];
-    const far = Math.hypot(x, y, z), d = clamp(far + (reach - far) * smooth(reach / (l1 + l2), 0.8, 0.94), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.9995);
+    const far = hypot(x, y, z), d = clamp(far + (reach - far) * smooth(reach / (l1 + l2), 0.8, 0.94), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.9995);
     x /= far; y /= far; z /= far;
     let bx = p[e] - p[s], by = p[e + 1] - p[s + 1], bz = p[e + 2] - p[s + 2];
     const along = bx * x + by * y + bz * z;
     bx -= x * along; by -= y * along; bz -= z * along;
     qmul(q0, 0, g, a * 4, this.fix, a * 4);
     qrot(v0, 0, q0, 0, 0, 0, a >= J.thighL ? 1 : -1);
-    const lean = v0[0] * x + v0[1] * y + v0[2] * z, px = v0[0] - x * lean, py = v0[1] - y * lean, pz = v0[2] - z * lean, side = Math.hypot(px, py, pz) || 1;
-    const given = 0.3 * Math.hypot(bx, by, bz) + 1e-3 - (bx * px + by * py + bz * pz) / side;
+    const lean = v0[0] * x + v0[1] * y + v0[2] * z, px = v0[0] - x * lean, py = v0[1] - y * lean, pz = v0[2] - z * lean, side = hypot(px, py, pz) || 1;
+    const given = 0.3 * hypot(bx, by, bz) + 1e-3 - (bx * px + by * py + bz * pz) / side;
     if (given > 0) { bx += px / side * given; by += py / side * given; bz += pz / side * given; }
-    const l = (l1 * l1 + d * d - l2 * l2) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - l * l)) / (Math.hypot(bx, by, bz) || 1);
+    const l = (l1 * l1 + d * d - l2 * l2) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - l * l)) / (hypot(bx, by, bz) || 1);
     const ex = x * l + bx * out, ey = y * l + by * out, ez = z * l + bz * out, fx = x * d - ex, fy = y * d - ey, fz = z * d - ez;
     qrot(v0, 0, g, a * 4, off[e], off[e + 1], off[e + 2]);
     qbetween(q0, 0, v0[0] / l1, v0[1] / l1, v0[2] / l1, ex / l1, ey / l1, ez / l1);
@@ -579,7 +579,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       qset(v4, 0, -q1[0], 0, 0, q1[3]);
       qmul(q0, 0, out, h, v4, 0);
       qlog(v0, 0, q0, 0);
-      const n = Math.hypot(v0[0], v0[1], v0[2]), k = n > 1.05 ? 1.05 / n : 1;
+      const n = hypot(v0[0], v0[1], v0[2]), k = n > 1.05 ? 1.05 / n : 1;
       qaxis(q0, 0, n > 1e-6 ? v0[0] / n : 1, n > 1e-6 ? v0[1] / n : 0, n > 1e-6 ? v0[2] / n : 0, n * k);
       qaxis(q1, 0, 1, 0, 0, roll);
       qmul(out, h, q0, 0, q1, 0);
@@ -612,7 +612,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
 
   /** Bone `b` takes the roll of bone `from` about its long axis: undone near the shoulder and hip, passed back along the forearm. */
   private twist(b: number, from: number, axis: number, sign: number) {
-    const { out } = this, x = out[from * 4 + axis] * sign, w = out[from * 4 + 3], l = Math.hypot(x, w) || 1;
+    const { out } = this, x = out[from * 4 + axis] * sign, w = out[from * 4 + 3], l = hypot(x, w) || 1;
     qset(out, b * 4, axis === 0 ? x / l : 0, axis === 1 ? x / l : 0, 0, w / l);
   }
 }
@@ -630,7 +630,7 @@ function unroll(q: Float64Array, right: boolean): boolean {
 function forward(q: Float64Array, x: number, y: number, least: number): boolean {
   qrot(v0, 0, q, 0, x, y, 0);
   if (v0[2] >= least) return false;
-  const flat = Math.hypot(v0[0], v0[1]) || 1e-6, k = Math.sqrt(1 - least * least) / flat;
+  const flat = hypot(v0[0], v0[1]) || 1e-6, k = Math.sqrt(1 - least * least) / flat;
   qbetween(q0, 0, v0[0], v0[1], v0[2], v0[0] * k, v0[1] * k, least);
   qmul(q, 0, q0, 0, q, 0);
   return true;
@@ -643,7 +643,7 @@ function shoulder(q: Float64Array, right: boolean, ribs: number): boolean {
   const out = v0[0] * m, least = ribs < 0 ? ribs : ribs * (1 - smooth(v0[2], 0.25, 0.65)) * (1 - smooth(v0[1], -0.6, 0));
   const inside = out < least;
   if (inside) {
-    const k = Math.sqrt(1 - least * least) / (Math.hypot(v0[1], v0[2]) || 1e-6);
+    const k = Math.sqrt(1 - least * least) / (hypot(v0[1], v0[2]) || 1e-6);
     qbetween(q0, 0, v0[0], v0[1], v0[2], least * m, v0[1] * k, v0[2] * k);
     qmul(q, 0, q0, 0, q, 0);
   }
@@ -658,7 +658,7 @@ function hinge(q: Float64Array, m: number): boolean {
   if (Math.abs(v0[1]) < 0.02 && v0[2] > -0.02) return false;
   qaxis(q0, 0, 0, 1, 0, -Math.atan2(v0[0] * m > 0 ? Math.max(0, v0[2]) : v0[2], v0[0] * m) * m);
   qdiv(q1, 0, q0, 0, q, 0);
-  const l = Math.hypot(q1[0], q1[3]) || 1;
+  const l = hypot(q1[0], q1[3]) || 1;
   qset(q1, 0, q1[0] / l, 0, 0, q1[3] / l);
   qmul(q, 0, q0, 0, q1, 0);
   return true;

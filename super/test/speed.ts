@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BONE_COUNT } from '../src/contract.ts';
 import { Choreographer, loadMotion } from '../src/motion/index.ts';
@@ -18,4 +18,9 @@ test('fourteen athletes cost little', () => {
   assert.ok(ms < 1.2, `${ms.toFixed(2)} ms`);
   assert.equal(g.bad, 0);
   assert.equal(BONE_COUNT * 4, g.troupe.actors[0].body.pose.rot.length);
+});
+
+test('the motion code measures lengths with the quick hypot of math.ts', () => {
+  const at = new URL('../src/motion/', import.meta.url);
+  assert.deepEqual(readdirSync(at).filter((f) => readFileSync(new URL(f, at), 'utf8').includes('Math.hypot(')), []);
 });

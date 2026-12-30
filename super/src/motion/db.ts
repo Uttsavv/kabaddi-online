@@ -1,5 +1,5 @@
 import type { Act } from '../contract.ts';
-import { qaxis, qmul, qrot, TAU, wrap } from './math.ts';
+import { hypot, qaxis, qmul, qrot, TAU, wrap } from './math.ts';
 import type { Nums } from './math.ts';
 import { SORROWS, STANCES, stood } from './stances.ts';
 import type { Stance } from './stances.ts';
@@ -225,14 +225,14 @@ export class MotionDb {
     }
   }
 
-  private spread(f: number) { const t = this.toes, o = f * 6; return Math.hypot(t[o] - t[o + 3], t[o + 2] - t[o + 5]); }
+  private spread(f: number) { const t = this.toes, o = f * 6; return hypot(t[o] - t[o + 3], t[o + 2] - t[o + 5]); }
 
   private still(clip: Clip): Stretch[] {
     const out: Stretch[] = [];
     let from = 0;
     for (let i = 0; i <= clip.n; i++) {
       const v = (clip.at + i) * 3;
-      if (i < clip.n && Math.hypot(this.vel[v], this.vel[v + 1]) < 0.45 && Math.abs(this.vel[v + 2]) < 1) continue;
+      if (i < clip.n && hypot(this.vel[v], this.vel[v + 1]) < 0.45 && Math.abs(this.vel[v + 2]) < 1) continue;
       if (i - from > 40 && this.spread(clip.at + ((from + i) >> 1)) > WIDE) out.push({ clip, from, to: i - 2 });
       from = i + 1;
     }

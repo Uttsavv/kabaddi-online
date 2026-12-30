@@ -1,6 +1,6 @@
 import type { Body } from './body.ts';
 import { J } from './db.ts';
-import { clamp, qrot } from './math.ts';
+import { clamp, hypot, qrot } from './math.ts';
 
 /** Capsules between joints: how far the flesh sits in front of the bones, its radius at 1.8 m, and whether it counts as trunk. */
 const PARTS: readonly (readonly [number, number, number, number, boolean])[] = [
@@ -53,12 +53,12 @@ export class Flesh {
       if (x0 * x0 + y0 * y0 + z0 * z0 > far * far || (!PARTS[i][4] && !PARTS[j][4] && (i > 9 || j > 9))) continue;
       const d = PARTS[i][3] * this.scale + PARTS[j][3] * other.scale - slack - between(this.ends, i * 6, other.ends, j * 6);
       if (d <= 0) continue;
-      const flat = Math.hypot(gap[0], gap[2]);
+      const flat = hypot(gap[0], gap[2]);
       if (flat < 1e-4) continue;
       x += (gap[0] / flat) * d * d; z += (gap[2] / flat) * d * d;
       if (d > deep) deep = d;
     }
-    const l = Math.hypot(x, z);
+    const l = hypot(x, z);
     if (l > 1e-9) { push[0] += (x / l) * deep; push[1] += (z / l) * deep; }
     return deep;
   }
