@@ -242,7 +242,7 @@ export class Floor {
       const to = Math.atan2(z, x), turn = Math.atan2(Math.sin(to - this.way), Math.cos(to - this.way));
       this.way = this.arrow < 0.05 ? to : this.way + turn * (1 - Math.exp(-dt * 28));
     }
-    this.arrow = damp(this.arrow, own && far > 0.1 && raid.phase === 'raid' ? soon ? 1 : 0.35 * (1 - this.lock) : 0, 16, dt);
+    this.arrow = damp(this.arrow, own && own.act !== 'leap' && far > 0.1 && raid.phase === 'raid' ? soon ? 1 : 0.35 * (1 - this.lock) : 0, 16, dt);
     if (!own || this.arrow < 0.03) return;
     const half = soon ? 0.6 : 0.2, at = (soon ? 1.15 : 0.74) + half;
     this.mark(KIND.arrow, own.x + Math.cos(this.way) * at, own.z + Math.sin(this.way) * at, this.way, half, soon ? 0.48 : 0.18, 0, this.arrow, !soon ? WHITE : w.clean ? VIOLET : OUT, soon ? w.clean ? 3 : 2 : 1);

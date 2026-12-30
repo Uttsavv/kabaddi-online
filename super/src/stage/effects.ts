@@ -801,8 +801,8 @@ export class Effects {
   /** He goes up off the floor: it cracks under him, and light and dust are thrown out low and wide. */
   private springs(w: Float32Array, p: PlayerView, c: Ramp): void {
     const x = (w[JOINT.footL]! + w[JOINT.footR]!) / 2, z = (w[JOINT.footL + 2]! + w[JOINT.footR + 2]!) / 2;
-    this.crack(x, z, 2, 0.6, c.main, 2.8);
-    this.blast(x, z, c.main, 0.6, 3.4, 0.3);
+    this.crack(x, z, 2, 0.26, c.main, 2.8);
+    this.blast(x, z, c.main, 0.6, 3.4, 0.2);
     for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283, v = this.r(3.4, 8); this.p.emit(K.jump, i % 2 ? c.hot : c.main, x + Math.cos(a) * 0.25, 0.04, z + Math.sin(a) * 0.25, 0.06, 0.3, Math.cos(a) * 1.6, v, Math.sin(a) * 1.6, 0, 0, 3); }
     this.dust(x, z, 14, 3.6, 0.36);
     this.light(c.hot, 0.45, x, 0.4, z);
