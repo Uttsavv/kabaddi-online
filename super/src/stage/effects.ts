@@ -281,7 +281,6 @@ export class Effects {
   private snap(c: Ramp, w: Float32Array, dx: number, dz: number): void {
     const l = TIP.handL, r = TIP.handR;
     this.slash(c.main, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, dx, dz, 0.62);
-    for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, w[JOINT.hips]! - dz * i * 0.28, 0.016, w[JOINT.hips + 2]! + dx * i * 0.28, i ? 0.07 : 0.1, 0.6, dx * 5, 0, dz * 5, Math.atan2(dz, dx), 0, 3.2);
   }
 
   /** A swipe through empty air: the wind of it flies on past the hand. */
@@ -728,7 +727,7 @@ export class Effects {
     const live = raid.phase === 'raid';
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, stands = 0.45 + 0.55 * smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const aura = Math.max(fights, leaps, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
