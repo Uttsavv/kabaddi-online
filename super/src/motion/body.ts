@@ -384,6 +384,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       const angle = 2 * Math.acos(d); let most = MOST[j] * share * (j >= J.upperArmL && j < J.thighL && j !== J.clavR ? limbs : j === J.thighL || j === J.thighR || j === J.calfL || j === J.calfR ? legs : 1);
       const swings = (j === J.footL || j === J.footR) && this.loose[j === J.footL ? 0 : 1];
       if (swings) most *= FLOPS;
+      if ((j === J.handL || j === J.handR) && !this.grips && !this.lashes) most = Math.min(most, Math.max(STIRS, angle * EASES));
       if (angle > Math.min(most, this.reverses(j, flip, angle, swings))) {
         most = Math.min(most, this.back);
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
@@ -747,6 +748,8 @@ const kept = new Float64Array(8);
 const held = new Float64Array(4);
 /** The share of its most in one picture that a foot in the air turns. */
 const FLOPS = 0.5;
+/** The share of the way a free hand turns in one picture, and the radians it turns at once. */
+const EASES = 0.5, STIRS = 0.03;
 const MOST: readonly number[] = Array.from({ length: JOINTS }, (_, j) => DEG * (j === J.hips ? 32 : j < J.neck ? 20 : j <= J.head ? 26 : j === J.clavL || j === J.clavR ? 20 : j < J.thighL ? 42 : 46));
 const local = new Float64Array(4);
 const before4 = new Float64Array(JOINTS * 4);

@@ -113,6 +113,8 @@ const BUILDS = 0.2;
 const DRAWS = 0.4, BILLOWS = 0.6;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
 const AGAIN = 0.7;
+/** Metres to the side of the raider within which his back hides the burst from the lens, and how far it then moves out and up. */
+const HIDES = 0.4, PEEKS = 0.42;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
 const SWAYS = 0.03, CATCHES = 0.12, HOLDS_ON = 0.6;
 /** Seconds in which his feet draw the way he cut. */
@@ -470,12 +472,18 @@ export class Effects {
         const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, limb = poses[at]?.limb ?? e.limb, foot = limb.startsWith('foot');
         const j = TIP[limb], him = poses[P.findIndex((q) => q.id === e.target)]?.world;
         const near = world && this.struck(him, world[j]!, world[j + 1]!, world[j + 2]!), reached = !!near && Math.hypot(near[0] - world[j]!, near[1] - world[j + 1]!, near[2] - world[j + 2]!) < REACH;
-        const on = reached ? near : this.struck(him, e.x, foot ? 0.35 : Math.max(e.y, CHESTS), e.z);
+        const on = [...(reached ? near : this.struck(him, e.x, foot ? 0.35 : Math.max(e.y, CHESTS), e.z))] as [number, number, number, number];
         const x = reached ? world[j]! : on[0], y = reached ? world[j + 1]! : on[1], z = reached ? world[j + 2]! : on[2];
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, 0.19 + 0.06 * k, STAR, dx, dz);
         const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.7 + 0.2 * k) * (again ? 0.6 : 1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         this.touchedAt = this.shared.time.value;
+        if (world) {
+          EYE.setFromMatrixColumn(this.lens, 0);
+          const aside = (on[0] - world[JOINT.chest]!) * EYE.x + (on[2] - world[JOINT.chest + 2]!) * EYE.z, nearer = (on[0] - world[JOINT.chest]!) * EYE.z - (on[2] - world[JOINT.chest + 2]!) * EYE.x;
+          const hidden = nearer > 0 ? Math.max(0, 1 - Math.abs(aside) / HIDES) : 0;
+          if (hidden > 0) { const m = (aside < 0 ? -1 : 1) * PEEKS * hidden; on[0] += EYE.x * m; on[1] += PEEKS * hidden; on[2] += EYE.z * m; }
+        }
         if (!again) p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
         p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
         p.emit(K.halo, c.main, x, y, z, 0.18 + 0.1 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
