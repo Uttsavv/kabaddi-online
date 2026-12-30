@@ -101,7 +101,7 @@ const BEATEN = 0.75;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
 /** How hard a man works his knees while he is dragged along by an ankle. */
-const HAULED = 0.85, SCRABBLES = 0.6;
+const HAULED = 0.85, SCRABBLES = 0.9;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
 const BENT = 0.75, STRAINS = 0.35;
 /** Acts in which a man gives way to a body he runs into. */
@@ -323,7 +323,7 @@ const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 
 /** Metres a man in his stride comes down at most to reach the mat. */
 const SAGS = 0.05;
 /** Each way to press on a pile: how much he squats, how much he folds, and how far his far hand is on it. */
-const HEAPS = [{ squats: 1.5, folds: 0.75, second: 1 }, { squats: 0.1, folds: 1.5, second: 1 }, { squats: 0.8, folds: 1.1, second: 0 }] as const;
+const HEAPS = [{ squats: 1.5, folds: 0.7, second: 1 }, { squats: 0.1, folds: 1.4, second: 1 }, { squats: 0.8, folds: 0.9, second: 1 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
 const WARDS_AT = 2.8, WARDS_BENT = 0.45;
 /** Seconds in which half of a full lunge is gone once a man straightens out of it. */
@@ -1863,7 +1863,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), give); b.swing(J.spine1, J.thighL, q0);
     }
     if (this.bucking < 0.02) return;
-    const eases = 1 - 0.7 * this.weighed, w = this.bucking * (p.raider ? eases : 0.6), late = p.raider ? 0 : 0.35, roll = Math.sin(this.fight * 4.6 - late), heave = Math.sin(this.fight * 7.4 - late);
+    const eases = 1 - 0.45 * this.weighed, w = this.bucking * (p.raider ? eases : 0.85), late = p.raider ? 0 : 0.35, roll = Math.sin(this.fight * 4.6 - late), heave = Math.sin(this.fight * 7.4 - late);
     b.shift(0, JOINTS, Math.cos(this.theta) * 0.07 * roll * w, Math.max(0, heave) * (p.raider ? 0.1 : 0.055) * w * b.scale, -Math.sin(this.theta) * 0.07 * roll * w);
     qaxis(q0, 0, 0, 1, 0, (p.raider ? 0.36 : 0.28) * roll * w);
     b.swing(J.spine1, J.thighL, q0);

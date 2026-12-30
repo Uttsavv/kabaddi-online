@@ -75,7 +75,8 @@ export class Ghosts {
           if (keep < 0.01) discard;
           float rim = smoothstep(0.52, 0.66, edge);
           vec3 c = mix(uDeep * 0.5 + uMain * 0.85, uMain * 1.7, rim);
-          gl_FragColor = vec4(c, 1.0) * min(0.92, 2.4 * keep);
+          float hatch = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) * 0.08));
+          gl_FragColor = vec4(c, 1.0) * mix(min(0.42, 1.1 * keep) * (0.3 + 0.7 * hatch), min(0.92, 2.4 * keep), rim);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));
