@@ -108,6 +108,8 @@ const UNDER = 0.85;
 const BEATEN = 0.75;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
+/** Metres a man held by one leg covers in a hop on the other, and how high it takes him. */
+const HOPS_EVERY = 1, HOPS_HIGH = 0.07;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.85, SCRABBLES = 0.9;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
@@ -1721,7 +1723,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.reach(raid, p, others, dt);
     if (holding) { this.slump(dt); this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
-    this.stamp(others);
+    this.stamp(p, others, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
     if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? this.clip.stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
@@ -2362,16 +2364,27 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** Held by one leg he hops and stamps on the other, dragging the man along. */
-  private stamp(others: readonly Actor[]) {
+  private stamping = 0;
+  private stamp(p: PlayerView, others: readonly Actor[], dt: number) {
+    this.stamping += Math.max(this.real * STAMPS, hypot(p.vx, p.vz) * dt * 2 * Math.PI / HOPS_EVERY);
     const w = this.legged * this.wrestleWeight;
     if (this.act !== 'struggle' || w < 0.05) return;
     const held = others.find((o) => o.act === 'hold' && o.role === 'ankle'), b = this.body;
     if (!held) return;
-    const e = held.leg === 0 ? 1 : 0, t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.fight * STAMPS)), up = beat ** 1.5 * w * (1 + 0.4 * this.surge) * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const e = held.leg === 0 ? 1 : 0, t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.stamping)), up = beat ** 1.5 * w * (1 + 0.4 * this.surge) * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
+    this.springs(e, HOPS_HIGH * up);
     b.limb(t, b.p[f] + fx * 0.14 * up, b.p[f + 1] + 0.3 * up, b.p[f + 2] + fz * 0.14 * up, fx, 0.3, fz, 0.3 * w);
     b.human(t, t + 1);
     b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+  }
+
+  /** Lifts him by one leg; the other keeps its foot where it is held. */
+  private springs(free: number, up: number) {
+    const b = this.body, t = free ? J.thighL : J.thighR, f = (t + 2) * 3, fx = Math.sin(this.theta), fz = Math.cos(this.theta), was = [b.p[f], b.p[f + 1], b.p[f + 2]];
+    b.shift(0, JOINTS, 0, up, 0);
+    b.limb(t, was[0], was[1], was[2], fx, 0.3, fz, 0.3);
+    b.p[f + 4] -= up;
   }
 
   private switched = false;
