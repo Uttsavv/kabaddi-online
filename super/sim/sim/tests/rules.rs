@@ -1127,6 +1127,26 @@ fn nobody_stands_in_a_man_who_lies_there_after_a_raid() {
 }
 
 #[test]
+fn a_dive_at_a_floored_raider_ends_on_him() {
+    let (mut on, mut short) = (0, 0);
+    for seed in 0..80 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            let was = s.p.map(|p| p.act);
+            s.step(&ROBOTS);
+            if s.phase != Phase::Raid || s.r().act != Act::Struggle || s.low < 0.5 {
+                continue;
+            }
+            for i in s.defenders().filter(|&i| was[i] == Act::Tackle) {
+                on += (s.p[i].act == Act::Hold) as u32;
+                short += (s.p[i].act == Act::Whiff && (s.p[i].pos - s.r().pos).len() > 1.1) as u32;
+            }
+        }
+    }
+    assert!(on > 100 && short * 50 < on, "{short} fell short, {on} got him");
+}
+
+#[test]
 fn defenders_keep_out_of_each_others_way() {
     let mut pairs = [0u32; 3];
     let mut close = [0u32; 3];
