@@ -114,6 +114,8 @@ const KEELS = 0.9;
 const STAMPS = 14;
 /** How deep, in metres, a man who cheers sinks at the knees with every beat. */
 const JOYS = 0.08;
+/** How far a tackler who misses twists after the raider, in radians, the distances in metres at which he does fully and not at all, for how many seconds, and how long into the tackle he begins. */
+const GROPES = [1.1, 1, 1.8, 0.45, 0.1] as const;
 /** How deep, in metres, a raider about to go in loads one leg and then the other. */
 const LOADS = 0.06;
 /** Metres from spine to spine of two men who lie on each other, and how far a man climbs onto the others at most. */
@@ -1748,6 +1750,7 @@ export class Actor {
 
     const seizing = act === 'tackle' || act === 'whiff' && p.actTime < (this.clip.style === 'flat' ? SNATCHES : CLUTCHES) ? 1 : 0;
     this.seize += (seizing - this.seize) * (jumped ? 1 : damp(seizing ? 0.05 : 0.09, dt));
+    this.gropes(raid, p, others, dt);
     if (this.seize > 0.02) {
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(THROWS[p.tackle] * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
       b.swing(J.spine1, J.thighL, q0);
@@ -3227,9 +3230,24 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** How far his arms are out for the man he tackles. */
   private seize = 0;
 
+  private grope = 0;
+  /** A tackler on his feet who has just missed twists his trunk after the man who slips past. */
+  private gropes(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, i = raid.players.findIndex((q) => q.raider), o = i < 0 ? undefined : others[i];
+    let on = 0;
+    if (o && (p.act === 'tackle' && p.actTime > GROPES[4] || p.act === 'whiff' && p.actTime < GROPES[3]) && this.clip.style !== 'flat') {
+      const dx = o.x - b.p[0], dz = o.z - b.p[2], way = wrap(Math.atan2(dx, dz) - this.theta);
+      on = clamp(way, -GROPES[0], GROPES[0]) * smooth(hypot(dx, dz), GROPES[2], GROPES[1]) * smooth(Math.abs(way), Math.PI, 2.4);
+    }
+    this.grope += (on - this.grope) * damp(on ? 0.05 : 0.14, dt);
+    if (Math.abs(this.grope) < 0.01) return;
+    qaxis(q0, 0, 0, 1, 0, this.grope * 0.5);
+    b.swing(J.spine1, J.thighL, q0); b.swing(J.spine2, J.thighL, q0);
+  }
+
   /** Both arms go out for the raider, wide apart, and close as he comes within them. */
   private snatch(raid: RaidView, p: PlayerView, others: readonly Actor[]) {
-    const b = this.body, i = raid.players.findIndex((q) => q.raider), o = i < 0 ? undefined : others[i], sin = Math.sin(this.theta), cos = Math.cos(this.theta), y = SEIZES[p.tackle] * b.scale;
+    const b = this.body, i = raid.players.findIndex((q) => q.raider), o = i < 0 ? undefined : others[i], sin = Math.sin(this.theta + this.grope), cos = Math.cos(this.theta + this.grope), y = SEIZES[p.tackle] * b.scale;
     let dx = o ? o.x - b.p[0] : sin, dz = o ? o.z - b.p[2] : cos;
     const gap = hypot(dx, dz) || 1, past = 1 - smooth((dx * sin + dz * cos) / gap, 0, 0.6);
     dx = lerp(dx, sin * gap, past); dz = lerp(dz, cos * gap, past);

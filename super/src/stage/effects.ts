@@ -26,7 +26,7 @@ const STILL = 5 * FRAME;
 /** How long the bodies stand in their own light on a dark hall before the ink lets go. */
 const GLIMPSE = 2 * FRAME;
 /** Metres a dodging man covers between one afterimage and the next. */
-const SHEDS = 0.75;
+const SHEDS = 1.3;
 /** How much larger a grab's star is when the tackler's own back is in front of it. */
 const OUTGROWS = 1.6;
 /** Height of a held man's chest below which the men on him hide him. */
@@ -747,7 +747,7 @@ export class Effects {
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
       if (p.act === 'dodge' && Math.hypot(p.x - t.leftX, p.z - t.leftZ) > SHEDS) {
         t.leftX = p.x; t.leftZ = p.z;
-        this.ghosts.spawn(i, k, 0.36, 1, true);
+        this.ghosts.spawn(i, k, 0.26, 1, true);
       }
       if (p.act === 'leap') {
         const b = this.ribbons.take(p.id, 'arc'), j = JOINT.hips;
