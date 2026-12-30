@@ -255,6 +255,8 @@ const DASHES = 4;
 const WALKS_OUT = 0.12;
 /** Metres in front of his hips that a man who reaches keeps one foot at least. */
 const RESTS = 0.08;
+/** The heights of his hips between which a held man comes to stand, and how much of his weight he then brings back over his feet. */
+const STANDS_UP = [0.48, 0.62] as const, HAULS_UP = 0.4;
 /** Metres behind that at which the foot steps up, in real time, so that a stopped picture never leaves him on his knees. */
 const LEAVES = 0.12;
 /** Seconds into a lunge from which he gathers a foot under him again. */
@@ -2876,7 +2878,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private poise(p: PlayerView, dt: number, jumped: boolean, grounded: boolean) {
     const b = this.body, { foot, tilted } = this, n = J.neck * 3;
     let gx = 0, gz = 0;
-    const on = !grounded || this.height > 0.02 || !(p.raider ? POISED : BIDES).has(p.act) ? 0 : p.act === 'strike' && this.strikeFoot ? 0 : 1;
+    const on = !grounded || this.height > 0.02 ? 0 : p.act === 'struggle' ? HAULS_UP * smooth(b.p[1], STANDS_UP[0] * b.scale, STANDS_UP[1] * b.scale) : !(p.raider ? POISED : BIDES).has(p.act) ? 0 : p.act === 'strike' && this.strikeFoot ? 0 : 1;
     if (on > 0) {
       const ux = foot[3] - foot[0], uz = foot[5] - foot[2], cx = b.p[0] * 0.45 + b.p[n] * 0.55, cz = b.p[2] * 0.45 + b.p[n + 2] * 0.55;
       const k = clamp(((cx - foot[0]) * ux + (cz - foot[2]) * uz) / (ux * ux + uz * uz || 1), 0, 1), a = hypot(this.ax, this.az), most = Math.min(1, HANGS[2] / (a * HANGS[1] || 1)) * HANGS[1];

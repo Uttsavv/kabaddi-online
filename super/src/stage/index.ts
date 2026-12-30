@@ -303,15 +303,16 @@ export class Stage {
       m.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) => {
         build.call(m, s, r);
         s.uniforms.uVeil = body.veil;
+        s.uniforms.uDense = this.dense;
         s.uniforms.uTell = body.tell;
         const shaped = s.fragmentShader.includes('#include <normal_pars_fragment>');
-        const rim = shaped ? '0.30 * smoothstep(0.55, 0.95, 1.0 - abs(normalize(vNormal).z)) * step(uVeil, 0.97)' : '0.0';
-        s.fragmentShader = s.fragmentShader.replace('void main() {', () => `uniform float uVeil;
+        const rim = shaped ? '0.25 * smoothstep(0.55, 0.95, 1.0 - abs(normalize(vNormal).z)) * step(uVeil, 0.97)' : '0.0';
+        s.fragmentShader = s.fragmentShader.replace('void main() {', () => `uniform float uVeil, uDense;
           uniform vec4 uTell;
           void main() {
             if (uVeil > 0.004) {
-              float dots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-              if (dots >= 1.0 - uVeil + ${rim}) discard;
+              vec2 at = gl_FragCoord.xy / uDense;
+              if (abs(fract((at.x + at.y * 0.55) / 7.0) - 0.5) * 2.0 < uVeil * 1.04 - ${rim}) discard;
             }`);
         const edge = shaped ? 'pow(1.0 - clamp(abs(normalize(vNormal).z), 0.0, 1.0), 2.5)' : '0.25';
         s.fragmentShader = s.fragmentShader.replace(/}\s*$/, () => `
@@ -580,6 +581,9 @@ export class Stage {
     p.post.render(this.scene, this.camera, mirror ? this.mirrorCam : null, relief < (this.tier.mirror ? 2 : 1) || (this.frames++ & 1) === 0);
   }
 
+  /** Pixels drawn for each pixel of a phone held on its side. */
+  private readonly dense = uniform(1);
+
   resize(w: number, h: number, dpr: number): void {
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
@@ -587,6 +591,7 @@ export class Stage {
     const ratio = Math.min(dpr, this.tier.dpr);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.width, this.height, false);
+    this.dense.value = (this.height * ratio) / 390;
     this.parts?.post.resize(Math.round(this.width * ratio), Math.round(this.height * ratio));
   }
 }
