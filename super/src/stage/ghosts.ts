@@ -71,11 +71,12 @@ export class Ghosts {
         varying vec3 vN, vW;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          float keep = (age < 0.4 ? 0.58 : age < 0.7 ? 0.34 : 0.15) * smoothstep(0.10, 0.24, age) * uGhost.y * uGhost.w;
-          if (keep < 0.01) discard;
+          float keep = smoothstep(0.10, 0.24, age) * uGhost.y * uGhost.w;
+          float row = vW.y * 34.0, torn = fract(sin(floor(row) * 12.9898 + floor(age * 7.0) * 3.7 + uGhost.z * 50.0) * 43758.5453);
+          if (keep < 0.01 || torn < 1.15 * smoothstep(0.35, 1.0, age) || abs(fract(row) - 0.5) > 0.62 - 0.4 * smoothstep(0.35, 1.0, age)) discard;
           float rim = smoothstep(0.52, 0.66, edge);
-          vec3 c = mix(uDeep * 0.5 + uMain * 0.85, uMain * 1.3, rim);
-          gl_FragColor = vec4(c, 1.0) * mix(min(0.8, 1.8 * keep), min(0.85, 1.7 * keep), rim);
+          vec3 c = mix(uDeep * 0.9 + uMain * 0.3, uMain * 1.5, rim);
+          gl_FragColor = vec4(c, 1.0) * mix(min(0.7, keep), min(0.95, 1.4 * keep), rim);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));

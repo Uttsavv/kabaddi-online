@@ -382,7 +382,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       const past = local[3] * shown[o + 3] < 0 ? -1 : 1, flip = j === J.handL || j === J.handR ? past : d < 0 ? -1 : 1;
       d = clamp(d * flip, -0.9999, 1);
       const angle = 2 * Math.acos(d); let most = MOST[j] * share * (j >= J.upperArmL && j < J.thighL && j !== J.clavR ? limbs : j === J.thighL || j === J.thighR || j === J.calfL || j === J.calfR ? legs : 1);
-      if (angle > Math.min(most, this.reverses(j, flip, angle))) {
+      const swings = (j === J.footL || j === J.footR) && this.loose[j === J.footL ? 0 : 1];
+      if (swings) most *= FLOPS;
+      if (angle > Math.min(most, this.reverses(j, flip, angle, swings))) {
         most = Math.min(most, this.back);
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
         for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;
@@ -393,6 +395,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
         }
         if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
         if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
+        if (swings) this.range.hold(j, local, 0, SLACK, 0.005);
         moved = true;
       }
       this.goes(j);
@@ -406,9 +409,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   }
 
   /** How far joint `j` may turn when it was just turning the other way: no muscle throws an arm to and fro from one picture to the next. */
-  private reverses(j: number, flip: number, angle: number): number {
+  private reverses(j: number, flip: number, angle: number, swings: boolean): number {
     this.back = Infinity;
-    if (this.lashes || j >= J.thighL || j === 0) return Infinity;
+    if (this.lashes || j >= J.thighL && !swings || j === 0) return Infinity;
     const { shown, went } = this, o = j * 4, k = j * 3, last = hypot(went[k], went[k + 1], went[k + 2]);
     if (last < TREMBLES || angle < TREMBLES) return Infinity;
     turned4(shown, o, local, flip);
@@ -418,6 +421,8 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   private back = Infinity;
   /** A blow does go from drawn back to thrown at once. */
   lashes = false;
+  /** Which feet are off the mat. */
+  readonly loose: [boolean, boolean] = [false, false];
   /** His hands hold on, so his elbows go where the grip sends them. */
   grips = false;
   /** How each joint turned in the last picture. */
@@ -740,6 +745,8 @@ const keptG = new Float64Array((JOINTS - J.clavL) * 4);
 const keptP = new Float64Array((JOINTS - J.clavL) * 3);
 const kept = new Float64Array(8);
 const held = new Float64Array(4);
+/** The share of its most in one picture that a foot in the air turns. */
+const FLOPS = 0.5;
 const MOST: readonly number[] = Array.from({ length: JOINTS }, (_, j) => DEG * (j === J.hips ? 32 : j < J.neck ? 20 : j <= J.head ? 26 : j === J.clavL || j === J.clavR ? 20 : j < J.thighL ? 42 : 46));
 const local = new Float64Array(4);
 const before4 = new Float64Array(JOINTS * 4);
