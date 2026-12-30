@@ -225,6 +225,8 @@ const SIGHTS = 0.2;
 const STRIDES = 0.38, FLINGS = 0.09;
 /** Seconds in which a man who joins a pile leads with his chest. */
 const FLOPS = 0.22;
+/** How far over his hips a man goes as he shapes to join a pile and as he lands on it, and seconds in which his hips follow his chest down. */
+const PLUNGES = [1.2, 1.5] as const, TRAILS_IN = [0.05, 0.3] as const;
 /** Seconds a hand stays on the man it touches. */
 const LINGERS = 0.075, PAYS_OUT = 0.08;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
@@ -1503,6 +1505,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.buck(raid, p, dt);
     this.flyLow(dt);
     this.smother(dt);
+    this.plunge(raid, p, others, dt);
     this.dragged(holding, dt);
     b.hinge(1 - this.low);
     b.human(J.spine1, J.clavL);
@@ -1535,7 +1538,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
-    if (this.slumped > 0.005) this.legsLie();
+    if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) this.thighsLie();
@@ -1838,6 +1841,25 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.body.swing(J.spine1, J.thighL, q0);
   }
   private dragging = 0;
+
+  /** A man who joins a pile throws his chest over the men in it first, and his hips come down after it. */
+  private plunge(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, i = raid.players.findIndex((q) => q.raider), o = others[i]?.body.p, up = b.p[1] / b.scale;
+    const lands = p.act === 'hold', shapes = (p.act === 'windup' || p.act === 'tackle') && !p.raider;
+    if (!lands) this.rode = shapes ? up : 0;
+    const c = J.chest * 3, on = !!o && (lands ? this.rode > 0.38 : shapes) && Math.hypot(o[c] - b.p[0], o[c + 2] - b.p[2]) < COMES + 0.6;
+    const goal = on ? smooth(raid.low, 0.35, 0.7) * (lands ? 1 - smooth(p.actTime, ...TRAILS_IN) : 1) : 0;
+    this.plunged += (goal - this.plunged) * damp(lands ? 0.02 : 0.07, dt);
+    if (this.plunged < 0.02) return;
+    if (lands) b.shift(0, JOINTS, 0, Math.max(0, this.rode - up) * b.scale * this.plunged, 0);
+    const short = this.plunged * (PLUNGES[p.act === 'windup' ? 0 : 1] - b.pitch(this.theta));
+    if (short <= 0) return;
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short);
+    b.swing(J.spine1, J.thighL, q0);
+  }
+  /** How far he is thrown over the pile, and how high his hips were as he went. */
+  private plunged = 0;
+  private rode = 0;
 
   private readonly posted = new Float64Array(2);
 
@@ -2605,7 +2627,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Once they are down his hips and legs lie on the mat, whatever height his arms hold on at. */
   private slump(dt: number) {
-    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * this.laid(0.35, 0.85);
+    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * this.laid(0.35, 0.85) * (1 - this.plunged);
     this.slumped += (over - this.slumped) * damp(0.05, dt);
     if (this.slumped < 0.005) return;
     const fx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2 - b.p[0], fy = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2 - b.p[1], fz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2 - b.p[2];
@@ -2661,7 +2683,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.sit += ((!prone && raid.players[this.holds].act === 'pinned' ? 1 : prone ? 0 : 0.5 * (1 - this.low)) - this.sit) * damp(0.11, dt);
     if (this.sit > 0.01) b.shift(0, JOINTS, 0, -Math.min(0.36 * this.sit * b.scale, Math.max(0, b.p[1] - 0.34)), 0);
     const shX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, shY = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2, shZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
-    const gapY = prone ? 0 : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45);
+    const gapY = prone ? 0 : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45) * (1 - this.plunged);
     this.stoop += (gapY - this.stoop) * damp(0.04, hand);
     if (!prone && Math.abs(this.stoop) > 0.01) {
       const fx = shX - b.p[0], fy = shY - b.p[1], fz = shZ - b.p[2];
