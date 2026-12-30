@@ -2601,6 +2601,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const n = J.neck * 3, q = (1 - e) * 3, cx = b.p[0] * 0.45 + b.p[n] * 0.55 - steps.at[q], cz = b.p[2] * 0.45 + b.p[n + 2] * 0.55 - steps.at[q + 2], l = hypot(cx, cz) || 1;
         const past = Math.min(CATCHES[2], Math.max(0, l - CATCHES[0] * b.scale) * CATCHES[1]) * (1 - smooth(this.felt, REELS[1], 2 * REELS[1])) / l;
         out.x += cx * past; out.z += cz * past;
+        const rx = out.x - b.p[h] - gx, rz = out.z - b.p[h + 2] - gz, within = Math.min(1, most / (hypot(rx, rz) || 1));
+        out.x = b.p[h] + gx + rx * within; out.z = b.p[h + 2] + gz + rz * within;
       }
       const o = (1 - e) * 3, still = steps.done[1 - e] >= ON ? 1 - smooth(speed, 2, 3.6) : 0, base = SQUARE * b.scale * still;
       let ox = out.x - steps.at[o], oz = out.z - steps.at[o + 2], apart = hypot(ox, oz);

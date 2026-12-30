@@ -32,6 +32,8 @@ const SWINGS = 4;
 const PASSES = 0.62;
 /** Speed from which both feet may be off the mat at once. */
 const RUNS = 2;
+/** How far past the reach of the leg a foot is that leaves the mat although the other one is still in the air. */
+const FLIES = 1.06;
 
 /** Metres a second squared of slowing, and the speed, from which a man puts a foot out in front to stop. */
 const STOPS = 7, MOVES = 2.2;
@@ -84,7 +86,7 @@ export class Steps {
       if (this.stood[e] < 0 && a.taut < 1.12 || this.brake === other) continue;
       const due = (a.air && far[e] > 0.05 + 0.3 * this.calm && this.stood[e] > STANDS) || far[e] > most || a.taut > 1.03;
       const waits = this.done[other] === 1 && this.stood[other] > this.stood[e] && (asks[other].taut > 1 && asks[other].taut > a.taut || speed > 0.4 && this.stood[e] < 0.2 && far[e] < most * 1.8 && a.taut < 1.03);
-      if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)))) continue;
+      if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)) || (speed > RUNS && a.taut > FLIES))) continue;
       const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5));
       this.span[e] = a.air ? clamp(a.down, usual * 0.8, 0.42) : usual;
       this.done[e] = 0; this.rest[e] = this.at[e * 3 + 1];
