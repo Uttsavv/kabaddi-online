@@ -17,7 +17,9 @@ export type Ink = 0 | 1 | 2 | 3;
 
 const INK = new THREE.Color(0.012, 0.01, 0.018);
 const WHITE = new THREE.Color(1, 0.97, 0.92);
-const DUST = new THREE.Color(0.40, 0.50, 0.82);
+const DUST = new THREE.Color(0.46, 0.52, 0.72);
+/** How much of his fire is left to a man who is losing the fight against a hold. */
+const SMOULDERS = 0.5;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -729,7 +731,7 @@ export class Effects {
     const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const aura = Math.max(fights, leaps, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
-    this.shades.aura(p.id, w, fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
+    this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
       t.riseAt = real + 0.05 / (0.3 + aura);
