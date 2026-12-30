@@ -71,6 +71,8 @@ const CATCHES = [0.1, 1.6, 0.4] as const;
 const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 6], clap: [16, 18], aloft: [18, 4], jump: [0, 14] };
 /** Seconds until the last man of a team joins the cheering. */
 const CATCHES_ON = 0.2;
+/** How much faster the first cheer goes up than the next. */
+const ERUPTS = 1.9;
 /** A team roars once he lies this flat, each man after his own moment. */
 const FLAT = 0.5, ROARS = 0.3;
 /** The share of team mates who shout for a raider who is held, and the seconds until the last of them does. */
@@ -415,6 +417,8 @@ const SHOWS = 0.11;
 const CLAWS = 1.5;
 /** Metres between two hands about to close, and seconds they stay out after closing on nothing. */
 const JAWS = 0.44, SNATCHES = 0.14;
+/** Metres from the raider at which a man who is about to dive already has his hands out for him, in full and at all, and how far. */
+const PAWS = [0.9, 1.5, 1] as const;
 /** Seconds a man who missed on his feet keeps grabbing, when he starts to turn after the raider, and the radians he stays bent over. */
 const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 0.42;
 /** Metres a man in his stride comes down at most to reach the mat. */
@@ -1374,7 +1378,7 @@ export class Actor {
       case 'celebrate':
         if (c.act !== 'celebrate' && speed > (this.afoot ? STROLL : RUNS_ON)) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt); this.facing = this.theta;
-        this.cycle(dt, p.raider ? 1 : lerp(1.2, 0.85, this.seed));
+        this.cycle(dt, (p.raider ? 1 : lerp(1.2, 0.85, this.seed)) * lerp(ERUPTS, 1, smooth(t, 0.4, 0.9)));
         if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', (k) => (k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
@@ -1793,10 +1797,11 @@ export class Actor {
       }
     }
 
-    const seizing = act === 'tackle' || act === 'whiff' && p.actTime < (this.clip.style === 'flat' ? SNATCHES : CLUTCHES) ? 1 : 0;
+    const prey = act === 'windup' ? others[raid.players.findIndex((q) => q.raider)] : undefined;
+    const seizing = prey ? PAWS[2] * smooth(hypot(prey.x - this.x, prey.z - this.z), PAWS[1], PAWS[0]) : act === 'tackle' || act === 'whiff' && p.actTime < (this.clip.style === 'flat' ? SNATCHES : CLUTCHES) ? 1 : 0;
     this.seize += (seizing - this.seize) * (jumped ? 1 : damp(seizing ? 0.05 : 0.09, dt));
     this.gropes(raid, p, others, dt);
-    if (this.seize > 0.02) {
+    if (this.seize > 0.02 && !prey) {
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(THROWS[p.tackle] * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
       b.swing(J.spine1, J.thighL, q0);
     }
