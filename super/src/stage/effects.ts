@@ -117,6 +117,12 @@ const BUILDS = 0.2;
 const SWAYS = 0.03, CATCHES = 0.12, HOLDS_ON = 0.6;
 /** Seconds in which his feet draw the way he cut. */
 const CARVES = 0.2;
+/** Metres up at which a man's chest is when he is not yet down. */
+const UPRIGHT = 0.6;
+/** Seconds the drawn picture at the end of a raid has to itself. */
+const CARD = 9 * FRAME;
+/** Seconds after the hit at which a hand stops leaving light behind it. */
+const SPENT = 0.05;
 /** Metres from the middle line at which a raider with points begins to burn for home, and burns in full. */
 const HOMING = [6, 3] as const;
 /** Seconds into the run home at which the picture stops rushing. */
@@ -332,7 +338,7 @@ export class Effects {
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
     const men = raid.players.filter((q) => q.act === 'hold').length, joins = men > 1 ? Math.min(4, men - 1) : 0, him = raid.players.find((q) => q.raider);
     this.dust(x, z, 12 + 5 * joins, 3 + 0.8 * joins, 0.36 + 0.05 * joins);
-    if (him && joins) this.shades.leap(him.id, 0.35 + 0.15 * joins);
+    if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.35 + 0.15 * joins);
     this.bite(c, x, y, z, joins ? 0.5 + 0.2 * joins : 0.92);
     if (joins > 2) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
@@ -497,7 +503,7 @@ export class Effects {
         this.excite = Math.min(1.1, this.excite + 0.3);
         break;
       case 'dodge':
-        if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.32, actor.raider ? 0.8 : 0.4);
+        if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.24, actor.raider ? 0.8 : 0.4);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         if (actor?.raider || actor?.human) {
           this.shoves(e.x, e.z, ax, az, c);
@@ -532,7 +538,7 @@ export class Effects {
         this.rip = Math.max(this.rip, 0.6);
         for (const [i, q] of P.entries()) if (q.raider && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
           this.light(ramp(q.side).hot, 0.45, q.x, 0.9, q.z);
-          this.ghosts.spawn(i, ramp(q.side), 0.46, 1, true);
+          this.ghosts.spawn(i, ramp(q.side), 0.3, 1, true);
           this.eluded = this.shared.time.value + ELUDES;
           this.wave(q.x, q.z, ramp(q.side).main, 0.8);
           this.flash = Math.max(this.flash, 0.2);
@@ -647,7 +653,7 @@ export class Effects {
           }
           for (let i = 0; i < 70 + 40 * Math.min(4, e.points); i++) {
             const s = i % 2 ? 1 : -1, tint = i % 5 === 0 ? WHITE : i % 3 ? team.main : team.hot;
-            this.paper.throw(tint, cx + s * this.r(1.6, 2.2), this.r(0.4, 0.9), cz + s * this.r(-1.2, 1.2), -s * this.r(0.5, 6), this.r(5, 11), this.r(-3, 3), this.r(2.4, 3.4), this.r(0, 0.12));
+            this.paper.throw(tint, cx + s * this.r(1.6, 2.2), this.r(0.4, 0.9), cz + s * this.r(-1.2, 1.2), -s * this.r(0.5, 6), this.r(5, 11), this.r(-3, 3), this.r(2.4, 3.4), CARD + this.r(0, 0.12));
           }
         }
         break;
@@ -674,7 +680,7 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? 0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.35, 0.75, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0, crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
     const aura = Math.max(fights, leaps, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));
     this.shades.aura(p.id, w, crown > 0 || fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
@@ -689,10 +695,10 @@ export class Effects {
     else if (drawn || t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, i, w, c); }
     if (p.act === 'strike' && !raid.still) {
       t.struckTill = now + 0.35; t.struck = p.limb;
-      this.strikeTrail(p, p.limb, w, c, 0.24 + 0.08 * p.charge, now, 0, 3, 0.2);
+      if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, p.limb, w, c, 0.24 + 0.08 * p.charge, now, 0, 3, 0.2);
     } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.4) {
-      this.strikeTrail(p, 'handL', w, c, 0.1, now, 0.2, 2.8, 0.16);
-      this.strikeTrail(p, 'handR', w, c, 0.1, now, 0.2, 2.8, 0.16);
+      this.strikeTrail(p, 'handL', w, c, 0.05, now, 0.2, 2, 0.12);
+      this.strikeTrail(p, 'handR', w, c, 0.05, now, 0.2, 2, 0.12);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
@@ -745,12 +751,12 @@ export class Effects {
       this.breaking = this.homing * (1 - smooth(BREAKS[0], BREAKS[1], this.homed));
     }
     if (home > 0.1) {
-      for (const l of LIMBS) this.strikeTrail(p, l, w, c, (l.startsWith('foot') ? 0.13 : 0.09) * (0.5 + 0.5 * home), now, 0, 2.4, 0.2 + 0.14 * home);
+      for (const l of FEET) this.strikeTrail(p, l, w, c, 0.1 * (0.5 + 0.5 * home), now, 0, 2, 0.16 + 0.1 * home);
       if (now > t.sparkAt) {
         t.sparkAt = now + 0.05;
         const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
         for (let i = 0; i < 5; i++) this.p.emit(K.dash, i % 2 ? c.hot : c.main, w[f]!, 0.04, w[f + 2]!, 0.04, this.r(0.16, 0.3), -p.vx * this.r(0.3, 0.9), this.r(0.5, 2.6), -p.vz * 0.5 + this.r(-2, 2), 0, 0, 2.4);
-        for (const s of [-1, 1]) { const off = s * this.r(0.3, 1.1), run = p.vx / speed, side = p.vz / speed; this.p.emit(K.wake, off * off > 0.4 ? c.main : c.hot, p.x + run * 0.7 - side * off, this.r(0.03, 0.9), p.z + side * 0.7 + run * off, 0.05 + 0.05 * home, 0.3, -p.vx * 1.7, 0, -p.vz * 1.7); }
+        for (const s of [-1, 1]) { const off = s * this.r(0.1, 0.6), run = p.vx / speed, side = p.vz / speed; this.p.emit(K.wake, off * off > 0.4 ? c.main : c.hot, p.x - run * 0.5 - side * off, this.r(0.03, 0.9), p.z - side * 0.5 + run * off, 0.03 + 0.03 * home, 0.2, -p.vx * 1.7, 0, -p.vz * 1.7); }
       }
     }
     if (now < t.cutsTill && p.act === 'move') for (const l of FEET) this.strikeTrail(p, l, w, c, 0.07, now, 0.5, 2, 0.24);
@@ -779,8 +785,9 @@ export class Effects {
   /** The side that was losing takes the hold over: its fire breaks out from under him. */
   private turnover(w: Float32Array, c: Ramp): void {
     const x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!;
-    for (let i = 0; i < 2; i++) this.ring(x, z, i ? c.hot : c.main, 0.4, 4.4 + i * 1.4, 0.34 + i * 0.08, 1.3 - i * 0.4, CATCHES + i * 0.05);
-    for (let i = 0; i < 26; i++) {
+    const stands = w[JOINT.chest + 1]! > UPRIGHT;
+    if (stands) this.ring(x, z, c.main, 0.4, 4.4, 0.34, 1.3, CATCHES);
+    if (stands) for (let i = 0; i < 26; i++) {
       const a = (i / 26) * 6.283 + this.r(-0.1, 0.1), d = this.r(0.35, 0.8);
       const o = this.p.emit(K.rise, i % 3 ? c.main : c.hot, x + Math.cos(a) * d, 0.04, z + Math.sin(a) * d, this.r(0.03, 0.06), this.r(0.3, 0.6), Math.cos(a) * 1.6, this.r(3, 7), Math.sin(a) * 1.6);
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + CATCHES;

@@ -297,7 +297,7 @@ export class Post {
           } else {
             vec3 bg = mix(ink, uInkColor, streak * 0.95);
             bg = mix(vec3(1.0), bg, burst);
-            vec3 man = mix(ink, mix(vec3(0.50, 0.49, 0.52), mix(uInkMan, paper, 0.25), hero), tone);
+            vec3 man = mix(mix(vec3(0.17, 0.165, 0.20), uInkMan * 0.55, hero), mix(vec3(0.50, 0.49, 0.52), mix(uInkMan, paper, 0.1), hero), tone);
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);
           }

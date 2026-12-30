@@ -143,6 +143,8 @@ const KICK = 0.5;
 /** How firmly a body follows the simulation, the most it can speed up in metres a second squared, and the furthest it may trail. */
 const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
+/** Metres out from his middle at which a held man keeps each foot. */
+const STRADDLES = 0.17;
 const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
 /** The share of a lean away from where he faces that he allows himself while he brakes. */
 const TIPS = 0.8;
@@ -2405,6 +2407,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         warped[0] += lx * more; warped[1] += lz * more;
       }
       if (wide > 0.001) { const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), w = (warped[0] * lx + warped[1] * lz) * wide; warped[0] += lx * w; warped[1] += lz * w; }
+      if (p.act === 'struggle') {
+        const hx = b.p[J.thighL * 3] - b.p[J.thighR * 3], hz = b.p[J.thighL * 3 + 2] - b.p[J.thighR * 3 + 2], h = hypot(hx, hz) || 1, m = e === 0 ? 1 : -1;
+        const out = ((warped[0] + this.x - b.p[0]) * hx + (warped[1] + this.z - b.p[2]) * hz) / h * m, more = Math.max(0, STRADDLES * b.scale - out) * smooth(b.p[1], 0.45, 0.7) * m;
+        warped[0] += hx / h * more; warped[1] += hz / h * more;
+      }
       if (p.act === 'feint' && e === this.nerve.hand) {
         const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), m = (e === 0 ? JABS : -JABS) * b.scale, on = 0.35 * JABS * b.scale;
         warped[0] += lx * m - lz * on; warped[1] += lz * m + lx * on;
