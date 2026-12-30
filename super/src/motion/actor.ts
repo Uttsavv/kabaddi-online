@@ -224,7 +224,7 @@ const SIGHTS = 0.2;
 /** Metres ahead of his hips that a dodging raider plants a foot, and seconds it is in the air. */
 const STRIDES = 0.38, FLINGS = 0.09;
 /** How far a floored man's shins fly up as a weight lands on him, and as he kicks; and his face. */
-const KICKS = [0.95, 0.5] as const, FACE_UP = 0.4, FOLDED = 1.9;
+const KICKS = [0.95, 0.5] as const, FACE_UP = 0.4, FOLDED = 1.9, HEAVES_AT = 5.2;
 /** Seconds in which a man who joins a pile leads with his chest. */
 const FLOPS = 0.22;
 /** Metres a man's hips go in behind the hand he reaches with. */
@@ -300,6 +300,8 @@ const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 
 const SAGS = 0.05;
 /** Each way to press on a pile: how much he squats, how much he folds, and how far his far hand is on it. */
 const HEAPS = [{ squats: 1.5, folds: 0.75, second: 1 }, { squats: 0.1, folds: 1.5, second: 1 }, { squats: 0.8, folds: 1.1, second: 0 }] as const;
+/** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
+const WARDS_AT = 2.8, WARDS_BENT = 0.55;
 /** Height of a knee that a man kneels on. */
 const KNEE = 0.07;
 /** Radians a knee may point away from the toes under it. */
@@ -1544,6 +1546,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.wrestleWeight > 0.02) this.strain(raid, p, dt);
     this.buck(raid, p, dt);
     this.flyLow(raid, p, dt);
+    if (act === 'hold' && this.role === 'ankle') this.hauls();
     this.lengthen(dt, jumped);
     this.shies(raid, p, dt, jumped);
     this.smother(dt);
@@ -1568,6 +1571,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
     this.strikeArm();
+    if (p.raider) this.wards(raid, p, dt);
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
     this.post(dt);
     this.squash(others, dt);
@@ -2017,7 +2021,16 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private squashed = 0;
+  /** Flat behind the raider's foot, he tucks his face to the shin and heaves his shoulders back on it again and again. */
+  private hauls() {
+    const b = this.body, w = this.holdWeight[0], tug = Math.max(0, Math.sin(this.fight * TUGS)) ** 2, sx = Math.cos(this.theta), sz = -Math.sin(this.theta);
+    qaxis(q0, 0, sx, 0, sz, -(0.08 + 0.2 * tug) * w);
+    b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, sx, 0, sz, 0.38 * w);
+    b.swing(J.neck, J.head + 1, q0);
+  }
   private jolted = 0;
+  private clawing = 0;
   /** A weight that lands on him throws his heels and his face up off the mat, and he kicks on under it. */
   private jolt(others: readonly Actor[]) {
     const b = this.body, lies = smooth(this.low, 0.6, 0.9), held = this.act === 'struggle' || this.act === 'pinned';
@@ -2051,10 +2064,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qbetween(q0, 0, x, y - b.p[1], z, x, y - drop - b.p[1], z);
     b.swing(J.spine1, J.thighL, q0);
     const fx = Math.sin(this.theta), fz = Math.cos(this.theta), first = this.seed < 0.5 ? 0 : 1;
+    this.clawing += ((this.act === 'struggle' ? 1 : 0) - this.clawing) * damp(0.1, dt);
+    const fights = this.clawing;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, [ahead, aside] = ARMS_OUT[e === first ? 0 : 1]!;
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, [rests, wide] = ARMS_OUT[e === first ? 0 : 1]!, turn = this.fight * HEAVES_AT + (e === first ? 0 : Math.PI), ahead = lerp(rests, 0.5 + 0.4 * Math.sin(turn), fights), aside = lerp(wide, 0.36 - 0.14 * Math.sin(turn), fights), up = 0.13 * Math.max(0, Math.cos(turn)) * fights;
       const tx = b.p[s] + (fx * ahead + fz * m * aside) * b.arm, tz = b.p[s + 2] + (fz * ahead - fx * m * aside) * b.arm;
-      b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
+      b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045 + up, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
       qrot(v0, 0, b.g, (a + 2) * 4, m, 0, 0);
       qbetween(q0, 0, v0[0], v0[1], v0[2], lerp(v0[0], fx + fz * m * 0.2, w), lerp(v0[1], 0, w), lerp(v0[2], fz - fx * m * 0.2, w));
       qmul(b.g, (a + 2) * 4, q0, 0, b.g, (a + 2) * 4);
@@ -2063,7 +2078,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** One arm after the other stretches along the mat for the line. */
   private claw() {
-    const pull = Math.max(this.bucking, 0.9 * smooth(this.low, 0.7, 0.95));
+    const pull = Math.max(this.bucking, 0.9 * smooth(this.low, 0.7, 0.95)) * (1 - this.squashed);
     if (this.act !== 'struggle' || pull < 0.02) return;
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), t = this.fight * CLAW, e = Math.floor(t) % 2, w = Math.sin(Math.PI * (t % 1)) ** 2 * pull;
     const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, out = b.arm * 0.93;
@@ -2249,6 +2264,27 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       b.swing(a, a + 3, q0);
       qaxis(q0, 0, fz, 0, -fx, -FOLDS_ARMS * w);
       b.swing(a + 1, a + 3, q0);
+    }
+  }
+
+  private warding = 0;
+  private wardSide = 0;
+  /** With a tackler coming he bends over his knees with his hands up, and as he slips him one arm folds across and the other flies out for balance. */
+  private wards(raid: RaidView, p: PlayerView, dt: number) {
+    const b = this.body, slips = p.act === 'dodge';
+    const near = p.act === 'move' && raid.players.some((q) => q.side !== p.side && (q.act === 'windup' || q.act === 'tackle') && Math.hypot(q.x - p.x, q.z - p.z) < WARDS_AT);
+    const goal = slips ? 1 - smooth(p.actTime / (p.actSpan || 1), 0.7, 1) : near ? 0.6 : 0;
+    this.warding += (goal - this.warding) * damp(goal > this.warding ? 0.05 : 0.12, dt);
+    const w = this.warding;
+    if (w < 0.02) return;
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta), aside = slips ? Math.sign(p.dirX * fz - p.dirZ * fx) : 0;
+    this.wardSide += (aside - this.wardSide) * damp(0.06, dt);
+    qaxis(q0, 0, fz, 0, -fx, Math.max(0, WARDS_BENT - b.pitch(this.theta)) * w);
+    b.swing(J.spine1, J.thighL, q0);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, open = smooth(-m * this.wardSide, -0.2, 0.9), k = w * 0.85;
+      const ahead = lerp(0.62, 0.12, open), out = lerp(0.12 - 0.3 * Math.max(0, m * this.wardSide), 0.86, open), up = lerp(-0.12, 0.02, open);
+      b.limb(a, lerp(b.p[h], b.p[s] + (fx * ahead + fz * m * out) * b.arm, k), lerp(b.p[h + 1], b.p[s + 1] + up * b.arm, k), lerp(b.p[h + 2], b.p[s + 2] + (fz * ahead - fx * m * out) * b.arm, k), fz * m * 0.6, -0.8, -fx * m * 0.6, 0.5 * k, 0.97);
     }
   }
 

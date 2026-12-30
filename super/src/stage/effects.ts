@@ -331,7 +331,7 @@ export class Effects {
     if (joins > 2) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.crack(x, z, 0.5 + 0.4 * joins, 1.5, c.main, 0.8 + 0.7 * joins);
     this.struckAt = this.shared.time.value;
-    this.ring(x, z, c.main, 0.4, 2.6 + 0.6 * joins, 0.24, 1 + 0.15 * joins);
+    this.ring(x, z, c.main, 0.4, 1.8 + 0.25 * joins, 0.24, 1 + 0.15 * joins);
     this.p.emit(K.halo, c.main, x, y, z, 0.5 + 0.12 * joins, 0.16, 0, 0, 0, 0, 0, 1.4);
     this.light(c.hot, 0.45 + 0.1 * joins, x, y, z);
     this.rip = Math.max(this.rip, 0.35 + 0.1 * joins);
@@ -379,7 +379,7 @@ export class Effects {
       else if (shoved && grip) this.bite(c, grip[0], grip[1], grip[2], 0.32 + 0.3 * near);
     }
     if (!shoved) return;
-    this.ring(r.x, r.z, c.main, 0.5, 3 + near, 0.26, 1);
+    this.ring(r.x, r.z, c.main, 0.5, 1.8 + 0.5 * near, 0.26, 1);
     this.dust(r.x, r.z, 3 + Math.round(3 * near), 2.6 + 1.5 * near, 0.24, 0, 0, 0.16);
     this.wave(r.x, r.z, c.main, 0.4 + 0.5 * near);
     this.light(c.hot, 0.25 + 0.4 * near, r.x, 0.6, r.z);

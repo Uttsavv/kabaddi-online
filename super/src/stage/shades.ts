@@ -94,7 +94,7 @@ export class Shades {
             v.y *= v.y > 0.0 ? mix(0.42, 0.42 / (1.0 + 1.1 * power), low) : 1.4;
             d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : 0.12 * low));
           }
-          float front = vNextDeep.w - p.y + (n1 - 0.5) * 0.7, turned = step(0.0, front), edge = turned * step(front, 0.2) * step(0.001, vNextMain.w);
+          float front = vNextDeep.w - p.y + (n1 - 0.5) * 0.7, turned = step(0.0, front), edge = turned * step(front, 0.09) * step(0.001, vNextMain.w);
           vec3 deep = mix(vDeep.rgb, vNextDeep.rgb, turned), mainc = mix(vMain.rgb, vNextMain.rgb, turned);
           float st = texture2D(tNoise, vec2(q.x * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;
           float st2 = texture2D(tNoise, vec2(q.x * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - now * 2.3)).r;
@@ -111,7 +111,7 @@ export class Shades {
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
           vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mainc * 1.15, cel * lick);
           c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.6) * 1.5, core * lick);
-          c = mix(c, vec3(2.2), edge * lick);
+          c = mix(c, mainc * 0.6 + 1.3, edge * lick);
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
