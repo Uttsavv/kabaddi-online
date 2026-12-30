@@ -73,6 +73,8 @@ const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 
 const CATCHES_ON = 0.2;
 /** A team roars once he lies this flat, each man after his own moment. */
 const FLAT = 0.5, ROARS = 0.3;
+/** The share of team mates who shout for a raider who is held, and the seconds until the last of them does. */
+const ROOTS = [0.7, 0.8] as const;
 /** Share of real time at which men in a hold wrestle on at least, however slowly the game runs. */
 const FIGHTS_ON = 0.7;
 /** Metres from the middle of a floored man's trunk that a wrist on him keeps. */
@@ -1149,8 +1151,11 @@ export class Actor {
     this.hovering = won && this.seed > CRIES;
     if (this.hovering) { this.overlayGoal = 0; return; }
     if (this.roused < ROARS * this.seed) { if (!won) this.overlayGoal = 0; return; }
-    if (!won) return;
-    if (this.overlayGoal === 0 || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
+    if (won) this.hollers(dt);
+  }
+  /** Shouts and beats time with his arms, whatever his legs do. */
+  private hollers(dt: number) {
+    if (this.overlayGoal === 0 || this.overlay.act !== 'celebrate' || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
       this.overlay = this.pick('celebrate', (k) => (k.style === 'jump' ? 50 : k.style === 'clap' ? 1.5 : 0));
       this.overlayMirror = this.rng.next() < 0.5 ? 1 : 0;
       this.overlayTime = CHEERS[this.overlay.style][0];
@@ -1158,6 +1163,8 @@ export class Actor {
     }
     this.overlayTime += dt * FPS;
   }
+  /** Seconds he has watched his own raider fight a hold. */
+  private rooting = 0;
   /** Seconds since he saw the raider flat. */
   private roused = 0;
   /** He stands over the pile ready to drop on it. */
@@ -1266,13 +1273,16 @@ export class Actor {
         if (this.height > 0.02 && (c.act === 'leap' || this.height > DROPS)) { this.comeDown(dt); return; }
         this.urge(raid, p, dt);
         this.locomotion(p, dt, 'guard'); return;
-      case 'watch':
-        if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { this.strollArms(dt); this.locomotion(p, dt, 'walk'); return; }
-        this.overlayGoal = 0;
+      case 'watch': {
+        this.rooting = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.side === p.side && q.act === 'struggle') ? this.rooting + dt : 0;
+        const shouts = this.rooting > ROOTS[1] * this.seed && this.seed < ROOTS[0];
+        if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { if (shouts) this.hollers(dt); else { if (this.overlay.act === 'celebrate') this.overlayGoal = 0; this.strollArms(dt); } this.locomotion(p, dt, 'walk'); return; }
+        if (shouts) this.hollers(dt); else this.overlayGoal = 0;
         this.easeIn -= dt;
         if (this.afoot || this.easeIn <= 0 || this.tense !== p.intent > (this.tense ? 0.35 : 0.55)) this.standEasy(p.intent, others);
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
         return;
+      }
       case 'windup':
         if (speed > 0.6 || this.afoot) { this.locomotion(p, dt, 'guard'); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
         this.settle(dt); this.cycle(dt, 1); this.overlayTime = this.time; return;
