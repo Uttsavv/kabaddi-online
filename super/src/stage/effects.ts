@@ -53,6 +53,7 @@ const K = {
   sweat: look({ cell: CELL.glow, face: FACE.velocity, drag: 1.4, gravity: 7, stretch: 1.6, bright: 1.1, add: 0.8, heat: 0.8, fade: FADE.soft }),
   halo: look({ cell: CELL.glow, grow: 1.2, bright: 0.45, fade: FADE.soft, real: 1, behind: 1 }),
   crack: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal }),
+  rift: look({ cell: CELL.crack, face: FACE.ground, bright: 2.6, heat: 0.9, fade: FADE.reveal, real: 1 }),
   scar: look({ cell: CELL.crack, face: FACE.ground, add: 0, opacity: 0.6, fade: FADE.reveal }),
   mote: look({ cell: CELL.shard, bright: 2.2, real: 1, fade: FADE.soft }),
   ember: look({ cell: CELL.shard, bright: 3, real: 1, fade: FADE.soft, drag: 0.6 }),
@@ -591,7 +592,10 @@ export class Effects {
           this.inkSpan = 7 * FRAME;
           this.haze = 0;
           this.crowned = { on: q.id, side: e.side, at: this.shared.time.value };
-          this.crack(q.x, q.z, 2.6, 1.8, ramp(e.side).main, 4);
+          for (const [size, turn] of [[3.4, 0], [1.9, 2]] as const) {
+            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 1.7, 0, 0, 0, turn, 0, 2.8);
+            this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
+          }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
           for (let i = 0; i < 46; i++) {
             const a = this.r(0, 6.283), d = this.r(0.6, 2.4);
@@ -679,11 +683,11 @@ export class Effects {
       t.struckTill = now + 0.35; t.struck = p.limb;
       this.strikeTrail(p, p.limb, w, c, 0.24 + 0.08 * p.charge, now, 0, 3, 0.2);
     } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.4) {
-      this.strikeTrail(p, 'handL', w, c, 0.1, now, 0, 3.2, 0.2);
-      this.strikeTrail(p, 'handR', w, c, 0.1, now, 0, 3.2, 0.2);
+      this.strikeTrail(p, 'handL', w, c, 0.17, now, 0, 3.4, 0.26);
+      this.strikeTrail(p, 'handR', w, c, 0.17, now, 0, 3.4, 0.26);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.2 : 0.08, now, p.act === 'leap' ? 0 : 0.5, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
+      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.2 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
       if (now > t.ghostAt) {
         t.ghostAt = now + 0.08;
         this.ghosts.spawn(i, k, 0.3, 0.65);
@@ -786,7 +790,8 @@ export class Effects {
       this.p.emit(K.scar, INK, x, 0.016, z, 0.8, 1.6, 0, 0, 0, this.r(0, 6));
       this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.32, 0.7, p.vx * 0.5, 0, p.vz * 0.5, Math.atan2(p.vz, p.vx));
       this.dust(x, z, 9, 2.8, 0.32, p.vx * 0.5, p.vz * 0.5, 0.26);
-      this.puffs(x, z, 12, 4.6, 0.46, 0.02, p.vx * 0.3, p.vz * 0.3);
+      this.puffs(x, z, 9, 4.6, 0.36, 0.02, p.vx * 0.3, p.vz * 0.3);
+      for (const s of [-0.34, -0.12, 0.1, 0.3]) this.p.emit(K.gash, s === 0.1 ? WHITE : ramp(p.side).hot, x - (p.vz / (speed || 1)) * s, 0.017, z + (p.vx / (speed || 1)) * s, this.r(0.1, 0.17), this.r(0.45, 0.75), p.vx * 1.2, 0, p.vz * 1.2, Math.atan2(p.vz, p.vx), 0, 2.6);
       for (const s of [-1, 1]) this.puffs(x - p.vz / (speed || 1) * 0.35 * s, z + p.vx / (speed || 1) * 0.35 * s, 7, 1.2, 0.5, 0.05, p.vx * 0.5 - p.vz * 0.35 * s, p.vz * 0.5 + p.vx * 0.35 * s);
       this.crack(x, z, 1.1, 0.8, ramp(p.side).main, 1.5);
       this.ring(x, z, WHITE, 0.3, 2.4, 0.22, 0.9);
