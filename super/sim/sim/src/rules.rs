@@ -212,11 +212,13 @@ impl Sim {
         self.phase_t > T.wave_on && self.p.iter().any(|p| p.human && (p.buf_attack == T.buffer_ticks || p.buf_evade == T.buffer_ticks))
     }
 
-    /// The man who made the catch gets up to enjoy it, then the others from the last on, and the raider when nobody holds him.
+    /// The man who made the catch gets up to enjoy it, then whoever is most crowded where he lies, and the raider when nobody holds him.
     fn peel(&mut self) {
-        let on = self.defenders().filter(|&i| self.p[i].act == Act::Hold);
-        let age = |&a: &usize, &b: &usize| self.p[a].act_t.total_cmp(&self.p[b].act_t);
-        let next = if self.phase_t < T.tackler_up + T.peel { on.max_by(age) } else { on.min_by(age) };
+        let on = |i: &usize| self.p[*i].act == Act::Hold;
+        let first = self.phase_t < T.tackler_up + T.peel;
+        let crowd = |i: usize| self.defenders().filter(|j| *j != i && on(j)).map(|j| (T.crowded - (self.p[i].pos - self.p[j].pos).len()).max(0.0)).sum::<f32>();
+        let due = |i: usize| if first { self.p[i].act_t } else { crowd(i) };
+        let next = self.defenders().filter(on).max_by(|&a, &b| due(a).total_cmp(&due(b)));
         let i = next.unwrap_or(self.raider as usize);
         if matches!(self.p[i].act, Act::Hold | Act::Pinned) {
             self.p[i].start(Act::Rise, T.rise_time, 0.0);

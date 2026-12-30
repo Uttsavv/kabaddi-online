@@ -422,6 +422,8 @@ pub struct Tune {
     pub tackler_up: f32,
     /// Seconds between one man getting off the raider and the next.
     pub peel: f32,
+    /// Metres within which two men on the raider crowd each other.
+    pub crowded: f32,
     /// How fast a defender dragged over the midline returns to his half, in m/s.
     pub back_over: f32,
     /// Metres over the midline beyond which he counts as dragged there and not jostled.
@@ -789,10 +791,11 @@ pub const GAME: Tune = Tune {
     result: 1.5,
     result_empty: 0.8,
     result_super: 1.9,
-    result_caught: 2.2,
+    result_caught: 2.5,
     wave_on: 0.6,
     tackler_up: 0.13,
-    peel: 0.28,
+    peel: 0.4,
+    crowded: 1.0,
     back_over: 4.0,
     stray: 0.1,
     welcome: 1.3,
