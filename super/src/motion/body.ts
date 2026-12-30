@@ -385,6 +385,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       const swings = (j === J.footL || j === J.footR) && this.loose[j === J.footL ? 0 : 1];
       if (swings) most *= FLOPS;
       if ((j === J.handL || j === J.handR) && !this.grips && !this.lashes) most = Math.min(most, Math.max(STIRS, angle * EASES));
+      if (j > 0 && j < J.thighL) most = Math.min(most, this.gathers(j, flip, share));
       if (angle > Math.min(most, this.reverses(j, flip, angle, swings))) {
         most = Math.min(most, this.back);
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
@@ -418,6 +419,13 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     turned4(shown, o, local, flip);
     if (step[0] * went[k] + step[1] * went[k + 1] + step[2] * went[k + 2] < -0.3 * last * angle) this.back = Math.max(TREMBLES, last * CALMS);
     return this.back;
+  }
+  /** How far joint `j` may turn when it has to get going first: a limb is thrown, it does not start at full speed. */
+  private gathers(j: number, flip: number, share: number): number {
+    const { shown, went } = this, k = j * 3;
+    turned4(shown, j * 4, local, flip);
+    const l = hypot(step[0], step[1], step[2]) || 1, last = (step[0] * went[k] + step[1] * went[k + 1] + step[2] * went[k + 2]) / l;
+    return Math.max(0, last) + SPURS[j >= J.clavL ? 1 : 0] * share * (this.lashes ? LASHES : 1);
   }
   private back = Infinity;
   /** A blow does go from drawn back to thrown at once. */
@@ -750,6 +758,8 @@ const held = new Float64Array(4);
 const FLOPS = 0.5;
 /** The share of the way a free hand turns in one picture, and the radians it turns at once. */
 const EASES = 0.5, STIRS = 0.03;
+/** Radians a joint of the trunk, and of a limb, may turn further in one frame than in the last, and how much more in a blow. */
+const SPURS = [0.08, 0.16] as const, LASHES = 1.5;
 const MOST: readonly number[] = Array.from({ length: JOINTS }, (_, j) => DEG * (j === J.hips ? 32 : j < J.neck ? 20 : j <= J.head ? 26 : j === J.clavL || j === J.clavR ? 20 : j < J.thighL ? 42 : 46));
 const local = new Float64Array(4);
 const before4 = new Float64Array(JOINTS * 4);
