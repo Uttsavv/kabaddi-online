@@ -516,7 +516,7 @@ export class Stage {
     }
     L.speed.value = d.cut ? 0 : e.rip;
     const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
-    L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, r?.act === 'dodge' || e.slipped ? 0.45 : 0, e.homing * 0.7, s.phantom.value * 0.35), 12, dt);
+    L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, r?.act === 'dodge' || e.slipped ? 0.45 : 0, e.breaking * 0.7, s.phantom.value * 0.35), 12, dt);
     L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
     L.ink.value = e.ink;

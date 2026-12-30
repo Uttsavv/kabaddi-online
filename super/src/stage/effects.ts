@@ -119,6 +119,8 @@ const SWAYS = 0.03, CATCHES = 0.12, HOLDS_ON = 0.6;
 const CARVES = 0.2;
 /** Metres from the middle line at which a raider with points begins to burn for home, and burns in full. */
 const HOMING = [6, 3] as const;
+/** Seconds into the run home at which the picture stops rushing. */
+const BREAKS = [0.25, 0.5] as const;
 /** Change of pace, in metres a second, that makes a shoe bite the mat. */
 const CUTS = { raider: 1.7, defender: 1.35 } as const;
 /** Seconds after the last strain in which getting home still tears a grip open. */
@@ -226,6 +228,9 @@ export class Effects {
   /** Puffs raised lately: the more there are, the thinner each new one is, so a pile of men never sinks into fog. */
   /** How hard he is running home with points, 0 to 1. */
   homing = 0;
+  /** How fresh his break for home is: the picture rushes as he breaks, not all the way. */
+  breaking = 0;
+  private homed = 0;
   private haze = 0;
   private eluded = 0;
 
@@ -495,7 +500,7 @@ export class Effects {
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         if (actor?.raider || actor?.human) {
           this.shoves(e.x, e.z, ax, az, c);
-          this.slash(c.main, e.x + ax * 0.5, 0.85, e.z + az * 0.5, ax, az, 0.95);
+          this.slash(c.main, e.x - ax * 0.45, 0.6, e.z - az * 0.45, ax, az, 0.75);
         }
         break;
       case 'leapOver':
@@ -595,7 +600,7 @@ export class Effects {
           this.haze = 0;
           this.crowned = { on: q.id, side: e.side, at: this.shared.time.value };
           for (const [size, turn] of [[3.4, 0], [1.9, 2]] as const) {
-            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 1.7, 0, 0, 0, turn, 0, 2.8);
+            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.6, 0, 0, 0, turn, 0, 2.8);
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
@@ -733,7 +738,11 @@ export class Effects {
       }
     }
     const home = p.raider && live && raid.tags > 0 && p.act === 'move' ? smooth(3, 4.6, -p.vx * Math.sign(p.x)) * smooth(HOMING[0], HOMING[1], Math.abs(p.x)) : 0;
-    this.homing = p.raider ? damp(this.homing, home, 9, 1 / 60) : this.homing;
+    if (p.raider) {
+      this.homing = damp(this.homing, home, 9, 1 / 60);
+      this.homed = home > 0.1 ? this.homed + 1 / 60 : 0;
+      this.breaking = this.homing * (1 - smooth(BREAKS[0], BREAKS[1], this.homed));
+    }
     if (home > 0.1) {
       for (const l of LIMBS) this.strikeTrail(p, l, w, c, (l.startsWith('foot') ? 0.13 : 0.09) * (0.5 + 0.5 * home), now, 0, 2.4, 0.2 + 0.14 * home);
       if (now > t.sparkAt) {
