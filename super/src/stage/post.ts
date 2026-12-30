@@ -297,9 +297,10 @@ export class Post {
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, uInkColor, bright);
           } else {
-            vec3 bg = mix(ink, uInkColor, streak * 0.95);
-            bg = mix(vec3(1.0), bg, burst);
-            vec3 man = mix(mix(vec3(0.17, 0.165, 0.20), uInkMan * 0.55, hero), mix(vec3(0.50, 0.49, 0.52), mix(uInkMan, paper, 0.1), hero), tone);
+            vec3 bg = mix(ink, uInkColor, step(0.44, ln * smoothstep(0.10, 0.55, r) * 1.4) * 0.95);
+            float a = atan(d.y, d.x) * 5.09, tooth = abs(fract(a) - 0.5) * 2.0, spike = fract(sin(floor(a) * 12.9898) * 43758.5453);
+            bg = mix(paper, bg, step(0.13 + 0.07 * tooth * tooth * (0.4 + spike), r) * step(0.10, r * (0.55 + 0.9 * ln)));
+            vec3 man = mix(mix(vec3(0.045, 0.042, 0.06), ink, hero), mix(vec3(0.20, 0.195, 0.23), mix(uInkMan, paper, 0.12), hero), tone);
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);
           }

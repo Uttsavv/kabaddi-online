@@ -25,7 +25,7 @@ interface Spot { readonly x: number; readonly z: number }
 /** Metres to the side of a man at which his afterimage begins to show, and shows in full. */
 const CLEAR = [0.3, 0.65] as const;
 /** How strongly a hidden man shows through those in front of him. */
-const TINT = 0.45, RIM = 3.5;
+const TINT = 0.14, RIM = 2.2;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -74,7 +74,7 @@ export class Ghosts {
           float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.45, 1.0, age));
           if (keep < 0.01 || fract(sin(floor(vW.y * 55.0) * 12.9898) * 43758.5453) < (age - 0.3) * 1.7) discard;
           float rim = smoothstep(0.7, 0.86, edge);
-          gl_FragColor = vec4(mix(uMain * 1.5, mix(uMain, vec3(1.0), 0.65) * 1.5, rim), 1.0) * min(1.0, keep) * mix(0.72, 0.95, rim);
+          gl_FragColor = vec4(mix(uMain * 0.9, mix(uMain, vec3(1.0), 0.65) * 1.5, rim), 1.0) * min(1.0, keep) * mix(0.55, 0.95, rim);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));
@@ -103,7 +103,7 @@ export class Ghosts {
         varying vec3 vN, vW;
         void main() {
           float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          gl_FragColor = vec4(uMain * ((${TINT.toFixed(2)} + ${RIM.toFixed(2)} * smoothstep(0.55, 0.8, edge)) * uPower), 1.0);
+          gl_FragColor = vec4(uMain * ((${TINT.toFixed(2)} + ${RIM.toFixed(2)} * smoothstep(0.74, 0.9, edge)) * uPower), 1.0);
         }`,
     }));
     mesh.frustumCulled = false;
