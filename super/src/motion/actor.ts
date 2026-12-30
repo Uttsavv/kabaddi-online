@@ -275,7 +275,7 @@ const BOLTS = 3.4;
 /** Seconds in which a man about to dive has squared up to the raider. */
 const SIGHTS = 0.2;
 /** How much of his leg a dodging man may stretch to the spot he lands on. */
-const FULL = 0.92;
+const FULL = 0.92, SNAPS = 8;
 /** How fast he gets that foot there, as a share of the time an ordinary step takes. */
 const HASTE = 0.75;
 /** Seconds into a dodge at which his other foot takes his weight, and at which the first gives it up. */
@@ -1846,7 +1846,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.clear(act);
     this.kneeDrive(p, dt);
     this.scramble(p, dt);
-    b.lashes = act === 'strike';
+    b.lashes = act === 'strike'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
@@ -2827,7 +2827,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       steps.at[o] += cos * aside; steps.at[o + 2] -= sin * aside;
       if (p.act === 'dodge' && p.raider && steps.done[e] < 1) {
         const h = (J.thighL + e * 4) * 3, ox = steps.at[o] - b.p[h], oz = steps.at[o + 2] - b.p[h + 2], tall = b.p[h + 1] - b.ankle, over = hypot(ox, oz) / Math.sqrt(Math.max(0.01, (FULL * b.leg) ** 2 - tall * tall));
-        if (over > 1) { steps.at[o] = b.p[h] + ox / over; steps.at[o + 2] = b.p[h + 2] + oz / over; }
+        if (over > 1) { const k = Math.min(1 - 1 / over, SNAPS * dt / (hypot(ox, oz) || 1)); steps.at[o] -= ox * k; steps.at[o + 2] -= oz * k; }
       }
       foot[o] = steps.at[o]; foot[o + 1] = b.toe + steps.at[o + 1]; foot[o + 2] = steps.at[o + 2];
       this.locked[e] = stands ? 1 : 0; this.barred[e] = 0; this.lock[e * 2] = foot[o]; this.lock[e * 2 + 1] = foot[o + 2];
