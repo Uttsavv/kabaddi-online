@@ -110,6 +110,9 @@ const BEATEN = 0.75;
 const KEELS = 0.9;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
+/** Metres from spine to spine of two men who lie on each other, and how far a man climbs onto the others at most. */
+const THICK = 0.24, MOUNTS = 0.4;
+const BACKS = [J.hips, J.spine2, J.chest] as const;
 /** Metres from a free raider at which a defender's hands are out for him, and at which they start to come up. */
 const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
@@ -1598,6 +1601,33 @@ export class Actor {
     return true;
   }
 
+  private mounted = 0;
+  /** Lies on the backs of the men who were in the pile before him, his feet where they were. */
+  private mounts(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, on = p.act === 'hold' ? smooth(this.low, 0.4, 0.8) : 0;
+    let need = 0;
+    if (on > 0) for (let i = 0; i < others.length; i++) {
+      const q = raid.players[i]!;
+      if (i === this.index || !(i === this.holds || q.act === 'hold' && (q.actTime > p.actTime || q.actTime === p.actTime && i < this.index))) continue;
+      const o = others[i].body, thick = THICK * (b.scale + o.scale) / 2;
+      for (const j of BACKS) for (const k of BACKS) {
+        const flat = hypot(b.p[j * 3] - o.p[k * 3], b.p[j * 3 + 2] - o.p[k * 3 + 2]) / (thick * 1.35);
+        if (flat < 1) need = Math.max(need, o.p[k * 3 + 1] + thick * Math.sqrt(1 - flat * flat) - b.p[j * 3 + 1]);
+      }
+    }
+    const goal = Math.min(MOUNTS, need * on);
+    this.mounted += (goal - this.mounted) * damp(goal > this.mounted ? 0.03 : 0.08, dt);
+    if (this.mounted < 0.005) return;
+    const at = Float64Array.from(b.p);
+    b.shift(0, JOINTS, 0, this.mounted, 0);
+    for (const t of [J.thighL, J.thighR]) {
+      const f = (t + 2) * 3;
+      b.limb(t, at[f], at[f + 1], at[f + 2], 0, 1, 0, 0, 0.985);
+      for (let k = 0; k < 3; k++) b.p[f + 3 + k] = b.p[f + k] + at[f + 3 + k] - at[f + k];
+      this.unhinge(t);
+    }
+  }
+
   private alight(holding: boolean, dt: number, jumped: boolean) {
     const b = this.body;
     if (holding && dt > 0) dt = Math.max(dt, this.real * CLAMPS);
@@ -1804,6 +1834,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
+    this.mounts(raid, p, others, dt);
     if (holding) this.dig(smooth(p.actTime, 0, 0.1));
     const hung = act === 'struggle' ? Math.max(0, Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe - SKIMS) * (1 - smooth(this.low, 0.1, 0.4)) : 0;
     this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
