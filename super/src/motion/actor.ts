@@ -273,6 +273,7 @@ const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
+const PALM_UP = 0.08, GETS_DOWN = 0.2;
 const COMES = 1.7, ARRIVES = 0.47, STEPS_IN = 1.1, SQUATS = 0.18, HUNCHES = 0.35;
 /** Metres further he would go for the raider than for a man lying on him, and before he changes what he presses on. */
 const SECOND = 0.2, KEEPS = 0.2;
@@ -668,8 +669,9 @@ export class Actor {
     this.twist += clamp(step, -9 * dt, 9 * dt);
     const way = wrap(face + this.twist);
     const chases = p.act === 'whiff' && this.act === 'whiff' && this.clip.style !== 'flat';
-    if (!free && !chases || this.actTime === 1e9) return (this.pointed = way);
-    const short = wrap(way - this.pointed), most = (this.height > 0.02 || chases ? TWISTS : PIVOTS) * dt;
+    const springs = p.act === 'dodge' && !p.raider;
+    if (!free && !chases && !springs || this.actTime === 1e9) return (this.pointed = way);
+    const short = wrap(way - this.pointed), most = (this.height > 0.02 || chases || springs ? TWISTS : PIVOTS) * dt;
     return (this.pointed = wrap(this.pointed + clamp(short, -most, most)));
   }
 
@@ -1065,6 +1067,8 @@ export class Actor {
   private readonly goes = new Float64Array(2);
   private readonly under = new Float64Array(3);
   private pressed = 0;
+  /** Metres his hands still lack to the man he presses on, which his hips make up by going down. */
+  private lacks = 0;
   private presses = -1;
   /** Men side by side over a pile are not alike: one squats deep, one stands and folds over it, one kneels in with a single hand. */
   private get manner() { return HEAPS[this.index % HEAPS.length]!; }
@@ -1082,14 +1086,16 @@ export class Actor {
     const heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && him.low > 0.35 && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < COMES, { under } = this;
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : 0.12, dt);
     if (joins) {
-      const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.12, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
+      const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.2, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
       this.goes[0] += x * step - p.vx * stays; this.goes[1] += z * step - p.vz * stays;
       const far = hypot(this.goes[0], this.goes[1]);
       if (far > STEPS_IN) { this.goes[0] *= STEPS_IN / far; this.goes[1] *= STEPS_IN / far; }
     } else { const k = 1 - damp(0.12, dt); this.goes[0] *= k; this.goes[1] *= k; }
+    if (!joins) this.lacks -= this.lacks * damp(0.1, dt);
     if (this.loom < 0.02 || !him) return;
+    let lack = -1;
     const b = this.body, w = this.loom, o = him.body.p, c = J.chest * 3, dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
-    const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), fell = smooth(him.low, 0.3, 0.8), bend = clamp(lerp(0.62, 0.95, fell) + HUNCHES * this.manner.folds * this.piling - bowed, 0, (LEANS + HUNCHES * this.manner.folds * this.piling + 0.05 * beat) * lerp(this.ringing ? 0.45 + 0.6 * this.seed + 0.5 * snatch : 1, 1.6, fell)) * w * smooth(l, 4.5, 2.2);
+    const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), fell = smooth(him.low, 0.3, 0.8), bend = clamp(lerp(0.62, 0.95, fell) + HUNCHES * this.manner.folds * this.piling * (1 - 0.5 * this.lacks / GETS_DOWN) - bowed, 0, (LEANS + HUNCHES * this.manner.folds * this.piling * (1 - 0.5 * this.lacks / GETS_DOWN) + 0.05 * beat) * lerp(this.ringing ? 0.45 + 0.6 * this.seed + 0.5 * snatch : 1, 1.6, fell)) * w * smooth(l, 4.5, 2.2);
     qaxis(q0, 0, fz, 0, -fx, bend);
     b.swing(J.spine1, J.thighL, q0);
     b.hinge(w);
@@ -1100,10 +1106,12 @@ export class Actor {
       const x = b.p[a * 3] + (fx * out + lx * wide) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat + 0.2 * shut) * r, z = b.p[a * 3 + 2] + (fz * out + lz * wide) * r;
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx - fx * 0.4, -0.5, lz - fz * 0.4, 0.6 * k, 0.97);
       if (this.piling > 0.02) {
-        const w = this.piling * (e === this.index % 2 ? 1 : this.manner.second), wide = 0.13 * b.scale;
-        b.limb(a, lerp(b.p[h], under[0] + lx * wide, w), lerp(b.p[h + 1], under[1] + 0.1 * b.scale, w), lerp(b.p[h + 2], under[2] + lz * wide, w), lx - fx * 0.3, 0.2, lz - fz * 0.3, 0.5 * w, 0.97);
+        const w = this.piling * (e === this.index % 2 ? 1 : this.manner.second), wide = 0.13 * b.scale, s = a * 3;
+        lack = Math.max(lack, hypot(under[0] + lx * wide - b.p[s], under[1] + PALM_UP * b.scale - b.p[s + 1], under[2] + lz * wide - b.p[s + 2]) - 0.93 * b.arm);
+        b.limb(a, lerp(b.p[h], under[0] + lx * wide, w), lerp(b.p[h + 1], under[1] + PALM_UP * b.scale, w), lerp(b.p[h + 2], under[2] + lz * wide, w), lx - fx * 0.3, 0.2, lz - fz * 0.3, 0.5 * w, 0.97);
       }
     }
+    if (joins) this.lacks = clamp(this.lacks + lack * 1.5 * damp(0.35, dt), 0, GETS_DOWN * b.scale);
   }
 
   /** Finds the part of the raider, or of a man lying on him, that this one can best press down on, and says how far his chest is from it. */
@@ -1541,7 +1549,7 @@ export class Actor {
     const sinks = (1 - 0.75 * this.launch) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const shut = act === 'dodge' && p.raider ? smooth(hypot(b.p[J.footL * 3] - b.p[J.footR * 3], b.p[J.footL * 3 + 2] - b.p[J.footR * 3 + 2]) / b.scale, 0.62, 0.3) : 0;
     this.rising += (shut * clamp(SPRINGS_UP[0] - b.p[1] / b.scale, 0, SPRINGS_UP[1]) - this.rising) * damp(0.045, dt);
-    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + SQUATS * this.manner.squats * this.piling + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale;
+    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * this.piling, this.lacks) + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale;
     if (lean > 1e-4 || Math.abs(drop) > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -2527,7 +2535,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       a.taut = hypot(steps.at[e * 3] - b.p[(t - 3) * 3], steps.at[e * 3 + 2] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle) / b.leg + (this.strained[e] ? 0.1 : 0);
     }
     const brakes = Math.min(0, this.ax * p.vx + this.az * p.vz) / Math.max(0.25, speed * speed);
-    steps.calm = this.piling;
+    steps.calm = Math.min(1, 1.6 * this.piling);
     steps.update(asks, { x: b.p[0], z: b.p[2], ux: speed > 0.05 ? p.vx / speed : 0, uz: speed > 0.05 ? p.vz / speed : 0 }, speed, speed > 0.05 ? -(this.ax * p.vx + this.az * p.vz) / speed : 0, dt, (e, seconds, out) => {
       let x: number, z: number;
       if (this.striding) { this.gait.foot(e, this.gait.after(seconds), stood3); x = stood3[0] * k; z = stood3[2] * k; } else {
