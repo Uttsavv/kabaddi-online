@@ -95,6 +95,9 @@ class Witness {
   }
 }
 
+/** What a man does without end, so that he takes up another way of it after a while, and the seconds he keeps to the first. */
+const RESTLESS: ReadonlySet<string> = new Set(['bench', 'dejected']), KEEPS = 1.2;
+
 export interface Cast {
   /** Athlete who does the move, and the one he does it with. */
   lead: number;
@@ -157,7 +160,7 @@ export function shoot(db: MotionDb, skeletons: readonly Skeleton[], { scene: mak
       for (const e of said) cue('x' in e ? { ...e, x: (e.x + at) * flip, z: e.z * flip } : e);
       witness.look(men, poses, cue);
       const own = troupe.actors[focus].clip;
-      if (clip && own.style !== clip && own.take !== clip) { refused = true; break; }
+      if (clip && own.style !== clip && own.take !== clip && !(RESTLESS.has(own.act) && total > KEEPS)) { refused = true; break; }
       const players = Array.from({ length: TEAM * 2 }, (_, s) => parked(s));
       men.forEach((m, i) => { players[slots[i]] = { ...m, id: slots[i], slot: slots[i] % TEAM, target: m.target >= 0 ? slots[m.target] : -1 }; });
       frames.push({ view: { ...view, players }, events, dt, ...readActors(troupe, poses, (i) => slots[i]) });

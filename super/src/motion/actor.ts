@@ -2102,7 +2102,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qrot(v0, 0, b.g, J.chest * 4, 1, 0, 0);
     qaxis(q0, 0, v0[0], v0[1], v0[2], -a);
     b.swing(J.spine2, J.thighL, q0);
-    const shakes = beaten * smooth(p.actTime, 0.4, 0.8) * smooth(Math.sin(this.clock * 1.1 + this.seed * 9), 0.3, 0.7);
+    const shakes = (this.clip.stance?.hands.includes('crown') ? 0 : beaten) * smooth(p.actTime, 0.4, 0.8) * smooth(Math.sin(this.clock * 1.1 + this.seed * 9), 0.3, 0.7);
     if (shakes < 0.01) return;
     qaxis(q0, 0, 0, 1, 0, REGRETS * shakes * Math.sin(this.clock * 6 + this.seed * 5));
     b.swing(J.neck, J.clavL, q0);
