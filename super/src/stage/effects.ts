@@ -674,7 +674,7 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.35, 0.75, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const aura = Math.max(fights, leaps, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);

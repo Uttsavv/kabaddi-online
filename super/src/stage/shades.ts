@@ -20,6 +20,8 @@ const LIMB: readonly (readonly [Bone, Bone, number, number])[] = [
   ['thighL', 'calfL', 0.1, 0.065], ['thighR', 'calfR', 0.1, 0.065], ['calfL', 'footL', 0.065, 0.045], ['calfR', 'footR', 0.065, 0.045],
 ];
 const SEGS = LIMB.length;
+/** The segment from which on they are legs, which burn lower. */
+const LEGS = LIMB.findIndex(([a]) => a === 'thighL');
 const PAIRS = LIMB.map(([a, b]) => [at(a), at(b)] as const);
 
 class Shade {
@@ -92,7 +94,7 @@ export class Shades {
             float rad = mix(r.x, r.y, h);
             body = min(body, length(v) - rad);
             v.y *= v.y > 0.0 ? mix(0.42, 0.42 / (1.0 + 1.1 * power), low) : 1.4;
-            d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : 0.12 * low));
+            d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : i < ${LEGS} ? 0.12 * low : 0.16));
           }
           vec3 deep = vDeep.rgb, mainc = vMain.rgb;
           float st = texture2D(tNoise, vec2(q.x * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;
