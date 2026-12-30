@@ -37,6 +37,8 @@ const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2,
 const BUSY: ReadonlySet<string> = new Set(['tackle', 'hold', 'whiff']);
 /** How far a man who covers the player's man thins out: a whole step of the samples, or he would be drawn in dots. */
 const THINS = 1;
+/** A man this close to the player's man, in metres, is part of the action and stays, unless he is this close to the camera. */
+const BESIDE = 1.1, LENS = 1.7;
 /** How much wider the space in front of a held man is kept clear: he lies across the picture, and the camera is close. */
 const SPRAWLS = 1.6;
 interface Body {
@@ -446,7 +448,9 @@ export class Stage {
       b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(BUSY.has(q.act) ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       through = Math.max(through, b.thin / THINS);
-      const veil = q === own && raid.phase === 'raid' ? 0 : this.director.veil[i]!;
+      const beside = own && raid.phase === 'raid' && Math.hypot(q.x - own.x, q.z - own.z) < BESIDE && Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z) > LENS;
+      if (beside) b.thin = 0;
+      const veil = q === own && raid.phase === 'raid' || beside ? 0 : this.director.veil[i]!;
       b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, 45, dt), 0, 1);
       b.veil.value = Math.max(b.thin, b.away);
       b.sphere.radius = 1.35;
