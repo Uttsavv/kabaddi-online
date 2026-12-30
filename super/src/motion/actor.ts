@@ -116,7 +116,7 @@ const BACKS = [J.hips, J.spine2, J.chest] as const;
 /** Metres from a free raider at which a defender's hands are out for him, and at which they start to come up. */
 const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
-const GETS_UP = [0.5, 0.35] as const;
+const GETS_UP = [0.85, 0.35] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
 const NUDGES = 0.03, RETURNS = 1.5;
 const SHOVABLE = new Set<PlayerView['act']>(['rise', 'down', 'move', 'watch', 'celebrate', 'dejected']);

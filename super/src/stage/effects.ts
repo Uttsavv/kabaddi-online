@@ -110,7 +110,7 @@ const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
-const TEARS = 1.6, TORN = 0.28;
+const TEARS = 1.4, TORN = 0.28;
 const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
@@ -371,7 +371,7 @@ export class Effects {
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
     const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
-    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : y + (hides ? 0.25 : 0), z, (joins ? 0.62 + 0.06 * joins : 0.92) * (hides && !heaped ? OUTGROWS : 1));
+    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : y + (hides ? 0.25 : 0), z, (joins ? 0.62 + 0.06 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z, ramp((1 - g.side) as Side).main); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -594,18 +594,18 @@ export class Effects {
       case 'burst':
       case 'breakFree': {
         this.gripped = null;
-        const { x, z } = e;
-        this.punch(c.main, x, 0.9, z);
+        const { x, z } = e, y = world?.[JOINT.chest + 1] ?? 0.9;
+        this.punch(c.main, x, y, z);
         this.inkSpan = 6 * FRAME;
-        this.slashes(c, x, 0.9, z, 22);
-        this.strokes(c, x, 1, z, 14, 0.62, 0, 5.8, 0.24, 0.5);
+        this.slashes(c, x, y, z, 22);
+        this.strokes(c, x, y, z, 14, 0.62, 0, 5.8, 0.24, 0.5);
         this.blast(x, z, c.main, 0.7, 5.5, 0.34, 6 * FRAME);
-        this.tear(c, x, 1, z, 6 * FRAME);
-        this.shock(x, 0.9, z, 0.4, 1, 0.35);
+        this.tear(c, x, Math.max(y, 0.75), z, 6 * FRAME);
+        this.shock(x, y, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
-        for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
+        for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, y, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
         this.dust(x, z, 20, 5.5, 0.46);
-        this.light(c.hot, 0.6, x, 0.9, z);
+        this.light(c.hot, 0.6, x, y, z);
         this.flash = 0.5;
         this.rip = Math.max(this.rip, 0.7);
         this.excite = 1.1;

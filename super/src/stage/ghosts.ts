@@ -58,7 +58,7 @@ export class Ghosts {
   }
 
   private slot(from: Source): Slot {
-    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uDeep: uniform(new THREE.Color()), uGhost: uniform(new THREE.Vector4()) };
+    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uGhost: uniform(new THREE.Vector4()) };
     for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
     const bones = this.held((from.uniforms.uBones!.value as THREE.DataTexture).image);
     uniforms.uBones = uniform(bones);
@@ -67,15 +67,14 @@ export class Ghosts {
       uniforms,
       vertexShader: from.vertex,
       fragmentShader: /* glsl */ `
-        uniform vec3 uMain, uDeep; uniform vec4 uGhost;
+        uniform vec3 uMain; uniform vec4 uGhost;
         varying vec3 vN, vW;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.45, 1.0, age));
-          if (keep < 0.01) discard;
-          float rim = smoothstep(0.66, 0.8, edge);
-          bool cool = uMain.b > uMain.r;
-          gl_FragColor = vec4(cool ? mix(mix(uMain, vec3(1.0), 0.12), vec3(0.85, 1.0, 1.0), rim) : mix(mix(uDeep, uMain, 0.75), uDeep * 0.12, rim), 1.0) * min(0.78, 0.78 * keep);
+          if (keep < 0.01 || fract(sin(floor(vW.y * 55.0) * 12.9898) * 43758.5453) < (age - 0.3) * 1.7) discard;
+          float rim = smoothstep(0.7, 0.86, edge);
+          gl_FragColor = vec4(mix(uMain * 1.5, mix(uMain, vec3(1.0), 0.65) * 1.5, rim), 1.0) * min(1.0, keep) * mix(0.72, 0.95, rim);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));
@@ -146,7 +145,6 @@ export class Ghosts {
     s.bones.needsUpdate = true;
     s.mesh.geometry = s.mask.geometry = from.geometry;
     (u.uMain!.value as THREE.Color).copy(ramp.main);
-    (u.uDeep!.value as THREE.Color).copy(ramp.deep);
     s.man = index; s.x = this.men[index]?.x ?? 0; s.z = this.men[index]?.z ?? 0;
     s.real = real;
     s.goes = goes;
