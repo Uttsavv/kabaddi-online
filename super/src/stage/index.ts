@@ -436,7 +436,7 @@ export class Stage {
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
       b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
-      b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && !BUSY.has(q.act) && this.covers(q, own) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 24, dt);
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && !BUSY.has(q.act) && this.covers(q, own) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 16, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       through = Math.max(through, b.thin / THINS);
       b.veil.value = q === own && raid.phase === 'raid' ? 0 : Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
