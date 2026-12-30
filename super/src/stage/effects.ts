@@ -678,7 +678,7 @@ export class Effects {
       this.strikeTrail(p, 'handR', w, c, 0.1, now, 0, 3.2, 0.2);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.2 : 0.08, now, p.act === 'leap' ? 0 : 0.5, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
+      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.2 : 0.08, now, p.act === 'leap' ? 0 : 0.5, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
       if (now > t.ghostAt) {
         t.ghostAt = now + 0.08;
         this.ghosts.spawn(i, k, 0.3, 0.65);
@@ -849,7 +849,7 @@ export class Effects {
 
     this.phantomFor += dt;
     if (this.phantomOn && (this.phantomFor > VIOLET || this.phantomFor > 0.15 && raid.flow > 0.7)) this.phantomOn = false;
-    this.phantom = damp(this.phantom, this.phantomOn ? 1 : 0, this.phantomOn ? 16 : 6, dt);
+    this.phantom = damp(this.phantom, this.phantomOn ? raid.players.some((q) => q.raider && q.act === 'leap') ? 0.6 : 1 : 0, this.phantomOn ? 16 : 6, dt);
     s.phantom.value = this.phantom;
 
     let energy = 0;

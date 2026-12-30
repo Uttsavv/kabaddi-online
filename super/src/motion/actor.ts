@@ -1345,8 +1345,8 @@ export class Actor {
     b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) {
       const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, h = t * 3, x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
-      const up = Math.max(0, b.p[h + 1] - (e === this.pushSide ? 0.5 : 0.62) * b.leg - b.p[f + 1]) * w, near = w * 0.6 * Math.min(1, up / (0.2 * b.leg));
-      b.limb(t, lerp(b.p[f], b.p[h] + fx * 0.12 * b.leg, near), b.p[f + 1] + up, lerp(b.p[f + 2], b.p[h + 2] + fz * 0.12 * b.leg, near), fx, 0.5, fz, 0.6 * w);
+      const trails = e === this.pushSide, up = Math.max(0, b.p[h + 1] - (trails ? 0.5 : 0.6) * b.leg - b.p[f + 1]) * w, near = w * 0.85, on = (trails ? -0.5 : 0.42) * b.leg;
+      b.limb(t, lerp(b.p[f], b.p[h] + fx * on, near), b.p[f + 1] + up, lerp(b.p[f + 2], b.p[h + 2] + fz * on, near), fx, trails ? -0.35 : 0.8, fz, 0.6 * w);
       b.human(t, t + 1);
       b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
     }
