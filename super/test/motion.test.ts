@@ -184,6 +184,18 @@ test('a man clipped by a leap is knocked aside', () => {
   assert.ok(moves(1.5) < 0.15, `a man he never reached moved ${moves(1.5).toFixed(2)} m`);
 });
 
+test('a lunging tackler drives a knee through in front of him', () => {
+  const s = new Stage(), r = s.add(0, 0, Math.PI / 2, true), f = s.add(3, 0, -Math.PI / 2), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), split: number[] = [];
+  r.mind = f.mind = null;
+  for (let i = 0; i < 60; i++) {
+    if (i === 20) s.windup(f, 'dash', r);
+    s.step(1 / 60);
+    const w = c.update(s.view, 1 / 60)[1].world;
+    if (f.act === 'tackle' && f.actTime > 0.06) split.push(Math.abs(w[at.toeL * 3] - w[at.toeR * 3]));
+  }
+  assert.ok(split.length > 4 && percentile(split, 0.5) > 0.45, `feet ${percentile(split, 0.5)?.toFixed(2)} m apart over ${split.length} pictures`);
+});
+
 test('a touch is felt by the man it lands on', () => {
   const head = (touched: boolean) => {
     const s = new Stage(), f = (s.add(0, 0, Math.PI / 2, true), s.add(1.1, 0, -Math.PI / 2)), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];

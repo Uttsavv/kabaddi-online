@@ -335,6 +335,11 @@ const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 const JABS = 0.42;
 /** Share of long dodges that he turns through; the rest push off a planted foot. */
 const SPINS = 0.33;
+/** Seconds of his way ahead of the hips a foot comes down while the other is left behind, whatever the clip says. */
+const OVERTAKES = 0.08;
+const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
+/** The lean at which a diving man's front leg starts to follow the rest of him, and at which it has. */
+const DRIVEN_TO = [0.95, 1.35] as const;
 /** A leap that passes within so many metres of a man clips him, how hard, and how fast it throws him aside. */
 const CLIPS = [0.65, 1.3, 5] as const;
 /** Stamina under which a dodge covers too little ground to turn right round in. */
@@ -1486,6 +1491,22 @@ export class Actor {
     }
   }
 
+  private driving = 0;
+  private fronts = 0;
+  /** A man who throws himself at the raider pushes off one leg and drives the other knee through in front of him. */
+  private kneeDrive(p: PlayerView, dt: number) {
+    const b = this.body, on = p.act === 'tackle' && p.tackle !== 'block' ? (1 - smooth(b.pitch(this.theta), DRIVEN_TO[0], DRIVEN_TO[1])) * smooth(b.p[1], 0.65 * b.leg, 0.85 * b.leg) : 0, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const ahead = (e: number) => (b.p[(J.footL + e * 4) * 3] - b.p[0]) * fx + (b.p[(J.footL + e * 4) * 3 + 2] - b.p[2]) * fz;
+    if (this.driving < 0.02) this.fronts = ahead(0) > ahead(1) ? 0 : 1;
+    this.driving += (on - this.driving) * damp(on > this.driving ? 0.03 : 0.05, dt);
+    const w = this.driving, t = J.thighL + this.fronts * 4, f = (t + 2) * 3, k = f + 3, h = t * 3, short = 0.3 * b.leg - ahead(this.fronts);
+    if (w < 0.02 || short <= 0) return;
+    const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
+    b.limb(t, b.p[f] + fx * short * w, lerp(b.p[f + 1], Math.max(b.ankle + 0.15, b.p[h + 1] - 0.82 * b.leg), Math.min(1, w * 4)), b.p[f + 2] + fz * short * w, fx, 0.6, fz, 0.6 * w);
+    b.human(t, t + 1);
+    b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+  }
+
   private hover = 0;
   /** Metres both feet of a held man would be off the mat. */
   private dangling = 0;
@@ -1707,6 +1728,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.handsFlat();
     this.clear(act);
+    this.kneeDrive(p, dt);
     b.lashes = act === 'strike';
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
@@ -2619,7 +2641,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const push = hypot(this.ax, this.az), gains = push > 1 ? Math.min(0.5 * seconds * seconds, OUTRUN / push) : 0;
       const h = (J.thighL + e * 4) * 3, gx = (p.vx + this.strayX) * seconds + gains * (this.ax - brakes * p.vx), gz = (p.vz + this.strayZ) * seconds + gains * (this.az - brakes * p.vz), tall = b.p[h + 1] - b.ankle, most = Math.sqrt(Math.max(0.01, b.leg * b.leg * 0.98 - tall * tall));
       const wx = this.x + warped[0] - b.p[h], wz = this.z + warped[1] - b.p[h + 2], near = Math.min(1, most / (hypot(wx, wz) || 1));
-      const short = steps.brake === e && speed > 0.05 ? Math.max(0, Math.min(PLANTS * b.scale, most) - (wx * p.vx + wz * p.vz) * near / speed) / speed : 0;
+      const stays = (1 - e) * 3, left = speed > 0.05 ? ((b.p[0] + gx - steps.at[stays]) * p.vx + (b.p[2] + gz - steps.at[stays + 2]) * p.vz) / speed : 0;
+      const ahead = steps.brake === e ? PLANTS * b.scale : !OVERTAKERS.has(p.act) ? 0 : OVERTAKES * speed * smooth(speed, 1.5, 2.5) * smooth(0.1, 0.3, left);
+      const short = speed > 0.05 && ahead > 0 ? Math.max(0, Math.min(ahead, most) - (wx * p.vx + wz * p.vz) * near / speed) / speed : 0;
       out.x = b.p[h] + wx * near + gx + p.vx * short; out.z = b.p[h + 2] + wz * near + gz + p.vz * short;
       if (p.touched && !p.raider) {
         const n = J.neck * 3, q = (1 - e) * 3, cx = b.p[0] * 0.45 + b.p[n] * 0.55 - steps.at[q], cz = b.p[2] * 0.45 + b.p[n + 2] * 0.55 - steps.at[q + 2], l = hypot(cx, cz) || 1;
