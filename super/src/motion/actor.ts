@@ -1863,7 +1863,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (i === this.index || !o.onMat || (thrown ? !o.raider && !LYING.has(o.act) : o.act === 'blown') || hypot(others[i].x - this.x, others[i].z - this.z) > (LYING.has(o.act) || o.act === 'hold' ? 2 : 1.4)) continue;
       const x = out2[0], z = out2[1];
       const deep = this.flesh.press(others[i].flesh, out2, 0.03);
-      if (deep <= 0 || LYING.has(p.act) || LYING.has(o.act)) continue;
+      if (deep <= 0 || (LYING.has(p.act) || LYING.has(o.act)) && !(p.act === 'rise' && p.side === o.side)) continue;
       const mates = p.side === o.side, ax = mates ? p.x - o.x : this.x - others[i].x, az = mates ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
       if (mates) { out2[0] = x + (ax / l) * deep; out2[1] = z + (az / l) * deep; continue; }
       const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
@@ -2195,10 +2195,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Until he is home his fingertips stay a hand's breadth short of the line, however far he stretches. */
   private stopShort(raid: RaidView, p: PlayerView, dt: number) {
-    const caught = p.act === 'struggle' || p.act === 'pinned';
+    const b = this.body, side = raid.raidingSide === 0 ? 1 : -1, room = SHORT * b.scale;
+    const caught = (p.act === 'struggle' || p.act === 'pinned') && b.p[0] * side > 0;
     this.shy += ((caught ? 1 : 0) - this.shy) * damp(caught ? 0.015 : 0.08, dt);
     if (this.shy < 0.02) return;
-    const b = this.body, side = raid.raidingSide === 0 ? 1 : -1, room = SHORT * b.scale;
     for (const a of [J.upperArmL, J.upperArmR]) {
       const h = (a + 2) * 3, over = room - b.p[h] * side;
       if (over > 0) b.limb(a, b.p[h] + side * over * this.shy, b.p[h + 1], b.p[h + 2], 0, 0.4, b.p[a * 3 + 2] < b.p[2] ? -1 : 1, 0.4 * this.shy, 0.985);

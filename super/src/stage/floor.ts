@@ -40,6 +40,8 @@ export class Floor {
   private shut = false;
   private way = 0;
   private arrow = 0;
+  /** How clearly the other marks are drawn. While a tackler comes, his warning has the floor to itself. */
+  private loud = 1;
 
   constructor(private readonly shared: Shared) {
     this.buffer.setUsage(THREE.DynamicDrawUsage);
@@ -139,7 +141,7 @@ export class Floor {
     if (!r) return;
     const live = raid.phase === 'raid', attack = raid.raidingSide === 0 ? 1 : -1, held = r.act === 'struggle' || r.act === 'pinned';
     const depth = r.x * attack;
-    const loud = 1 - this.arrow * (raid.warning && raid.warning.eta < CLOSING[1] ? 1 : 0);
+    const loud = this.loud = damp(this.loud, raid.warning && raid.warning.eta < CLOSING[1] ? 0 : 1, 22, dt);
     const team = ramp(r.side), reach = REACH * (r.awake ? LONG_REACH : 1), time = this.shared.time.value;
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, w = poses[i]?.world, k = i & 15;
@@ -249,7 +251,7 @@ export class Floor {
   /** A ring that shrinks onto the player's man and meets him as the hands do: gold while his own hand would be first, red once it would not, violet when a dodge is clean. */
   private warn(raid: RaidView, own: PlayerView | undefined): void {
     const w = raid.warning, by = w ? raid.players[w.by] : undefined;
-    if (!w || !own || !by || w.eta > CLOSING[1]) return;
+    if (!w || !own || !by || by.touched || w.eta > CLOSING[1]) return;
     const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : OUT, gain = 2;
     this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.07 : 0.04, 0.55 + 0.45 * near, tint, gain, 0.3);
     this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.06, 0.5 + 0.5 * near, tint, gain, 0.3);
