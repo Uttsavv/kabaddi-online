@@ -248,6 +248,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     let best = 0, least = Infinity;
     qcopy(kept, 0, g, a * 4); qcopy(kept, 4, g, a * 4 + 4);
     for (const turn of TURNS) {
+      if (Math.abs(turn) * 0.12 >= least) continue;
       const c1 = Math.cos(turn), s1 = Math.sin(turn), x = bx * c1 + cx * s1, y = by * c1 + cy * s1, z = bz * c1 + cz * s1;
       this.aim(a, a + 1, dx * ca + x * sa, dy * ca + y * sa, dz * ca + z * sa);
       this.square(a, a, y * dz - z * dy, z * dx - x * dz, x * dy - y * dx);

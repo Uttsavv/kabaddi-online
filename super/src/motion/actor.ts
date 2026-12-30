@@ -2196,9 +2196,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qaxis(q0, 0, fz, 0, -fx, LEANS_IN * w);
     b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, s = a * 3, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, k = b.scale;
-      const swing = Math.cos((this.gait.phase + (e ? 0 : 0.5)) * TAU), ahead = lerp(-0.16, 0.4, 0.5 + 0.5 * swing) * k, down = lerp(0.46, 0.14, 0.5 + 0.5 * swing) * k, out = lerp(0.12, -0.1, 0.5 + 0.5 * swing) * k;
-      b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + lx * out, w), lerp(b.p[h + 1], b.p[s + 1] - down, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead + lz * out, w), lx * 0.35 - fx, -0.5, lz * 0.35 - fz, DRIVES_ARMS * w);
+      const a = J.upperArmL + e * 4, swing = Math.cos((this.gait.phase + (e ? 0 : 0.5)) * TAU);
+      qaxis(q0, 0, fz, 0, -fx, -DRIVES_ARMS * swing * w);
+      b.swing(a, a + 3, q0);
+      qaxis(q0, 0, fz, 0, -fx, -FOLDS_ARMS * w);
+      b.swing(a + 1, a + 3, q0);
     }
   }
 
@@ -3042,8 +3044,8 @@ const LOCKS = [0.045, 0.12] as const;
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
-/** Metres a second at which a run turns into a sprint, how far he leans into it, and how much of the arm drive is his. */
-const SPRINTS = [3.2, 4.8] as const, LEANS_IN = 0.17, DRIVES_ARMS = 0.8;
+/** Metres a second at which a run turns into a sprint, how far he leans into it, how much further his arms swing, and how much more they bend, in radians. */
+const SPRINTS = [3.2, 4.8] as const, LEANS_IN = 0.17, DRIVES_ARMS = 0.45, FOLDS_ARMS = 0.35;
 /** What a body on the mat can rest its weight on, best first by height. */
 const PROPS: readonly (readonly [number, number])[] = [[J.toeL, 0.025], [J.toeR, 0.025], [J.calfL, 0.055], [J.calfR, 0.055], [J.hips, 0.13], [J.chest, 0.13], [J.handL, 0.035], [J.handR, 0.035]];
 const ECHO: readonly number[] = [J.neck, J.head, J.upperArmL, J.foreArmL, J.handL, J.upperArmR, J.foreArmR, J.handR];
