@@ -128,8 +128,8 @@ export class Nerve {
   sting(x: number, z: number, hurt: number) { this.stungFor = 0; this.from[0] = x; this.from[1] = z; this.hurt = hurt; }
 
   /** Throws the trunk along (x, z); a fright moves the head first, a blow drags it behind. */
-  hit(x: number, z: number, power: number, fright: boolean) {
-    this.joltVel[0] += z * power * 5; this.joltVel[2] -= x * power * 5; this.joltVel[1] += (this.rng.next() - 0.5) * power * 4;
+  hit(x: number, z: number, power: number, fright: boolean, twist = this.rng.next() - 0.5) {
+    this.joltVel[0] += z * power * 5; this.joltVel[2] -= x * power * 5; this.joltVel[1] += twist * power * 4;
     const k = fright ? 7 : -5;
     this.joltVel[3] += z * power * k; this.joltVel[5] -= x * power * k;
   }

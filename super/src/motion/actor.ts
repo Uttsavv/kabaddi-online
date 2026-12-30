@@ -278,6 +278,10 @@ const SIGHTS = 0.2;
 const FULL = 0.92, SNAPS = 8;
 /** Metres a foot may be from where a new act wants it. */
 const BEHINDS = 1.3;
+/** Metres of flesh pressed in at which a man feels that he ran into somebody, how hard it knocks him, and the seconds until he can feel the next. */
+const JOSTLES = [0.03, 2.4, 0.5] as const;
+/** Height of the hips over which nothing but the feet and hands can be on the mat. */
+const NEARS_MAT = 0.55;
 /** How fast he gets that foot there, as a share of the time an ordinary step takes. */
 const HASTE = 0.75;
 /** Seconds into a dodge at which his other foot takes his weight, and at which the first gives it up. */
@@ -519,6 +523,7 @@ export class Actor {
   private readonly press = new Float64Array(2);
   /** How deep he stood in others last frame. */
   private squeeze = 0;
+  private jostledAt = -9;
   /** How far the body stands from where the simulation has it: a planted hand or foot, or a place in the pile, outranks the root. */
   private driftX = 0;
   private driftZ = 0;
@@ -1843,7 +1848,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) this.thighsLie();
     this.breakFall(p, dt);
-    if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
+    if (!grounded || lying || act === 'hold' || b.p[1] < NEARS_MAT * b.scale) this.floor(); else this.palms();
     this.handsFlat();
     this.clear(act);
     this.kneeDrive(p, dt);
@@ -2027,6 +2032,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     this.press[0] = this.press[0] * 0.96 + out2[0] * 0.6; this.press[1] = this.press[1] * 0.96 + out2[1] * 0.6;
     this.squeeze = hypot(out2[0], out2[1]);
+    if (this.squeeze > JOSTLES[0] && this.clock > this.jostledAt + JOSTLES[2] && !p.raider && (p.act === 'move' || p.act === 'watch')) {
+      this.jostledAt = this.clock;
+      const x = out2[0] / this.squeeze, z = out2[1] / this.squeeze;
+      this.nerve.hit(x, z, JOSTLES[1] * clamp(0.5 + 0.2 * hypot(p.vx, p.vz), 0.5, 1.3), false, 0.4 * Math.sign(x * Math.cos(this.theta) - z * Math.sin(this.theta)));
+    }
     const l = hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.6;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }

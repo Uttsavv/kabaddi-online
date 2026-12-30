@@ -243,6 +243,10 @@ test('real raids: arms do not tremble', () => {
   }
 });
 
+test('real raids: no hand, foot or head jumps from one picture to the next', () => {
+  for (const [end, most] of Object.entries({ head: 0.15, hand: 0.21, foot: 0.26 })) under(`${end} jumps`, real.jolt[end], 0.999, most, 100000);
+});
+
 test('real raids: no joint turns faster than a smear frame can carry', () => {
   for (const [act, list] of Object.entries(real.spin)) if (list.length > 300) under(`spin ${act}`, list, 0.995, 85);
 });
