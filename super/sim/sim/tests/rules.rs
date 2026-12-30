@@ -1730,6 +1730,24 @@ fn a_leap_lands_before_the_next_move_and_keeps_the_press() {
 }
 
 #[test]
+fn a_tackle_goes_for_the_raider_wherever_the_thumb_points() {
+    for k in 0..16 {
+        let stick = V2::from_yaw(k as f32 * std::f32::consts::TAU / 16.0);
+        let mut s = quiet(Mode::Raid, 7);
+        cross(&mut s);
+        put(&mut s, 0, v2(3.0, 0.0));
+        wind_up(&mut s, 8, v2(4.7, 0.0));
+        let mut inputs = STILL;
+        inputs[8] = Some(Input { stick, ..Input::default() });
+        while s.p[8].act == Act::Windup {
+            run(&mut s, &inputs, 1);
+        }
+        let to = (s.r().pos - s.p[8].pos).norm_or(V2::ZERO);
+        assert!(s.p[8].dir.dot(to) > 0.95, "steered {stick:?} and dived {:?} with the raider at {to:?}", s.p[8].dir);
+    }
+}
+
+#[test]
 fn a_dodge_goes_where_he_steers_and_the_arrow_said_so() {
     for k in 0..16 {
         let stick = V2::from_yaw(k as f32 * std::f32::consts::TAU / 16.0);
