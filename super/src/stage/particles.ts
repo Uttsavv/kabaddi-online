@@ -6,7 +6,7 @@ export const CELL = {
   flame: 8, ring: 9, crack: 10, skid: 11, glow: 12, arc: 13, ember: 14, ripple: 15,
 } as const;
 export const FACE = { camera: 0, velocity: 1, ground: 2, upright: 3 } as const;
-export const FADE = { erode: 0, soft: 1, reveal: 2, line: 3, star: 4, stroke: 5, puff: 6 } as const;
+export const FADE = { erode: 0, soft: 1, reveal: 2, line: 3, star: 4, stroke: 5, puff: 6, slash: 7 } as const;
 
 /** How a kind of mark looks. Made once and reused, so a burst allocates nothing. */
 export interface Look {
@@ -120,7 +120,15 @@ export class Particles {
           float k = vAge.x, a = t.r;
           if (vAge.y < 0.5) { float th = k * k * 1.12 - 0.06; a *= smoothstep(th - 0.05, th + 0.09, t.g) * (1.0 - pow(k, 6.0)); }
           else if (vAge.y < 1.5) a *= smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k * 0.5);
-          else if (vAge.y > 5.5) {
+          else if (vAge.y > 6.5) {
+            vec2 q = vAt - vec2(0.0, -1.15); float r = length(q), th = atan(q.x, q.y) / 0.72, soft = fwidth(r) + 1e-4, born = k * 6.0 - 0.7, gone = (k - 0.3) * 2.9 - 1.0; a = 0.0; t.b = 0.0;
+            for (float i = 0.0; i < 3.5; i++) {
+              float from = i < 0.5 ? -1.0 : -0.9 + 0.7 * jag(i), to = i < 0.5 ? 1.0 : 0.95 - 0.7 * jag(i + 5.0), at = clamp((th - from) / (to - from), 0.0, 1.0);
+              float wide = (i < 0.5 ? 0.1 : 0.022) * pow(4.0 * at * (1.0 - at), 0.8) * (1.0 - 0.5 * k), off = abs(r - (1.3 - 0.11 * i - 0.05 * jag(i + 11.0) * step(0.5, i))) - wide;
+              float on = smoothstep(soft, -soft, off) * step(0.002, wide) * step(th, born - 0.12 * i) * step(gone + 0.3 * jag(floor(r * 40.0)), th);
+              a = max(a, on); if (i < 0.5) t.b = on * smoothstep(-0.35, -0.7, off / max(wide, 0.001)) * (1.0 - k);
+            }
+          } else if (vAge.y > 5.5) {
             vec2 q = vec2(vAt.x * 2.1, vAt.y + 0.8); float lit = 0.0, rough = texture2D(tFx, vUv).g, soft = fwidth(q.y) + 0.24 + 0.2 * k; a = 0.0;
             for (float i = -2.0; i < 2.5; i++) {
               float r = (0.62 - 0.13 * abs(i) + 0.22 * jag(i + 9.0)) * (1.0 - k * k * (0.5 + 0.5 * jag(i + 21.0)));

@@ -43,6 +43,7 @@ const K = {
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
   star: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
+  slash: look({ bright: 2.6, add: 0.5, heat: 1, fade: FADE.slash, real: 1, behind: 0.7, drag: 9 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   dustA: look({ cell: CELL.dustA, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   dustB: look({ cell: CELL.dustB, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
@@ -79,6 +80,8 @@ interface Track {
   swings: boolean;
   stepAt: number;
   ghostAt: number;
+  /** Until when a feint is only an arm drawn back from a strike. */
+  struckTill: number; struck: Limb;
   skidAt: number;
   riseAt: number;
   crack: number;
@@ -149,7 +152,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, cutsTill: 0, beaten: false }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, struckTill: 0, struck: 'handR', skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, cutsTill: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -231,24 +234,24 @@ export class Effects {
     }
   }
 
-  /** Two hands shut on nothing: a few strokes fly on from between them the way he dived. */
+  /** Two hands shut on nothing: the cut air flies on from between them. */
   private snap(c: Ramp, w: Float32Array, dx: number, dz: number): void {
     const l = TIP.handL, r = TIP.handR;
-    this.rake(WHITE, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, dx, dz, 7, 0.42, 0.95);
+    this.slash(c.main, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, dx, dz, 0.62);
     for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, w[JOINT.hips]! - dz * i * 0.28, 0.016, w[JOINT.hips + 2]! + dx * i * 0.28, i ? 0.07 : 0.1, 0.6, dx * 5, 0, dz * 5, Math.atan2(dz, dx), 0, 3.2);
   }
 
   /** A swipe through empty air: the wind of it flies on past the hand. */
-  private rake(main: THREE.Color, x: number, y: number, z: number, dx: number, dz: number, n: number, size: number, fan: number): void {
+  /** One curved cut of air, bowed the way the hand went. */
+  private slash(main: THREE.Color, x: number, y: number, z: number, dx: number, dz: number, size: number): void {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
-    const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
-    this.strokes({ main, hot: main, deep: main }, x, y, z, n, size, way, fan, 0.22, 0.5);
+    this.p.emit(K.slash, main, x, y, z, size, 0.26, dx * 5, 0, dz * 5, -Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z));
   }
 
-  private whoosh(p: PlayerView, w: Float32Array, c: Ramp): void {
-    const j = TIP[p.limb], h = JOINT.chest, dx = w[j]! - w[h]!, dz = w[j + 2]! - w[h + 2]!, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l;
-    for (let i = 0; i < 12; i++) { const s = this.r(-0.3, 0.3), v = this.r(5, 9); this.p.emit(K.dash, i % 3 ? WHITE : c.hot, w[j]! - z * s, w[j + 1]! + this.r(-0.25, 0.25), w[j + 2]! + x * s, 0.03, this.r(0.14, 0.26), x * v, 0, z * v, 0, 0, 2.6); }
-    this.rake(c.hot, w[j]!, w[j + 1]!, w[j + 2]!, x, z, 5, 0.22, 0.7);
+  private whoosh(p: PlayerView, i: number, w: Float32Array, c: Ramp): void {
+    const limb = this.tracks[i & 15]!.struck, j = TIP[limb], h = limb.startsWith('hand') ? JOINT.chest : JOINT.hips, dx = w[j]! - w[h]!, dz = w[j + 2]! - w[h + 2]!, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l;
+    for (let n = 0; n < 12; n++) { const s = this.r(-0.3, 0.3), v = this.r(5, 9); this.p.emit(K.dash, n % 3 ? WHITE : c.hot, w[j]! - z * s, w[j + 1]! + this.r(-0.25, 0.25), w[j + 2]! + x * s, 0.03, this.r(0.14, 0.26), x * v, 0, z * v, 0, 0, 2.6); }
+    this.slash(c.main, w[j]!, w[j + 1]!, w[j + 2]!, x, z, 0.5);
     this.puffs(p.x, p.z, 3, 0.8, 0.18, 0, x * 2, z * 2);
   }
 
@@ -426,10 +429,11 @@ export class Effects {
         this.puffs(world?.[JOINT.footL] ?? e.x, world?.[JOINT.footL + 2] ?? e.z, 3, 1.2, 0.2, 0, -ax * 1.4, -az * 1.4);
         this.puffs(world?.[JOINT.footR] ?? e.x, world?.[JOINT.footR + 2] ?? e.z, 3, 1.2, 0.2, 0, -ax * 1.4, -az * 1.4);
         if (actor?.raider && world) {
+          const cuts = this.tracks[at & 15]!, sold = this.shared.worldTime.value > cuts.struckTill;
           const plant = actor.limb.endsWith('L') ? JOINT.footL : JOINT.footR;
           this.scorch(world[plant]!, world[plant + 2]!, ax, az, c, 0.09);
           const l = JOINT.upperArmL, r = JOINT.upperArmR, x = world[l]! - world[r]!, z = world[l + 2]! - world[r + 2]!, k = (actor.limb.endsWith('L') ? SOLD : -SOLD) / (Math.hypot(x, z) || 1);
-          this.ghosts.spawn(at, c, 0.45, 1.3, true, [x * k, z * k]);
+          if (sold) this.ghosts.spawn(at, c, 0.45, 1.3, true, [x * k, z * k]);
         }
         break;
       case 'bite':
@@ -651,7 +655,7 @@ export class Effects {
 
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
-    if (now < t.ghostAt - 1) t.ghostAt = t.stepAt = t.skidAt = t.scuffAt = t.cutsTill = 0;
+    if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.cutsTill = 0;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
     const drawn = t.swings && t.act === 'strike' && p.act === 'feint';
     t.act = p.act;
@@ -670,9 +674,10 @@ export class Effects {
       if (this.r() < 0.2) this.dust(p.x + ca * d, p.z + sa * d, 1, 1.4, 0.24, ca, sa, 0.2);
     }
     if (!drawn && (p.act !== 'strike' || p.actTime < p.actHit)) t.swings = p.act === 'strike';
-    else if (drawn || t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, w, c); }
+    else if (drawn || t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, i, w, c); }
     if (p.act === 'strike' && !raid.still) {
-      this.strikeTrail(p, p.limb, w, c, 0.17 + 0.06 * p.charge, now, 0, 3, 0.16);
+      t.struckTill = now + 0.35; t.struck = p.limb;
+      this.strikeTrail(p, p.limb, w, c, 0.24 + 0.08 * p.charge, now, 0, 3, 0.2);
     } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.4) {
       this.strikeTrail(p, 'handL', w, c, 0.1, now, 0, 3.2, 0.2);
       this.strikeTrail(p, 'handR', w, c, 0.1, now, 0, 3.2, 0.2);
