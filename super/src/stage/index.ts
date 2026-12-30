@@ -41,6 +41,10 @@ const DWELLS = 0.6;
 const THINS = 1;
 /** A man this close to the player's man, in metres, is part of the action and stays, unless he is this close to the camera. */
 const BESIDE = 1.1, LENS = 1.7;
+/** The same while his man is held, when the camera comes in close and must see him. */
+const LOOMS = 4;
+/** Square metres the camera moves in one picture only when it cuts. */
+const CUTS = 0.5;
 /** How much wider the space in front of a held man is kept clear: he lies across the picture, and the camera is close. */
 const SPRAWLS = 1.6;
 interface Body {
@@ -443,26 +447,30 @@ export class Stage {
   }
 
   private readonly unseen = new Float32Array(MAX_ATHLETES);
+  /** Where the camera was in the last picture. */
+  private readonly stoodAt = new THREE.Vector3();
 
   private sort(raid: RaidView, poses: readonly Pose[], dt: number): void {
     const own = raid.players[this.follow];
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
     let through = 0;
+    const held = own?.act === 'struggle' || own?.act === 'pinned', cuts = this.stoodAt.distanceToSquared(camera.position) > CUTS;
+    this.stoodAt.copy(camera.position);
     const slips = this.shared.phantom.value > 0.3 ? raid.players.find((q) => q.raider) : undefined;
     for (let i = 0; i < n; i++) {
-      const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
+      const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');
       b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
-      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(BUSY.has(q.act) ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 45, dt);
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       through = Math.max(through, b.thin / THINS);
-      const beside = own && raid.phase === 'raid' && (BUSY.has(q.act) || Math.hypot(q.x - own.x, q.z - own.z) < BESIDE) && Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z) > LENS;
+      const beside = own && raid.phase === 'raid' && (busy || Math.hypot(q.x - own.x, q.z - own.z) < BESIDE) && Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z) > (held ? LOOMS : LENS);
       if (beside) b.thin = 0;
       const veil = q === own && raid.phase === 'raid' || beside ? 0 : this.director.veil[i]!;
-      b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, 45, dt), 0, 1);
-      b.since += dt;
+      b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, cuts ? 1e3 : 45, dt), 0, 1);
+      b.since = cuts ? 1 : b.since + dt;
       const gone = Math.max(b.thin, b.away) > 0.5;
       if (raid.phase !== 'raid') { b.gone = gone; b.since = DWELLS; }
-      else if (gone !== b.gone && (b.since > DWELLS || beside)) { b.gone = gone; b.since = 0; }
+      else if (gone !== b.gone && (b.since > DWELLS || beside)) { b.gone = gone; b.since = cuts ? DWELLS / 2 : 0; }
       b.veil.value = this.unseen[i] = raid.phase !== 'raid' ? Math.max(b.thin, b.away) : b.gone ? Math.min(1, b.since * 20) : Math.max(0, 1 - b.since * 20);
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
