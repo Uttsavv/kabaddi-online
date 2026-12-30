@@ -108,6 +108,13 @@ const UNDER = 0.85;
 const BEATEN = 0.75;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
+/** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
+const GETS_UP = [0.5, 0.35] as const;
+/** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
+const NUDGES = 0.03, RETURNS = 1.5;
+const SHOVABLE = new Set<PlayerView['act']>(['rise', 'down', 'move', 'watch', 'celebrate', 'dejected']);
+/** Metres a man held by one leg covers in a hop on the other, and how high it takes him. */
+const HOPS_EVERY = 1, HOPS_HIGH = 0.07;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.85, SCRABBLES = 0.9;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
@@ -667,6 +674,10 @@ export class Actor {
     const rootTheta = this.stance(p, dt);
     const jumped = hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over' && p.actTime < this.actTime) && this.phase !== null && this.phase !== raid.phase);
     this.phase = raid.phase;
+    if (!jumped && SHOVABLE.has(p.act)) {
+      const x = p.x - this.rootX - p.vx * shared, z = p.z - this.rootZ - p.vz * shared, l = hypot(x, z), k = Math.max(0, 1 - NUDGES / (l || 1));
+      this.driftX -= x * k; this.driftZ -= z * k;
+    }
     this.rootX = p.x; this.rootZ = p.z;
     if (jumped) { this.driftX = this.driftZ = 0; this.heft.fill(0); this.going[0] = p.vx; this.going[1] = p.vz; this.aim[0] = p.x; this.aim[1] = p.z; }
     this.clock += dt;
@@ -1501,13 +1512,17 @@ export class Actor {
   }
 
   private scrambling = 0;
+  /** Seconds since he broke out from under them. */
+  private uprise = 0;
   /** A raider who breaks out from under a pile comes up like a sprinter: hands off the mat, chest low, upright only once he runs. */
   private scramble(p: PlayerView, dt: number) {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
-    if (p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) this.scrambling = 1;
+    if (p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
     else if (p.act !== 'burst') this.scrambling = p.act === 'move' ? this.scrambling * (1 - damp(0.14, dt)) : 0;
     const w = this.scrambling;
     if (w < 0.02) return;
+    this.uprise += dt;
+    this.crouches(lerp(GETS_UP[1], 1, smooth(this.uprise, 0.05, GETS_UP[0])) * b.leg, w);
     const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * w;
     qaxis(q0, 0, fz, 0, -fx, stoop); b.swing(J.spine1, J.thighL, q0);
     const push = w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
@@ -1721,7 +1736,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.reach(raid, p, others, dt);
     if (holding) { this.slump(dt); this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
-    this.stamp(others);
+    this.stamp(p, others, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
     if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? this.clip.stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
@@ -1805,8 +1820,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const dx = anchor[0] - b.p[o], dz = anchor[1] - b.p[o + 2], l = hypot(dx, dz) || 1, k = Math.min(1, (4 * dt) / l);
       this.driftX += dx * k; this.driftZ += dz * k; this.x += dx * k; this.z += dz * k;
       b.shift(0, JOINTS, dx * k, 0, dz * k);
-      const far = hypot(this.driftX, this.driftZ);
-      if (far > 0.8) { this.driftX *= 0.8 / far; this.driftZ *= 0.8 / far; }
+      const far = hypot(this.driftX, this.driftZ), keep = Math.max(0.8, far - RETURNS * dt) / (far || 1);
+      if (far > 0.8) { this.driftX *= keep; this.driftZ *= keep; }
     }
     this.prop = pick;
     this.anchor[0] = b.p[o]; this.anchor[1] = b.p[o + 2];
@@ -2361,17 +2376,41 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
+  private stamping = 0;
+  /** Keeps his feet where they are and his hips no higher than this. */
+  private crouches(high: number, w: number) {
+    const b = this.body, drop = Math.max(0, b.p[1] - high) * w, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    if (drop < 0.005) return;
+    const at = Float64Array.from(b.p);
+    b.shift(0, JOINTS, 0, -drop, 0);
+    for (const t of [J.thighL, J.thighR]) {
+      const f = (t + 2) * 3;
+      b.limb(t, at[f], at[f + 1], at[f + 2], fx, 0.3, fz, 0.7);
+      b.p[f + 3] = b.p[f] + at[f + 3] - at[f]; b.p[f + 4] = b.p[f + 1] + at[f + 4] - at[f + 1]; b.p[f + 5] = b.p[f + 2] + at[f + 5] - at[f + 2];
+    }
+  }
+
   /** Held by one leg he hops and stamps on the other, dragging the man along. */
-  private stamp(others: readonly Actor[]) {
+  private stamp(p: PlayerView, others: readonly Actor[], dt: number) {
+    this.stamping += Math.max(this.real * STAMPS, hypot(p.vx, p.vz) * dt * 2 * Math.PI / HOPS_EVERY);
     const w = this.legged * this.wrestleWeight;
     if (this.act !== 'struggle' || w < 0.05) return;
     const held = others.find((o) => o.act === 'hold' && o.role === 'ankle'), b = this.body;
     if (!held) return;
-    const e = held.leg === 0 ? 1 : 0, t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.fight * STAMPS)), up = beat ** 1.5 * w * (1 + 0.4 * this.surge) * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const e = held.leg === 0 ? 1 : 0, t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.stamping)), up = beat ** 1.5 * w * (1 + 0.4 * this.surge) * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
+    this.springs(e, HOPS_HIGH * up);
     b.limb(t, b.p[f] + fx * 0.14 * up, b.p[f + 1] + 0.3 * up, b.p[f + 2] + fz * 0.14 * up, fx, 0.3, fz, 0.3 * w);
     b.human(t, t + 1);
     b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+  }
+
+  /** Lifts him by one leg; the other keeps its foot where it is held. */
+  private springs(free: number, up: number) {
+    const b = this.body, t = free ? J.thighL : J.thighR, f = (t + 2) * 3, fx = Math.sin(this.theta), fz = Math.cos(this.theta), was = [b.p[f], b.p[f + 1], b.p[f + 2]];
+    b.shift(0, JOINTS, 0, up, 0);
+    b.limb(t, was[0], was[1], was[2], fx, 0.3, fz, 0.3);
+    b.p[f + 4] -= up;
   }
 
   private switched = false;
