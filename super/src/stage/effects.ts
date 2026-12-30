@@ -234,16 +234,21 @@ export class Effects {
   /** Two hands shut on nothing: a few strokes fly on from between them the way he dived. */
   private snap(c: Ramp, w: Float32Array, dx: number, dz: number): void {
     const l = TIP.handL, r = TIP.handR;
-    EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
-    const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
-    this.strokes({ ...c, main: WHITE }, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 7, 0.42, way, 0.95, 0.22, 0.5);
+    this.rake(WHITE, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, dx, dz, 7, 0.42, 0.95);
     for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, w[JOINT.hips]! - dz * i * 0.28, 0.016, w[JOINT.hips + 2]! + dx * i * 0.28, i ? 0.07 : 0.1, 0.6, dx * 5, 0, dz * 5, Math.atan2(dz, dx), 0, 3.2);
   }
 
   /** A swipe through empty air: the wind of it flies on past the hand. */
+  private rake(main: THREE.Color, x: number, y: number, z: number, dx: number, dz: number, n: number, size: number, fan: number): void {
+    EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
+    const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
+    this.strokes({ main, hot: main, deep: main }, x, y, z, n, size, way, fan, 0.22, 0.5);
+  }
+
   private whoosh(p: PlayerView, w: Float32Array, c: Ramp): void {
     const j = TIP[p.limb], h = JOINT.chest, dx = w[j]! - w[h]!, dz = w[j + 2]! - w[h + 2]!, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l;
     for (let i = 0; i < 12; i++) { const s = this.r(-0.3, 0.3), v = this.r(5, 9); this.p.emit(K.dash, i % 3 ? WHITE : c.hot, w[j]! - z * s, w[j + 1]! + this.r(-0.25, 0.25), w[j + 2]! + x * s, 0.03, this.r(0.14, 0.26), x * v, 0, z * v, 0, 0, 2.6); }
+    this.rake(c.hot, w[j]!, w[j + 1]!, w[j + 2]!, x, z, 5, 0.22, 0.7);
     this.puffs(p.x, p.z, 3, 0.8, 0.18, 0, x * 2, z * 2);
   }
 
@@ -648,6 +653,7 @@ export class Effects {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.stepAt = t.skidAt = t.scuffAt = t.cutsTill = 0;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
+    const drawn = t.swings && t.act === 'strike' && p.act === 'feint';
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
@@ -663,16 +669,16 @@ export class Effects {
       this.p.emit(K.rise, c.hot, p.x + ca * d, 0.03, p.z + sa * d, this.r(0.025, 0.05), this.r(0.45, 0.9), -ca * 0.5 - sa * 0.9, this.r(1.4, 3.6) * (0.5 + aura), -sa * 0.5 + ca * 0.9, 0, 0, 3.6 * aura);
       if (this.r() < 0.2) this.dust(p.x + ca * d, p.z + sa * d, 1, 1.4, 0.24, ca, sa, 0.2);
     }
-    if (p.act !== 'strike' || p.actTime < p.actHit) t.swings = p.act === 'strike';
-    else if (t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, w, c); }
+    if (!drawn && (p.act !== 'strike' || p.actTime < p.actHit)) t.swings = p.act === 'strike';
+    else if (drawn || t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, w, c); }
     if (p.act === 'strike' && !raid.still) {
       this.strikeTrail(p, p.limb, w, c, 0.17 + 0.06 * p.charge, now, 0, 3, 0.16);
-    } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.2) {
+    } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.4) {
       this.strikeTrail(p, 'handL', w, c, 0.1, now, 0, 3.2, 0.2);
       this.strikeTrail(p, 'handR', w, c, 0.1, now, 0, 3.2, 0.2);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      if (k === c) for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.2 : 0.08, now, p.act === 'leap' ? 0 : 0.5, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
+      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.2 : 0.08, now, p.act === 'leap' ? 0 : 0.5, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
       if (now > t.ghostAt) {
         t.ghostAt = now + 0.08;
         this.ghosts.spawn(i, k, 0.3, 0.65);
@@ -843,7 +849,7 @@ export class Effects {
 
     this.phantomFor += dt;
     if (this.phantomOn && (this.phantomFor > VIOLET || this.phantomFor > 0.15 && raid.flow > 0.7)) this.phantomOn = false;
-    this.phantom = damp(this.phantom, this.phantomOn ? 1 : 0, this.phantomOn ? 16 : 6, dt);
+    this.phantom = damp(this.phantom, this.phantomOn ? raid.players.some((q) => q.raider && q.act === 'leap') ? 0.6 : 1 : 0, this.phantomOn ? 16 : 6, dt);
     s.phantom.value = this.phantom;
 
     let energy = 0;

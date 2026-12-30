@@ -17,8 +17,13 @@ interface Slot {
   born: number;
   life: number;
   real: boolean; goes: readonly [number, number];
+  /** Whose shape it is, and where he stood. */
+  man: number; x: number; z: number;
 }
 
+interface Spot { readonly x: number; readonly z: number }
+/** Metres to the side of a man at which his afterimage begins to show, and shows in full. */
+const CLEAR = [0.3, 0.65] as const;
 /** How strongly a hidden man shows through those in front of him. */
 const TINT = 0.3;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
@@ -28,6 +33,7 @@ export class Ghosts {
   readonly group = new THREE.Group();
   readonly slots: Slot[] = [];
   private readonly sources: Source[] = [];
+  private men: readonly Spot[] = [];
 
   constructor(private readonly size: number, private readonly shared: Shared) {}
 
@@ -65,16 +71,16 @@ export class Ghosts {
         varying vec3 vN, vW;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          float keep = (age < 0.34 ? 0.58 : age < 0.67 ? 0.38 : 0.2) * smoothstep(0.16, 0.34, age) * uGhost.y;
+          float keep = (age < 0.34 ? 0.58 : age < 0.67 ? 0.38 : 0.2) * smoothstep(0.10, 0.24, age) * uGhost.y * uGhost.w;
           float slit = fract((vW.x + vW.z) * 4.0 + vW.y * 11.0 + uGhost.z * 7.0);
           if (keep < 0.01 || slit < (age - 0.45) * 1.5) discard;
           vec3 c = mix(uDeep * 0.7 + uMain * 0.5, uMain * 1.5, smoothstep(0.62, 0.72, edge));
-          gl_FragColor = vec4(c, 1.0) * min(1.0, 1.3 * keep);
+          gl_FragColor = vec4(c, 1.0) * min(0.62, 1.1 * keep);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));
     for (const m of [mask, mesh]) { m.frustumCulled = m.matrixAutoUpdate = m.visible = false; m.renderOrder = m === mask ? 5.9 : 6; this.group.add(m); }
-    return { mesh, mask, bones, born: 0, life: 0, real: false, goes: [0, 0] };
+    return { mesh, mask, bones, born: 0, life: 0, real: false, goes: [0, 0], man: 0, x: 0, z: 0 };
   }
 
   /** One man's shape, drawn only where somebody stands in front of him. */
@@ -137,22 +143,32 @@ export class Ghosts {
     s.mesh.geometry = s.mask.geometry = from.geometry;
     (u.uMain!.value as THREE.Color).copy(ramp.main);
     (u.uDeep!.value as THREE.Color).copy(ramp.deep);
+    s.man = index; s.x = this.men[index]?.x ?? 0; s.z = this.men[index]?.z ?? 0;
     s.real = real;
     s.goes = goes;
     s.born = real ? this.shared.time.value : this.shared.worldTime.value;
     s.life = life;
-    (u.uGhost!.value as THREE.Vector4).set(0, power, (s.born * 7.3) % 1, 0);
+    (u.uGhost!.value as THREE.Vector4).set(0, power, (s.born * 7.3) % 1, 1);
   }
 
-  update(): void {
+  /** A shape shows as far as it stands clear of the man himself, seen from `eye`, and never in front of him. */
+  update(eye: Spot, men: readonly Spot[]): void {
+    this.men = men;
     for (const s of this.slots) {
       const age = s.life > 0 ? ((s.real ? this.shared.time.value : this.shared.worldTime.value) - s.born) / s.life : 1;
       if (age >= 1 || age < 0) s.life = 0;
       s.mesh.visible = s.mask.visible = s.life > 0;
       const far = 1 - (1 - age) ** 3;
       for (const m of [s.mask, s.mesh]) { m.matrix.setPosition(s.goes[0] * far, 0, s.goes[1] * far); m.matrixWorldNeedsUpdate = true; }
-      (s.mesh.material.uniforms.uGhost!.value as THREE.Vector4).x = age;
+      (s.mesh.material.uniforms.uGhost!.value as THREE.Vector4).setX(age).setW(this.apart(s, eye, s.goes[0] * far, s.goes[1] * far));
     }
+  }
+
+  private apart(s: Slot, eye: Spot, dx: number, dz: number): number {
+    const m = this.men[s.man];
+    if (!m) return 1;
+    const x = m.x - eye.x, z = m.z - eye.z, l = Math.hypot(x, z) || 1, gx = s.x + dx - m.x, gz = s.z + dz - m.z;
+    return THREE.MathUtils.smoothstep(Math.abs(gx * z - gz * x) / l, CLEAR[0], CLEAR[1]) * THREE.MathUtils.smoothstep((gx * x + gz * z) / l, -1.2, -0.3);
   }
 
   clear(): void {
