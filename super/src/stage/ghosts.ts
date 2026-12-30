@@ -25,7 +25,7 @@ interface Spot { readonly x: number; readonly z: number }
 /** Metres to the side of a man at which his afterimage begins to show, and shows in full. */
 const CLEAR = [0.3, 0.65] as const;
 /** How strongly a hidden man shows through those in front of him. */
-const TINT = 0.16;
+const TINT = 0.45, RIM = 3.5;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -71,12 +71,10 @@ export class Ghosts {
         varying vec3 vN, vW;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          float keep = smoothstep(0.10, 0.24, age) * uGhost.y * uGhost.w;
-          float row = vW.y * 34.0, torn = fract(sin(floor(row) * 12.9898 + floor(age * 7.0) * 3.7 + uGhost.z * 50.0) * 43758.5453);
-          if (keep < 0.01 || torn < 1.15 * smoothstep(0.35, 1.0, age) || abs(fract(row) - 0.5) > 0.62 - 0.4 * smoothstep(0.35, 1.0, age)) discard;
-          float rim = smoothstep(0.52, 0.66, edge);
-          vec3 c = mix(uDeep * 0.9 + uMain * 0.3, uMain * 1.5, rim);
-          gl_FragColor = vec4(c, 1.0) * mix(min(0.7, keep), min(0.95, 1.4 * keep), rim);
+          float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.15, 1.0, age));
+          if (keep < 0.01) discard;
+          float rim = smoothstep(0.66, 0.8, edge);
+          gl_FragColor = vec4(mix(uDeep, uMain, 0.35 + 0.35 * rim), 1.0) * min(0.62, 0.62 * keep);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));
@@ -102,7 +100,11 @@ export class Ghosts {
       vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, 'gl_Position = projectionMatrix * mvPosition;\n'),
       fragmentShader: /* glsl */ `
         uniform vec3 uMain; uniform float uPower;
-        void main() { gl_FragColor = vec4(uMain * (${TINT.toFixed(2)} * uPower), 1.0); }`,
+        varying vec3 vN, vW;
+        void main() {
+          float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+          gl_FragColor = vec4(uMain * ((${TINT.toFixed(2)} + ${RIM.toFixed(2)} * smoothstep(0.55, 0.8, edge)) * uPower), 1.0);
+        }`,
     }));
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;

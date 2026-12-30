@@ -129,6 +129,20 @@ test('a strike is never the same twice in a row', () => {
   }
 });
 
+test('a raider who dodges at a run comes down on a foot', () => {
+  for (let way = 0; way < 8; way++) {
+    const s = new Stage(), r = s.add(0, 0, 0, true), c = new Choreographer(db, [defaultSkeleton()], way), a = (way * Math.PI) / 4, floats: number[] = [0];
+    r.stickX = 1;
+    for (let i = 0; i < 90; i++) {
+      if (i === 50) { r.stickX = Math.cos(a); r.stickZ = Math.sin(a); s.evade(r, 'dodge', r.stickX, r.stickZ); }
+      s.step(1 / 60);
+      const w = c.update(s.view, 1 / 60)[0].world, low = Math.min(w[at.toeL * 3 + 1], w[at.toeR * 3 + 1]);
+      if (i >= 50 && i < 80) floats.push(low > 0.075 ? floats.at(-1)! + 1 : 0);
+    }
+    assert.ok(Math.max(...floats) <= 9, `${way * 45} degrees: ${Math.max(...floats)} pictures without a foot on the mat`);
+  }
+});
+
 test('a touch is felt by the man it lands on', () => {
   const head = (touched: boolean) => {
     const s = new Stage(), f = (s.add(0, 0, Math.PI / 2, true), s.add(1.1, 0, -Math.PI / 2)), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];
