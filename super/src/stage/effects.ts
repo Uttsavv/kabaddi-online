@@ -327,7 +327,7 @@ export class Effects {
     const men = raid.players.filter((q) => q.act === 'hold').length, joins = men > 1 ? Math.min(4, men - 1) : 0, him = raid.players.find((q) => q.raider);
     this.dust(x, z, 12 + 5 * joins, 3 + 0.8 * joins, 0.36 + 0.05 * joins);
     if (him && joins) this.shades.leap(him.id, 0.35 + 0.15 * joins);
-    this.bite(c, x, y, z, joins ? 0.5 + 0.2 * joins : 0.66);
+    this.bite(c, x, y, z, joins ? 0.5 + 0.2 * joins : 0.92);
     if (joins > 2) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.crack(x, z, 0.5 + 0.4 * joins, 1.5, c.main, 0.8 + 0.7 * joins);
     this.struckAt = this.shared.time.value;
@@ -393,7 +393,7 @@ export class Effects {
     const way = this.r(0, 6.283);
     this.p.emit(K.blotBack, INK, x, y, z, size * 1.3, 0.2, 0, 0, 0, way);
     this.p.emit(K.starBack, c.main, x, y, z, size * 1.05, 0.2, 0, 0, 0, way);
-    this.star(c, x, y, z, size * 0.24, 0.08, Math.cos(way), Math.sin(way));
+    this.star(c, x, y, z, size * 0.36, 0.13, Math.cos(way), Math.sin(way));
     this.strokes(c, x, y, z, 6, size * 0.6, way, 5.2, 0.2, 0.5);
   }
 
@@ -669,8 +669,8 @@ export class Effects {
     const live = raid.phase === 'raid';
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? 0.2 + 0.7 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
-    const crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
-    const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));
+    const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0, crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
+    const aura = Math.max(fights, leaps, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));
     this.shades.aura(p.id, w, crown > 0 || fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
@@ -756,14 +756,14 @@ export class Effects {
   /** He goes up off the floor: it cracks under him, and light and dust are thrown out low and wide. */
   private springs(w: Float32Array, p: PlayerView, c: Ramp): void {
     const x = (w[JOINT.footL]! + w[JOINT.footR]!) / 2, z = (w[JOINT.footL + 2]! + w[JOINT.footR + 2]!) / 2;
-    this.crack(x, z, 1.7, 1.1, c.main, 2.8);
+    this.crack(x, z, 2, 0.6, c.main, 2.8);
     this.blast(x, z, c.main, 0.6, 3.4, 0.3);
     for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283, v = this.r(3.4, 8); this.p.emit(K.jump, i % 2 ? c.hot : c.main, x + Math.cos(a) * 0.25, 0.04, z + Math.sin(a) * 0.25, 0.06, 0.3, Math.cos(a) * 1.6, v, Math.sin(a) * 1.6, 0, 0, 3); }
     this.dust(x, z, 14, 3.6, 0.36);
     this.light(c.hot, 0.45, x, 0.4, z);
     this.wave(x, z, c.main, 0.9);
     this.rip = Math.max(this.rip, 0.3);
-    if (p.raider) this.flash = Math.max(this.flash, 0.12);
+    if (p.raider) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; this.shades.leap(p.id, 0.9); }
   }
 
   /** The side that was losing takes the hold over: its fire breaks out from under him. */
@@ -807,10 +807,9 @@ export class Effects {
       const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
       this.p.emit(K.scar, INK, x, 0.016, z, 0.8, 1.6, 0, 0, 0, this.r(0, 6));
       this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.32, 0.7, p.vx * 0.5, 0, p.vz * 0.5, Math.atan2(p.vz, p.vx));
-      this.dust(x, z, 9, 2.8, 0.32, p.vx * 0.5, p.vz * 0.5, 0.26);
-      this.puffs(x, z, 9, 4.6, 0.36, 0.02, p.vx * 0.3, p.vz * 0.3);
+      this.puffs(x, z, 6, 4.6, 0.3, 0.02, p.vx * 0.3, p.vz * 0.3);
       for (const s of [-0.34, -0.12, 0.1, 0.3]) this.p.emit(K.gash, s === 0.1 ? WHITE : ramp(p.side).hot, x - (p.vz / (speed || 1)) * s, 0.017, z + (p.vx / (speed || 1)) * s, this.r(0.1, 0.17), this.r(0.45, 0.75), p.vx * 1.2, 0, p.vz * 1.2, Math.atan2(p.vz, p.vx), 0, 2.6);
-      for (const s of [-1, 1]) this.puffs(x - p.vz / (speed || 1) * 0.35 * s, z + p.vx / (speed || 1) * 0.35 * s, 7, 1.2, 0.5, 0.05, p.vx * 0.5 - p.vz * 0.35 * s, p.vz * 0.5 + p.vx * 0.35 * s);
+      for (const s of [-1, 1]) this.puffs(x - p.vz / (speed || 1) * 0.35 * s, z + p.vx / (speed || 1) * 0.35 * s, 4, 1.2, 0.34, 0.05, p.vx * 0.5 - p.vz * 0.35 * s, p.vz * 0.5 + p.vx * 0.35 * s);
       this.crack(x, z, 1.1, 0.8, ramp(p.side).main, 1.5);
       this.ring(x, z, WHITE, 0.3, 2.4, 0.22, 0.9);
       this.light(ramp(p.side).hot, 0.4, x, 0.3, z);
@@ -819,8 +818,8 @@ export class Effects {
       this.rip = Math.max(this.rip, 0.5);
     }
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);
-    this.dust(x, z, 9, 3.4 * k, 0.3, ux * speed * 0.6, uz * speed * 0.6, 0.2 * k);
-    this.puffs(x, z, 9, 5 * k, 0.32 * k + 0.08, 0, ux * speed * 0.5, uz * speed * 0.5);
+    this.dust(x, z, 5, 3.4 * k, 0.26, ux * speed * 0.6, uz * speed * 0.6, 0.14 * k);
+    this.puffs(x, z, 7, 5 * k, 0.26 * k + 0.06, 0, ux * speed * 0.5, uz * speed * 0.5);
     this.spray(K.sweat, SWEAT, x, 0.2, z, ux, uz, 6, 3.5 * k, 0.02, 0.3);
   }
 
