@@ -493,7 +493,7 @@ export class Actor {
     this.gait = new Gait(db);
     this.rng = new Random(index + 11 + seed * 131);
     this.seed = this.rng.next();
-    this.nerve = new Nerve(this.rng, this.seed);
+    this.nerve = new Nerve(this.rng, this.seed, this.index);
     this.temper = skel.temper ?? 'serious';
     this.carriage = new Bearing(this.temper, this.seed);
     this.flesh = new Flesh(this.body.scale);
@@ -2631,7 +2631,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const px = ax - b.p[t * 3], pz = az - b.p[t * 3 + 2], dy = ay - b.p[t * 3 + 1], flat = hypot(px, pz), most = Math.sqrt(Math.max(0.01, b.leg * b.leg * 0.98 - dy * dy));
         const near = hypot(px, dy, pz), least = FOLDS * b.leg;
         if (near < least && dy < 0) ay = b.p[t * 3 + 1] - Math.sqrt(Math.max(dy * dy, least * least - flat * flat));
-        const sole = b.toe + 0.02 + this.lift - v0[1];
+        const sole = b.toe + 0.02 + this.lift + Math.min(0.06, this.skim[e]) - v0[1];
         if (near < least && ay < sole && flat > 1e-3) {
           const out = Math.sqrt(Math.max(flat * flat, least * least - (sole - b.p[t * 3 + 1]) ** 2)) / flat;
           ay = sole; ax = b.p[t * 3] + px * out; az = b.p[t * 3 + 2] + pz * out;
