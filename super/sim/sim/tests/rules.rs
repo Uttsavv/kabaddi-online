@@ -744,6 +744,15 @@ fn a_block_from_inside_shoves_him_out_near_the_edge_only() {
         }
         assert!(has(&events, EventKind::Grab));
         assert_eq!(s.phase == Phase::Result && s.outcome == Outcome::Out, expect, "at z {z}");
+        if expect {
+            assert_eq!(s.r().act, Act::Pinned, "he goes down with the man who drove him out");
+            while s.phase == Phase::Result && s.phase_t < 1.4 {
+                s.step(&STILL);
+                assert!(s.holders() == 0 || s.r().act == Act::Pinned, "he is up with a man still on him");
+                assert!(s.r().pos.z < T.court.half_width + 0.1);
+            }
+            assert!(s.holders() == 0 && s.r().act == Act::Rise, "{:?}", s.r().act);
+        }
     }
 }
 

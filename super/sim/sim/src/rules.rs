@@ -187,7 +187,7 @@ impl Sim {
                     self.begin_raid(next);
                 }
             }
-            Phase::Result if self.outcome == Outcome::Caught => {
+            Phase::Result if self.brought_down() => {
                 let beat = |t: f32| libm::floorf((t - T.tackler_up) / T.peel) as i32;
                 if beat(self.phase_t) > beat(self.phase_t - dt).max(-1) {
                     self.peel();
@@ -197,11 +197,16 @@ impl Sim {
         }
     }
 
+    /// The raid ended with men on him, who have to get off him and let him up.
+    fn brought_down(&self) -> bool {
+        self.outcome == Outcome::Caught || self.outcome == Outcome::Out && matches!(self.r().act, Act::Pinned | Act::Rise)
+    }
+
     /// A great raid or a last man's catch is worth a longer look.
     fn applause(&self) -> f32 {
         match self.outcome {
             Outcome::Empty => T.result_empty,
-            Outcome::Caught => T.result_caught,
+            _ if self.brought_down() => T.result_caught,
             _ if self.points >= 3 => T.result_super,
             _ => T.result,
         }
@@ -394,6 +399,7 @@ impl Sim {
             if i == w.raider as usize {
                 p.go(match outcome {
                     Outcome::Caught => Act::Pinned,
+                    Outcome::Out if p.act == Act::Struggle => Act::Pinned,
                     Outcome::Escape => Act::Move,
                     _ => mood,
                 });
