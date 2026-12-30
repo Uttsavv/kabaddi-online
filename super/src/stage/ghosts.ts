@@ -25,7 +25,7 @@ interface Spot { readonly x: number; readonly z: number }
 /** Metres to the side of a man at which his afterimage begins to show, and shows in full. */
 const CLEAR = [0.3, 0.65] as const;
 /** How strongly a hidden man shows through those in front of him. */
-const TINT = 0.14, RIM = 2.2;
+const TINT = 0.3, RIM = 5;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */

@@ -139,8 +139,8 @@ export class Particles {
               d = mix(d, near, h) - 0.22 * h * (1.0 - h); lit = mix(lit, high, g) - 0.22 * g * (1.0 - g);
             }
             float strip = q.y * 7.0 + 0.6 * sin(q.x * 2.1 + vSeed * 20.0), torn = mix(jag(floor(strip) + 31.0), jag(floor(strip) + 32.0), smoothstep(0.35, 0.65, fract(strip)));
-            float rip = q.x - mix(2.6, -2.9, smoothstep(0.2, 1.0, n)) - 1.5 * (torn - 0.5);
-            a = smoothstep(soft, -soft, max(d, rip * 0.35 + 0.25 * abs(fract(strip) - 0.5) * smoothstep(0.25, 0.6, n))); t.b = lit < 0.0 ? 0.58 : 0.16; a *= 0.35 + 0.65 * smoothstep(-1.1, -0.35, q.y);
+            float rip = q.x - mix(2.6, -2.9, smoothstep(0.2, 1.0, n)) - 0.7 * (torn - 0.5);
+            a = smoothstep(0.02 + soft, -0.2, max(d, rip * 0.35)); t.b = mix(0.2, 0.52, smoothstep(0.08, -0.14, lit)); a *= (1.0 - 0.55 * k) * (0.35 + 0.65 * smoothstep(-1.1, -0.35, q.y));
           } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, u = clamp((along - k * k) / (1.0 - k * k), 0.0, 1.0), wide = 0.95 * min(1.0, u * 3.0) * pow(1.0 - along, 0.85) * (1.0 - k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
