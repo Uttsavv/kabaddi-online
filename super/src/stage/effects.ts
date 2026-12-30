@@ -362,7 +362,7 @@ export class Effects {
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
     const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
     this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.25 : y + (hides ? 0.25 : 0), z, (joins ? 0.75 + 0.1 * joins : 0.92) * (hides && !heaped ? OUTGROWS : 1));
-    if (joins > 2 && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
+    if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z, ramp((1 - g.side) as Side).main); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
     if (!joins) this.ring(x, z, c.main, 0.4, 1.8, 0.24, 1);

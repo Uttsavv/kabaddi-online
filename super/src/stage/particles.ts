@@ -131,14 +131,16 @@ export class Particles {
             }
           } else if (vAge.y > 5.5) {
             vec2 q = vec2(vAt.x * 2.2, vAt.y); float n = floor(k * 9.0) / 9.0, soft = fwidth(vAt.y) + 1e-4, d = 9.0, lit = 9.0;
-            for (float i = 0.0; i < 7.0; i++) {
-              float f = i / 6.0, r = (0.5 - 0.42 * f) * (0.75 + 0.5 * jag(i + 2.0)) * min(1.0, 0.5 + 2.4 * n);
-              vec2 c = vec2(-1.45 + 2.7 * pow(f, 0.85) * min(1.0, 0.55 + 1.6 * n), -0.96 + r * (0.9 + 0.55 * jag(i + 13.0) * (1.0 - f)));
-              d = min(d, length(q - c) - r); lit = min(lit, length(q - c - r * vec2(-0.12, 0.34)) - r * 0.8);
+            q += 0.07 * vec2(sin(q.y * 9.0 + vSeed * 31.0 + n * 5.0), sin(q.x * 7.0 + vSeed * 17.0) + 0.5 * sin(q.x * 15.0 - n * 7.0));
+            for (float i = 0.0; i < 5.0; i++) {
+              float f = i / 4.0, r = (0.62 - 0.4 * f) * (0.7 + 0.6 * jag(i + 2.0)) * min(1.0, 0.5 + 2.4 * n);
+              vec2 c = vec2(-1.3 + 2.5 * f * (0.7 + 0.3 * jag(i + 23.0)) * min(1.0, 0.55 + 1.6 * n), -0.96 + r * (0.55 + 0.7 * jag(i + 13.0) * (1.0 - f)));
+              float near = length((q - c) * vec2(0.8, 1.0)) - r, h = clamp(0.5 + 0.5 * (d - near) / 0.22, 0.0, 1.0), high = length((q - c - r * vec2(-0.16, 0.42)) * vec2(0.8, 1.0)) - r * 0.72, g = clamp(0.5 + 0.5 * (lit - high) / 0.22, 0.0, 1.0);
+              d = mix(d, near, h) - 0.22 * h * (1.0 - h); lit = mix(lit, high, g) - 0.22 * g * (1.0 - g);
             }
             float strip = q.y * 7.0 + 0.6 * sin(q.x * 2.1 + vSeed * 20.0), torn = mix(jag(floor(strip) + 31.0), jag(floor(strip) + 32.0), smoothstep(0.35, 0.65, fract(strip)));
             float rip = q.x - mix(2.6, -2.9, smoothstep(0.2, 1.0, n)) - 1.5 * (torn - 0.5);
-            a = smoothstep(soft, -soft, max(d, rip * 0.35 + 0.25 * abs(fract(strip) - 0.5) * smoothstep(0.25, 0.6, n))); t.b = lit < 0.0 ? 0.58 : 0.16;
+            a = smoothstep(soft, -soft, max(d, rip * 0.35 + 0.25 * abs(fract(strip) - 0.5) * smoothstep(0.25, 0.6, n))); t.b = lit < 0.0 ? 0.58 : 0.16; a *= 0.35 + 0.65 * smoothstep(-1.1, -0.35, q.y);
           } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, u = clamp((along - k * k) / (1.0 - k * k), 0.0, 1.0), wide = 0.95 * min(1.0, u * 3.0) * pow(1.0 - along, 0.85) * (1.0 - k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
