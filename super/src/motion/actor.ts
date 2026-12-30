@@ -2736,8 +2736,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       put(1, lerp(g[a], g[k], 0.3) - sx * 0.06 + dx * 0.02, lerp(g[a + 1], g[k + 1], 0.3), lerp(g[a + 2], g[k + 2], 0.3) - sz * 0.06 + dz * 0.02);
     } else if (this.role === 'thigh') {
       const a = (J.thighL + near) * 3, k = (J.calfL + near) * 3;
-      put(0, lerp(g[a], g[k], 0.55) + sx * 0.09 + dx * 0.07, lerp(g[a + 1], g[k + 1], 0.55), lerp(g[a + 2], g[k + 2], 0.55) + sz * 0.09 + dz * 0.07);
-      put(1, lerp(g[a], g[k], 0.75) - sx * 0.09 + dx * 0.07, lerp(g[a + 1], g[k + 1], 0.75), lerp(g[a + 2], g[k + 2], 0.75) - sz * 0.09 + dz * 0.07);
+      put(0, lerp(g[a], g[k], 0.55) + sx * LOCKS[0] + dx * LOCKS[1], lerp(g[a + 1], g[k + 1], 0.55), lerp(g[a + 2], g[k + 2], 0.55) + sz * LOCKS[0] + dz * LOCKS[1]);
+      put(1, lerp(g[a], g[k], 0.66) - sx * LOCKS[0] + dx * LOCKS[1], lerp(g[a + 1], g[k + 1], 0.66), lerp(g[a + 2], g[k + 2], 0.66) - sz * LOCKS[0] + dz * LOCKS[1]);
     } else {
       const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, r = this.role === 'waist' ? 0.17 : 0.18, off = this.holdSide * -0.04;
       put(0, g[j] + sx * (r * 0.72 + off) + dx * 0.17, g[j + 1] - 0.03, g[j + 2] + sz * (r * 0.72 + off) + dz * 0.17);
@@ -3029,13 +3029,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' ? 1 : 0; curl = lerp(1.55, 0.25, open); spread = 0.25 * open; thumb = lerp(0.8, 0.35, open); }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
-      if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 0.95; spread = 0.3; thumb = 0.5; }
+      if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 1.2; spread = 0.1; thumb = 0.6; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
       h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k; h.point += (point - h.point) * k;
     }
   }
 }
 
+/** Where hands lock behind a thigh: metres from its middle to the side, and past it. */
+const LOCKS = [0.045, 0.12] as const;
 /** Men it takes to press a raider flat, how high his shoulders then are, and how far ahead and aside each hand lies, in arm lengths. */
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
