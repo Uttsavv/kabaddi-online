@@ -120,6 +120,8 @@ const CLEARS = 0.22;
 const GRIPPED = [JOINT.hips, JOINT.chest, JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
 const TOUCHED = [...GRIPPED, JOINT.spine2, JOINT.upperArmL, JOINT.upperArmR];
 const FEET = ['footL', 'footR'] as const;
+/** A touch by hand shows at this height or above, wherever the arm still is as it lands. */
+const CHESTS = 1.1;
 /** A hand further than this from the touch is not the one that made it. */
 const REACH = 1.2;
 const TIP: Readonly<Record<Limb, number>> = { handL: JOINT.fingers1L, handR: JOINT.fingers1R, footL: JOINT.toeL, footR: JOINT.toeR };
@@ -234,7 +236,7 @@ export class Effects {
     const l = TIP.handL, r = TIP.handR;
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     const way = Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z);
-    this.strokes({ ...c, main: WHITE }, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 7, 0.36, way, 1.5, 0.22, 0.5);
+    this.strokes({ ...c, main: WHITE }, (w[l]! + w[r]!) / 2, (w[l + 1]! + w[r + 1]!) / 2, (w[l + 2]! + w[r + 2]!) / 2, 7, 0.42, way, 0.95, 0.22, 0.5);
     for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, w[JOINT.hips]! - dz * i * 0.28, 0.016, w[JOINT.hips + 2]! + dx * i * 0.28, i ? 0.07 : 0.1, 0.6, dx * 5, 0, dz * 5, Math.atan2(dz, dx), 0, 3.2);
   }
 
@@ -243,16 +245,6 @@ export class Effects {
     const j = TIP[p.limb], h = JOINT.chest, dx = w[j]! - w[h]!, dz = w[j + 2]! - w[h + 2]!, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l;
     for (let i = 0; i < 12; i++) { const s = this.r(-0.3, 0.3), v = this.r(5, 9); this.p.emit(K.dash, i % 3 ? WHITE : c.hot, w[j]! - z * s, w[j + 1]! + this.r(-0.25, 0.25), w[j + 2]! + x * s, 0.03, this.r(0.14, 0.26), x * v, 0, z * v, 0, 0, 2.6); }
     this.puffs(p.x, p.z, 3, 0.8, 0.18, 0, x * 2, z * 2);
-  }
-
-  /** Both hands shut on nothing: slashes hang for a moment where he thought the man was. */
-  private claws(c: Ramp, w: Float32Array, x: number, z: number): void {
-    for (const [e, h] of [TIP.handL, TIP.handR].entries()) {
-      const px = w[h]! + x * 0.25, y = Math.max(0.2, w[h + 1]!), pz = w[h + 2]! + z * 0.25;
-      this.strokes(c, px, y, pz, 5, 0.42, Math.atan2(z, x) + (e ? -0.35 : 0.35), 1.1, 0.2, 0.5);
-      this.p.emit(K.halo, c.main, px, y, pz, 0.3, 0.14, 0, 0, 0, 0, 0, 1.2);
-    }
-    this.dust(w[JOINT.hips]!, w[JOINT.hips + 2]!, 10, 3, 0.4, x * 2, z * 2);
   }
 
   /** Droplets thrown along the blow, starting at the contact. */
@@ -456,8 +448,8 @@ export class Effects {
       case 'tag': {
         this.tracks[at & 15]!.swings = false;
         const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, foot = e.limb.startsWith('foot');
-        const j = TIP[e.limb], reached = world && Math.hypot(world[j]! - e.x, world[j + 2]! - e.z) < REACH;
-        const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : e.y, z = reached ? world[j + 2]! : e.z;
+        const j = TIP[e.limb], reached = world && Math.hypot(world[j]! - e.x, world[j + 2]! - e.z) < REACH && (foot || world[j + 1]! > CHESTS - 0.25);
+        const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : Math.max(e.y, CHESTS), z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const on = this.struck(poses[P.findIndex((q) => q.id === e.target)]?.world, x, y, z);
         this.pinned = { mark: this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.34 + 0.09 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz), on: reached ? at : P.findIndex((q) => q.id === e.target), joint: reached ? j : on[3], left: STAR };
@@ -527,9 +519,8 @@ export class Effects {
           this.eluded = this.shared.time.value + ELUDES;
           this.wave(q.x, q.z, ramp(q.side).main, 0.8);
           this.flash = Math.max(this.flash, 0.2);
-          if (world && q.act !== 'struggle') this.snap(c, world, ax, az);
         }
-        if (world) this.claws(c, world, ax, az);
+        if (world) this.snap(c, world, ax, az);
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
         break;
       case 'grab':

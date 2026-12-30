@@ -225,6 +225,8 @@ const SIGHTS = 0.2;
 const STRIDES = 0.38, FLINGS = 0.09;
 /** Seconds in which a man who joins a pile leads with his chest. */
 const FLOPS = 0.22;
+/** How far the men on a floored raider press his chest down, and the jolt of one more. */
+const PRESSES = [0.2, 0.3] as const;
 /** How far over his hips a man goes as he shapes to join a pile and as he lands on it, and seconds in which his hips follow his chest down. */
 const PLUNGES = [1.2, 1.5] as const, TRAILS_IN = [0.05, 0.3] as const;
 /** Seconds a hand stays on the man it touches. */
@@ -1758,15 +1760,24 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private buck(raid: RaidView, p: PlayerView, dt: number) {
     const b = this.body, down = p.raider ? p.act : p.act === 'hold' ? raid.players[this.holds]?.act : undefined;
     this.bucking += ((down === 'struggle' ? smooth(this.low, 0.6, 1) : down === 'pinned' && p.raider ? BEATEN : 0) - this.bucking) * damp(0.08, dt);
+    const men = p.raider && down ? this.pinners : 0;
+    if (men > this.bore && this.low > 0.5) this.thump = 1;
+    this.bore = men; this.thump *= 1 - damp(0.12, this.real);
+    this.weighed += (smooth(men, 1, 4) * smooth(this.low, 0.6, 1) - this.weighed) * damp(0.08, dt);
+    if (this.weighed > 0.02) {
+      let give = PRESSES[0] * this.weighed + PRESSES[1] * this.thump;
+      for (const j of [J.chest, J.head]) give = Math.min(give, Math.max(0, b.p[j * 3 + 1] - 0.12 * b.scale) / (Math.hypot(b.p[j * 3] - b.p[0], b.p[j * 3 + 2] - b.p[2]) + 0.05));
+      qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), give); b.swing(J.spine1, J.thighL, q0);
+    }
     if (this.bucking < 0.02) return;
-    const w = this.bucking * (p.raider ? 1 : 0.6), late = p.raider ? 0 : 0.35, roll = Math.sin(this.fight * 4.6 - late), heave = Math.sin(this.fight * 7.4 - late);
+    const eases = 1 - 0.7 * this.weighed, w = this.bucking * (p.raider ? eases : 0.6), late = p.raider ? 0 : 0.35, roll = Math.sin(this.fight * 4.6 - late), heave = Math.sin(this.fight * 7.4 - late);
     b.shift(0, JOINTS, Math.cos(this.theta) * 0.07 * roll * w, Math.max(0, heave) * (p.raider ? 0.1 : 0.055) * w * b.scale, -Math.sin(this.theta) * 0.07 * roll * w);
     qaxis(q0, 0, 0, 1, 0, (p.raider ? 0.36 : 0.28) * roll * w);
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, Math.sin(this.theta), 0, Math.cos(this.theta), 0.16 * roll * w);
     b.swing(J.spine2, J.thighL, q0);
     if (!p.raider) return;
-    const t = this.fight * CLAW, side = Math.floor(t) % 2 === 0 ? 1 : -1, haul = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking, sx = Math.cos(this.theta), sz = -Math.sin(this.theta);
+    const t = this.fight * CLAW, side = Math.floor(t) % 2 === 0 ? 1 : -1, haul = Math.sin(Math.PI * (t % 1)) ** 2 * this.bucking * eases, sx = Math.cos(this.theta), sz = -Math.sin(this.theta);
     qaxis(q0, 0, sx, 0, sz, -0.3 * haul);
     b.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, 0, 1, 0, -side * 0.34 * haul);
@@ -1776,6 +1787,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.limb(l, lerp(b.p[h], b.p[l * 3] + (sx * out * 0.75 + sz * -0.2) * r, haul * free), lerp(b.p[h + 1], 0.1 * b.scale, haul * free), lerp(b.p[h + 2], b.p[l * 3 + 2] + (sz * out * 0.75 + sx * -0.2) * r, haul * free), sx * out - sz, 0.2, sz * out + sx, 0.6 * haul * free, 0.985);
   }
   private bucking = 0;
+  /** How much weight lies on a floored raider, how many men make it, and the jolt as another lands. */
+  private weighed = 0;
+  private bore = 0;
+  private thump = 0;
 
   /** A man lying on a hold shoves into it off one knee, then the other. */
   private drive(hard: number) {
@@ -2414,11 +2429,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const tagged = victim.touched && !this.wereTouched.has(at), speed = Math.hypot(p.vx - victim.vx, p.vz - victim.vz);
       const flat = Math.hypot(p.x - victim.x, p.z - victim.z) || 1, nx = (p.x - victim.x) / flat, nz = (p.z - victim.z) / flat;
       if (!tagged || this.strikeJoint < 0) {
-        const list = this.strikeFoot ? KICKED : TOUCHED, settled = this.strikeWeight > 0.3 && this.strikeJoint >= 0;
+        const apart = smooth(flat, 0.6, 1), list = this.strikeFoot ? KICKED : TOUCHED, settled = this.strikeWeight > 0.3 && this.strikeJoint >= 0;
         let best = Infinity, pick = settled ? this.strikeJoint : 0;
         for (let i = 0; i < list.length && !settled; i++) {
           const j = list[i][0] * 3;
-          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - (this.strikeFoot ? this.clip.reach[1] : 1.05)) * 0.6 - (i === this.strikeJoint ? 0.45 : 0);
+          const s = Math.hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - (this.strikeFoot ? this.clip.reach[1] : lerp(1.4, 1.05, apart))) * lerp(1.6, 0.6, this.strikeFoot ? 1 : apart) - (i === this.strikeJoint ? 0.45 : 0);
           if (s < best) { best = s; pick = i; }
         }
         const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1), k = this.strikeWeight < 0.05 ? 1 : damp(0.005, real);
@@ -2561,8 +2576,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     if (w < 0.01) return;
     const x = lerp(b.p[h * 3], this.strikePoint[0], w), y = lerp(b.p[h * 3 + 1], this.strikePoint[1], w), z = lerp(b.p[h * 3 + 2], this.strikePoint[2], w);
-    b.limb(a, x, y, z, 0, -1, 0, 0.15 * w, 0.995);
-    const m = this.strikeSide === 0 ? 1 : -1;
+    const m = this.strikeSide === 0 ? 1 : -1, close = 1 - smooth(Math.hypot(x - b.p[a * 3], y - b.p[a * 3 + 1], z - b.p[a * 3 + 2]) / b.arm, 0.55, 0.85);
+    b.limb(a, x, y, z, Math.cos(this.theta) * m * close, -lerp(1, 0.25, close), -Math.sin(this.theta) * m * close, lerp(0.15, 0.85, close) * w, 0.995);
     qrot(v0, 0, b.g, h * 4, m, 0, 0);
     qrot(upHips, 0, b.g, (a + 1) * 4, m, 0, 0);
     qbetween(q0, 0, v0[0], v0[1], v0[2], lerp(v0[0], upHips[0], w * 0.7), lerp(v0[1], upHips[1] + 0.25, w * 0.7), lerp(v0[2], upHips[2], w * 0.7));
