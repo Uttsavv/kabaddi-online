@@ -78,6 +78,7 @@ wire! {
         pub drift: V2,
         pub steady: bool,
         pub stale_t: f32,
+        pub landed_t: f32,
         pub live: bool,
         pub launched: bool,
         pub wish: V2,
@@ -217,7 +218,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0008;
+const VERSION: u32 = 0x5355_0009;
 pub const SNAPSHOT_MAX: usize = 4608;
 
 impl core::ops::Deref for Sim {
@@ -303,6 +304,9 @@ impl Sim {
 impl Player {
     pub fn set(&self) -> bool {
         self.poise >= T.set && matches!(self.act, Act::Move | Act::Ready)
+    }
+    pub(crate) fn dodges(&self) -> bool {
+        self.buf_evade > 0 && self.landed_t == 0.0
     }
 }
 

@@ -255,6 +255,10 @@ impl Sim {
             r.act_t += dt;
             r.safe_t = (r.safe_t - dt).max(0.0);
             r.stale_t = (r.stale_t - dt).max(0.0);
+            r.landed_t = (r.landed_t - dt).max(0.0);
+            if r.landed_t > 0.0 && r.buf_evade > 0 {
+                r.buf_evade = T.buffer_ticks;
+            }
             r.awake_t = (r.awake_t - dt).max(0.0);
             let tired = matches!(r.act, Act::Struggle | Act::Dodge | Act::Leap);
             if !tired {
@@ -421,7 +425,7 @@ impl Sim {
     }
 
     fn raider_choices(&mut self) -> bool {
-        if self.r().buf_evade > 0 {
+        if self.r().dodges() {
             self.start_evade();
             return true;
         }
@@ -498,7 +502,7 @@ impl Sim {
 
     /// The hand is out but has not gone. Letting go sends it, or takes it back when nobody is there.
     fn feint_step(&mut self, input: &Input, dt: f32) {
-        if self.r().buf_evade > 0 {
+        if self.r().dodges() {
             self.rm().charge = 0.0;
             self.start_evade();
             return;
@@ -570,7 +574,7 @@ impl Sim {
     fn strike_step(&mut self, input: &Input, dt: f32) {
         let r = *self.r();
         if !r.launched {
-            if r.buf_evade > 0 {
+            if self.r().dodges() {
                 self.start_evade();
                 return;
             }
@@ -609,13 +613,13 @@ impl Sim {
             let done = r.act_t >= r.act_span;
             if done || hit && after > T.tap_free[0] {
                 r.charge = 0.0;
-                if r.buf_evade > 0 || r.buf_attack > 0 {
+                if r.dodges() || r.buf_attack > 0 {
                     r.go(Act::Move);
                     self.raider_choices();
                 } else if done {
                     r.go(Act::Move);
                 }
-            } else if r.buf_evade > 0 && after > T.tap_free[2] {
+            } else if r.dodges() && after > T.tap_free[2] {
                 r.charge = 0.0;
                 self.start_evade();
             }
@@ -918,12 +922,20 @@ impl Sim {
         let want = r.dir * (shape.distance / shape.span * glide * r.power);
         drive(r, want, dt);
         r.y = 4.0 * shape.height * t * (1.0 - t);
-        let act_out = r.buf_attack > 0 && t > 0.62 || r.buf_evade > 0 && t > 0.88;
+        let leaps = r.act == Act::Leap;
+        if leaps && t > T.leap_heed {
+            // His feet come down first, and a press made on the way is kept for the landing.
+            for press in [&mut r.buf_attack, &mut r.buf_evade] {
+                *press = if *press > 0 { T.buffer_ticks } else { 0 };
+            }
+        }
+        let act_out = !leaps && (r.buf_attack > 0 && t > 0.62 || r.buf_evade > 0 && t > 0.88);
         if t >= 1.0 || act_out {
+            r.landed_t = if leaps { T.leap_land } else { 0.0 };
             r.y = 0.0;
             r.vel = r.vel.clamp_len(T.raider.side);
             r.go(Act::Move);
-            if act_out {
+            if act_out || leaps {
                 self.raider_choices();
             }
         }

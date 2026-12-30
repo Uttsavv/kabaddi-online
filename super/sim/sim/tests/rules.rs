@@ -1680,6 +1680,35 @@ fn he_touches_the_man_he_steers_at_even_when_another_is_nearer() {
 }
 
 #[test]
+fn a_leap_lands_before_the_next_move_and_keeps_the_press() {
+    for (evade, wait) in [(false, 0.0), (true, T.leap_land)] {
+        for early in 1..=(T.leap.span * (1.0 - T.leap_heed) / TICK) as u32 {
+            let mut s = quiet(Mode::Raid, 1);
+            cross(&mut s);
+            put(&mut s, 0, v2(3.0, 0.0));
+            let r = &mut s.p[0];
+            (r.evade, r.dir, r.power) = (EvadeKind::Leap, v2(-1.0, 0.0), 1.0);
+            r.start(Act::Leap, T.leap.span, 0.0);
+            while s.p[0].act_span - s.p[0].act_t > early as f32 * TICK {
+                run(&mut s, &STILL, 1);
+            }
+            run(&mut s, &press(0, !evade, evade), 1);
+            while s.p[0].act == Act::Leap {
+                run(&mut s, &STILL, 1);
+            }
+            let mut ground = 0.0;
+            while s.p[0].act == Act::Move && ground < 1.0 {
+                assert_eq!(s.p[0].y, 0.0);
+                run(&mut s, &STILL, 1);
+                ground += TICK;
+            }
+            assert_eq!(s.p[0].act == Act::Strike, !evade, "{early}: {:?}", s.p[0].act);
+            assert!((wait - TICK..=wait + 2.0 * TICK).contains(&ground), "{early}: {ground}");
+        }
+    }
+}
+
+#[test]
 fn a_dodge_goes_where_he_steers_and_the_arrow_said_so() {
     for k in 0..16 {
         let stick = V2::from_yaw(k as f32 * std::f32::consts::TAU / 16.0);
