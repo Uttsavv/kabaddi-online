@@ -271,6 +271,11 @@ const LINGERS = 0.11, PAYS_OUT = 0.08;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.27, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
+/** Share of the fastest a joint may turn that a leg gets while he is on his feet: about what a sprinter's reaches. */
+const SWINGS = 0.8;
+const STRIDING: ReadonlySet<Act> = new Set(['strike', 'dodge']);
+/** Metres of height between which a man still on his way down from a leap keeps his knees up. */
+const TUCKS = [0.12, 0.4] as const;
 const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
@@ -1420,7 +1425,8 @@ export class Actor {
   /** Over a man in one bound: chest forward, both knees drawn up under him and out again in time to land. */
   private frog(p: PlayerView, dt: number) {
     const u = p.act === 'leap' && p.actSpan > 0 ? clamp((p.actTime / p.actSpan - CROUCHES) / (1 - CROUCHES), 0, 1) : 0;
-    this.tucked += (smooth(u, 0, 0.22) * (1 - smooth(u, 0.6, 0.95)) - this.tucked) * damp(0.02, dt);
+    const tucks = p.act === 'leap' ? smooth(u, 0, 0.22) * (1 - smooth(u, 0.6, 0.95)) : this.clip.act === 'leap' ? smooth(this.height, TUCKS[0], TUCKS[1]) : 0;
+    this.tucked += (tucks - this.tucked) * damp(0.02, dt);
     const w = this.tucked, b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     if (w < 0.02) return;
     qaxis(q0, 0, fz, 0, -fx, Math.max(0, BOUNDS - b.pitch(this.theta)) * w);
@@ -1661,7 +1667,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.handsFlat();
     this.clear(act);
-    b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
+    b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     if (holding) this.dig(smooth(p.actTime, 0, 0.1));

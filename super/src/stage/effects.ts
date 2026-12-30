@@ -26,7 +26,7 @@ const STILL = 5 * FRAME;
 /** How long the bodies stand in their own light on a dark hall before the ink lets go. */
 const GLIMPSE = 2 * FRAME;
 /** Seconds the world stays violet after a clean dodge at most. */
-const VIOLET = 0.4;
+const VIOLET = 0.26;
 /** From the head joint to just outside each eye, in the head's own axes. */
 const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 0.075, 0.085)] as const;
 const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
@@ -468,11 +468,11 @@ export class Effects {
         const on = reached ? near : this.struck(him, e.x, foot ? 0.35 : Math.max(e.y, CHESTS), e.z);
         const x = reached ? world[j]! : on[0], y = reached ? world[j + 1]! : on[1], z = reached ? world[j + 2]! : on[2];
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
-        this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.3 + 0.09 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz);
-        const way = Math.atan2(dz, dx), burst = (0.85 + 0.27 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, 0.19 + 0.06 * k, STAR, dx, dz);
+        const way = Math.atan2(dz, dx), burst = (0.7 + 0.2 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
         p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
-        p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
+        p.emit(K.halo, c.main, x, y, z, 0.18 + 0.1 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
         for (let i = 0; i < 7; i++) { const a = this.r(-0.8, 0.8), v = this.r(1.2, 2.6); p.emit(K.mote, i % 3 ? c.main : c.hot, x, y, z, this.r(0.018, 0.035), this.r(0.35, 0.5), (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-0.2, 1.4), (dx * Math.sin(a) + dz * Math.cos(a)) * v, this.r(0, 6), this.r(-5, 5)); }

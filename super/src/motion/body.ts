@@ -340,7 +340,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   private started = false;
 
   /** Holds every joint to the turn a body can make in one frame, so the fastest moves pass through poses the eye can catch. */
-  temper(share: number, limbs: number, fresh: boolean, ribs: number) {
+  temper(share: number, limbs: number, legs: number, fresh: boolean, ribs: number) {
     const { g, p, shown } = this;
     if (fresh || !this.started) {
       this.started = true;
@@ -359,7 +359,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
       const past = local[3] * shown[o + 3] < 0 ? -1 : 1, flip = j === J.handL || j === J.handR ? past : d < 0 ? -1 : 1;
       d = clamp(d * flip, -0.9999, 1);
-      const angle = 2 * Math.acos(d), most = MOST[j] * share * ((j >= J.upperArmL && j < J.thighL && j !== J.clavR) || (j >= J.thighL && limbs > 1) ? limbs : 1);
+      const angle = 2 * Math.acos(d), most = MOST[j] * share * (j >= J.upperArmL && j < J.thighL && j !== J.clavR ? limbs : j === J.thighL || j === J.thighR || j === J.calfL || j === J.calfR ? legs : 1);
       if (angle > most) {
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
         for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;

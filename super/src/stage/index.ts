@@ -21,8 +21,6 @@ export { TEAM, PHANTOM } from './shared';
 const HUSHES = 0.6;
 /** Metres from a man in mid dive at which the raider is not drawn through him: it would look as if they ran into one body. */
 const DIVED = 2.4;
-/** Enough of the raider through the men on top of him for an ink card to colour his whole shape. */
-const MARKED = 0.02;
 /** How far everybody else is dimmed while the raider is held, so that the eye finds him. */
 const SHADED = 0.5;
 /** Seconds the boards stay wordless after the last defender in reach. */
@@ -380,7 +378,7 @@ export class Stage {
     p.ghosts.update(this.camera.position, raid.players);
     const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && (q.act === 'tackle' || q.act === 'whiff') && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
     this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
-    p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), p.effects.ink ? Math.max(MARKED, this.shown) : this.shown);
+    p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
     p.floor.flush();
     this.tell(raid, events, dt);
@@ -541,7 +539,7 @@ export class Stage {
       L.lineColor.value.copy(ramp(r.side).main);
     }
     const dim = this.hush > 0 ? 0.85 : still && (!d.staged || d.staged === 'clinch' || d.staged === 'film') ? (r?.act === 'struggle' ? 0.6 : 1) : 0;
-    L.still.value = damp(L.still.value, dim, dim > L.still.value ? 18 : 8, dt);
+    L.still.value = damp(L.still.value, dim, dim > L.still.value ? 18 : 15, dt);
     if (r && s.phantom.value > 0.01 && pose) {
       MASKED.forEach(([a, b], i) => {
         const w = pose.world, m = L.mask.value[i]!;
