@@ -844,7 +844,7 @@ export class Actor {
       default: {
         if (p.act === 'dejected' && speed > STROLL) { this.searchIn = 0; break; }
         if (p.act === 'celebrate' && this.roused > 0 && this.overlayWeight > 0.3) { this.mirror = this.overlayMirror; this.play(this.overlay, this.overlayTime, 0.16); break; }
-        if (p.act === 'celebrate' && !p.raider && raid.players.some((q) => q !== p && q.side === p.side && q.act !== 'bench')) { this.play(this.pick('ready', () => 0), 0, 0.12); break; }
+        if (p.act === 'celebrate' && !p.raider && this.piling < 0.3 && raid.players.some((q) => q !== p && q.side === p.side && q.act !== 'bench')) { this.play(this.pick('ready', () => 0), 0, 0.12); break; }
         const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : 0));
         if (p.act === 'celebrate') { this.play(c, CHEERS[c.style][0], 0.16); break; }
         this.play(c, c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
