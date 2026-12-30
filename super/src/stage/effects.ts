@@ -26,7 +26,7 @@ const STILL = 5 * FRAME;
 /** How long the bodies stand in their own light on a dark hall before the ink lets go. */
 const GLIMPSE = 2 * FRAME;
 /** Metres a dodging man covers between one afterimage and the next. */
-const SHEDS = 0.42;
+const SHEDS = 0.75;
 /** Seconds the world stays violet after a clean dodge at most. */
 const VIOLET = 0.26;
 /** From the head joint to just outside each eye, in the head's own axes. */
@@ -111,6 +111,8 @@ const STAR = 0.26;
 const SHOVED = 0.02;
 /** Seconds after an impact picture before a mere glimpse of one may follow: two in a row are a flicker. */
 const RESTS = 0.75;
+/** Metres from the middle line within which a leap gets none: the picture of his escape comes next. */
+const ENDS = 2;
 /** Metres his ghost runs on the way a feint sells. */
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
@@ -801,7 +803,7 @@ export class Effects {
     this.light(c.hot, 0.45, x, 0.4, z);
     this.wave(x, z, c.main, 0.9);
     this.rip = Math.max(this.rip, 0.3);
-    if (p.raider) { if (this.inkT > RESTS) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; } this.shades.leap(p.id, 0.9); }
+    if (p.raider) { if (this.inkT > RESTS && Math.abs(p.x) > ENDS) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; } this.shades.leap(p.id, 0.9); }
   }
 
   /** The side that was losing takes the hold over: its fire breaks out from under him. */
