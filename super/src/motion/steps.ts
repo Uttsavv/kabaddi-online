@@ -30,8 +30,12 @@ export const ON = 0.8;
 const SWINGS = 4;
 /** How far through its step the other foot is before this one may leave. */
 const PASSES = 0.62;
+/** Metres a second squared at which a leg can throw its foot about. */
+const THROWS = 300;
 /** Speed from which both feet may be off the mat at once. */
 const RUNS = 2;
+/** How far past the reach of the leg a foot is that leaves the mat although the other one is still in the air. */
+const FLIES = 1.06;
 
 /** Metres a second squared of slowing, and the speed, from which a man puts a foot out in front to stop. */
 const STOPS = 7, MOVES = 2.2;
@@ -84,7 +88,7 @@ export class Steps {
       if (this.stood[e] < 0 && a.taut < 1.12 || this.brake === other) continue;
       const due = (a.air && far[e] > 0.05 + 0.3 * this.calm && this.stood[e] > STANDS) || far[e] > most || a.taut > 1.03;
       const waits = this.done[other] === 1 && this.stood[other] > this.stood[e] && (asks[other].taut > 1 && asks[other].taut > a.taut || speed > 0.4 && this.stood[e] < 0.2 && far[e] < most * 1.8 && a.taut < 1.03);
-      if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)))) continue;
+      if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)) || (speed > RUNS && a.taut > FLIES))) continue;
       const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5));
       this.span[e] = a.air ? clamp(a.down, usual * 0.8, 0.42) : usual;
       this.done[e] = 0; this.rest[e] = this.at[e * 3 + 1];
@@ -93,7 +97,7 @@ export class Steps {
     }
     for (let e = 0; e < 2; e++) {
       const o = e * 3;
-      if (this.done[e] === 1) { this.rest[e] *= Math.exp(-dt * 40); this.at[o + 1] = this.rest[e]; continue; }
+      if (this.done[e] === 1) { this.swing[e * 2] = this.swing[e * 2 + 1] = 0; this.rest[e] *= Math.exp(-dt * 40); this.at[o + 1] = this.rest[e]; continue; }
       const left = Math.max(HURRIES, asks[e].air ? asks[e].down : 0);
       if (speed > 2 && (1 - this.done[e]) * this.span[e] > left) this.span[e] = Math.max(BRISK, left / (1 - this.done[e]));
       if (this.brake === e) this.span[e] = Math.min(this.span[e], (this.done[e] < KNEED ? THROUGH : SLAMS) / (1 - this.done[e]));
@@ -101,9 +105,15 @@ export class Steps {
       land(e, (1 - to) * this.span[e], spot);
       const dx = spot.x - this.at[o], dz = spot.z - this.at[o + 2], most = (SWINGS + speed * 3.2) * dt;
       const k = from >= ON ? 0 : Math.min(to >= ON ? 1 : 1 - (1 - smooth(to, OFF, ON)) / Math.max(1e-6, 1 - smooth(from, OFF, ON)), most / (hypot(dx, dz) || 1));
+      const wasX = this.at[o], wasZ = this.at[o + 2];
       this.at[o] += dx * k; this.at[o + 2] += dz * k;
       const back = (hips.x - this.at[o]) * hips.ux + (hips.z - this.at[o + 2]) * hips.uz, late = Math.min(back - lerp(TRAILS, LEADS, smooth(to, OFF, KNEED)), Math.max(0, (spot.x - this.at[o]) * hips.ux + (spot.z - this.at[o + 2]) * hips.uz)) * smooth(speed, 1, 3);
       if (late > 0 && to < ON) { const pull = Math.min(late, most); this.at[o] += hips.ux * pull; this.at[o + 2] += hips.uz * pull; }
+      if (dt > 1e-4) {
+        const v = this.swing, w = e * 2, turnsX = (this.at[o] - wasX) / dt - v[w], turnsZ = (this.at[o + 2] - wasZ) / dt - v[w + 1], share = Math.min(1, (THROWS * dt) / (hypot(turnsX, turnsZ) || 1));
+        v[w] += turnsX * share; v[w + 1] += turnsZ * share;
+        this.at[o] = wasX + v[w] * dt; this.at[o + 2] = wasZ + v[w + 1] * dt;
+      }
       const arch = Math.sin(Math.PI * to);
       this.at[o + 1] = Math.max(this.clear[e] * Math.pow(arch, 0.6), asks[e].lift * Math.sqrt(arch)) + this.rest[e] * (1 - to) ** 3;
       this.done[e] = to;
@@ -113,6 +123,8 @@ export class Steps {
   /** 1 for a man bearing down on something with his hands: he keeps his feet until he has to move them. */
   calm = 0;
   private readonly clear = [0, 0];
+  /** Metres a second each foot swings at. */
+  private readonly swing = [0, 0, 0, 0];
 }
 
 const spot = { x: 0, z: 0 };
