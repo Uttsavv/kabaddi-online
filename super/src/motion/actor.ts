@@ -1564,6 +1564,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.strikeArm();
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
     this.post(dt);
+    this.squash(others, dt);
     this.claw();
     this.stopShort(raid, p, dt);
     this.accents(p, dt);
@@ -1988,6 +1989,30 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
+  private squashed = 0;
+  /** Every man on his back presses his chest nearer to the mat, his forearms flat on it. */
+  private squash(others: readonly Actor[], dt: number) {
+    let men = 0;
+    for (const o of others) if (o.act === 'hold' && o.holds === this.index) men++;
+    const goal = this.act === 'pinned' ? 1 : this.act === 'struggle' ? smooth(this.low, 0.55, 0.85) * Math.min(1, men / FLATTENS) : 0;
+    this.squashed += (goal - this.squashed) * damp(goal > this.squashed ? 0.06 : 0.12, dt);
+    const w = this.squashed;
+    if (w < 0.02) return;
+    const b = this.body, l = J.upperArmL * 3, r = J.upperArmR * 3, x = (b.p[l] + b.p[r]) / 2 - b.p[0], y = (b.p[l + 1] + b.p[r + 1]) / 2, z = (b.p[l + 2] + b.p[r + 2]) / 2 - b.p[2];
+    const drop = clamp(y - PRESSED_AT * b.scale, 0, 0.3) * w;
+    qbetween(q0, 0, x, y - b.p[1], z, x, y - drop - b.p[1], z);
+    b.swing(J.spine1, J.thighL, q0);
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta), first = this.seed < 0.5 ? 0 : 1;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, [ahead, aside] = ARMS_OUT[e === first ? 0 : 1]!;
+      const tx = b.p[s] + (fx * ahead + fz * m * aside) * b.arm, tz = b.p[s + 2] + (fz * ahead - fx * m * aside) * b.arm;
+      b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
+      qrot(v0, 0, b.g, (a + 2) * 4, m, 0, 0);
+      qbetween(q0, 0, v0[0], v0[1], v0[2], lerp(v0[0], fx + fz * m * 0.2, w), lerp(v0[1], 0, w), lerp(v0[2], fz - fx * m * 0.2, w));
+      qmul(b.g, (a + 2) * 4, q0, 0, b.g, (a + 2) * 4);
+    }
+  }
+
   /** One arm after the other stretches along the mat for the line. */
   private claw() {
     const pull = Math.max(this.bucking, 0.9 * smooth(this.low, 0.7, 0.95));
@@ -2171,9 +2196,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qaxis(q0, 0, fz, 0, -fx, LEANS_IN * w);
     b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, s = a * 3, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, k = b.scale;
-      const swing = Math.cos((this.gait.phase + (e ? 0 : 0.5)) * TAU), ahead = lerp(-0.16, 0.4, 0.5 + 0.5 * swing) * k, down = lerp(0.46, 0.14, 0.5 + 0.5 * swing) * k, out = lerp(0.12, -0.1, 0.5 + 0.5 * swing) * k;
-      b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + lx * out, w), lerp(b.p[h + 1], b.p[s + 1] - down, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead + lz * out, w), lx * 0.35 - fx, -0.5, lz * 0.35 - fz, DRIVES_ARMS * w);
+      const a = J.upperArmL + e * 4, swing = Math.cos((this.gait.phase + (e ? 0 : 0.5)) * TAU);
+      qaxis(q0, 0, fz, 0, -fx, -DRIVES_ARMS * swing * w);
+      b.swing(a, a + 3, q0);
+      qaxis(q0, 0, fz, 0, -fx, -FOLDS_ARMS * w);
+      b.swing(a + 1, a + 3, q0);
     }
   }
 
@@ -2711,8 +2738,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       put(1, lerp(g[a], g[k], 0.3) - sx * 0.06 + dx * 0.02, lerp(g[a + 1], g[k + 1], 0.3), lerp(g[a + 2], g[k + 2], 0.3) - sz * 0.06 + dz * 0.02);
     } else if (this.role === 'thigh') {
       const a = (J.thighL + near) * 3, k = (J.calfL + near) * 3;
-      put(0, lerp(g[a], g[k], 0.55) + sx * 0.09 + dx * 0.07, lerp(g[a + 1], g[k + 1], 0.55), lerp(g[a + 2], g[k + 2], 0.55) + sz * 0.09 + dz * 0.07);
-      put(1, lerp(g[a], g[k], 0.75) - sx * 0.09 + dx * 0.07, lerp(g[a + 1], g[k + 1], 0.75), lerp(g[a + 2], g[k + 2], 0.75) - sz * 0.09 + dz * 0.07);
+      put(0, lerp(g[a], g[k], 0.55) + sx * LOCKS[0] + dx * LOCKS[1], lerp(g[a + 1], g[k + 1], 0.55), lerp(g[a + 2], g[k + 2], 0.55) + sz * LOCKS[0] + dz * LOCKS[1]);
+      put(1, lerp(g[a], g[k], 0.66) - sx * LOCKS[0] + dx * LOCKS[1], lerp(g[a + 1], g[k + 1], 0.66), lerp(g[a + 2], g[k + 2], 0.66) - sz * LOCKS[0] + dz * LOCKS[1]);
     } else {
       const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, r = this.role === 'waist' ? 0.17 : 0.18, off = this.holdSide * -0.04;
       put(0, g[j] + sx * (r * 0.72 + off) + dx * 0.17, g[j + 1] - 0.03, g[j + 2] + sz * (r * 0.72 + off) + dz * 0.17);
@@ -3004,17 +3031,21 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' ? 1 : 0; curl = lerp(1.55, 0.25, open); spread = 0.25 * open; thumb = lerp(0.8, 0.35, open); }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
-      if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 0.95; spread = 0.3; thumb = 0.5; }
+      if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 1.2; spread = 0.1; thumb = 0.6; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
       h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k; h.point += (point - h.point) * k;
     }
   }
 }
 
+/** Where hands lock behind a thigh: metres from its middle to the side, and past it. */
+const LOCKS = [0.045, 0.12] as const;
+/** Men it takes to press a raider flat, how high his shoulders then are, and how far ahead and aside each hand lies, in arm lengths. */
+const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
-/** Metres a second at which a run turns into a sprint, how far he leans into it, and how much of the arm drive is his. */
-const SPRINTS = [3.2, 4.8] as const, LEANS_IN = 0.17, DRIVES_ARMS = 0.8;
+/** Metres a second at which a run turns into a sprint, how far he leans into it, how much further his arms swing, and how much more they bend, in radians. */
+const SPRINTS = [3.2, 4.8] as const, LEANS_IN = 0.17, DRIVES_ARMS = 0.45, FOLDS_ARMS = 0.35;
 /** What a body on the mat can rest its weight on, best first by height. */
 const PROPS: readonly (readonly [number, number])[] = [[J.toeL, 0.025], [J.toeR, 0.025], [J.calfL, 0.055], [J.calfR, 0.055], [J.hips, 0.13], [J.chest, 0.13], [J.handL, 0.035], [J.handR, 0.035]];
 const ECHO: readonly number[] = [J.neck, J.head, J.upperArmL, J.foreArmL, J.handL, J.upperArmR, J.foreArmR, J.handR];

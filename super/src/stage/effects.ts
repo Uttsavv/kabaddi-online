@@ -396,15 +396,6 @@ export class Effects {
     this.strokes(c, x, y, z, 6, size * 0.6, way, 5.2, 0.2, 0.5);
   }
 
-  private pinned: { mark: number; on: number; joint: number; left: number } | null = null;
-
-  /** The star of a touch stays on the man who was touched. */
-  private pin(poses: readonly Pose[], dt: number): void {
-    const s = this.pinned, w = s && poses[s.on]?.world;
-    if (!s || !w || (s.left -= dt) <= 0) { this.pinned = null; return; }
-    this.p.move(s.mark, w[s.joint]!, w[s.joint + 1]!, w[s.joint + 2]!);
-  }
-
   /** The place on the touched man that the hand or foot is at. */
   private struck(him: Float32Array | undefined, x: number, y: number, z: number): readonly [number, number, number, number] {
     if (!him) return [x, y, z, JOINT.chest];
@@ -468,7 +459,7 @@ export class Effects {
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : Math.max(e.y, CHESTS), z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const on = this.struck(poses[P.findIndex((q) => q.id === e.target)]?.world, x, y, z);
-        this.pinned = { mark: this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.42 + 0.12 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz), on: reached ? at : P.findIndex((q) => q.id === e.target), joint: reached ? j : on[3], left: STAR };
+        this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.42 + 0.12 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz);
         const way = Math.atan2(dz, dx), burst = (0.85 + 0.27 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
         p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
@@ -869,7 +860,6 @@ export class Effects {
     for (const q of this.shocks) q.age += dt;
     for (const e of events) this.event(e, raid, poses);
     this.clamp(raid, poses, dt);
-    this.pin(poses, dt);
     this.heave(raid, poses);
     this.haze *= Math.exp(-dt * SETTLES);
     this.paper.flush();

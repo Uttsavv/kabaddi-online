@@ -143,7 +143,7 @@ export class Particles {
             a = smoothstep(soft, -soft, off) * step(k * k, along); t.b = smoothstep(0.0, -0.3, off + 0.14);
           } else if (vAge.y > 3.5) {
             float r = length(vAt), way = (atan(vAt.y, vAt.x) / 6.2832 + 0.5) * 9.0, i = floor(way), f = abs(fract(way) - 0.35 - 0.3 * jag(i + 40.0));
-            float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), gone = smoothstep(0.45, 1.0, k);
+            float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), gone = smoothstep(0.6, 1.0, k);
             float edge = mix(tip, 0.24, pow(min(1.0, f * 2.1), 0.55)) * born, soft = fwidth(vAt.x) * 1.5 + 1e-4;
             a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
             t.b = smoothstep(edge * 0.86, edge * 0.55, r);
@@ -186,13 +186,6 @@ export class Particles {
     this.head = (this.head + 1) % this.capacity;
     this.used = Math.min(this.capacity, this.used + 1);
     return at;
-  }
-
-  /** Puts a mark that has no speed of its own somewhere else. */
-  move(at: number, x: number, y: number, z: number): void {
-    this.data[at] = x; this.data[at + 1] = y; this.data[at + 2] = z;
-    this.buffer.addUpdateRange(at, 3);
-    this.buffer.needsUpdate = true;
   }
 
   alive(): number {
