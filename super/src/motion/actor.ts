@@ -98,6 +98,8 @@ const BESIDE = 0.24;
 /** How hard a man held by the trunk throws himself forward, against one held by the leg. */
 const SURGES = 0.8;
 const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
+/** What that does to a man who hangs on to him: radians he is turned and tipped. */
+const TOSSES = [0.4, 0.12] as const;
 /** Radians a standing held man twists his shoulders, and leans away from whoever has the best hold of him. */
 const WRENCHES = [0.6, 0.2] as const;
 /** The share of a knee drive left to a man with two or more on him. */
@@ -375,6 +377,8 @@ const JAWS = 0.44, SNATCHES = 0.14;
 const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 0.42;
 /** Metres a man in his stride comes down at most to reach the mat. */
 const SAGS = 0.05;
+/** Metres from the nearest body in a pile at which a man begins to go down to it, and at which he has. */
+const KNEELS_AT = [1, 0.5] as const;
 /** Each way to press on a pile: how much he squats, how much he folds, and how far his far hand is on it. */
 const HEAPS = [{ squats: 1.5, folds: 0.7, second: 1 }, { squats: 0.1, folds: 1.4, second: 1 }, { squats: 0.8, folds: 0.9, second: 1 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
@@ -1145,6 +1149,7 @@ export class Actor {
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
     const heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && him.low > 0.35 && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < COMES, { under } = this;
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : 0.12, dt);
+    this.stooping += ((joins ? smooth(near, KNEELS_AT[0], KNEELS_AT[1]) : 0) - this.stooping) * damp(0.12, dt);
     if (joins) {
       const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.2, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
       this.goes[0] += x * step - p.vx * stays; this.goes[1] += z * step - p.vz * stays;
@@ -1643,7 +1648,7 @@ export class Actor {
     const sinks = (1 - 0.75 * this.launch) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const shut = act === 'dodge' && p.raider ? smooth(hypot(b.p[J.footL * 3] - b.p[J.footR * 3], b.p[J.footL * 3 + 2] - b.p[J.footR * 3 + 2]) / b.scale, 0.62, 0.3) : 0;
     this.rising += (shut * clamp(SPRINGS_UP[0] - b.p[1] / b.scale, 0, SPRINGS_UP[1]) - this.rising) * damp(0.045, dt);
-    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * this.piling, this.lacks) + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale;
+    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale;
     if (lean > 1e-4 || Math.abs(drop) > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -1726,6 +1731,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) this.duckIn(others[this.holds].flesh);
     if (p.raider) this.wards(raid, p, dt);
     this.strikeArm();
+    this.wrung = 0;
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
     this.post(dt);
     this.squash(others, dt);
@@ -2284,6 +2290,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
   private squaring = 0;
   private crouch = 0;
+  private stooping = 0;
   /** How far he is laid out behind a reaching hand, and which way. */
   private stretch = 0;
   private bow = 0;
@@ -2298,6 +2305,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private readonly pushWeight = new Float64Array(2);
   /** Where his two hands are shoving, from the hips. */
   private readonly shoving = new Float64Array(6);
+
+  /** How far round he has his shoulders against those who hold him, -1 to 1. */
+  wrung = 0;
 
   /** One hand shoves the nearest holder off, the other claws for the line. */
   private wrestle(raid: RaidView, others: readonly Actor[], dt: number) {
@@ -2321,6 +2331,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const bowed = b.pitch(this.theta), strain = clamp(BENT + 0.3 * this.legged - bowed, 0, STRAINS + 0.3 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
     if (strain > 0.01) { qaxis(q0, 0, lx, 0, lz, strain); b.swing(J.spine1, J.thighL, q0); }
     const wrench = this.wrestleWeight * (1 - smooth(this.low, 0.2, 0.6)) * (1 + 0.5 * this.surge), beat = Math.sin(this.fight * TUGS * 0.6 + this.seed * 6);
+    this.wrung = wrench * beat;
     if (wrench > 0.01) {
       qaxis(q0, 0, 0, 1, 0, WRENCHES[0] * wrench * beat); b.swing(J.spine1, J.thighL, q0);
       qaxis(q0, 0, fx, 0, fz, WRENCHES[1] * wrench * (beat + (this.pushSide === 0 ? 0.6 : -0.6))); b.swing(J.spine1, J.thighL, q0);
@@ -3177,6 +3188,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private ram = 0;
   private driven = 0;
 
+  private tossed = 0;
   private clinch(raid: RaidView, others: readonly Actor[], dt: number) {
     const b = this.body, target = others[this.holds];
     if (!target) return;
@@ -3222,6 +3234,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       b.shift(0, JOINTS, bx, 0, bz);
     }
     this.carryFeet(this.closing[0], this.closing[1]);
+    const thrown = target.wrung * (1 - smooth(this.low, 0.2, 0.6));
+    this.tossed += (thrown - this.tossed) * damp(0.07, dt);
+    if (!prone && Math.abs(this.tossed) > 0.01) {
+      qaxis(q0, 0, 0, 1, 0, TOSSES[0] * this.tossed); b.swing(J.spine1, J.thighL, q0);
+      qaxis(q0, 0, dx, 0, dz, TOSSES[1] * this.tossed); b.swing(J.spine1, J.thighL, q0);
+    }
   }
 
   private grips(others: readonly Actor[]) {
