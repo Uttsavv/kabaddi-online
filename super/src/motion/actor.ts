@@ -281,7 +281,7 @@ const PEELED = 0.07;
 const WHIPS = 12;
 const STRIDES = 0.38, FLINGS = 0.09;
 /** How far a floored man's shins fly up as a weight lands on him, and as he kicks; and his face. */
-const KICKS = [0.95, 0.5] as const, FACE_UP = 0.4, FOLDED = 1.9, HEAVES_AT = 8;
+const KICKS = [0.95, 0.5] as const, FACE_UP = 0.85, FLUNG = 0.5, FOLDED = 1.9, HEAVES_AT = 8;
 /** Seconds in which a man who joins a pile leads with his chest. */
 const FLOPS = 0.22;
 /** Metres a man's hips go in behind the hand he reaches with. */
@@ -2253,7 +2253,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, [rests, wide] = ARMS_OUT[e === first ? 0 : 1]!, turn = this.fight * HEAVES_AT + (e === first ? 0 : Math.PI), ahead = lerp(rests, 0.5 + 0.4 * Math.sin(turn), fights), aside = lerp(wide, 0.36 - 0.14 * Math.sin(turn), fights), up = 0.13 * Math.max(0, Math.cos(turn)) * fights;
       const tx = b.p[s] + (fx * ahead + fz * m * aside) * b.arm, tz = b.p[s + 2] + (fz * ahead - fx * m * aside) * b.arm;
-      b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045 + up, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
+      b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045 + up + FLUNG * b.arm * this.jolted, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
       qrot(v0, 0, b.g, (a + 2) * 4, m, 0, 0);
       qbetween(q0, 0, v0[0], v0[1], v0[2], lerp(v0[0], fx + fz * m * 0.2, w), lerp(v0[1], 0, w), lerp(v0[2], fz - fx * m * 0.2, w));
       qmul(b.g, (a + 2) * 4, q0, 0, b.g, (a + 2) * 4);
