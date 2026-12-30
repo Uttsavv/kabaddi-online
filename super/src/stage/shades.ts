@@ -106,9 +106,10 @@ export class Shades {
           float f = 1.0 - d / w - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34);
-          float body2 = f * (0.45 + 0.85 * tongue), cel = smoothstep(0.34, 0.40, body2), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue) * mix(1.0, 0.92 - 0.5 * min(1.0, rise), low));
+          float gap = low * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
+          float body2 = f * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue) * mix(1.0, 0.92 - 0.5 * min(1.0, rise), low) - 0.3 * gap);
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
-          vec3 c = mix(deep * 1.1 * lick, mainc * 1.15, cel * lick);
+          vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mainc * 1.15, cel * lick);
           c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.6) * 1.5, core * lick);
           c = mix(c, vec3(2.2), edge * lick);
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
