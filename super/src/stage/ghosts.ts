@@ -26,8 +26,6 @@ interface Spot { readonly x: number; readonly z: number }
 const CLEAR = [0.3, 0.65] as const;
 /** How strongly a hidden man shows through those in front of him. */
 const TINT = 0.45, RIM = 3.5;
-/** Pixels between the strokes an afterimage breaks up into as it goes. */
-const HATCH = 9;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -73,11 +71,10 @@ export class Ghosts {
         varying vec3 vN, vW;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.15, 1.0, age));
+          float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.45, 1.0, age));
           if (keep < 0.01) discard;
           float rim = smoothstep(0.66, 0.8, edge);
-          if (fract((gl_FragCoord.x + gl_FragCoord.y) / ${HATCH.toFixed(1)}) < smoothstep(0.1, 0.8, age) && rim < 0.5) discard;
-          gl_FragColor = vec4(mix(uDeep, uMain, 0.22 + 0.7 * rim), 1.0) * min(0.7, mix(0.5, 0.8, rim) * keep);
+          gl_FragColor = vec4(mix(mix(uDeep, uMain, 0.75), uDeep * 0.12, rim), 1.0) * min(0.72, 0.72 * keep);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));

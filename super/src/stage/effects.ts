@@ -27,6 +27,8 @@ const STILL = 5 * FRAME;
 const GLIMPSE = 2 * FRAME;
 /** Metres a dodging man covers between one afterimage and the next. */
 const SHEDS = 0.75;
+/** How much larger a grab's star is when the tackler's own back is in front of it. */
+const OUTGROWS = 1.6;
 /** How much more a held raider burns once he is down, so that the pile does not smother it. */
 const BURNS_ON = 0.3;
 /** Seconds the world stays violet after a clean dodge at most. */
@@ -357,7 +359,8 @@ export class Effects {
     const men = raid.players.filter((q) => q.act === 'hold').length, joins = men > 1 ? Math.min(4, men - 1) : 0, him = raid.players.find((q) => q.raider);
     this.dust(x, z, 12 + 5 * joins, 3 + 0.8 * joins, 0.36 + 0.05 * joins);
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
-    this.bite(c, x, y, z, joins ? 0.5 + 0.2 * joins : 0.92);
+    const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
+    this.bite(c, x, y + (hides ? 0.25 : 0), z, (joins ? 0.5 + 0.2 * joins : 0.92) * (hides ? OUTGROWS : 1));
     if (joins > 2 && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
