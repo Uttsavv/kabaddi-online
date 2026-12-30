@@ -94,13 +94,13 @@ interface Track {
 
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
 /** Seconds after its moment that a swipe counts as a miss, seconds the blow of a grab waits for the hands, and how near a joint they are when they have him. */
-const MISSES = 0.05, LATE = 0.08, CLOSED = 0.24;
+const MISSES = 0.015, LATE = 0.08, CLOSED = 0.24;
 /** Puffs in the air at which the next are half as thick, and how fast they are forgotten. */
 const CLOUDY = 9, SETTLES = 1.6;
 /** Seconds that paper falls on a raider who brings points home. */
 const RAINS = 1.6;
 /** Metres from a dive at which the raider is lit by the miss. */
-const NEAR_MISS = 2.2;
+const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
@@ -246,7 +246,7 @@ export class Effects {
   /** One curved cut of air, bowed the way the hand went. */
   private slash(main: THREE.Color, x: number, y: number, z: number, dx: number, dz: number, size: number): void {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
-    this.p.emit(K.slash, main, x, y, z, size, 0.26, dx * 5, 0, dz * 5, -Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z));
+    this.p.emit(K.slash, main, x, y, z, size, 0.24, dx * 1.6, 0, dz * 1.6, -Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z));
   }
 
   private whoosh(p: PlayerView, i: number, w: Float32Array, c: Ramp): void {
@@ -529,6 +529,7 @@ export class Effects {
           this.eluded = this.shared.time.value + ELUDES;
           this.wave(q.x, q.z, ramp(q.side).main, 0.8);
           this.flash = Math.max(this.flash, 0.2);
+          if (Math.hypot(q.x - e.x, q.z - e.z) < GRAZES) { this.punch(ramp(actor?.side ?? 0).main, q.x, 0.9, q.z, ramp(q.side).main); this.inkSpan = 2 * FRAME; }
         }
         if (world) this.snap(c, world, ax, az);
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }

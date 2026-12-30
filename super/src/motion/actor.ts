@@ -233,7 +233,7 @@ const PRESSES = [0.2, 0.3] as const;
 const PLUNGES = [1.2, 1.5] as const, TRAILS_IN = [0.05, 0.3] as const;
 /** Seconds a hand stays on the man it touches. */
 const LINGERS = 0.075, PAYS_OUT = 0.08;
-const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.2, ABSORBS = 0.36, PROBES = 0.35;
+const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.27, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
 const DROPS = 0.15, LEAPS = 0.45, CROUCHES = 0.14, GRAVITY = 11;
@@ -279,6 +279,8 @@ const SOFT = 0.12;
 const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
+/** How far a raider's hips go from a diver, in metres, and how far he folds over them, in radians. */
+const SHIES = 0.1, FOLDS_OVER = 0.34, SHY: ReadonlySet<Act> = new Set(['move', 'dodge', 'feint', 'strike']);
 const NOSES = 0.26, HEELS = 0.55;
 /** Seconds a man who missed lies flat after he lands, how long each leg takes to drop, and how long he takes to draw them up again. */
 const SPLATS = 0.2, SLAPS = [0.075, 0.12], GATHERS = 0.24;
@@ -1524,6 +1526,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.buck(raid, p, dt);
     this.flyLow(dt);
     this.lengthen(dt, jumped);
+    this.shies(raid, p, dt, jumped);
     this.smother(dt);
     this.plunge(raid, p, others, dt);
     this.dragged(holding, dt);
@@ -1852,6 +1855,26 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qaxis(q0, 0, lx, 0, lz, NOSES * this.nosing); b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) { const c = J.calfL + e * 4; qaxis(q0, 0, lx, 0, lz, (e === late ? 0.45 : 1) * HEELS * this.nosing); b.swing(c, c + 3, q0); }
   }
+  /** A raider pulls his hips away from a man who dives at him, folding over them to keep his balance. */
+  private shies(raid: RaidView, p: PlayerView, dt: number, jumped: boolean) {
+    let x = 0, z = 0;
+    if (p.raider && SHY.has(p.act)) for (const o of raid.players) {
+      if (o.side === p.side || !o.onMat || !(o.act === 'tackle' || o.act === 'whiff' && o.actTime < 0.25)) continue;
+      const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1, w = smooth(d, 2.6, 1.1);
+      if (w <= 0) continue;
+      x += (dx / d) * w; z += (dz / d) * w;
+      if (o.act === 'tackle' && !this.marking) { this.lookAt = o.id; this.lookFor = MARKS; this.marking = true; }
+    }
+    const most = Math.max(1, Math.hypot(x, z)), soon = jumped ? 1 : damp(0.05, dt);
+    this.shied[0] += (x / most - this.shied[0]) * soon; this.shied[1] += (z / most - this.shied[1]) * soon;
+    const w = Math.hypot(this.shied[0], this.shied[1]), b = this.body;
+    if (w < 0.02) return;
+    b.shift(0, JOINTS, this.shied[0] * SHIES * b.scale, -0.06 * w * b.scale, this.shied[1] * SHIES * b.scale);
+    qaxis(q0, 0, -this.shied[1] / w, 0, this.shied[0] / w, FOLDS_OVER * w);
+    b.swing(J.spine1, J.thighL, q0);
+  }
+  private readonly shied: [number, number] = [0, 0];
+
   /** A dive drives off one leg and opens the hips into a long line, the other leg trailing. */
   private lengthen(dt: number, jumped: boolean) {
     const b = this.body, on = (this.act === 'tackle' && this.actTime > 0.06 || this.toppling) ? smooth(b.pitch(this.theta), LAUNCHES[0], LAUNCHES[1]) : 0;
