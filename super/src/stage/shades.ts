@@ -102,9 +102,9 @@ export class Shades {
           float st2 = texture2D(tNoise, vec2(q.x * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - now * 2.3)).r;
           float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38);
           float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, now * 0.3)).g;
-          float w = 0.05 + 0.33 * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
+          float lit = smoothstep(0.0, 0.3, power), w = 0.05 + 0.33 * lit * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
           float spire = texture2D(tNoise, vec2(q.x * 0.62 + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * 1.7 - seed, now * 0.5)).g * 0.3;
-          float reach = (mix(0.3, 0.75, low) + mix(2.1, 1.25, low) * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * (1.0 - pow(min(1.0, abs(vEdge.x) / 0.86), 2.0));
+          float reach = (mix(0.3, 0.42, low) + mix(2.1, 0.72, low) * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / 0.86), 2.0));
           float f = 1.0 - d / w - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34);
@@ -118,11 +118,11 @@ export class Shades {
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
           float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.34 * (n1 - 0.35) - 0.12 * tongue) * smoothstep(vMain.w + 0.02, vMain.w + 0.16, p.y - 0.1 * n1);
-          c *= clamp(power * 1.7, 0.0, 1.15) * ground;
+          c *= clamp(0.55 + power * 1.1, 0.0, 1.15) * smoothstep(0.0, 0.06, power) * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
           c *= (1.35 + 0.45 * step(mainc.b, mainc.r)) * mix(1.0, 0.66, low);
           c = mix(c, deep * 0.05, inked);
-          gl_FragColor = vec4(c, clamp(lick * power * 2.4, 0.0, 0.94) * ground);
+          gl_FragColor = vec4(c, clamp(lick * smoothstep(0.0, 0.06, power), 0.0, 0.94) * ground);
         }`,
     }));
     this.mesh.frustumCulled = false;

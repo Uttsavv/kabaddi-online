@@ -139,7 +139,7 @@ export class Audit {
           }
         }
         if (p.onMat && tick % 3 === 0) {
-          const { g, p: at3 } = a.body, m = NECKED.has(p.act) ? p.act : 'others';
+          const { g, p: at3 } = a.body, m = NECKED.has(a.act) ? a.act : 'others';
           qdiv(turned, 0, g, J.chest * 4, g, J.head * 4); qrot(way, 0, turned, 0, 0, 1, 0);
           const nod = Math.atan2(way[2], way[1]) * DEGREES, side = Math.abs(Math.asin(way[0])) * DEGREES;
           if (p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') add(this.dived, p.act, w[1] - w[J.head * 3 + 1]);
