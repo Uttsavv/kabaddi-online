@@ -106,7 +106,7 @@ const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
-const STAR = 0.32;
+const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
 /** Metres his ghost runs on the way a feint sells. */
@@ -546,7 +546,7 @@ export class Effects {
         this.punch(c.main, x, 0.9, z);
         this.inkSpan = 6 * FRAME;
         this.slashes(c, x, 0.9, z, 22);
-        this.strokes(c, x, 1, z, 14, 0.62, 0, 5.8, 0.42, 0.5);
+        this.strokes(c, x, 1, z, 14, 0.62, 0, 5.8, 0.24, 0.5);
         this.blast(x, z, c.main, 0.7, 5.5, 0.34, 6 * FRAME);
         this.shock(x, 0.9, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
@@ -612,7 +612,7 @@ export class Effects {
           this.punch(k.main, q.x, y, q.z);
           this.inkSpan = 7 * FRAME;
           this.slashes(k, q.x, y, q.z, 24);
-          this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.42, 0.5);
+          this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.24, 0.5);
           this.blast(q.x, q.z, k.main, 0.7, 6, 0.36, 7 * FRAME);
           this.shock(q.x, y, q.z, 0.4, 1.1, 0.4);
           this.dust(q.x, q.z, 22, 5.5, 0.46);
