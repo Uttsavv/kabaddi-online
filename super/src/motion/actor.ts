@@ -335,6 +335,10 @@ const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 const JABS = 0.42;
 /** Share of long dodges that he turns through; the rest push off a planted foot. */
 const SPINS = 0.33;
+/** A leap that passes within so many metres of a man clips him, how hard, and how fast it throws him aside. */
+const CLIPS = [0.65, 1.3, 5] as const;
+/** Stamina under which a dodge covers too little ground to turn right round in. */
+const DIZZY = 0.5;
 /** How far he tips forward before a dive opens his legs, and when his pushing foot leaves the mat. */
 /** Radians a diver has tipped over as he takes off and as he comes down, hands and chest first, and how fast he is falling by then. */
 const TIPS_FROM = 1.05, TIPS_TO = 1.7, PLUMMETS = 1.3;
@@ -782,6 +786,9 @@ export class Actor {
   /** Share of himself a man can put into his next tackle: one who has just been hit has to find his feet first. */
   private gathers(p: PlayerView) { return p.touched ? smooth(this.felt, REELS[0], REELS[1]) : 1; }
 
+  /** Men whose leap has already clipped him. */
+  private readonly vaulted = new Set<number>();
+
   private frights(raid: RaidView, p: PlayerView, dt: number) {
     const was = this.felt;
     this.felt = p.touched ? was + this.flinch(p, dt) : 0;
@@ -789,6 +796,7 @@ export class Actor {
     if (dt <= 0 || !p.onMat || raid.phase !== 'raid') return;
     for (const o of raid.players) {
       if (o.act !== 'hold') this.felled.delete(o.id);
+      if (o.act !== 'leap' && o.y <= 0) this.vaulted.delete(o.id);
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = hypot(dx, dz) || 1;
       if (d > 2.4) continue;
@@ -799,6 +807,11 @@ export class Actor {
         const near = smooth(d, 2.4, 1);
         this.nerve.hit(dx / d, dz / d, 1.6 * near, true);
         if (p.raider && near > 0.1) { this.alarm = Math.max(this.alarm, near); this.lookAt = o.id; this.lookFor = MARKS; this.marking = true; }
+      }
+      else if (foe && o.act === 'leap' && o.actTime > 0.08 && d < CLIPS[0] && !this.vaulted.has(o.id) && !LYING.has(p.act)) {
+        const v = hypot(o.vx, o.vz) || 1, aside = o.vx * dz - o.vz * dx > 0 ? 1 : -1, x = dx / d * 0.5 - o.vz / v * aside, z = dz / d * 0.5 + o.vx / v * aside, l = hypot(x, z) || 1;
+        this.vaulted.add(o.id); this.nerve.slam(x / l, z / l, CLIPS[1]);
+        this.knockVel[0] += (x / l) * CLIPS[2]; this.knockVel[1] += (z / l) * CLIPS[2];
       }
       else if (foe && o.act === 'burst' && fresh) this.nerve.hit(dx / d, dz / d, 2.6 * smooth(d, 2.4, 0.8), false);
       else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh && !this.felled.has(o.id)) { this.felled.add(o.id); this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle] * (1 - 0.8 * this.low)); }
@@ -842,7 +855,7 @@ export class Actor {
       case 'strike': this.enterStrike(p, target); break;
       case 'dodge': {
         if (!p.raider) { this.searchIn = 0; this.halflife = 0.1; break; }
-        const spin = p.actSpan > 0.4 && was !== 'dodge' && this.rng.next() < SPINS, a = wrap(this.bearing(p) - this.theta);
+        const spin = p.actSpan > 0.4 && p.stamina >= DIZZY && was !== 'dodge' && this.rng.next() < SPINS, a = wrap(this.bearing(p) - this.theta);
         const c = this.pick('dodge', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))) * 1.6 + ((k.style === 'spin') === spin ? 0 : 50));
         const own = this.mirror ? -c.dir : c.dir;
         this.facing = this.theta + clamp(wrap(a - own), -0.9, 0.9);
@@ -903,6 +916,7 @@ export class Actor {
         const c = this.pick('stagger', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))));
         this.play(c, Math.max(0, c.hit - 4), 0.05);
         this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
+        if (was === 'hold') this.nerve.sting(p.dirX, p.dirZ, this.seed < 0.5 ? 1 : -1);
         break;
       }
       case 'down':

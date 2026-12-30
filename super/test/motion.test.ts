@@ -173,6 +173,17 @@ test('a man brought down past the line falls on his hands', () => {
   }
 });
 
+test('a man clipped by a leap is knocked aside', () => {
+  const moves = (z: number) => {
+    const s = new Stage(), r = s.add(0, 0, Math.PI / 2, true), f = s.add(1.6, z, -Math.PI / 2), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];
+    r.mind = f.mind = null;
+    for (let i = 0; i < 80; i++) { if (i === 30) s.evade(r, 'leap', 1, 0); s.step(1 / 60); const w = c.update(s.view, 1 / 60)[1].world; if (i > 30) path.push(w[at.chest * 3 + 2]); }
+    return Math.max(...path.map((v) => (v - path[0]) * Math.sign(z)));
+  };
+  assert.ok(moves(0.3) > 0.35, `his chest moved ${moves(0.3).toFixed(2)} m`);
+  assert.ok(moves(1.5) < 0.15, `a man he never reached moved ${moves(1.5).toFixed(2)} m`);
+});
+
 test('a touch is felt by the man it lands on', () => {
   const head = (touched: boolean) => {
     const s = new Stage(), f = (s.add(0, 0, Math.PI / 2, true), s.add(1.1, 0, -Math.PI / 2)), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];

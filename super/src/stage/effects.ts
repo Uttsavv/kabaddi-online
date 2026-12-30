@@ -37,7 +37,7 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 2.4, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.8 }),
+  puff: look({ cell: CELL.dustA, grow: 1.8, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 1 }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -109,6 +109,8 @@ const ELUDES = 0.22;
 const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
+/** Seconds after an impact picture before a mere glimpse of one may follow: two in a row are a flicker. */
+const RESTS = 0.75;
 /** Metres his ghost runs on the way a feint sells. */
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
@@ -352,7 +354,7 @@ export class Effects {
     this.dust(x, z, 12 + 5 * joins, 3 + 0.8 * joins, 0.36 + 0.05 * joins);
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
     this.bite(c, x, y, z, joins ? 0.5 + 0.2 * joins : 0.92);
-    if (joins > 2) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
+    if (joins > 2 && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
     if (!joins) this.ring(x, z, c.main, 0.4, 1.8, 0.24, 1);
@@ -562,7 +564,7 @@ export class Effects {
           this.eluded = this.shared.time.value + ELUDES;
           this.wave(q.x, q.z, ramp(q.side).main, 0.8);
           this.flash = Math.max(this.flash, 0.2);
-          if (Math.hypot(q.x - e.x, q.z - e.z) < GRAZES) { this.punch(ramp(actor?.side ?? 0).main, q.x, 0.9, q.z, ramp(q.side).main); this.inkSpan = 2 * FRAME; }
+          if (Math.hypot(q.x - e.x, q.z - e.z) < GRAZES && this.inkT > RESTS) { this.punch(ramp(actor?.side ?? 0).main, q.x, 0.9, q.z, ramp(q.side).main); this.inkSpan = 2 * FRAME; }
         }
         if (world) this.snap(c, world, ax, az);
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
@@ -799,7 +801,7 @@ export class Effects {
     this.light(c.hot, 0.45, x, 0.4, z);
     this.wave(x, z, c.main, 0.9);
     this.rip = Math.max(this.rip, 0.3);
-    if (p.raider) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; this.shades.leap(p.id, 0.9); }
+    if (p.raider) { if (this.inkT > RESTS) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; } this.shades.leap(p.id, 0.9); }
   }
 
   /** The side that was losing takes the hold over: its fire breaks out from under him. */
