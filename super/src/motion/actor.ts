@@ -3088,6 +3088,23 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qlog(v0, 0, q0, 0);
       qexp(q0, 0, v0[0] * w * 0.8, v0[1] * w * 0.8, v0[2] * w * 0.8);
       qmul(b.g, h * 4, q0, 0, b.g, h * 4);
+      if (this.role !== 'ankle') this.wrapRound(target, a);
+    }
+  }
+
+  /** The arm that holds goes round the other man's flesh, not through it. */
+  private wrapRound(o: Actor, a: number) {
+    const b = this.body, el = (a + 1) * 3, h = (a + 2) * 3;
+    o.flesh.wrap(o.body);
+    for (let n = 0; n < ROUNDS; n++) {
+      let deep = 0, x = 0, y = 0, z = 0;
+      for (const t of ALONG) {
+        const d = o.flesh.sink(lerp(b.p[el], b.p[h], t), lerp(b.p[el + 1], b.p[h + 1], t), lerp(b.p[el + 2], b.p[h + 2], t), 0.03 * b.scale, v0);
+        if (d > deep) { deep = d; x = v0[0]; y = v0[1]; z = v0[2]; }
+      }
+      if (deep < 0.006) return;
+      deep = Math.min(deep, 0.12);
+      b.limb(a, b.p[h] + x * deep, b.p[h + 1] + y * deep, b.p[h + 2] + z * deep, x, y, z, ELBOWS_OUT);
     }
   }
 
@@ -3251,6 +3268,8 @@ const LOCKS = [0.045, 0.12] as const;
 const PALM_LONG = 0.18, PALM_THICK = 0.02;
 /** Leg lengths from the hip at which a dragged man's foot comes off its spot. */
 const STRAINED = 1.02;
+/** Tries at bringing a holding arm out of the man, where along the forearm it is felt for, and how far the elbow bows out. */
+const ROUNDS = 3, ALONG = [0, 0.35, 0.7, 1] as const, ELBOWS_OUT = 0.5;
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
