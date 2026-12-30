@@ -187,6 +187,9 @@ pub struct Tune {
     pub step: Evade,
     pub spin: Evade,
     pub leap: Evade,
+    /// From how far through a leap a press is kept, and how long his feet are down before he dodges again.
+    pub leap_heed: f32,
+    pub leap_land: f32,
     pub evade_stamina: f32,
     /// How long after a dodge from nobody the next one buys him nothing.
     pub evade_stale: f32,
@@ -592,6 +595,8 @@ pub const GAME: Tune = Tune {
     step: Evade { span: 0.32, distance: 1.9, safe: 0.2, height: 0.0 },
     spin: Evade { span: 0.44, distance: 2.1, safe: 0.3, height: 0.0 },
     leap: Evade { span: 0.56, distance: 2.9, safe: 0.12, height: 1.05 },
+    leap_heed: 0.4,
+    leap_land: 0.12,
     evade_stamina: 0.32,
     evade_stale: 0.9,
     stamina_regen: 0.24,
