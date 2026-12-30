@@ -340,6 +340,8 @@ const SPINS = 0.33;
 /** Seconds of his way ahead of the hips a foot comes down while the other is left behind, whatever the clip says. */
 const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
+/** The lean at which a raider scrambles out of a pile. */
+const SCRAMBLES = 1.2;
 /** The lean at which a diving man's front leg starts to follow the rest of him, and at which it has. */
 const DRIVEN_TO = [0.95, 1.35] as const;
 /** A leap that passes within so many metres of a man clips him, how hard, and how fast it throws him aside. */
@@ -1493,6 +1495,23 @@ export class Actor {
     }
   }
 
+  private scrambling = 0;
+  /** A raider who breaks out from under a pile comes up like a sprinter: hands off the mat, chest low, upright only once he runs. */
+  private scramble(p: PlayerView, dt: number) {
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    if (p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) this.scrambling = 1;
+    else if (p.act !== 'burst') this.scrambling = p.act === 'move' ? this.scrambling * (1 - damp(0.14, dt)) : 0;
+    const w = this.scrambling;
+    if (w < 0.02) return;
+    const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * w;
+    qaxis(q0, 0, fz, 0, -fx, stoop); b.swing(J.spine1, J.thighL, q0);
+    const push = w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
+    for (let e = 0; e < 2 && push > 0.02; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, x = b.p[a * 3] + fx * 0.12 + fz * m * 0.1, z = b.p[a * 3 + 2] + fz * 0.12 - fx * m * 0.1;
+      b.limb(a, lerp(b.p[h], x, push), lerp(b.p[h + 1], 0.05, push), lerp(b.p[h + 2], z, push), fz * m, -0.2, -fx * m, 0.6 * push, 0.985);
+    }
+  }
+
   private driving = 0;
   private fronts = 0;
   /** A man who throws himself at the raider pushes off one leg and drives the other knee through in front of him. */
@@ -1731,6 +1750,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.handsFlat();
     this.clear(act);
     this.kneeDrive(p, dt);
+    this.scramble(p, dt);
     b.lashes = act === 'strike';
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
