@@ -27,6 +27,8 @@ const STILL = 5 * FRAME;
 const GLIMPSE = 2 * FRAME;
 /** Metres a dodging man covers between one afterimage and the next. */
 const SHEDS = 0.75;
+/** How much more a held raider burns once he is down, so that the pile does not smother it. */
+const BURNS_ON = 0.3;
 /** Seconds the world stays violet after a clean dodge at most. */
 const VIOLET = 0.26;
 /** From the head joint to just outside each eye, in the head's own axes. */
@@ -703,7 +705,7 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (BURNS_ON * (1 - stands) + 0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const aura = Math.max(fights, leaps, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
@@ -847,9 +849,9 @@ export class Effects {
       t.slides = false;
       const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
       this.p.emit(K.scar, INK, x, 0.016, z, 0.8, 1.6, 0, 0, 0, this.r(0, 6));
-      this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.32, 0.7, p.vx * 0.5, 0, p.vz * 0.5, Math.atan2(p.vz, p.vx));
-      this.puffs(x, z, 6, 4.6, 0.3, 0.02, p.vx * 0.3, p.vz * 0.3);
-      for (const s of [-0.34, -0.12, 0.1, 0.3]) this.p.emit(K.gash, s === 0.1 ? WHITE : ramp(p.side).hot, x - (p.vz / (speed || 1)) * s, 0.017, z + (p.vx / (speed || 1)) * s, this.r(0.1, 0.17), this.r(0.45, 0.75), p.vx * 1.2, 0, p.vz * 1.2, Math.atan2(p.vz, p.vx), 0, 2.6);
+      this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.26, 0.3, p.vx * 0.7, 0, p.vz * 0.7, Math.atan2(p.vz, p.vx));
+      this.puffs(x, z, 4, 4.6, 0.24, 0, p.vx * 0.6, p.vz * 0.6);
+      for (const s of [-0.34, -0.12, 0.1, 0.3]) this.p.emit(K.gash, s === 0.1 ? WHITE : ramp(p.side).hot, x - (p.vz / (speed || 1)) * s, 0.017, z + (p.vx / (speed || 1)) * s, (0.17 - 0.25 * Math.abs(s)) * this.r(0.8, 1.2), this.r(0.14, 0.26), p.vx * 1.6 - p.vz * s * 0.9, 0, p.vz * 1.6 + p.vx * s * 0.9, Math.atan2(p.vz + p.vx * s * 0.6, p.vx - p.vz * s * 0.6), 0, 2.6);
       for (const s of [-1, 1]) this.puffs(x - p.vz / (speed || 1) * 0.35 * s, z + p.vx / (speed || 1) * 0.35 * s, 4, 1.2, 0.34, 0.05, p.vx * 0.5 - p.vz * 0.35 * s, p.vz * 0.5 + p.vx * 0.35 * s);
       this.light(ramp(p.side).hot, 0.2, x, 0.3, z);
       for (let i = 0; i < 6; i++) { const s = this.r(-0.7, 0.7), v = this.r(4, 8), ux = p.vx / (speed || 1), uz = p.vz / (speed || 1); this.p.emit(K.dash, i % 3 ? WHITE : ramp(p.side).hot, x - uz * s, this.r(0.03, 0.16), z + ux * s, 0.04, this.r(0.16, 0.3), ux * v - uz * s * 4, this.r(0, 0.8), uz * v + ux * s * 4, 0, 0, 2.2); }

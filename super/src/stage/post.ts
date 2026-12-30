@@ -47,7 +47,7 @@ export class Post {
   readonly look = {
     focus: uniform(new THREE.Vector2(0.5, 0.45)),
     speed: uniform(0),
-    lines: uniform(0),
+    lines: uniform(0), linesColor: uniform(new THREE.Color(1, 1, 1)),
     /** 0 off, 1 dark ink on white, 2 light ink on black, 3 the background drops away. */
     ink: uniform(0),
     inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
@@ -154,13 +154,13 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uInk: L.ink, uInkColor: L.inkColor, uInkMan: L.inkMan, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uLinesColor: L.linesColor, uInk: L.ink, uInkColor: L.inkColor, uInkMan: L.inkMan, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter, uLineAt;
       uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uDrain, uDark, uLine, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
-      uniform vec3 uInkColor, uInkMan, uFlashColor, uLineColor;
+      uniform vec3 uInkColor, uInkMan, uFlashColor, uLineColor, uLinesColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
       vec4 scene(vec2 uv) { return texture2D(tScene, clamp(uv, 0.001, 0.999) * uUv); }
@@ -257,8 +257,8 @@ export class Post {
           float seed = floor(uTime * 15.0) * 0.173, turn = (atan(fd.y, fd.x) / 6.28318 + 0.5) * 72.0;
           vec4 pick = texture2D(tNoise, vec2(floor(turn) * 0.137 + seed, seed * 0.7));
           float from = 0.55 + 0.5 * pick.r, crowd = step(0.5, texture2D(tNoise, vec2(floor(turn / 6.0) * 0.311 + seed, 0.37)).a);
-          float wedge = (fr - from) * (0.35 + 1.1 * pick.a) * (0.35 + 0.65 * crowd) - abs(fract(turn) * 2.0 - 1.0), fine = fwidth(turn) * 2.0 + 0.02;
-          c = mix(c, vec3(0.92, 0.95, 1.0), smoothstep(0.0, fine, wedge) * min(0.8, uLines * 1.3) * (1.0 - fig));
+          float wedge = (fr - from) * (0.25 + 0.7 * pick.a) * (0.35 + 0.65 * crowd) - abs(fract(turn) * 2.0 - 1.0), fine = fwidth(turn) * 2.0 + 0.02;
+          c = mix(c, uLinesColor, smoothstep(0.0, fine, wedge) * smoothstep(0.5, 0.95, fr) * min(0.6, uLines) * (1.0 - fig));
         }
 
         c = film(c * uExposure);
