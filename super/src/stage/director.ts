@@ -51,7 +51,7 @@ const SIDE = { after: 0.3, far: 3.3, near: 2.8, high: 1.0, low: 0.62, chest: 0.9
 const PULL = { least: 0.02, lens: 34, edge: 50, jolt: 0.22, more: 0.2, back: 14 } as const;
 
 /** A portrait looks over the men still lying there: what one costs in the way, and how far the lens lifts for them. */
-const OVERLOOK = { cost: 0.08, rise: 0.75, look: 0.5, back: 0.4 } as const;
+const OVERLOOK = { cost: 0.08, rises: 0.8, out: 0.6, rise: 0.75, look: 0.5, back: 0.4 } as const;
 
 /** A dive that goes past him towards the lens lands in the picture: the lens eases straight back and tips down, and never turns. */
 const SLAM = { near: 3.5, past: 0.3, back: 0.9, rise: 0.25, look: 0.45, out: 11, home: 4 } as const;
@@ -60,6 +60,7 @@ const SLAM = { near: 3.5, past: 0.3, back: 0.9, rise: 0.25, look: 0.45, out: 11,
 const PROUD = { rising: 0.45, latest: 1.35, escaped: 0.22 } as const;
 
 /** What makes a man in the way of a staged shot: hiding its subject, or standing in the lens. */
+const ROOM = { near: 2.7, most: 1.7, keen: 4 } as const;
 const COVERS = { keen: 0.75, view: 0.6, lens: 1.2, tall: 1.6, soon: [0.3, 0.6, 0.9], near: 3.2 } as const;
 
 /** A man close to the lens who hides the raider thins out, but can still be seen coming. */
@@ -176,6 +177,7 @@ export class Director {
   private trauma = 0;
   private lean = 0;
   private above = 0;
+  private room = 0;
   private shot: Shot | null = null;
   private readonly was = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, fov: 50, roll: 0 };
   private heading = 0;
@@ -297,11 +299,12 @@ export class Director {
   /** What stands in the way of a lens at a bearing and distance from a subject. */
   private crowding(raid: RaidView, s: PlayerView, cx: number, cz: number, d: number, lead: number, room = 1.5, over = false): number {
     let cost = 0;
-    const lx = s.x + cx * d, lz = s.z + cz * d;
+    const lx = s.x + cx * d, lz = s.z + cz * d, held = raid.players.find((p) => p.raider) ?? s;
     for (const p of raid.players) {
       if (p.id === s.id) continue;
-      const px = p.x + p.vx * lead, pz = p.z + p.vz * lead, dx = px - s.x, dz = pz - s.z;
-      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx), tall = stature(p) > 1.2 && !(p.act === 'hold' && this.low > 0.5) ? 1 : over ? OVERLOOK.cost : 0.35;
+      const rises = over && p.act === 'hold' && raid.phase === 'result', out = rises ? OVERLOOK.out / (Math.hypot(p.x - held.x, p.z - held.z) || 1) : 0;
+      const px = p.x + p.vx * lead + (p.x - held.x) * out, pz = p.z + p.vz * lead + (p.z - held.z) * out, dx = px - s.x, dz = pz - s.z;
+      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx), tall = stature(p) > 1.2 && !(p.act === 'hold' && this.low > 0.5) ? 1 : rises ? OVERLOOK.rises : over ? OVERLOOK.cost : 0.35;
       if (along > 0.3 && along < d) cost += tall * clamp(1.25 - across / (0.62 + 0.25 * (along / d)), 0, 1) * (0.8 + 0.5 * (along / d));
       cost += tall * 0.9 * clamp(room - Math.hypot(px - lx, pz - lz), 0, 1);
     }
@@ -692,7 +695,14 @@ export class Director {
           pile = Math.max(pile, smooth(0.2, 0.8, along) * smooth(1.6, 0.8, Math.abs(x * Math.sin(a) - z * Math.cos(a))));
         }
         this.above = this.cut ? pile : damp(this.above, pile, 2, dt);
-        const back = d + OVERLOOK.back * this.above;
+        const near = d + OVERLOOK.back * this.above;
+        let room = 0;
+        for (const q of raid.players) if (q !== subject && q.onMat) {
+          const x = q.x - subject.x, z = q.z - subject.z, along = x * Math.cos(a) + z * Math.sin(a), across = x * Math.sin(a) - z * Math.cos(a);
+          if (along > 0 && along < near && Math.abs(across) < ROOM.near) room = Math.max(room, along + Math.sqrt(ROOM.near ** 2 - across ** 2) - near);
+        }
+        this.room = this.cut ? Math.min(room, ROOM.most) : damp(this.room, Math.min(room, ROOM.most), ROOM.keen, dt);
+        const back = near + this.room;
         p.set(subject.x + Math.cos(a) * back, 0.5 + 0.12 * smooth(0, 3, s.t) + OVERLOOK.rise * this.above, subject.z + Math.sin(a) * back);
         l.set(subject.x - Math.sin(a) * this.lean, 1.22 * low + up - OVERLOOK.look * this.above, subject.z + Math.cos(a) * this.lean);
         fov = 45; roll = s.side * 0.025;
@@ -719,7 +729,7 @@ export class Director {
       if (q === s || (q.raider && play)) { this.veil[i] = 0; continue; }
       const ex = q.x - p.x, ez = q.z - p.z, tall = q.y + stature(q), over = Math.max(0, p.y - tall);
       const away = Math.hypot(ex, ez, over), along = ex * ux + ez * uz, across = Math.abs(ex * uz - ez * ux);
-      const helping = q.act === 'hold' || caught && q.side !== s.side && (q.act === 'tackle' || q.act === 'windup' || q.act === 'whiff' || q.act === 'move' && q.intent > COVERS.keen);
+      const helping = q.act === 'hold' || !play && q.act === 'rise' || caught && q.side !== s.side && (q.act === 'tackle' || q.act === 'windup' || q.act === 'whiff' || q.act === 'move' && q.intent > COVERS.keen);
       const ray = p.y + (chest - p.y) * (along / run);
       const inWay = along > 0.1 && along < run - 0.3 && !helping && ray < tall + 0.1 ? smooth(0.62, 0.34, across) : 0;
       this.blocked[i] = this.cut ? inWay : damp(this.blocked[i]!, inWay, inWay > this.blocked[i]! ? 14 : 5, dt);

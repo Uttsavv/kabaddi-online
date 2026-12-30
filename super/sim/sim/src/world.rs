@@ -218,7 +218,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_0009;
+const VERSION: u32 = 0x5355_000A;
 pub const SNAPSHOT_MAX: usize = 4608;
 
 impl core::ops::Deref for Sim {

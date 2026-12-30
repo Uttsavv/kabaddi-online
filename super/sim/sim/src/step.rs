@@ -355,7 +355,9 @@ impl Sim {
                 let gap = gap - legs * gap.dot(legs).clamp(-T.lying[0], T.lying[1]);
                 let short = T.beside - gap.len();
                 if short > 0.0 {
-                    self.w.p[i].pos += gap.norm_or(legs.right()) * short.min(T.pile_back * TICK);
+                    // A man on his hands and knees backs straight off the pile; one on his feet steps round it.
+                    let out = if rising && i != ri { self.p[i].pos - r.pos } else { gap };
+                    self.w.p[i].pos += out.norm_or(legs.right()) * short.min(T.pile_back * TICK);
                 }
             }
         }
@@ -388,6 +390,7 @@ impl Sim {
         let w = &mut self.w;
         let ri = w.raider as usize;
         let foes = w.defenders();
+        let result = w.phase == Phase::Result;
         for _ in 0..2 {
             for i in foes.clone() {
                 if !takes_room(&w.p[i]) {
@@ -396,7 +399,7 @@ impl Sim {
                 for j in i + 1..foes.end {
                     if takes_room(&w.p[j]) {
                         let either = |acts: &[Act]| [i, j].iter().any(|&k| acts.contains(&w.p[k].act));
-                        let extra = if either(&[Act::Celebrate]) {
+                        let extra = if either(&[Act::Celebrate]) || result && either(&[Act::Rise]) {
                             T.cheer
                         } else if either(&[Act::Windup, Act::Tackle, Act::Whiff]) {
                             T.lean
