@@ -1833,6 +1833,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.seize > 0.02) this.snatch(raid, p, others);
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
+    if (holding) for (let i = 0; i < raid.players.length; i++) { const o = raid.players[i]; if (i !== this.index && o.act === 'hold') this.duckIn(others[i].flesh); }
     if (p.raider) this.wards(raid, p, dt);
     this.strikeArm();
     this.wrung = 0;
