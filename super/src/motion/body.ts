@@ -425,11 +425,13 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     const { shown, went } = this, k = j * 3;
     turned4(shown, j * 4, local, flip);
     const l = hypot(step[0], step[1], step[2]) || 1, last = (step[0] * went[k] + step[1] * went[k + 1] + step[2] * went[k + 2]) / l;
-    return Math.max(0, last) + SPURS[j >= J.clavL ? 1 : 0] * share * (this.lashes ? LASHES : 1);
+    return Math.max(0, last) + SPURS[j >= J.clavL ? 1 : 0] * share * (this.lashes && (j < J.clavL || j - J.clavL >> 2 === this.slaps) ? LASHES : 1);
   }
   private back = Infinity;
   /** A blow does go from drawn back to thrown at once. */
   lashes = false;
+  /** The arm he strikes with. */
+  slaps = -1;
   /** The leg he kicks with, or -1. */
   boots = -1;
   /** Which feet are off the mat. */
