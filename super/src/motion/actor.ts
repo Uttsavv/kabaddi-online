@@ -106,8 +106,12 @@ const WRENCHES = [0.6, 0.2] as const;
 const UNDER = 0.85;
 /** How much fight is left in a pile once the whistle has gone. */
 const BEATEN = 0.75;
+/** How far a man who is being brought down topples to the side he already leans to, in radians. */
+const KEELS = 0.9;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
+/** Metres from a free raider at which a defender's hands are out for him, and at which they start to come up. */
+const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
 const GETS_UP = [0.5, 0.35] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
@@ -281,7 +285,7 @@ const PEELED = 0.07;
 const WHIPS = 12;
 const STRIDES = 0.38, FLINGS = 0.09;
 /** How far a floored man's shins fly up as a weight lands on him, and as he kicks; and his face. */
-const KICKS = [0.95, 0.5] as const, FACE_UP = 0.4, FOLDED = 1.9, HEAVES_AT = 8;
+const KICKS = [0.95, 0.5] as const, FACE_UP = 0.85, FLUNG = 0.5, FOLDED = 1.9, HEAVES_AT = 8;
 /** Seconds in which a man who joins a pile leads with his chest. */
 const FLOPS = 0.22;
 /** Metres a man's hips go in behind the hand he reaches with. */
@@ -1190,6 +1194,26 @@ export class Actor {
     if (joins) this.lacks = clamp(this.lacks + lack * 1.5 * damp(0.35, dt), 0, GETS_DOWN * b.scale);
   }
 
+  private harried = 0;
+  /** Beside a raider who is free he keeps his hands out for him and snatches with the nearer one, both while he shuffles and one while he runs. */
+  private harries(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const i = raid.players.findIndex((q) => q.raider), r = raid.players[i], b = this.body, c = J.chest * 3, o = others[i]?.body.p;
+    if (!r || !o) return;
+    const dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
+    const on = p.act === 'move' && raid.phase === 'raid' && r.side !== p.side && r.act !== 'struggle' && r.act !== 'pinned' && r.act !== 'leap';
+    const goal = on ? smooth(l, HARRY[1], HARRY[0]) * smooth(fx * Math.sin(this.theta) + fz * Math.cos(this.theta), -0.3, 0.3) : 0;
+    this.harried += (goal - this.harried) * damp(goal > this.harried ? 0.09 : 0.12, dt);
+    const w = this.harried;
+    if (w < 0.02) return;
+    const turn = this.clock * (0.8 + 0.5 * this.seed) + this.seed * 23, snatch = smooth(turn % 1, 0.45, 0.6) * (1 - smooth(turn % 1, 0.68, 0.95)), runs = smooth(hypot(p.vx, p.vz), 2, 3.5), lead = fz * Math.sin(this.theta) - fx * Math.cos(this.theta) > 0 ? 1 : 0;
+    qaxis(q0, 0, fz, 0, -fx, (0.1 + 0.22 * snatch) * w);
+    b.swing(J.spine1, J.thighL, q0);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, first = e === lead, k = w * (first ? 0.9 : 0.8 * (1 - runs)), far = b.arm * (first ? 0.68 + 0.27 * snatch : 0.6 + 0.08 * snatch) * Math.min(1, Math.max(0.5, l - 0.25)), wide = 0.2 * m * (1 - snatch);
+      b.limb(a, lerp(b.p[h], b.p[a * 3] + (fx + fz * wide) * far, k), lerp(b.p[h + 1], b.p[a * 3 + 1] - (0.35 + 0.15 * snatch) * far, k), lerp(b.p[h + 2], b.p[a * 3 + 2] + (fz - fx * wide) * far, k), fz * m, -0.7, -fx * m, 0.6 * k, 0.97);
+    }
+  }
+
   /** Finds the part of the raider, or of a man lying on him, that this one can best press down on, and says how far his chest is from it. */
   private reachable(others: readonly Actor[], raider: number) {
     const c = J.chest * 3, { p } = this.body;
@@ -1511,6 +1535,8 @@ export class Actor {
     }
   }
 
+  /** The side he falls to: 1 is his left. */
+  private tips = 1;
   private scrambling = 0;
   /** Seconds since he broke out from under them. */
   private uprise = 0;
@@ -1755,6 +1781,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.stopShort(raid, p, dt);
     this.accents(p, dt);
     this.looms(raid, p, others, dt);
+    this.harries(raid, p, others, dt);
     this.echo(dt, jumped);
     const most = NECKS[act] ?? FIGHTS, soon = jumped ? 1 : damp(0.08, dt);
     for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
@@ -1973,6 +2000,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const load = hypot(hung[0], hung[1]);
     b.shift(0, JOINTS, 0, -0.1 * load * w * b.scale, 0);
     if (load > 0.01) { qaxis(q0, 0, hung[1] / load, 0, -hung[0] / load, 0.34 * load * w); b.swing(J.spine1, J.thighL, q0); }
+    const keels = KEELS * smooth(this.low, 0.02, 0.35) * smooth(this.low, 1, 0.65) * w, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    if (this.low < 0.02) this.tips = (b.p[J.chest * 3] - b.p[0]) * fz - (b.p[J.chest * 3 + 2] - b.p[2]) * fx < 0 ? -1 : 1;
+    if (keels > 0.01) { qaxis(q0, 0, fx, 0, fz, -this.tips * keels); b.swing(J.spine1, J.thighL, q0); }
     const grip = Math.max(this.legged, SURGES) * w, tug = Math.max(0, Math.sin(this.fight * TUGS)) ** 2 * grip;
     if (tug > 0.01) {
       b.shift(0, JOINTS, Math.sin(this.theta) * 0.09 * tug, -0.05 * tug, Math.cos(this.theta) * 0.09 * tug);
@@ -2253,7 +2283,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, [rests, wide] = ARMS_OUT[e === first ? 0 : 1]!, turn = this.fight * HEAVES_AT + (e === first ? 0 : Math.PI), ahead = lerp(rests, 0.5 + 0.4 * Math.sin(turn), fights), aside = lerp(wide, 0.36 - 0.14 * Math.sin(turn), fights), up = 0.13 * Math.max(0, Math.cos(turn)) * fights;
       const tx = b.p[s] + (fx * ahead + fz * m * aside) * b.arm, tz = b.p[s + 2] + (fz * ahead - fx * m * aside) * b.arm;
-      b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045 + up, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
+      b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045 + up + FLUNG * b.arm * this.jolted, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
       qrot(v0, 0, b.g, (a + 2) * 4, m, 0, 0);
       qbetween(q0, 0, v0[0], v0[1], v0[2], lerp(v0[0], fx + fz * m * 0.2, w), lerp(v0[1], 0, w), lerp(v0[2], fz - fx * m * 0.2, w));
       qmul(b.g, (a + 2) * 4, q0, 0, b.g, (a + 2) * 4);
