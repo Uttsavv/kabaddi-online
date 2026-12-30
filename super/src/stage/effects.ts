@@ -258,7 +258,7 @@ export class Effects {
   private whoosh(p: PlayerView, i: number, w: Float32Array, c: Ramp): void {
     const limb = this.tracks[i & 15]!.struck, j = TIP[limb], h = limb.startsWith('hand') ? JOINT.chest : JOINT.hips, dx = w[j]! - w[h]!, dz = w[j + 2]! - w[h + 2]!, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l;
     for (let n = 0; n < 12; n++) { const s = this.r(-0.3, 0.3), v = this.r(5, 9); this.p.emit(K.dash, n % 3 ? WHITE : c.hot, w[j]! - z * s, w[j + 1]! + this.r(-0.25, 0.25), w[j + 2]! + x * s, 0.03, this.r(0.14, 0.26), x * v, 0, z * v, 0, 0, 2.6); }
-    this.slash(c.main, w[j]!, w[j + 1]!, w[j + 2]!, x, z, 0.5);
+    this.slash(WHITE, w[j]!, w[j + 1]!, w[j + 2]!, x, z, 0.32);
     this.puffs(p.x, p.z, 3, 0.8, 0.18, 0, x * 2, z * 2);
   }
 
@@ -379,6 +379,7 @@ export class Effects {
       else if (shoved && grip) this.bite(c, grip[0], grip[1], grip[2], 0.32 + 0.3 * near);
     }
     if (!shoved) return;
+    this.shades.leap(r.id, 0.35 + 0.4 * near);
     this.ring(r.x, r.z, c.main, 0.5, 1.8 + 0.5 * near, 0.26, 1);
     this.dust(r.x, r.z, 3 + Math.round(3 * near), 2.6 + 1.5 * near, 0.24, 0, 0, 0.16);
     this.wave(r.x, r.z, c.main, 0.4 + 0.5 * near);
@@ -667,7 +668,7 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? 0.34 + 0.35 * near + 0.16 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? 0.2 + 0.7 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
     const crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
     const aura = Math.max(fights, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));
     this.shades.aura(p.id, w, crown > 0 || fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
@@ -795,7 +796,7 @@ export class Effects {
 
   /** The bright streak a shoe burns into the floor as it bites, running out the way the foot was going. */
   private scorch(x: number, z: number, dx: number, dz: number, c: Ramp, size: number): void {
-    this.p.emit(K.gash, c.hot, x + dx * size * 2, 0.014, z + dz * size * 2, size, 0.28, dx * 2.4, 0, dz * 2.4, Math.atan2(dz, dx), 0, 3);
+    for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, x + dx * this.r(0.05, 0.3) - dz * i * size * 0.7, 0.014, z + dz * this.r(0.05, 0.3) + dx * i * size * 0.7, size * (i ? 0.16 : 0.26), this.r(0.1, 0.18), dx * 3.4, 0, dz * 3.4, Math.atan2(dz, dx), 0, 2.4);
   }
 
   /** A body meets the mat: dust runs out low, further the way he slides. */

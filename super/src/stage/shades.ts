@@ -10,6 +10,8 @@ const HOLDS_UP = 0.9;
 const TAKES = 0.17;
 /** Pictures a second the fire is drawn at, as on paper. */
 const DRAWN = 20;
+/** Metres behind a man that his fire stands. */
+const BEHIND = 0.55;
 export const SHADES = 8;
 const at = (b: Bone): number => BONES.findIndex(([n]) => n === b) * 3;
 export const JOINT = Object.fromEntries(BONES.map(([n], i) => [n, i * 3])) as Record<Bone, number>;
@@ -70,7 +72,7 @@ export class Shades {
           vForm = aForm; vDeep = aDeep; vMain = aMain; vNextDeep = aNextDeep; vNextMain = aNextMain;
           vec4 mv = viewMatrix * vec4(aBox.xyz, 1.0);
           mv.xy += vP;
-          mv.xyz *= 1.0 + 0.55 / max(0.5, -mv.z);
+          mv.xyz *= 1.0 + ${BEHIND} / max(0.5, -mv.z);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
@@ -115,7 +117,7 @@ export class Shades {
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
-          float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.34 * (n1 - 0.35) - 0.12 * tongue);
+          float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.34 * (n1 - 0.35) - 0.12 * tongue) * smoothstep(vMain.w + 0.02, vMain.w + 0.16, p.y - 0.1 * n1);
           c *= clamp(power * 1.7, 0.0, 1.15) * ground;
           c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
           c *= (1.35 + 0.45 * step(mainc.b, mainc.r)) * mix(1.0, 0.66, low);
@@ -191,7 +193,7 @@ export class Shades {
       d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62 + 0.5 * Math.min(1.4, s.power) * low;
       d[o + 4] = s.power; d[o + 5] = s.seed;
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
-      d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = -py * this.up.y - 0.05;
+      d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = (cy * (1 - 1 / (1 + BEHIND / Math.max(0.5, depth))) - py) / Math.max(0.3, this.up.y);
       d[o + 6] = low; d[o + 7] = n;
       const { deep, main } = s.next ?? s.ramp, foot = d[o + 15]!, top = far * 1.5;
       d[o + 16] = deep.r; d[o + 17] = deep.g; d[o + 18] = deep.b; d[o + 19] = s.next ? foot - 0.4 + (top - foot + 0.8) * s.taken : -99;

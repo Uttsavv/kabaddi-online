@@ -302,6 +302,8 @@ const SAGS = 0.05;
 const HEAPS = [{ squats: 1.5, folds: 0.75, second: 1 }, { squats: 0.1, folds: 1.5, second: 1 }, { squats: 0.8, folds: 1.1, second: 0 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
 const WARDS_AT = 2.8, WARDS_BENT = 0.55;
+/** Seconds in which half of a full lunge is gone once a man straightens out of it. */
+const UNWINDS = 0.26, UNWINDING: ReadonlySet<Act> = new Set(['move', 'celebrate', 'dejected', 'watch']);
 /** Height of a knee that a man kneels on. */
 const KNEE = 0.07;
 /** Radians a knee may point away from the toes under it. */
@@ -369,6 +371,8 @@ export class Actor {
   private readonly offHips = new Float64Array(3);
   private readonly offHipsVel = new Float64Array(3);
   private halflife = 0.1;
+  /** The least half-life of the blend out of a lunge, by how far over he was. */
+  private unwinds = 0;
 
   private readonly locked = new Uint8Array(2);
   private readonly barred = new Uint8Array(2);
@@ -733,6 +737,7 @@ export class Actor {
   private enter(raid: RaidView, p: PlayerView, others: readonly Actor[], was: Act) {
     this.overlayGoal = 0;
     this.strikePart = -1;
+    this.unwinds = (was === 'tackle' || was === 'whiff') && UNWINDING.has(p.act) ? UNWINDS * smooth(this.body.pitch(this.theta), 0.35, 1) : 0;
     this.strikeFrozen = 0;
     const speed = Math.hypot(p.vx, p.vz);
     const target = p.target >= 0 && p.target < others.length ? p.target : -1;
@@ -1240,7 +1245,7 @@ export class Actor {
   }
 
   private inertialise(dt: number, jumped: boolean) {
-    const { now, want, nowHips, wantHips, offRot, offRotVel, offHips, offHipsVel, before, beforeHips } = this;
+    const { now, want, nowHips, wantHips, offRot, offRotVel, offHips, offHipsVel, before, beforeHips } = this, halflife = this.actTime < 2.5 * UNWINDS ? Math.max(this.halflife, this.unwinds) : this.halflife;
     if (jumped) {
       offRot.fill(0); offRotVel.fill(0); offHips.fill(0); offHipsVel.fill(0);
       before.set(want); beforeHips.set(wantHips); now.set(want); nowHips.set(wantHips);
@@ -1280,7 +1285,7 @@ export class Actor {
     for (let j = 0; j < JOINTS; j++) {
       const r = j * 3, o = j * 4;
       const arm = J.clavL + this.strikeSide * 4, trails = this.act === 'strike' && !this.strikeFoot && (j < arm || j > arm + 3) ? FOLLOWS : 1;
-      const hl = (j === 0 ? this.halflife * 1.2 : j <= 3 ? this.halflife * 1.1 : this.halflife) * trails;
+      const hl = halflife * (j === 0 ? 1.2 : j <= 3 ? 1.1 : 1) * trails;
       spring(offRot, offRotVel, r, hl, dt); spring(offRot, offRotVel, r + 1, hl, dt); spring(offRot, offRotVel, r + 2, hl, dt);
       qexp(q0, 0, offRot[r], offRot[r + 1], offRot[r + 2]);
       qmul(now, o, q0, 0, want, o);
@@ -1293,7 +1298,7 @@ export class Actor {
       const m = e === 0 ? -1 : 1, bend = wrap(2 * Math.atan2(now[a + 1], now[a + 3])) * m, fix = clamp(bend, 0.04, 2.6) - bend;
       if (fix !== 0) { qaxis(q0, 0, 0, 1, 0, fix * m); qmul(now, a, q0, 0, now, a); }
     }
-    for (let k = 0; k < 3; k++) { spring(offHips, offHipsVel, k, this.halflife * 1.2, dt); nowHips[k] = wantHips[k] + offHips[k]; }
+    for (let k = 0; k < 3; k++) { spring(offHips, offHipsVel, k, halflife * 1.2, dt); nowHips[k] = wantHips[k] + offHips[k]; }
   }
 
   private restsOn = 1;
