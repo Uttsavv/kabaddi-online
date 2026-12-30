@@ -1,7 +1,7 @@
 import type { Girth, GirthPart as Part } from '../contract.ts';
 import type { Body } from './body.ts';
 import { J } from './db.ts';
-import { clamp, qrot } from './math.ts';
+import { clamp, hypot, qrot } from './math.ts';
 
 type Name = keyof typeof J;
 const ALONG = 8, ROUND = 16;
@@ -26,8 +26,8 @@ export interface Flesh { readonly rest: (j: Name) => readonly [number, number, n
 /** How thick a man is all round each part of him, taken from the mesh he is drawn with. */
 export function measured(flesh: Flesh): Girth {
   const parts: Part[] = PARTS.map(({ by, from, to, lo, hi, of }) => {
-    const a = flesh.rest(from), b = flesh.rest(to), d = [0, 1, 2].map((k) => b[k] - a[k]), l = Math.hypot(...d), axis = Float64Array.from(d, (v) => v / l), own = new Set<number>(of.map((n) => J[n]));
-    const start = Float64Array.from(a, (v, k) => v + d[k] * lo), length = l * (hi - lo), up = axis[2], ahead = Float64Array.of(-axis[0] * up, -axis[1] * up, 1 - axis[2] * up), al = Math.hypot(...ahead);
+    const a = flesh.rest(from), b = flesh.rest(to), d = [0, 1, 2].map((k) => b[k] - a[k]), l = hypot(d[0], d[1], d[2]), axis = Float64Array.from(d, (v) => v / l), own = new Set<number>(of.map((n) => J[n]));
+    const start = Float64Array.from(a, (v, k) => v + d[k] * lo), length = l * (hi - lo), up = axis[2], ahead = Float64Array.of(-axis[0] * up, -axis[1] * up, 1 - axis[2] * up), al = hypot(ahead[0], ahead[1], ahead[2]);
     for (let k = 0; k < 3; k++) ahead[k] /= al;
     const side = Float64Array.of(axis[1] * ahead[2] - axis[2] * ahead[1], axis[2] * ahead[0] - axis[0] * ahead[2], axis[0] * ahead[1] - axis[1] * ahead[0]), found: [number, number, number][] = [];
     for (let f = 0; f < flesh.corners.length; f += 3) {
@@ -43,7 +43,7 @@ export function measured(flesh: Flesh): Girth {
     const radius = new Float64Array(ALONG * ROUND);
     for (const [t, x, z] of found) {
       const i = clamp(Math.round(t * (ALONG - 1)), 0, ALONG - 1), o = i * ROUND + bin(Math.round(turned(x - mx, z - mz)));
-      radius[o] = Math.max(radius[o], Math.hypot(x - mx, z - mz));
+      radius[o] = Math.max(radius[o], hypot(x - mx, z - mz));
     }
     for (let n = 0; n < ROUND; n++) for (let o = 0; o < radius.length; o++) if (!radius[o]) { const i = o - (o % ROUND); radius[o] = Math.max(radius[i + bin(o + 1)], radius[i + bin(o - 1)]); }
     return { by: J[by], start: start.map((v, k) => v - flesh.rest(by)[k]), axis, ahead, side, length, radius };
@@ -72,20 +72,20 @@ export function sunk(b: Body, girth: Girth, i: number, x: number, y: number, z: 
   qrot(w, 0, frame, f, part.axis[0], part.axis[1], part.axis[2]);
   const t = px * w[0] + py * w[1] + pz * w[2], over = Math.max(-t, t - part.length, 0);
   if (over > 0.1) return -1;
-  const cx = px - w[0] * t, cy = py - w[1] * t, cz = pz - w[2] * t, l = Math.hypot(cx, cy, cz);
+  const cx = px - w[0] * t, cy = py - w[1] * t, cz = pz - w[2] * t, l = hypot(cx, cy, cz);
   if (l > 0.35 || l < 1e-5) return -1;
   spare.x = cx / l; spare.y = cy / l; spare.z = cz / l;
   qrot(v, 0, frame, f, part.side[0], part.side[1], part.side[2]);
   const s = cx * v[0] + cy * v[1] + cz * v[2];
   qrot(v, 0, frame, f, part.ahead[0], part.ahead[1], part.ahead[2]);
-  return thick(part, t, turned(s, cx * v[0] + cy * v[1] + cz * v[2])) + r - Math.hypot(l, over * 2.5);
+  return thick(part, t, turned(s, cx * v[0] + cy * v[1] + cz * v[2])) + r - hypot(l, over * 2.5);
 }
 
 function within(frame: Float64Array, f: number, half: Float64Array, x: number, y: number, z: number, r: number): number {
   qrot(v, 0, frame, f, 1, 0, 0); qrot(w, 0, frame, f, 0, 1, 0); qrot(u, 0, frame, f, 0, 0, 1);
-  const a = half[0] + r, b = half[1] + r, c = half[2] + r, p = x * v[0] + y * v[1] + z * v[2], q = x * w[0] + y * w[1] + z * w[2], s = x * u[0] + y * u[1] + z * u[2], k = Math.hypot(p / a, q / b, s / c);
+  const a = half[0] + r, b = half[1] + r, c = half[2] + r, p = x * v[0] + y * v[1] + z * v[2], q = x * w[0] + y * w[1] + z * w[2], s = x * u[0] + y * u[1] + z * u[2], k = hypot(p / a, q / b, s / c);
   if (k >= 1 || k < 1e-3) return -1;
-  const g = p / (a * a), h = q / (b * b), i = s / (c * c), l = Math.hypot(g, h, i);
+  const g = p / (a * a), h = q / (b * b), i = s / (c * c), l = hypot(g, h, i);
   spare.x = (v[0] * g + w[0] * h + u[0] * i) / l; spare.y = (v[1] * g + w[1] * h + u[1] * i) / l; spare.z = (v[2] * g + w[2] * h + u[2] * i) / l;
   return ((1 - k) * k) / l;
 }

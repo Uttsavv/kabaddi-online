@@ -1,5 +1,6 @@
 import type { MotionDb } from './db.ts';
 import { J, JOINTS, MIRROR } from './db.ts';
+import { hypot } from './math.ts';
 import type { Nums } from './math.ts';
 
 /** Captured rotations closer together than this count as one. */
@@ -67,7 +68,7 @@ export class Range {
       const g = d < 0 ? -Math.exp(e) : Math.exp(e);
       ax += s[k] * g; ay += s[k + 1] * g; az += s[k + 2] * g; aw += s[k + 3] * g;
     }
-    const l = Math.hypot(ax, ay, az, aw), h = Math.acos(Math.min(1 - 1e-9, (ax * x + ay * y + az * z + aw * w) / l)), t = slack / far;
+    const l = hypot(ax, ay, az, aw), h = Math.acos(Math.min(1 - 1e-9, (ax * x + ay * y + az * z + aw * w) / l)), t = slack / far;
     const a = Math.sin((1 - t) * h) / (Math.sin(h) * l), b = Math.sin(t * h) / Math.sin(h);
     q[i] = ax * a + x * b; q[i + 1] = ay * a + y * b; q[i + 2] = az * a + z * b; q[i + 3] = aw * a + w * b;
     return true;

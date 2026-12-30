@@ -1,6 +1,6 @@
 import { JOINTS } from './db.ts';
 import type { Clip, MotionDb } from './db.ts';
-import { clamp, damp, qmix, TAU } from './math.ts';
+import { clamp, damp, hypot, qmix, TAU } from './math.ts';
 
 type Way = 'fwd' | 'left' | 'back' | 'right';
 interface Loop { clip: Clip; mirror: 0 | 1; way: Way; pace: number; seconds: number; dirX: number; dirZ: number }
@@ -62,16 +62,16 @@ export class Gait {
   }
 
   private pace(vx: number, vz: number): void {
-    const speed = Math.hypot(vx, vz);
+    const speed = hypot(vx, vz);
     let mx = 0, mz = 0, own = 0, beat = 0;
     this.loops.forEach((l, i) => { const w = this.weights[i]; mx += w * l.dirX * l.pace; mz += w * l.dirZ * l.pace; own += w * l.pace; beat += w / l.seconds; });
     const rate = clamp(Math.pow(speed / Math.max(own, 0.1), 0.5), 0.7, 1.25);
     this.cadence = beat * rate;
-    this.stretch = clamp(speed / Math.max(0.1, Math.hypot(mx, mz) * rate), 0.3, 1.9);
+    this.stretch = clamp(speed / Math.max(0.1, hypot(mx, mz) * rate), 0.3, 1.9);
   }
 
   private mix(vx: number, vz: number): void {
-    const { goal, loops } = this, speed = Math.hypot(vx, vz), turn = ((Math.atan2(vx, vz) + TAU) % TAU) / (TAU / 4), from = Math.floor(turn) % 4, u = turn - Math.floor(turn);
+    const { goal, loops } = this, speed = hypot(vx, vz), turn = ((Math.atan2(vx, vz) + TAU) % TAU) / (TAU / 4), from = Math.floor(turn) % 4, u = turn - Math.floor(turn);
     goal.fill(0);
     for (const [way, share] of [[WAYS[from], 1 - u], [WAYS[(from + 1) % 4], u]] as const) {
       const first = loops.findIndex((l) => l.way === way);

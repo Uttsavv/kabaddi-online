@@ -2,7 +2,7 @@ import type { Temper } from '../contract.ts';
 import type { Body } from './body.ts';
 import { J, JOINTS } from './db.ts';
 import { onSkin, SKULL, spare, sunk, THIGH_PARTS, TRUNK } from './girth.ts';
-import { clamp, damp, lerp, qaxis, qcopy, qexp, qlog, qmul, qnorm, qrot, qset } from './math.ts';
+import { clamp, damp, hypot, lerp, qaxis, qcopy, qexp, qlog, qmul, qnorm, qrot, qset } from './math.ts';
 
 type Triple = readonly [number, number, number];
 type Hold = 'hang' | 'hip' | 'fold' | 'under' | 'crown' | 'thigh';
@@ -130,7 +130,7 @@ export class Rest {
       g = GRIPS[hold]; frame = J[g.from];
       v.set([m * g.at[0] * k, g.at[1] * k, g.at[2] * k]);
     } else {
-      const { on, along, round, off, fingers } = g = TOUCHES[hold], part = on === 'thigh' ? THIGH_PARTS[e] : on === 'waist' ? 0 : SKULL, l = Math.hypot(...fingers) / (FLAT * k);
+      const { on, along, round, off, fingers } = g = TOUCHES[hold], part = on === 'thigh' ? THIGH_PARTS[e] : on === 'waist' ? 0 : SKULL, l = hypot(fingers[0], fingers[1], fingers[2]) / (FLAT * k);
       if (!b.girth) return;
       frame = b.girth.parts[part].by;
       onSkin(b.girth, part, along, m * round, off * k, v);
@@ -157,10 +157,10 @@ export class Rest {
 
 /** The turn that takes a hand from the T pose, fingers out and palm down, to these fingers and this palm; both are given for a left hand. */
 function basis(out: Float64Array, m: number, fingers: Triple, palm: Triple): void {
-  const fl = Math.hypot(...fingers), fx = (m * fingers[0]) / fl, fy = fingers[1] / fl, fz = fingers[2] / fl;
+  const fl = hypot(fingers[0], fingers[1], fingers[2]), fx = (m * fingers[0]) / fl, fy = fingers[1] / fl, fz = fingers[2] / fl;
   const d = m * palm[0] * fx + palm[1] * fy + palm[2] * fz;
   let nx = m * palm[0] - fx * d, ny = palm[1] - fy * d, nz = palm[2] - fz * d;
-  const nl = Math.hypot(nx, ny, nz);
+  const nl = hypot(nx, ny, nz);
   nx /= nl; ny /= nl; nz /= nl;
   const xx = m * fx, xy = m * fy, xz = m * fz, yx = -nx, yy = -ny, yz = -nz, zx = xy * yz - xz * yy, zy = xz * yx - xx * yz, zz = xx * yy - xy * yx;
   const trace = xx + yy + zz, w = Math.sqrt(Math.max(0, 1 + trace)) / 2, sign = (s: number): number => (s < 0 ? -1 : 1);
@@ -168,6 +168,6 @@ function basis(out: Float64Array, m: number, fingers: Triple, palm: Triple): voi
   out[0] = (Math.sqrt(Math.max(0, 1 + xx - yy - zz)) / 2) * sign(yz - zy);
   out[1] = (Math.sqrt(Math.max(0, 1 - xx + yy - zz)) / 2) * sign(zx - xz);
   out[2] = (Math.sqrt(Math.max(0, 1 - xx - yy + zz)) / 2) * sign(xy - yx);
-  const l = clamp(Math.hypot(out[0], out[1], out[2], out[3]), 1e-6, 9);
+  const l = clamp(hypot(out[0], out[1], out[2], out[3]), 1e-6, 9);
   for (let i = 0; i < 4; i++) out[i] /= l;
 }

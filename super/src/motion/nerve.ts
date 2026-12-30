@@ -1,7 +1,7 @@
 import type { PlayerView, RaidView } from '../contract.ts';
 import type { Body } from './body.ts';
 import { J, JOINTS } from './db.ts';
-import { clamp, damp, lerp, qaxis, qlog, qexp, qbetween, qrot, smooth } from './math.ts';
+import { clamp, damp, hypot, lerp, qaxis, qlog, qexp, qbetween, qrot, smooth } from './math.ts';
 import type { Random } from './math.ts';
 
 const q = new Float64Array(4);
@@ -59,7 +59,7 @@ export class Nerve {
 
   update(raid: RaidView, p: PlayerView, watching: Nerve | undefined, dt: number, speed: number) {
     let near = 99;
-    for (const o of raid.players) if (o.side !== p.side && o.onMat && (p.raider || o.raider) && !GONE.has(o.act)) near = Math.min(near, Math.hypot(o.x - p.x, o.z - p.z));
+    for (const o of raid.players) if (o.side !== p.side && o.onMat && (p.raider || o.raider) && !GONE.has(o.act)) near = Math.min(near, hypot(o.x - p.x, o.z - p.z));
     const live = raid.phase === 'raid' && p.onMat;
     const goal = !live ? 0 : p.raider ? Math.max(1 - smooth(near, 3.4, 5.6), raid.danger) : near < 90 ? Math.max(0.55, 1 - smooth(near, 3.2, 5.5)) : 0;
     this.tension += (goal - this.tension) * damp(0.14, dt);
@@ -168,7 +168,7 @@ export class Nerve {
       b.swing(J.spine2, J.thighL, q);
     }
     for (let k = 0; k < 2; k++) { const y = 1.386 / RECOVERS, j = this.rockVel[k] + this.rock[k] * y, e = Math.exp(-y * dt); this.rock[k] = e * (this.rock[k] + j * dt); this.rockVel[k] = e * (this.rockVel[k] - j * y * dt); }
-    const far = Math.hypot(this.rock[0], this.rock[1]);
+    const far = hypot(this.rock[0], this.rock[1]);
     if (far > 0.003) b.shift(0, JOINTS, this.rock[0], -1.2 * far, this.rock[1]);
     const { jolt } = this;
     if (Math.abs(jolt[0]) + Math.abs(jolt[1]) + Math.abs(jolt[2]) > 0.004) { qexp(q, 0, jolt[0], jolt[1], jolt[2]); b.swing(J.spine1, J.thighL, q); }

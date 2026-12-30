@@ -1,4 +1,4 @@
-import { clamp, lerp, smooth } from './math.ts';
+import { clamp, hypot, lerp, smooth } from './math.ts';
 
 /** What one foot is asked for in a frame. */
 export interface Ask {
@@ -74,7 +74,7 @@ export class Steps {
   /** `land` gives the spot foot `e` will be wanted on after so many seconds. */
   update(asks: readonly [Ask, Ask], hips: Going, speed: number, slows: number, dt: number, land: (e: number, seconds: number, out: { x: number; z: number }) => void): void {
     this.braking(hips, speed, slows);
-    const far = asks.map((a, e) => Math.hypot(a.x - this.at[e * 3], a.z - this.at[e * 3 + 2])), most = (SLACK + GIVES * speed) * (1 + 3 * this.calm);
+    const far = asks.map((a, e) => hypot(a.x - this.at[e * 3], a.z - this.at[e * 3 + 2])), most = (SLACK + GIVES * speed) * (1 + 3 * this.calm);
     for (const e of far[0] > far[1] ? [0, 1] : [1, 0]) {
       const a = asks[e], other = 1 - e;
       if (this.done[e] < 1) continue;
@@ -87,7 +87,7 @@ export class Steps {
       this.span[e] = a.air ? clamp(a.down, usual * 0.8, 0.42) : usual;
       this.done[e] = 0; this.rest[e] = this.at[e * 3 + 1];
       land(e, this.span[e], spot);
-      this.clear[e] = clamp(0.025 + 0.13 * Math.hypot(spot.x - this.at[e * 3], spot.z - this.at[e * 3 + 2]), 0.03, 0.12);
+      this.clear[e] = clamp(0.025 + 0.13 * hypot(spot.x - this.at[e * 3], spot.z - this.at[e * 3 + 2]), 0.03, 0.12);
     }
     for (let e = 0; e < 2; e++) {
       const o = e * 3;
@@ -98,7 +98,7 @@ export class Steps {
       const from = this.done[e], to = Math.min(1, from + dt / this.span[e]);
       land(e, (1 - to) * this.span[e], spot);
       const dx = spot.x - this.at[o], dz = spot.z - this.at[o + 2], most = (SWINGS + speed * 3.2) * dt;
-      const k = from >= ON ? 0 : Math.min(to >= ON ? 1 : 1 - (1 - smooth(to, OFF, ON)) / Math.max(1e-6, 1 - smooth(from, OFF, ON)), most / (Math.hypot(dx, dz) || 1));
+      const k = from >= ON ? 0 : Math.min(to >= ON ? 1 : 1 - (1 - smooth(to, OFF, ON)) / Math.max(1e-6, 1 - smooth(from, OFF, ON)), most / (hypot(dx, dz) || 1));
       this.at[o] += dx * k; this.at[o + 2] += dz * k;
       const back = (hips.x - this.at[o]) * hips.ux + (hips.z - this.at[o + 2]) * hips.uz, late = Math.min(back - lerp(TRAILS, LEADS, smooth(to, OFF, KNEED)), Math.max(0, (spot.x - this.at[o]) * hips.ux + (spot.z - this.at[o + 2]) * hips.uz)) * smooth(speed, 1, 3);
       if (late > 0 && to < ON) { const pull = Math.min(late, most); this.at[o] += hips.ux * pull; this.at[o + 2] += hips.uz * pull; }
