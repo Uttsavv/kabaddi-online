@@ -1863,7 +1863,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (i === this.index || !o.onMat || (thrown ? !o.raider && !LYING.has(o.act) : o.act === 'blown') || hypot(others[i].x - this.x, others[i].z - this.z) > (LYING.has(o.act) || o.act === 'hold' ? 2 : 1.4)) continue;
       const x = out2[0], z = out2[1];
       const deep = this.flesh.press(others[i].flesh, out2, 0.03);
-      if (deep <= 0 || LYING.has(p.act) || LYING.has(o.act)) continue;
+      if (deep <= 0 || (LYING.has(p.act) || LYING.has(o.act)) && !(p.act === 'rise' && p.side === o.side)) continue;
       const mates = p.side === o.side, ax = mates ? p.x - o.x : this.x - others[i].x, az = mates ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
       if (mates) { out2[0] = x + (ax / l) * deep; out2[1] = z + (az / l) * deep; continue; }
       const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
