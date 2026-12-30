@@ -323,7 +323,7 @@ const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 
 /** Metres a man in his stride comes down at most to reach the mat. */
 const SAGS = 0.05;
 /** Each way to press on a pile: how much he squats, how much he folds, and how far his far hand is on it. */
-const HEAPS = [{ squats: 1.5, folds: 0.75, second: 1 }, { squats: 0.1, folds: 1.5, second: 1 }, { squats: 0.8, folds: 1.1, second: 0 }] as const;
+const HEAPS = [{ squats: 1.5, folds: 0.7, second: 1 }, { squats: 0.1, folds: 1.4, second: 1 }, { squats: 0.8, folds: 0.9, second: 1 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
 const WARDS_AT = 2.8, WARDS_BENT = 0.45;
 /** Seconds in which half of a full lunge is gone once a man straightens out of it. */
