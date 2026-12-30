@@ -272,6 +272,8 @@ const JABS = 0.42;
 /** Share of long dodges that he turns through; the rest push off a planted foot. */
 const SPINS = 0.33;
 const NOSES = 0.26, HEELS = 0.55;
+/** Seconds a man who missed lies flat after he lands, how long each leg takes to drop, and how long he takes to draw them up again. */
+const SPLATS = 0.2, SLAPS = [0.075, 0.12], GATHERS = 0.24;
 /** Height under which his feet have found the mat. */
 const ALIGHTS = 0.035;
 /** Seconds a feint keeps the reaching arm out before it is snatched back. */
@@ -1107,7 +1109,11 @@ export class Actor {
       case 'whiff': case 'stagger': case 'burst':
         this.settle(dt);
         if (p.act === 'whiff' && c.style !== 'flat') { this.until(t, dt, c.n - 1, Math.min(p.actSpan, (c.n - 1) / FPS), 2.2); this.turnHome(t, p.actSpan, dt); return; }
-        if (p.act === 'whiff' && c.style === 'flat' && (t < SKIDS || this.time < c.hit)) { this.time = Math.min(c.hit + 6, this.time + dt * FPS * (this.time < c.hit ? this.falling : 1)); return; }
+        if (p.act === 'whiff' && c.style === 'flat') {
+          if (this.time < c.hit) { this.time = Math.min(c.hit + 0.5, this.time + dt * FPS * this.falling); this.splat = 0; return; }
+          this.splat += dt;
+          if (this.splat < SPLATS || t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS * 0.15); return; }
+        }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
@@ -1544,6 +1550,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.human(J.clavL, J.thighL);
     if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
+    this.legsSlap(dt);
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) this.thighsLie();
@@ -1836,6 +1843,23 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qaxis(q0, 0, lx, 0, lz, NOSES * this.nosing); b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) { const c = J.calfL + e * 4; qaxis(q0, 0, lx, 0, lz, (e === late ? 0.45 : 1) * HEELS * this.nosing); b.swing(c, c + 3, q0); }
   }
+  private legsSlap(dt: number) {
+    const b = this.body, flat = this.act === 'whiff' && this.clip.style === 'flat' && !this.toppling, late = this.seed > 0.5 ? 1 : 0;
+    for (const e of [0, 1] as const) {
+      const lag = SLAPS[e === late ? 1 : 0]!, to = flat ? smooth(this.splat, 0, lag) * (1 - smooth(this.splat, SPLATS, SPLATS + GATHERS)) : 0;
+      this.slapped[e] += clamp(to - this.slapped[e], -dt / 0.12, 1);
+      if (this.slapped[e] < 0.01) continue;
+      const t = J.thighL + e * 4, h = t * 3, k = h + 3, f = h + 6, w = this.slapped[e];
+      const x = b.p[k] - b.p[h], y = b.p[k + 1] - b.p[h + 1], z = b.p[k + 2] - b.p[h + 2], sink = Math.max(0, b.p[k + 1] - 0.085 * b.scale) * w;
+      if (sink > 0.004) { qbetween(q0, 0, x, y, z, x, y - sink, z); b.swing(t, t + 4, q0); }
+      const sx = b.p[f] - b.p[k], sy = b.p[f + 1] - b.p[k + 1], sz = b.p[f + 2] - b.p[k + 2], m = Math.hypot(sx, sy, sz) / Math.hypot(x, y, z);
+      qbetween(q0, 0, sx, sy, sz, lerp(sx, (b.p[k] - b.p[h]) * m, w), lerp(sy, (b.p[k + 1] - b.p[h + 1]) * m, w), lerp(sz, (b.p[k + 2] - b.p[h + 2]) * m, w));
+      b.swing(t + 1, t + 4, q0);
+    }
+  }
+  private splat = 0;
+  private slapped: [number, number] = [0, 0];
+
   /** How far a man who missed has tipped over chest first, with his heels coming up behind him. */
   private nosing = 0;
 
