@@ -265,6 +265,7 @@ const OUTCOME: ReadonlySet<Act> = new Set(['celebrate', 'dejected', 'watch', 're
 const SWAPS = 1.05, ACROSS = 0.2, OPENS = 0.9;
 /** Metres within which a man touched in passing is touched with a hand. */
 const BRUSHES = 1.2;
+const BRUSHING: ReadonlySet<Act> = new Set(['dodge', 'move', 'leap', 'burst']);
 /** Seconds a hand stays on the man it touches. */
 const LINGERS = 0.11, PAYS_OUT = 0.08;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.27, ABSORBS = 0.36, PROBES = 0.35;
@@ -2740,14 +2741,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private reach(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const b = this.body, strikes = p.act === 'strike' && this.strikePart >= 0, { real } = this;
     this.brushing = strikes ? 0 : Math.max(0, this.brushing - dt);
-    if (p.raider && !strikes && this.brushing <= 0 && p.act === 'dodge') this.brush(raid, p);
+    if ((!strikes || p.actTime < dt) && this.brushing <= 0 && this.strikeFrozen > 0 && raid.players[this.strikeOn]?.touched) this.wereTouched.add(this.strikeOn);
+    if (p.raider && !strikes && this.brushing <= 0 && BRUSHING.has(p.act)) this.brush(raid, p);
     const on = strikes || this.brushing > 0;
+    b.pose.limb = on ? this.limb : undefined;
     let goal = 0, quick = this.strikeFoot ? 0.022 : 0.012;
     if (!on) for (let i = 0; i < raid.players.length; i++) { if (raid.players[i].touched) this.wereTouched.add(i); else this.wereTouched.delete(i); }
     else {
       for (let i = 0; i < raid.players.length && i < others.length; i++) {
         const o = raid.players[i];
         if (i === this.strikeOn || o.side === p.side || !o.touched || this.wereTouched.has(i) || hypot(o.x - p.x, o.z - p.z) > 1.45) continue;
+        if (this.strikeOn >= 0 && raid.players[this.strikeOn]?.touched) this.wereTouched.add(this.strikeOn);
         this.strikeOn = i; this.strikeFrozen = 0; this.strikeJoint = -1;
       }
     }
@@ -2755,7 +2759,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (on && !this.strikeFoot && at >= 0 && at < others.length && (this.strikeWeight < 0.3 || this.strikeFrozen <= 0 && raid.players[at].touched)) {
       qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
       const o = others[at].body.p, n = J.neck * 3, c = J.chest * 3;
-      if ((this.strikeSide === 0 ? 1 : -1) * wrap(Math.atan2(v0[0], v0[2]) - Math.atan2(o[c] - b.p[n], o[c + 2] - b.p[n + 2])) > SWAPS) this.strikeSide = 1 - this.strikeSide;
+      if ((this.strikeSide === 0 ? 1 : -1) * wrap(Math.atan2(v0[0], v0[2]) - Math.atan2(o[c] - b.p[n], o[c + 2] - b.p[n + 2])) > SWAPS) { this.strikeSide = 1 - this.strikeSide; b.pose.limb = this.limb; }
     }
     if (on && at >= 0 && at < others.length) {
       const victim = raid.players[at], o = others[at].body, a = this.strikeFoot ? J.thighL + this.strikeSide * 4 : J.upperArmL + this.strikeSide * 4;

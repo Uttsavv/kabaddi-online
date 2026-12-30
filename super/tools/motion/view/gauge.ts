@@ -115,6 +115,7 @@ export class Gauge {
 
   /** Call on the frame of a blow and on the next: the hit stop holds the picture on the second. Returns the slot to pass then. */
   tag(actor: number, target: number, limb: Limb, poses: readonly Pose[], slot = this.touch.length) {
+    limb = poses[actor].limb ?? limb;
     this.touch[slot] = Math.min(this.touch[slot] ?? Infinity, gap(poses[actor], limb.startsWith('foot') ? (limb.replace('foot', 'toe') as Bone) : limb, poses[target]));
     return slot;
   }

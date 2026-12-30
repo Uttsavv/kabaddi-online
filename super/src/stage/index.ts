@@ -21,6 +21,10 @@ export { TEAM, PHANTOM } from './shared';
 const HUSHES = 0.6;
 /** Metres from a man in mid dive at which the raider is not drawn through him: it would look as if they ran into one body. */
 const DIVED = 2.4;
+/** Enough of the raider through the men on top of him for an ink card to colour his whole shape. */
+const MARKED = 0.02;
+/** How far everybody else is dimmed while the raider is held, so that the eye finds him. */
+const SHADED = 0.5;
 /** Seconds the boards stay wordless after the last defender in reach. */
 const WORDLESS = 1.5;
 const MASKED = [['hips', 'chest'], ['chest', 'head'], ['upperArmL', 'foreArmL'], ['upperArmR', 'foreArmR'], ['foreArmL', 'handL'], ['foreArmR', 'handR'], ['thighL', 'calfL'], ['thighR', 'calfR'], ['calfL', 'footL'], ['calfR', 'footR']] as const;
@@ -376,7 +380,7 @@ export class Stage {
     p.ghosts.update(this.camera.position, raid.players);
     const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && (q.act === 'tackle' || q.act === 'whiff') && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
     this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
-    p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
+    p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), p.effects.ink ? Math.max(MARKED, this.shown) : this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
     p.floor.flush();
     this.tell(raid, events, dt);
@@ -400,7 +404,7 @@ export class Stage {
     for (let i = 0; i < this.athletes.length && i < raid.players.length; i++) {
       const q = raid.players[i]!, t = this.athletes[i]!.tell.value;
       const apart = raid.still && this.hit >= 0 && !q.raider && i !== this.hit ? 0.75 : 0;
-      t.x = damp(t.x, live && q.touched ? (caught ? 0.2 : 0.5) : 0, live ? 8 : 4, dt);
+      t.x = damp(t.x, live && caught && !q.raider ? SHADED : live && q.touched ? 0.5 : 0, live ? 8 : 4, dt);
       t.y = damp(t.y, raid.still && i === this.hit ? 0.8 : 0, 5, dt);
       t.z = damp(t.z, apart, apart > t.z ? 22 : 4, dt);
       const comes = live && !caught && raid.warning?.by === i && raid.warning.eta < CLOSING[1] ? 1 : 0;

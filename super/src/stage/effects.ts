@@ -137,7 +137,7 @@ const FEET = ['footL', 'footR'] as const;
 /** A touch by hand shows at this height or above, wherever the arm still is as it lands. */
 const CHESTS = 1.1;
 /** A hand further than this from the touch is not the one that made it. */
-const REACH = 1.2;
+const REACH = 0.5;
 const TIP: Readonly<Record<Limb, number>> = { handL: JOINT.fingers1L, handR: JOINT.fingers1R, footL: JOINT.toeL, footR: JOINT.toeR };
 
 export class Effects {
@@ -462,11 +462,12 @@ export class Effects {
         break;
       case 'tag': {
         this.tracks[at & 15]!.swings = false;
-        const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, foot = e.limb.startsWith('foot');
-        const j = TIP[e.limb], reached = world && Math.hypot(world[j]! - e.x, world[j + 2]! - e.z) < REACH && (foot || world[j + 1]! > CHESTS - 0.25);
-        const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : Math.max(e.y, CHESTS), z = reached ? world[j + 2]! : e.z;
+        const k = 0.45 + 0.55 * e.power, { dirX: dx, dirZ: dz } = e, limb = poses[at]?.limb ?? e.limb, foot = limb.startsWith('foot');
+        const j = TIP[limb], him = poses[P.findIndex((q) => q.id === e.target)]?.world;
+        const near = world && this.struck(him, world[j]!, world[j + 1]!, world[j + 2]!), reached = !!near && Math.hypot(near[0] - world[j]!, near[1] - world[j + 1]!, near[2] - world[j + 2]!) < REACH;
+        const on = reached ? near : this.struck(him, e.x, foot ? 0.35 : Math.max(e.y, CHESTS), e.z);
+        const x = reached ? world[j]! : on[0], y = reached ? world[j + 1]! : on[1], z = reached ? world[j + 2]! : on[2];
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
-        const on = this.struck(poses[P.findIndex((q) => q.id === e.target)]?.world, x, y, z);
         this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.3 + 0.09 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz);
         const way = Math.atan2(dz, dx), burst = (0.85 + 0.27 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
@@ -665,7 +666,7 @@ export class Effects {
     for (let i = 0; i < 10; i++) { const off = this.r(-1, 1), tall = 1 - Math.abs(off) * 0.7; this.p.emit(K.jump, hot, x + this.r(-0.04, 0.04), 0.03, z + off * 1.6, 0.03 + 0.025 * tall, this.r(0.3, 0.7), this.r(-1.2, 1.2), this.r(1.5, 6.5) * tall, off * 2.2, 0, 0, bright * 1.3); }
   }
 
-  private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView): void {
+  private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView, limb: Limb): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
@@ -688,8 +689,8 @@ export class Effects {
     if (!drawn && (p.act !== 'strike' || p.actTime < p.actHit)) t.swings = p.act === 'strike';
     else if (drawn || t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, i, w, c); }
     if (p.act === 'strike' && !raid.still) {
-      t.struckTill = now + 0.35; t.struck = p.limb;
-      if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, p.limb, w, c, 0.12 + 0.06 * p.charge, now, 0.25, 2.2, 0.13);
+      t.struckTill = now + 0.35; t.struck = limb;
+      if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, limb, w, c, 0.12 + 0.06 * p.charge, now, 0.25, 2.2, 0.13);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
@@ -888,7 +889,7 @@ export class Effects {
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, w = poses[i]?.world;
       if (!w || p.act === 'bench') continue;
-      this.body(p, i, w, raid);
+      this.body(p, i, w, raid, poses[i]?.limb ?? p.limb);
       if (p.raider && raid.zone > 0 && raid.opening === 0) this.eyes(p, poses[i]!, s.worldTime.value, raid.flow);
       if (p.raider && this.wasOpening && raid.opening === 0 && raid.zone > 0) this.slam(p);
       const e = (raid.phase === 'raid' ? 1 : 0) * (p.awake ? 0.45 : 0);

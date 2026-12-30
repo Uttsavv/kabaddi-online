@@ -173,6 +173,8 @@ export interface Pose {
   hips: Float32Array;
   /** World joint positions, BONE_COUNT * 3. */
   world: Float32Array;
+  /** The limb he touches with, where the body has chosen for itself. */
+  limb?: Limb | undefined;
 }
 
 export type Quality = 'low' | 'medium' | 'high';
