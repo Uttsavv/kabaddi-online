@@ -98,6 +98,8 @@ const BESIDE = 0.24;
 /** How hard a man held by the trunk throws himself forward, against one held by the leg. */
 const SURGES = 0.8;
 const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
+/** Radians a standing held man twists his shoulders, and leans away from whoever has the best hold of him. */
+const WRENCHES = [0.6, 0.2] as const;
 /** The share of a knee drive left to a man with two or more on him. */
 const UNDER = 0.85;
 /** How much fight is left in a pile once the whistle has gone. */
@@ -2298,6 +2300,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const home = raid.raidingSide === 0 ? 1 : -1;
     const bowed = b.pitch(this.theta), strain = clamp(BENT + 0.3 * this.legged - bowed, 0, STRAINS + 0.3 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
     if (strain > 0.01) { qaxis(q0, 0, lx, 0, lz, strain); b.swing(J.spine1, J.thighL, q0); }
+    const wrench = this.wrestleWeight * (1 - smooth(this.low, 0.2, 0.6)) * (1 + 0.5 * this.surge), beat = Math.sin(this.fight * TUGS * 0.6 + this.seed * 6);
+    if (wrench > 0.01) {
+      qaxis(q0, 0, 0, 1, 0, WRENCHES[0] * wrench * beat); b.swing(J.spine1, J.thighL, q0);
+      qaxis(q0, 0, fx, 0, fz, WRENCHES[1] * wrench * (beat + (this.pushSide === 0 ? 0.6 : -0.6))); b.swing(J.spine1, J.thighL, q0);
+    }
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, push = this.pushWeight;
       push[e] += ((grabber < 0 || low ? 0 : e === this.pushSide ? 1 : 0.6) - push[e]) * damp(0.09, dt);
