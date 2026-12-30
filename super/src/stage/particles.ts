@@ -105,6 +105,7 @@ export class Particles {
           if (aLook.z < 0.0) away = max(away, min(1.0, ${CLOSEST.toFixed(1)} / max(0.1, -mv.z)));
           mv.xyz *= away;
           vAt = position.xy;
+          if (aMode.y == ${FADE.puff.toFixed(1)} && dot(vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x), aVel.xyz) > 0.0) vAt.x = -vAt.x;
           vUv = (vec2(mod(aForm.x, 4.0), 3.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.494) / 4.0;
           vColor = vec4(aColor.rgb * aColor.a, aMode.w);
           vAge = vec4(k, aMode.y, aLook.x, aLook.y * (rests && aMode.z < 1.5 ? 0.6 : 1.0));
@@ -114,7 +115,7 @@ export class Particles {
       fragmentShader: /* glsl */ `
         uniform sampler2D tFx;
         varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed;
-        float jag(float i) { return fract(sin(i * 12.9898 + vSeed * 78.233) * 43758.5453); }
+        float jag(float i) { return fract(sin(i * 12.9898 + floor(vSeed * 997.0 + 0.5) * 0.0785) * 43758.5453); }
         void main() {
           vec3 t = texture2D(tFx, vUv).rgb;
           float k = vAge.x, a = t.r;
@@ -129,14 +130,15 @@ export class Particles {
               a = max(a, on); if (i < 0.5) t.b = on * smoothstep(-0.35, -0.7, off / max(wide, 0.001)) * (1.0 - k);
             }
           } else if (vAge.y > 5.5) {
-            vec2 q = vec2(vAt.x * 2.1, vAt.y + 0.8); float lit = 0.0, rough = texture2D(tFx, vUv).g, soft = fwidth(q.y) + 0.24 + 0.2 * k; a = 0.0;
-            for (float i = -2.0; i < 2.5; i++) {
-              float r = (0.62 - 0.13 * abs(i) + 0.22 * jag(i + 9.0)) * (1.0 - k * k * (0.5 + 0.5 * jag(i + 21.0)));
-              vec2 v = q - vec2(i * 0.62 + 0.2 * (jag(i + 3.0) - 0.5), r * 0.75 + 0.25 * k * jag(i + 15.0));
-              float on = smoothstep(soft, -soft, length(v) - r + 0.45 * (0.5 - rough));
-              lit = mix(lit, smoothstep(-0.5, 0.9, dot(v, vec2(-0.35, 0.94)) / max(r, 0.05)), on); a = max(a, on);
+            float u = vAt.x * 0.5 + 0.5, y = vAt.y + 0.8, soft = fwidth(vAt.y) + 0.03, top = 0.0, at = 0.0;
+            for (float i = 0.0; i < 5.0; i++) {
+              float r = (0.19 - 0.032 * i) * (0.75 + 0.5 * jag(i + 2.0)), c = u - at - r;
+              if (abs(c) < r) top = max(top, 3.6 * sqrt(r * r - c * c) + 0.9 * r);
+              at += r * 1.35;
             }
-            a *= smoothstep(0.0, 0.4, q.y) * (1.0 - k) * smoothstep(k * 0.7 + 0.18, k * 0.7 + 0.42, rough * (0.7 + 0.6 * jag(floor(q.x * 5.0 + rough * 3.0)))); t.b = 0.02 + 0.36 * lit * (0.6 + 0.6 * rough);
+            float tail = smoothstep(1.0 - 1.25 * k * k, 0.86 - 1.25 * k * k, u + 0.1 * sin(y * 7.0 + vSeed * 30.0));
+            a = smoothstep(soft, -soft, y - top * (1.0 - 0.5 * k * k)) * smoothstep(0.0, 0.3, y) * tail * (1.0 - k * k);
+            t.b = 0.1 + 0.4 * smoothstep(0.45, 0.6, y / max(top, 0.05) + 0.2 * (0.5 - u));
           } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, u = clamp((along - k * k) / (1.0 - k * k), 0.0, 1.0), wide = 0.95 * min(1.0, u * 3.0) * pow(1.0 - along, 0.85) * (1.0 - k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;

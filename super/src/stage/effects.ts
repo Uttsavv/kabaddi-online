@@ -43,8 +43,6 @@ const K = {
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   slash: look({ bright: 2.6, add: 0.5, heat: 1, fade: FADE.slash, real: 1, behind: 0.7, drag: 9 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
-  dustA: look({ cell: CELL.dustA, fade: FADE.soft, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
-  dustB: look({ cell: CELL.dustB, fade: FADE.soft, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 4, gravity: 7, stretch: 3.4, bright: 4, heat: 0.7, fade: FADE.soft, real: 1 }),
   dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 9, stretch: 5, bright: 2.4, heat: 0.7, fade: FADE.soft, real: 1, behind: 0.5 }),
   wake: look({ cell: CELL.needle, face: FACE.velocity, drag: 3, stretch: 16, bright: 3, heat: 0.6, fade: FADE.soft, behind: 0.3 }),
@@ -59,7 +57,7 @@ const K = {
   rise: look({ cell: CELL.needle, face: FACE.velocity, drag: 0.7, stretch: 3.8, bright: 4, heat: 0.7, real: 1 }),
   ripple: look({ cell: CELL.ripple, face: FACE.ground, drag: 1.6, stretch: 4.2, grow: 1.5, heat: 0.7 }),
   jump: look({ cell: CELL.needle, face: FACE.velocity, drag: 1.5, stretch: 4, heat: 0.6 }),
-  gash: look({ cell: CELL.skid, face: FACE.ground, bright: 1.6, stretch: 3.6, drag: 5, fade: FADE.soft }),
+  gash: look({ cell: CELL.skid, face: FACE.ground, real: 1, bright: 1.6, stretch: 3.6, drag: 5, fade: FADE.soft }),
   skid: look({ cell: CELL.skid, face: FACE.ground, add: 0, opacity: 0.55, stretch: 1.9, fade: FADE.soft }),
 } as const;
 
@@ -111,6 +109,8 @@ const SHOVED = 0.02;
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.2;
+/** The share of the dust asked for that is drawn, each puff being a whole cloud. */
+const DRAWS = 0.4;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
 const AGAIN = 0.7;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
@@ -214,10 +214,10 @@ export class Effects {
   private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.17): void {
     const from = n > 6 ? 0.38 : 0.12, thin = 1 / (1 + this.haze / CLOUDY);
     this.haze += n;
-    for (let i = 0; i < n; i++) {
-      const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a);
-      const o = this.p.emit(this.r() < 0.5 ? K.dustA : K.dustB, DUST, x + c * from, 0.06, z + s * from, size * this.r(0.5, 0.9), this.r(0.28, 0.5), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(0, 6.28), this.r(-0.8, 0.8));
-      this.p.data[o + SLOT.opacity] = opacity * thin;
+    for (let i = 0; i < Math.ceil(n * DRAWS); i++) {
+      const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.3, 0.55);
+      const o = this.p.emit(K.puff, DUST, x + c * from, wide * 0.8, z + s * from, wide, this.r(0.24, 0.4), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(-0.1, 0.1));
+      this.p.data[o + SLOT.opacity] = Math.min(0.6, 2.4 * opacity) * thin;
     }
   }
 
@@ -226,7 +226,7 @@ export class Effects {
     const from = this.r(0, 6.283);
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
-      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(2.4, 0.9 + 0.35 * v), s * v * 0.6 + dz * 1.8);
+      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(2.4, 0.9 + 0.35 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }
@@ -506,7 +506,7 @@ export class Effects {
         this.excite = Math.min(1.1, this.excite + 0.3);
         break;
       case 'dodge':
-        if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.24, actor.raider ? 0.8 : 0.4);
+        if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.28, actor.raider ? 1 : 0.5);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         if (actor?.raider || actor?.human) {
           this.shoves(e.x, e.z, ax, az, c);
@@ -697,7 +697,7 @@ export class Effects {
     else if (drawn || t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, i, w, c); }
     if (p.act === 'strike' && !raid.still) {
       t.struckTill = now + 0.35; t.struck = limb;
-      if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, limb, w, c, 0.12 + 0.06 * p.charge, now, 0.25, 2.2, 0.13);
+      if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, limb, w, c, 0.1 + 0.05 * p.charge, now, 0.25, 2.2, 0.19);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
@@ -707,8 +707,8 @@ export class Effects {
         b.push(w[j]!, w[j + 1]! - 0.25, w[j + 2]!, now);
       }
       if (now > t.ghostAt) {
-        t.ghostAt = now + (p.act === 'leap' ? 0.13 : 0.08);
-        this.ghosts.spawn(i, k, 0.3, 0.65);
+        t.ghostAt = now + (p.act === 'leap' ? 0.13 : 0.07);
+        this.ghosts.spawn(i, k, 0.28, p.act === 'leap' ? 0.65 : 0.9);
       }
     } else if (p.act === 'blown') {
       const b = this.ribbons.take(p.id, 'core'), j = JOINT.chest;
@@ -739,7 +739,7 @@ export class Effects {
         t.scuffAt = now + 0.35;
         if (p.raider) { this.shoves(w[f]!, w[f + 2]!, -x, -z, c, 0.7); t.cutsTill = now + CARVES; this.ghosts.spawn(i, c, 0.26, 0.5); }
         this.scorch(w[f]!, w[f + 2]!, x, z, c, p.raider ? 0.08 : 0.06);
-        if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 5, 0.9, 0.24, 0, x * 2.6, z * 2.6); else this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 3, 0.7, 0.17, 0, x * 2, z * 2);
+        if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 3, 0.9, 0.26, 0, x * 2.6, z * 2.6); else this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 2, 0.7, 0.19, 0, x * 2, z * 2);
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
     }
@@ -807,7 +807,7 @@ export class Effects {
       const a = way + this.r(-0.8, 0.8), v = this.r(5, 11) * k;
       this.p.emit(K.dash, i % 3 ? c.main : WHITE, x, this.r(0.03, 0.4), z, this.r(0.035, 0.06), this.r(0.16, 0.28), Math.cos(a) * v, this.r(0, 1.6), Math.sin(a) * v, 0, 0, 1.6);
     }
-    this.puffs(x, z, Math.round(7 * k), 1.6, 0.3 * k, 0, Math.cos(way) * 3, Math.sin(way) * 3);
+    this.puffs(x, z, Math.round(4 * k), 1.6, 0.3 * k, 0, Math.cos(way) * 3, Math.sin(way) * 3);
   }
 
   /** The bright streak a shoe burns into the floor as it bites, running out the way the foot was going. */

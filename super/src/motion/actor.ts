@@ -63,6 +63,8 @@ const FELT = 0.07;
 const FLINCHES = 0.1;
 /** Seconds after a touch between which a man gets his balance back. */
 const REELS = [0.2, 0.55] as const;
+/** Metres his weight may be off one foot before a touched man throws the other out past it, how far for each metre more, and how far at most. */
+const CATCHES = [0.1, 1.6, 0.4] as const;
 /** The part of each celebration worth showing, in frames after its start and before its end. */
 const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 6], clap: [16, 18], aloft: [18, 4], jump: [0, 14] };
 /** Seconds until the last man of a team joins the cheering. */
@@ -2576,6 +2578,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const wx = this.x + warped[0] - b.p[h], wz = this.z + warped[1] - b.p[h + 2], near = Math.min(1, most / (hypot(wx, wz) || 1));
       const short = steps.brake === e && speed > 0.05 ? Math.max(0, Math.min(PLANTS * b.scale, most) - (wx * p.vx + wz * p.vz) * near / speed) / speed : 0;
       out.x = b.p[h] + wx * near + gx + p.vx * short; out.z = b.p[h + 2] + wz * near + gz + p.vz * short;
+      if (p.touched && !p.raider) {
+        const n = J.neck * 3, q = (1 - e) * 3, cx = b.p[0] * 0.45 + b.p[n] * 0.55 - steps.at[q], cz = b.p[2] * 0.45 + b.p[n + 2] * 0.55 - steps.at[q + 2], l = hypot(cx, cz) || 1;
+        const past = Math.min(CATCHES[2], Math.max(0, l - CATCHES[0] * b.scale) * CATCHES[1]) * (1 - smooth(this.felt, REELS[1], 2 * REELS[1])) / l;
+        out.x += cx * past; out.z += cz * past;
+      }
       const o = (1 - e) * 3, still = steps.done[1 - e] >= ON ? 1 - smooth(speed, 2, 3.6) : 0, base = SQUARE * b.scale * still;
       let ox = out.x - steps.at[o], oz = out.z - steps.at[o + 2], apart = hypot(ox, oz);
       if (apart < base) {

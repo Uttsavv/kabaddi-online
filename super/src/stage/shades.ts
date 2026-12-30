@@ -104,6 +104,9 @@ export class Shades {
           float lit = smoothstep(0.0, 0.5, power), w = 0.05 + 0.33 * lit * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
           float spire = texture2D(tNoise, vec2(q.x * 0.62 + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * 1.7 - seed, now * 0.5)).g * 0.3;
           float reach = (mix(0.3, 0.42, low) + mix(2.1, 0.72, low) * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / 0.86), 2.0));
+          float across = (q.x + 0.18 * d) * 5.2 + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
+          float tall = 0.55 + 0.45 * sin(col * 2.4 + now * (5.0 + mod(col, 3.0)) + seed * 11.0);
+          w *= mix(0.3 + 1.75 * mix(0.45, 1.0, tall) * pow(1.0 - off, 1.25), 1.0, low);
           float f = 1.0 - d / w - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34);
@@ -117,7 +120,7 @@ export class Shades {
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
           float ground = smoothstep(1.0, 0.8, abs(vEdge.x)) * smoothstep(vMain.w - 0.02, vMain.w + mix(0.8, 0.34, low), p.y + 0.34 * (n1 - 0.35) - 0.12 * tongue) * smoothstep(vMain.w + 0.02, vMain.w + 0.16, p.y - 0.1 * n1);
           c *= clamp(0.55 + power * 1.1, 0.0, 1.15) * smoothstep(0.0, 0.06, power) * ground;
-          c *= 0.35 + 0.65 * smoothstep(-0.10, 0.06, body);
+          c *= 0.25 + 0.75 * smoothstep(-0.06, 0.07, body);
           c *= (1.35 + 0.45 * step(mainc.b, mainc.r)) * mix(1.0, 0.66, low);
           c = mix(c, deep * 0.05, inked);
           gl_FragColor = vec4(c, clamp(lick * smoothstep(0.0, 0.06, power), 0.0, 0.94) * ground);
