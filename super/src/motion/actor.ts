@@ -241,7 +241,7 @@ const SIGHTS = 0.2;
 /** Metres ahead of his hips that a dodging raider plants a foot, and seconds it is in the air. */
 const STRIDES = 0.38, FLINGS = 0.09;
 /** How far a floored man's shins fly up as a weight lands on him, and as he kicks; and his face. */
-const KICKS = [0.95, 0.5] as const, FACE_UP = 0.4, FOLDED = 1.9, HEAVES_AT = 5.2;
+const KICKS = [0.95, 0.5] as const, FACE_UP = 0.4, FOLDED = 1.9, HEAVES_AT = 8;
 /** Seconds in which a man who joins a pile leads with his chest. */
 const FLOPS = 0.22;
 /** Metres a man's hips go in behind the hand he reaches with. */
@@ -298,7 +298,7 @@ const JABS = 0.42;
 /** Share of long dodges that he turns through; the rest push off a planted foot. */
 const SPINS = 0.33;
 /** How far he tips forward before a dive opens his legs, and when his pushing foot leaves the mat. */
-const LAUNCHES = [0.95, 1.3] as const, SHOVES_OFF = [0.05, 0.2] as const;
+const LAUNCHES = [0.95, 1.3] as const, SHOVES_OFF = [0.05, 0.2] as const, COMMITS = 0.05;
 /** How far a straight leg keeps its heel above the line of the thigh. */
 const SOFT = 0.12;
 /** Radians a second at which a heel can come up. */
@@ -1639,6 +1639,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding && this.low > 0.5) this.thighsLie();
     this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
+    this.handsFlat();
     this.clear(act);
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
@@ -1968,7 +1969,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** A dive drives off one leg and opens the hips into a long line, the other leg trailing. */
   private lengthen(dt: number, jumped: boolean) {
-    const b = this.body, on = (this.act === 'tackle' && this.actTime > 0.06 || this.toppling) ? smooth(b.pitch(this.theta), LAUNCHES[0], LAUNCHES[1]) : 0;
+    const b = this.body, on = (this.act === 'tackle' && this.actTime > 0.06 || this.toppling) ? Math.max(smooth(b.pitch(this.theta), LAUNCHES[0], LAUNCHES[1]), this.launched > COMMITS ? this.stretched : 0) : 0;
     this.stretched += (on - this.stretched) * (jumped ? 1 : damp(on > this.stretched ? 0.03 : 0.015, dt));
     this.launched = on > 0.3 ? this.launched + dt : on > 0 || this.stretched > 0.05 ? this.launched : 0;
     if (this.act !== 'tackle' && this.act !== 'whiff' && this.act !== 'hold') this.stretched = 0;
@@ -3199,6 +3200,29 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
+  private readonly laidFlat: [number, number] = [0, 0];
+
+  /** A hand that reaches the mat bends back at the wrist and lies on it, fingers out. */
+  private handsFlat() {
+    const b = this.body, long = PALM_LONG * b.scale;
+    for (const e of [0, 1] as const) {
+      const w = J.handL + e * 4, m = e === 0 ? 1 : -1, y = b.p[w * 3 + 1];
+      qrot(v0, 0, b.g, w * 4, m, 0, 0);
+      const least = clamp((PALM_THICK - y) / long, -1, 0.3), low = least - v0[1];
+      this.laidFlat[e] = smooth(low, 0, 0.15);
+      if (low <= 0) continue;
+      let x = v0[0], z = v0[2], l = hypot(x, z);
+      if (l < 0.25) { const k = 1 - l / 0.25; x += Math.sin(this.theta) * k; z += Math.cos(this.theta) * k; l = hypot(x, z) || 1; }
+      const flat = Math.sqrt(1 - least * least) / l;
+      qbetween(q0, 0, v0[0], v0[1], v0[2], x * flat, least, z * flat);
+      b.swing(w, w + 1, q0);
+      b.human(w, w + 1);
+      qrot(v0, 0, b.g, w * 4, m, 0, 0);
+      const sunk = PALM_THICK - y - v0[1] * long;
+      if (sunk > 0.004 && y < 0.3) { b.limb(w - 2, b.p[w * 3], y + sunk, b.p[w * 3 + 2], 0, 1, 0, 0); b.human(w - 2, w - 1); }
+    }
+  }
+
   private fingers(p: PlayerView, dt: number) {
     const k = damp(0.05, dt), run = smooth(hypot(p.vx, p.vz), 3, 6);
     for (let e = 0; e < 2; e++) {
@@ -3212,6 +3236,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
       if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 1.2; spread = 0.1; thumb = 0.6; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
+      curl = lerp(curl, 0.04, this.laidFlat[e]); spread = lerp(spread, 0.6, this.laidFlat[e]);
       h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k; h.point += (point - h.point) * k;
     }
   }
@@ -3222,6 +3247,8 @@ const LIES_AT = 0.13, SETTLES_DOWN = 4;
 /** Where hands lock behind a thigh: metres from its middle to the side, and past it. */
 const LOCKS = [0.045, 0.12] as const;
 /** Men it takes to press a raider flat, how high his shoulders then are, and how far ahead and aside each hand lies, in arm lengths. */
+/** Metres from the wrist to the fingertips, and how high the back of a hand on the mat lies. */
+const PALM_LONG = 0.18, PALM_THICK = 0.02;
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
