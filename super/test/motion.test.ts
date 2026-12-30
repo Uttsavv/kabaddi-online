@@ -152,6 +152,10 @@ test('real raids: feet on the mat stay put in every act', () => {
   for (const [act, v] of Object.entries(most)) { const brief = act === 'tackle' || act === 'strike' || act === 'run' || act === 'entry'; under(`skate ${act}`, real.skate[act], brief ? 0.9 : 0.95, v, brief ? 10 : 30); }
 });
 
+test('real raids: a raider who cuts away does it off a foot that stands still', () => {
+  under('slower foot in a dodge', real.skate.cut, 0.75, 0.1);
+});
+
 test('real raids: nobody on his feet has a hunched back', () => {
   for (const [act, list] of Object.entries(real.round)) under(`degrees the back is rounded in ${act}`, list, 0.99, 18);
 });

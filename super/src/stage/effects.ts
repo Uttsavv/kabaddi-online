@@ -343,7 +343,7 @@ export class Effects {
     if (joins > 2) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
-    this.ring(x, z, c.main, 0.4, 1.8 + 0.25 * joins, 0.24, 1 + 0.15 * joins);
+    if (!joins) this.ring(x, z, c.main, 0.4, 1.8, 0.24, 1);
     this.p.emit(K.halo, c.main, x, y, z, 0.5 + 0.12 * joins, 0.16, 0, 0, 0, 0, 0, 1.4);
     this.light(c.hot, 0.45 + 0.1 * joins, x, y, z);
     this.rip = Math.max(this.rip, 0.35 + 0.1 * joins);
@@ -695,10 +695,13 @@ export class Effects {
     else if (drawn || t.swings && p.actTime > p.actHit + MISSES) { t.swings = false; this.whoosh(p, i, w, c); }
     if (p.act === 'strike' && !raid.still) {
       t.struckTill = now + 0.35; t.struck = p.limb;
-      if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, p.limb, w, c, 0.24 + 0.08 * p.charge, now, 0, 3, 0.2);
+      if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, p.limb, w, c, 0.12 + 0.06 * p.charge, now, 0.25, 2.2, 0.13);
     } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.4) {
       this.strikeTrail(p, 'handL', w, c, 0.05, now, 0.2, 2, 0.12);
       this.strikeTrail(p, 'handR', w, c, 0.05, now, 0.2, 2, 0.12);
+      const b = this.ribbons.take(p.id, 'core'), j = JOINT.hips;
+      b.ramp = c; b.width = 0.17; b.ink = 0.5; b.bright = 1.3; b.span = 0.2; b.life = 1;
+      b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);

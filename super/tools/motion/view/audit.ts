@@ -193,6 +193,7 @@ export class Audit {
               if (act !== 'run' && !GLIDING.has(p.act)) this.note(`skate ${act}`, v, where);
             }
           }
+          if (p.act === 'dodge' && p.raider && p.actTime > 0.12 && dt > 0.004) add(this.skate, 'cut', Math.min(...[at.toeL, at.toeR].map((j) => Math.hypot(w[j * 3] - o[j * 3], w[j * 3 + 2] - o[j * 3 + 2]) / dt)));
           const c = selfOverlap(meat[i]);
           add(this.self, p.act, c);
           this.note('self', c, where);
