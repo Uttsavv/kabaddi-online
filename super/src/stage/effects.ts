@@ -688,9 +688,14 @@ export class Effects {
       this.strikeTrail(p, 'handR', w, c, 0.17, now, 0, 3.4, 0.26);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.2 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
+      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
+      if (p.act === 'leap') {
+        const b = this.ribbons.take(p.id, 'arc'), j = JOINT.hips;
+        b.ramp = k; b.width = 0.3; b.ink = 0; b.bright = 3.2; b.span = 0.6; b.life = 1;
+        b.push(w[j]!, w[j + 1]! - 0.25, w[j + 2]!, now);
+      }
       if (now > t.ghostAt) {
-        t.ghostAt = now + 0.08;
+        t.ghostAt = now + (p.act === 'leap' ? 0.13 : 0.08);
         this.ghosts.spawn(i, k, 0.3, 0.65);
       }
     } else if (p.act === 'blown') {
@@ -750,9 +755,9 @@ export class Effects {
   /** He goes up off the floor: it cracks under him, and light and dust are thrown out low and wide. */
   private springs(w: Float32Array, p: PlayerView, c: Ramp): void {
     const x = (w[JOINT.footL]! + w[JOINT.footR]!) / 2, z = (w[JOINT.footL + 2]! + w[JOINT.footR + 2]!) / 2;
-    this.crack(x, z, 0.8, 0.9, c.main, 1.6);
+    this.crack(x, z, 1.7, 1.1, c.main, 2.8);
     this.blast(x, z, c.main, 0.6, 3.4, 0.3);
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283, v = this.r(3.4, 5); this.p.emit(K.jump, i % 2 ? c.hot : c.main, x + Math.cos(a) * 0.25, 0.04, z + Math.sin(a) * 0.25, 0.06, 0.3, Math.cos(a) * 1.6, v, Math.sin(a) * 1.6, 0, 0, 3); }
+    for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283, v = this.r(3.4, 8); this.p.emit(K.jump, i % 2 ? c.hot : c.main, x + Math.cos(a) * 0.25, 0.04, z + Math.sin(a) * 0.25, 0.06, 0.3, Math.cos(a) * 1.6, v, Math.sin(a) * 1.6, 0, 0, 3); }
     this.dust(x, z, 14, 3.6, 0.36);
     this.light(c.hot, 0.45, x, 0.4, z);
     this.wave(x, z, c.main, 0.9);

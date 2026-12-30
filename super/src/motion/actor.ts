@@ -1537,7 +1537,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.wrestleWeight += ((act === 'struggle' ? 1 - this.low : 0) - this.wrestleWeight) * damp(0.06, dt);
     if (this.wrestleWeight > 0.02) this.strain(raid, p, dt);
     this.buck(raid, p, dt);
-    this.flyLow(dt);
+    this.flyLow(raid, p, dt);
     this.lengthen(dt, jumped);
     this.shies(raid, p, dt, jumped);
     this.smother(dt);
@@ -1854,14 +1854,34 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** On the way down after a miss, not on the mat yet. */
   private get toppling() { return this.act === 'whiff' && this.clip.style === 'flat' && this.time < this.clip.hit; }
 
+  private dropped = 0;
+  private dropAt = 0;
+  private grounds = false;
+  private dropFor = -1;
+  /** Once the raider is over or past him, nothing holds a diver up. */
+  private plummets(raid: RaidView, p: PlayerView, dt: number) {
+    const b = this.body, flat = p.act === 'tackle' || p.act === 'whiff' && this.clip.style === 'flat';
+    if (!flat || p.act === 'whiff' && this.splat >= SPLATS) this.dropFor = -1;
+    else if (this.dropFor < 0 && !this.grounds && b.pitch(this.theta) > 1) {
+      const r = raid.players.find((q) => q.raider), lost = p.act === 'whiff' || !!r && p.actTime > 0.08 && (r.act === 'leap' || (r.x - this.x) * Math.sin(this.theta) + (r.z - this.z) * Math.cos(this.theta) < -0.1);
+      if (lost) { this.dropFor = 0; this.dropAt = b.p[1]; }
+    } else if (this.dropFor >= 0) this.dropFor += dt;
+    const at = Math.max(LIES_AT * b.scale, this.dropAt - 0.5 * GRAVITY * this.dropFor ** 2), over = this.dropFor < 0 ? 0 : Math.max(0, b.p[1] - at);
+    this.grounds = flat && (this.grounds || this.dropFor >= 0 && at <= LIES_AT * b.scale);
+    if (this.grounds) this.falling = SETTLES_DOWN;
+    this.dropped = over > this.dropped ? over : this.dropped + (over - this.dropped) * damp(0.05, dt);
+    if (this.dropped > 0.004) b.shift(0, JOINTS, 0, -this.dropped, 0);
+  }
+
   /** A dive goes in level and at the waist: the captured dives fly at the height of a man's neck or tip into a roll. */
-  private flyLow(dt: number) {
+  private flyLow(raid: RaidView, p: PlayerView, dt: number) {
     const b = this.body, dives = this.act === 'tackle' || this.act === 'whiff', pitch = b.pitch(this.theta), over = dives ? Math.max(0, pitch - LEVEL) : 0;
     this.leveled = over > this.leveled ? over : this.leveled + (over - this.leveled) * damp(0.05, dt);
     if (this.leveled > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.leveled); b.swing(J.hips, JOINTS, q0); }
     const flying = this.act !== 'tackle' ? 0 : this.clip.take === FLAT_DIVE ? 1 : smooth(pitch, 1.1, LEVEL);
     this.dipped += (flying * Math.max(0, b.p[1] - 0.52 * b.scale) - this.dipped) * damp(0.05, dt);
     if (this.dipped > 0.005) b.shift(0, JOINTS, 0, -this.dipped, 0);
+    this.plummets(raid, p, dt);
     const down = this.toppling && pitch > 1 ? smooth(b.p[1], 0.75 * b.scale, 0.45 * b.scale) : 0;
     this.nosing += (down - this.nosing) * damp(0.035, dt);
     if (this.nosing < 0.01) return;
@@ -2997,10 +3017,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Hands go out to the mat before the chest gets there. */
   private breakFall(p: PlayerView, dt: number) {
-    const b = this.body, going = p.act === 'down' || this.toppling ? smooth(b.p[1] / b.scale, 0.28, 0.45) * smooth(b.pitch(this.theta), 0.4, 0.9) : 0;
+    const b = this.body, going = p.act === 'down' || this.toppling || this.dropFor >= 0 && this.act === 'tackle' ? smooth(b.p[1] / b.scale, 0.28, 0.45) * smooth(b.pitch(this.theta), 0.4, 0.9) : 0;
     this.falls += (going - this.falls) * damp(going > this.falls ? 0.06 : 0.09, dt);
     if (this.falls < 0.02) return;
-    const fx = Math.sin(this.theta), fz = Math.cos(this.theta), dives = this.act === 'whiff';
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta), dives = this.act !== 'down';
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, w = this.falls, ahead = b.arm * (dives ? 0.8 : 0.5), aside = b.arm * 0.16 * m;
       const y = Math.max(0.05, b.p[s + 1] - b.arm * (dives ? 0.42 : 0.85));
@@ -3038,6 +3058,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 }
 
+/** The height of the hips of a man flat on his chest, and how fast the rest of his landing then plays. */
+const LIES_AT = 0.13, SETTLES_DOWN = 4;
 /** Where hands lock behind a thigh: metres from its middle to the side, and past it. */
 const LOCKS = [0.045, 0.12] as const;
 /** Men it takes to press a raider flat, how high his shoulders then are, and how far ahead and aside each hand lies, in arm lengths. */
