@@ -15,6 +15,7 @@ import { JOINT, Shades } from './shades';
 import { ALPHA, PHANTOM, TEXTURE_FILES, TIERS, clamp, damp, makeShared, ramp, smooth, uniform, type Shared, type StageTextures, type Tier } from './shared';
 
 export type { Shared } from './shared';
+const PALE = new THREE.Color(1, 1, 1);
 export { TEAM, PHANTOM } from './shared';
 
 /** Seconds the hall stays dark after a catch. */
@@ -440,10 +441,10 @@ export class Stage {
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
       b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
-      b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && Math.max(BUSY.has(q.act) ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 16, dt);
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(BUSY.has(q.act) ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 16, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       through = Math.max(through, b.thin / THINS);
-      b.veil.value = q === own && raid.phase === 'raid' ? 0 : Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
+      b.veil.value = q === own && raid.phase === 'raid' ? b.thin : Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
       else b.sphere.center.set(q.x, q.y + 1, q.z);
@@ -546,7 +547,8 @@ export class Stage {
     }
     L.speed.value = d.cut ? 0 : e.rip;
     const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
-    L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, e.slipped ? 0.45 : 0, e.breaking * 0.7, s.phantom.value * 0.35), 12, dt);
+    L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(r?.awake ? 0.4 * smooth(0.6, 1, d.rush) : 0, strike, e.slipped ? 0.45 : 0, e.breaking * 0.7, s.phantom.value * 0.35), 12, dt);
+    if (r) L.linesColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.hot : ramp(r.side).hot).lerp(PALE, 0.55);
     L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
     L.ink.value = e.ink;
