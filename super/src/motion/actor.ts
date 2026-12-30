@@ -374,6 +374,10 @@ const SOFT = 0.12;
 const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
+/** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
+const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.05, armP = new Float64Array(9), armG = new Float64Array(12);
+/** How deep in the raider's trunk the straight way to the far grip runs, in metres, before a holder takes hold on the near side. */
+const BARS = [0.03, 0.1] as const;
 /** How far a raider's hips go from a diver, in metres, and how far he folds over them, in radians. */
 const SHIES = 0.1, FOLDS_OVER = 0.34, SHY: ReadonlySet<Act> = new Set(['move', 'dodge', 'feint', 'strike']);
 const NOSES = 0.26, HEELS = 0.55;
@@ -917,7 +921,7 @@ export class Actor {
       }
       case 'hold': {
         const style = this.role ?? 'waist';
-        const c = this.pick('hold', (k) => (k.style === style ? 0 : 50));
+        const c = this.pick('hold', (k) => (k.style === style || style === 'high' && k.style === 'waist' ? 0 : 50));
         this.play(c, this.rng.range(0, c.n * 0.5), style === 'ankle' ? 0.1 : 0.09);
         this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
         break;
@@ -1318,7 +1322,7 @@ export class Actor {
         if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
         const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
         this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
-        this.cycle(dt, lerp(clamp(0.65 + v * 0.6, 0.65, 1.7), 0.1, still));
+        this.cycle(dt, lerp(clamp(0.65 + v * 0.6, 0.65, 1.7), 0.5, still));
         return;
       }
       case 'celebrate':
@@ -1818,6 +1822,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
+    if (holding && others[this.holds]) this.reachRound(others[this.holds]!);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
     this.legsSlap(dt);
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
@@ -3360,7 +3365,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
       const s = a * 3, behind = Math.max(0, FRONT * b.arm - (x - b.p[s]) * v0[0] - (y - b.p[s + 1]) * v0[1] - (z - b.p[s + 2]) * v0[2]);
       x += v0[0] * behind; y += v0[1] * behind; z += v0[2] * behind;
-      const short = smooth(hypot(x - b.p[s], y - b.p[s + 1], z - b.p[s + 2]) - b.arm, -0.03, 0.17);
+      let short = smooth(hypot(x - b.p[s], y - b.p[s + 1], z - b.p[s + 2]) - b.arm, -0.03, 0.17);
+      if (this.role === 'waist' || this.role === 'high') {
+        let deep = 0;
+        target.flesh.wrap(target.body);
+        for (const t of ALONG) if (t < 1) deep = Math.max(deep, target.flesh.sink(lerp(b.p[s], x, t), lerp(b.p[s + 1], y, t), lerp(b.p[s + 2], z, t), 0, v0));
+        short = Math.max(short, smooth(deep / b.scale, BARS[0], BARS[1]) * (1 - over));
+      }
       if (short > 0 && (this.role === 'waist' || this.role === 'high')) {
         const t = target.body.p, j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, ox = b.p[s] - t[j], oz = b.p[s + 2] - t[j + 2], out = NEAR_SIDE * target.body.scale / (hypot(ox, oz) || 1);
         x = lerp(x, t[j] + ox * out, short); y = lerp(y, t[j + 1], short); z = lerp(z, t[j + 2] + oz * out, short);
@@ -3370,13 +3381,43 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const ox = x - t[0] - ux * along, oy = y - t[1] - uy * along, oz = z - t[2] - uz * along;
         y += Math.max(0, Math.sqrt(Math.max(0, (GIRTH * target.body.scale) ** 2 - ox * ox - oz * oz)) - oy) * over;
       }
-      b.limb(a, lerp(b.p[h * 3], x, w), lerp(b.p[h * 3 + 1], y, w), lerp(b.p[h * 3 + 2], z, w), lx * m, lerp(-0.5, 1.2, over), lz * m, lerp(0.45, 0.8, over), 0.99);
+      this.goals[e * 3] = lerp(b.p[h * 3], x, w); this.goals[e * 3 + 1] = lerp(b.p[h * 3 + 1], y, w); this.goals[e * 3 + 2] = lerp(b.p[h * 3 + 2], z, w);
+      b.limb(a, this.goals[e * 3], this.goals[e * 3 + 1], this.goals[e * 3 + 2], lx * m, lerp(-0.5, 1.2, over), lz * m, lerp(0.45, 0.8, over), 0.99);
       qrot(v0, 0, b.g, h * 4, m, 0, 0);
       qbetween(q0, 0, v0[0], v0[1], v0[2], dx - lx * m * 0.7, this.role === 'ankle' ? -0.1 : 0, dz - lz * m * 0.7);
       qlog(v0, 0, q0, 0);
       qexp(q0, 0, v0[0] * w * 0.8, v0[1] * w * 0.8, v0[2] * w * 0.8);
       qmul(b.g, h * 4, q0, 0, b.g, h * 4);
       if (this.role !== 'ankle') this.wrapRound(target, a);
+    }
+  }
+
+  private readonly goals = new Float64Array(6);
+  private readonly elbow = new Int8Array(2);
+
+  /** A grip that his shoulder cannot reach with the elbow where it is, he takes with the elbow somewhere else. */
+  private reachRound(o: Actor) {
+    const b = this.body, dx = Math.sin(this.theta), dz = Math.cos(this.theta), { goals } = this;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, off = () => hypot(b.p[h] - goals[e * 3], b.p[h + 1] - goals[e * 3 + 1], b.p[h + 2] - goals[e * 3 + 2]);
+      let best = off() - (this.elbow[e] === 0 ? ELBOW_STAYS : 0), kept = 0;
+      if (best < MISSES) { this.elbow[e] = 0; continue; }
+      armP.set(b.p.subarray(a * 3, h + 3)); armG.set(b.g.subarray(a * 4, a * 4 + 12));
+      for (let n = 0; n < POLES.length * 2; n++) {
+        if (n === POLES.length) {
+          if (best < 2 * MISSES || this.role === 'ankle' || this.role === 'thigh') break;
+          const t = o.body.p, s = a * 3, ox = b.p[s] - t[0], oz = b.p[s + 2] - t[2], out = NEAR_SIDE * o.body.scale / (hypot(ox, oz) || 1);
+          goals[e * 3] = t[0] + ox * out; goals[e * 3 + 1] = t[1] + 0.04; goals[e * 3 + 2] = t[2] + oz * out;
+        }
+        const [side, up, ahead] = POLES[n % POLES.length]!;
+        b.limb(a, goals[e * 3], goals[e * 3 + 1], goals[e * 3 + 2], dz * m * side + dx * ahead, up, -dx * m * side + dz * ahead, 1, 0.99);
+        b.human(a, a + 3);
+        const d = off() - (this.elbow[e] === n + 1 ? ELBOW_STAYS : 0);
+        if (d < best) { best = d; kept = n + 1; armP.set(b.p.subarray(a * 3, h + 3)); armG.set(b.g.subarray(a * 4, a * 4 + 12)); }
+      }
+      b.p.set(armP, a * 3); b.g.set(armG, a * 4);
+      this.elbow[e] = kept;
+      if (kept && this.role !== 'ankle') this.wrapRound(o, a);
     }
   }
 

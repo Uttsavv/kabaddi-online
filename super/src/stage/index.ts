@@ -36,7 +36,7 @@ const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2,
 /** Acts in which a man is part of the fight and stays solid. */
 const BUSY: ReadonlySet<string> = new Set(['tackle', 'hold', 'whiff']);
 /** How far a man who covers the player's man thins out: a whole step of the samples, or he would be drawn in dots. */
-const THINS = 0.75;
+const THINS = 1;
 /** How much wider the space in front of a held man is kept clear: he lies across the picture, and the camera is close. */
 const SPRAWLS = 1.6;
 interface Body {
@@ -46,6 +46,8 @@ interface Body {
   veil: THREE.IUniform<number>;
   /** How far he is thinned out because he covers the player's man. */
   thin: number;
+  /** 1 when the director wants him out of the picture. */
+  away: number;
   /** How far his colour drains once he is touched, the flash of the touch itself, how far he steps back out of the light, and red while he comes for the player. */
   tell: THREE.IUniform<THREE.Vector4>;
   lead: boolean;
@@ -280,7 +282,7 @@ export class Stage {
 
   /** Athletes go in the same order as `raid.players`. */
   addAthlete(object: THREE.Object3D, team: Side): void {
-    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), lead: false, thin: 0 };
+    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), lead: false, thin: 0, away: 0 };
     object.userData.team = team;
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -441,10 +443,12 @@ export class Stage {
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
       b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
-      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(BUSY.has(q.act) ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 16, dt);
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(BUSY.has(q.act) ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       through = Math.max(through, b.thin / THINS);
-      b.veil.value = q === own && raid.phase === 'raid' ? b.thin : Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
+      const veil = q === own && raid.phase === 'raid' ? 0 : this.director.veil[i]!;
+      b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, 45, dt), 0, 1);
+      b.veil.value = Math.max(b.thin, b.away);
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
       else b.sphere.center.set(q.x, q.y + 1, q.z);

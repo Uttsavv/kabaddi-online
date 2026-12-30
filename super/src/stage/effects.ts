@@ -41,7 +41,7 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 1.8, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 1 }),
+  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.9, opacity: 1 }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -110,6 +110,7 @@ const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
+const TEARS = 1.6, TORN = 0.28;
 const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
@@ -315,6 +316,15 @@ export class Effects {
     return this.p.emit(K.star, c.main, x, y, z, size, life, 0, 0, 0, Math.atan2(dx * LIFT.x + dz * LIFT.z, dx * EYE.x + dz * EYE.z) + this.r(-0.2, 0.2));
   }
 
+  /** A grip torn open: a hard star behind the man who got out, as the picture starts to move again. */
+  private tear(c: Ramp, x: number, y: number, z: number, delay: number): void {
+    const way = this.r(0, 6.283), d = this.p.data;
+    for (const o of [
+      this.p.emit(K.blotBack, INK, x, y, z, TEARS * 1.25, TORN, 0, 0, 0, way),
+      this.p.emit(K.starBack, c.main, x, y, z, TEARS, TORN, 0, 0, 0, way),
+    ]) d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
+  }
+
   private crack(x: number, z: number, size: number, life: number, c: THREE.Color, bright: number): void {
     this.p.emit(K.crack, c, x, 0.018, z, size, life, 0, 0, 0, this.r(0, 6), 0, bright);
   }
@@ -361,7 +371,7 @@ export class Effects {
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
     const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
-    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.25 : y + (hides ? 0.25 : 0), z, (joins ? 0.75 + 0.1 * joins : 0.92) * (hides && !heaped ? OUTGROWS : 1));
+    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : y + (hides ? 0.25 : 0), z, (joins ? 0.62 + 0.06 * joins : 0.92) * (hides && !heaped ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z, ramp((1 - g.side) as Side).main); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -590,6 +600,7 @@ export class Effects {
         this.slashes(c, x, 0.9, z, 22);
         this.strokes(c, x, 1, z, 14, 0.62, 0, 5.8, 0.24, 0.5);
         this.blast(x, z, c.main, 0.7, 5.5, 0.34, 6 * FRAME);
+        this.tear(c, x, 1, z, 6 * FRAME);
         this.shock(x, 0.9, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
         for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, 0.9, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
@@ -606,6 +617,7 @@ export class Effects {
         this.dust(e.x, e.z, 3 + Math.round(6 * f), 1.2 + 2.4 * f, 0.24 + 0.14 * f);
         if (f > 0.35) {
           p.emit(K.scar, INK, e.x, 0.016, e.z, 0.5 + 0.7 * f, 1.6, 0, 0, 0, this.r(0, 6));
+          if (actor?.act === 'whiff') this.blast(e.x, e.z, WHITE, 0.35, 3.2, 0.2);
         }
         break;
       }
@@ -656,6 +668,7 @@ export class Effects {
           this.slashes(k, q.x, y, q.z, 24);
           this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.24, 0.5);
           this.blast(q.x, q.z, k.main, 0.7, 6, 0.36, 7 * FRAME);
+          this.tear(k, q.x, y, q.z, 7 * FRAME);
           this.shock(q.x, y, q.z, 0.4, 1.1, 0.4);
           this.dust(q.x, q.z, 22, 5.5, 0.46);
           this.light(k.hot, 0.8, q.x, y, q.z);
