@@ -377,6 +377,8 @@ const JAWS = 0.44, SNATCHES = 0.14;
 const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 0.42;
 /** Metres a man in his stride comes down at most to reach the mat. */
 const SAGS = 0.05;
+/** Metres from the nearest body in a pile at which a man begins to go down to it, and at which he has. */
+const KNEELS_AT = [1, 0.5] as const;
 /** Each way to press on a pile: how much he squats, how much he folds, and how far his far hand is on it. */
 const HEAPS = [{ squats: 1.5, folds: 0.7, second: 1 }, { squats: 0.1, folds: 1.4, second: 1 }, { squats: 0.8, folds: 0.9, second: 1 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
@@ -1147,6 +1149,7 @@ export class Actor {
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
     const heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && him.low > 0.35 && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < COMES, { under } = this;
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : 0.12, dt);
+    this.stooping += ((joins ? smooth(near, KNEELS_AT[0], KNEELS_AT[1]) : 0) - this.stooping) * damp(0.12, dt);
     if (joins) {
       const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.2, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
       this.goes[0] += x * step - p.vx * stays; this.goes[1] += z * step - p.vz * stays;
@@ -1645,7 +1648,7 @@ export class Actor {
     const sinks = (1 - 0.75 * this.launch) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const shut = act === 'dodge' && p.raider ? smooth(hypot(b.p[J.footL * 3] - b.p[J.footR * 3], b.p[J.footL * 3 + 2] - b.p[J.footR * 3 + 2]) / b.scale, 0.62, 0.3) : 0;
     this.rising += (shut * clamp(SPRINGS_UP[0] - b.p[1] / b.scale, 0, SPRINGS_UP[1]) - this.rising) * damp(0.045, dt);
-    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * this.piling, this.lacks) + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale;
+    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale;
     if (lean > 1e-4 || Math.abs(drop) > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -2287,6 +2290,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
   private squaring = 0;
   private crouch = 0;
+  private stooping = 0;
   /** How far he is laid out behind a reaching hand, and which way. */
   private stretch = 0;
   private bow = 0;
