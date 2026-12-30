@@ -385,7 +385,7 @@ impl Sim {
 
     fn fallen(&mut self, i: usize, dt: f32) {
         let mut landed = None;
-        let proud = self.phase == Phase::Result && self.outcome == Outcome::Caught;
+        let proud = self.phase == Phase::Result && !matches!(self.outcome, Outcome::Escape | Outcome::Empty);
         let p = &mut self.p[i];
         match p.act {
             Act::Blown => {
