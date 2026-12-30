@@ -3,7 +3,7 @@ import { BONES, type Bone } from '../contract';
 import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './shared';
 
 /** How far a fire that changes sides leaps above its height. */
-const LEAPS_UP = 1.5;
+const LEAPS_UP = 0.9;
 /** Seconds nothing burns between the fire of one side and that of the other. */
 const BARE = 0.05;
 /** Pictures a second the fire is drawn at, as on paper. */
@@ -108,8 +108,8 @@ export class Shades {
           float gap = low * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
           float body2 = f * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap);
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
-          vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mainc * 0.9, cel * lick);
-          c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.4) * 1.15, core * lick);
+          vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mix(deep, mainc, 0.72) * 0.9, cel * lick);
+          c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.18), core * lick);
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;

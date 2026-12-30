@@ -668,8 +668,9 @@ export class Actor {
     this.twist += clamp(step, -9 * dt, 9 * dt);
     const way = wrap(face + this.twist);
     const chases = p.act === 'whiff' && this.act === 'whiff' && this.clip.style !== 'flat';
-    if (!free && !chases || this.actTime === 1e9) return (this.pointed = way);
-    const short = wrap(way - this.pointed), most = (this.height > 0.02 || chases ? TWISTS : PIVOTS) * dt;
+    const springs = p.act === 'dodge' && !p.raider;
+    if (!free && !chases && !springs || this.actTime === 1e9) return (this.pointed = way);
+    const short = wrap(way - this.pointed), most = (this.height > 0.02 || chases || springs ? TWISTS : PIVOTS) * dt;
     return (this.pointed = wrap(this.pointed + clamp(short, -most, most)));
   }
 
