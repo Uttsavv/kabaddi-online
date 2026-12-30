@@ -61,6 +61,8 @@ const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', '
 const FELT = 0.07;
 /** Seconds in which a touch snaps him back in real time; from its peak on he hangs with the rest of the picture. */
 const FLINCHES = 0.1;
+/** Seconds after a touch between which a man gets his balance back. */
+const REELS = [0.2, 0.55] as const;
 /** The part of each celebration worth showing, in frames after its start and before its end. */
 const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 6], clap: [16, 18], aloft: [18, 4], jump: [0, 14] };
 /** Seconds until the last man of a team joins the cheering. */
@@ -745,6 +747,9 @@ export class Actor {
 
   /** The men whose weight he has already taken. */
   private readonly felled = new Set<number>();
+
+  /** Share of himself a man can put into his next tackle: one who has just been hit has to find his feet first. */
+  private gathers(p: PlayerView) { return p.touched ? smooth(this.felt, REELS[0], REELS[1]) : 1; }
 
   private frights(raid: RaidView, p: PlayerView, dt: number) {
     const was = this.felt;
@@ -1510,7 +1515,7 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(this.stretched > 0.08 && (act === 'tackle' || act === 'whiff' || act === 'hold')) && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;

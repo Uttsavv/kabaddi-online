@@ -690,10 +690,6 @@ export class Effects {
     if (p.act === 'strike' && !raid.still) {
       t.struckTill = now + 0.35; t.struck = p.limb;
       if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, p.limb, w, c, 0.12 + 0.06 * p.charge, now, 0.25, 2.2, 0.13);
-    } else if (p.act === 'whiff' && p.actTime < 0.4) {
-      const b = this.ribbons.take(p.id, 'core'), j = JOINT.hips;
-      b.ramp = c; b.width = 0.17; b.ink = 0.5; b.bright = 1.3; b.span = 0.2; b.life = 1;
-      b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
