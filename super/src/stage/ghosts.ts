@@ -65,7 +65,7 @@ export class Ghosts {
         varying vec3 vN, vW;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          float keep = (age < 0.34 ? 0.58 : age < 0.67 ? 0.38 : 0.2) * smoothstep(0.0, 0.10, age) * uGhost.y;
+          float keep = (age < 0.34 ? 0.58 : age < 0.67 ? 0.38 : 0.2) * smoothstep(0.16, 0.34, age) * uGhost.y;
           float slit = fract((vW.x + vW.z) * 4.0 + vW.y * 11.0 + uGhost.z * 7.0);
           if (keep < 0.01 || slit < (age - 0.45) * 1.5) discard;
           vec3 c = mix(uDeep * 0.7 + uMain * 0.5, uMain * 1.5, smoothstep(0.62, 0.72, edge));
