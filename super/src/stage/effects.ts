@@ -466,7 +466,7 @@ export class Effects {
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : Math.max(e.y, CHESTS), z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const on = this.struck(poses[P.findIndex((q) => q.id === e.target)]?.world, x, y, z);
-        this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.42 + 0.12 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz);
+        this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.3 + 0.09 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz);
         const way = Math.atan2(dz, dx), burst = (0.85 + 0.27 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
         p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);

@@ -750,7 +750,7 @@ export class Actor {
       if (d > 2.4) continue;
       if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, p.act === 'dodge' ? 0.9 : 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
-      if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (1.5 + o.charge) * smooth(d, 2.4, 0.9), true);
+      if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (2.4 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') {
         const near = smooth(d, 2.4, 1);
         this.nerve.hit(dx / d, dz / d, 1.6 * near, true);
@@ -2743,7 +2743,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
           const s = hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - (this.strikeFoot ? this.clip.reach[1] : lerp(1.4, 1.05, apart))) * lerp(1.6, 0.6, this.strikeFoot ? 1 : apart) - (i === this.strikeJoint ? 0.45 : 0);
           if (s < best) { best = s; pick = i; }
         }
-        const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1), k = this.strikeWeight < 0.05 ? 1 : damp(tagged ? 0.02 : 0.005, real);
+        const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1) + (tagged || this.strikeFoot || !strikes ? 0 : CLEARS_BY * smooth(p.actTime, p.actHit, p.actHit + 0.06)), k = this.strikeWeight < 0.05 ? 1 : damp(tagged ? 0.02 : 0.005, real);
         this.strikeJoint = pick;
         this.strikePoint[0] += (o.p[j] + nx * out - this.strikePoint[0]) * k;
         this.strikePoint[1] += (o.p[j + 1] - this.strikePoint[1]) * k;
@@ -2779,7 +2779,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       dx = px - b.p[a * 3]; dy = py - b.p[a * 3 + 1]; dz = pz - b.p[a * 3 + 2]; d = hypot(dx, dy, dz); gap = d - len;
     }
     const flat = hypot(dx, dz) || 1, near = Math.sqrt(Math.max(0.05, len * len - dy * dy));
-    const f = (clamp(flat - near, -0.42, 0.4) / flat) * w;
+    const f = (clamp(flat - near, this.strikeFoot ? -0.42 : -HOLDS_BACK, 0.4) / flat) * w;
     this.lunge(b, dx * f, dz * f, real, others[at]);
   }
 
@@ -2882,6 +2882,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       b.limb(a, lerp(b.p[h * 3], b.p[a * 3] + Math.sin(this.reachYaw) * far, air), lerp(b.p[h * 3 + 1], b.p[a * 3 + 1] - 0.3 * far, air), lerp(b.p[h * 3 + 2], b.p[a * 3 + 2] + Math.cos(this.reachYaw) * far, air), 0, -1, 0, 0.15 * air, 0.99);
     }
     if (w < 0.01) return;
+    const to = Math.atan2(this.strikePoint[0] - b.p[0], this.strikePoint[2] - b.p[2]), leans = clamp(TIPS_IN - b.pitch(to), 0, 0.5) * w * smooth(Math.cos(to - this.theta), 0, 0.7);
+    if (leans > 0.004) { qaxis(q0, 0, Math.cos(to), 0, -Math.sin(to), leans); b.swing(J.spine1, J.thighL, q0); }
     this.opens(a, w);
     const x = lerp(b.p[h * 3], this.strikePoint[0], w), y = lerp(b.p[h * 3 + 1], this.strikePoint[1], w), z = lerp(b.p[h * 3 + 2], this.strikePoint[2], w);
     const m = this.strikeSide === 0 ? 1 : -1, close = 1 - smooth(hypot(x - b.p[a * 3], y - b.p[a * 3 + 1], z - b.p[a * 3 + 2]) / b.arm, 0.55, 0.85);
@@ -3270,6 +3272,10 @@ const PALM_LONG = 0.18, PALM_THICK = 0.02;
 const STRAINED = 1.02;
 /** Tries at bringing a holding arm out of the man, where along the forearm it is felt for, and how far the elbow bows out. */
 const ROUNDS = 3, ALONG = [0, 0.35, 0.7, 1] as const, ELBOWS_OUT = 0.5;
+/** Metres of air a reach that found nobody leaves, and how far a man draws his chest back to touch one who is close. */
+const CLEARS_BY = 0.14, HOLDS_BACK = 0.12;
+/** Radians his trunk tips at least toward the man he reaches for. */
+const TIPS_IN = 0.4;
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
