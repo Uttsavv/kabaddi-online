@@ -1853,7 +1853,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.clear(act);
     this.kneeDrive(p, dt);
     this.scramble(p, dt);
-    b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
+    b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
@@ -2922,7 +2922,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         this.push[e] += Math.min((Math.min(roll, TIPTOE) - this.push[e]) * damp(0.02, dt), PEELS * dt);
       }
       const runs = this.stepping ? smooth(this.pace, 1.5, 3.5) : 0;
-      this.dip += (Math.min(need, lerp(0.3, 0.05, runs)) - this.dip) * damp(need > this.dip ? lerp(0.01, 0.05, runs) : 0.08, dt);
+      this.dip += (Math.min(need, lerp(this.act === 'move' ? 0.14 : 0.3, 0.05, runs)) - this.dip) * damp(need > this.dip ? lerp(0.01, 0.05, runs) : 0.08, dt);
       if (this.dip > 1e-4) b.shift(0, JOINTS, 0, -this.dip, 0);
     }
     for (let e = 0; e < 2; e++) {
