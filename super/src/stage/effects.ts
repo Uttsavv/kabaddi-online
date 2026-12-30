@@ -335,7 +335,7 @@ export class Effects {
     if (him && joins) this.shades.leap(him.id, 0.35 + 0.15 * joins);
     this.bite(c, x, y, z, joins ? 0.5 + 0.2 * joins : 0.92);
     if (joins > 2) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
-    if (joins > 1) this.crack(x, z, 0.5 + 0.4 * joins, 0.8, c.main, 0.8 + 0.7 * joins);
+    if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
     this.ring(x, z, c.main, 0.4, 1.8 + 0.25 * joins, 0.24, 1 + 0.15 * joins);
     this.p.emit(K.halo, c.main, x, y, z, 0.5 + 0.12 * joins, 0.16, 0, 0, 0, 0, 0, 1.4);

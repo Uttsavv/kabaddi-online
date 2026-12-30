@@ -821,7 +821,7 @@ export class Actor {
       }
       case 'whiff': {
         this.falling = lerp(TOPPLES, DROPPING, smooth(this.tilt(), 0.8, 1.3));
-        const last = this.clip, styles = this.tilt() > DIVES || p.actSpan > SPRAWLS ? ['flat'] : MISS[p.tackle];
+        const last = this.clip, styles = this.tilt() > DIVES || this.stretched > 0.5 || p.actSpan > SPRAWLS ? ['flat'] : MISS[p.tackle];
         const c = this.pick('whiff', (k) => (!styles.includes(k.style) ? 50 : k.take === last.take ? -3 : 0));
         this.heading(p, 0);
         this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.09);
@@ -1459,7 +1459,7 @@ export class Actor {
       const dx = this.stoodAt[o] - b.p[k], dz = this.stoodAt[o + 1] - b.p[k + 2];
       if (stood[e]) {
         gives[o] = dx; gives[o + 1] = dz;
-        if (hypot(dx, dz) > TRAILS_BY) { stood[e] = 0; airs[e] = TREADS; }
+        if (hypot(dx, dz) > TRAILS_BY || hypot(this.stoodAt[o] - b.p[t * 3], this.stoodAt[o + 1] - b.p[t * 3 + 2], b.p[t * 3 + 1] - b.toe) > b.leg * STRAINED) { stood[e] = 0; airs[e] = TREADS; }
       } else { const k = airs[e] > 0 ? Math.min(1, dt / airs[e]) * smooth(step, 0, 0.4) : soon; gives[o] -= gives[o] * k; gives[o + 1] -= gives[o + 1] * k; }
       if (down < 0.004 && hypot(gives[o], gives[o + 1]) < 0.004) continue;
       const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2], tx = b.p[f] + gives[o], tz = b.p[f + 2] + gives[o + 1];
@@ -3038,7 +3038,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const reach = b.arm * (prone ? 0.6 : 0.38);
     const mx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, mz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
     const gx = cx - dx * reach + sx * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17), gz = cz - dz * reach + sz * this.holdSide * (prone ? 0 : this.role === 'high' ? 0.22 : 0.17);
-    const lim = prone ? 0.75 : 0.4;
+    const lim = prone ? 0.75 : 0.75;
     let ox = gx - mx, oz = gz - mz;
     const far = hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
@@ -3249,6 +3249,8 @@ const LOCKS = [0.045, 0.12] as const;
 /** Men it takes to press a raider flat, how high his shoulders then are, and how far ahead and aside each hand lies, in arm lengths. */
 /** Metres from the wrist to the fingertips, and how high the back of a hand on the mat lies. */
 const PALM_LONG = 0.18, PALM_THICK = 0.02;
+/** Leg lengths from the hip at which a dragged man's foot comes off its spot. */
+const STRAINED = 1.02;
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
