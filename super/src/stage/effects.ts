@@ -685,8 +685,8 @@ export class Effects {
       t.struckTill = now + 0.35; t.struck = p.limb;
       this.strikeTrail(p, p.limb, w, c, 0.24 + 0.08 * p.charge, now, 0, 3, 0.2);
     } else if (p.act === 'tackle' || p.act === 'whiff' && p.actTime < 0.4) {
-      this.strikeTrail(p, 'handL', w, c, 0.17, now, 0, 3.4, 0.26);
-      this.strikeTrail(p, 'handR', w, c, 0.17, now, 0, 3.4, 0.26);
+      this.strikeTrail(p, 'handL', w, c, 0.1, now, 0.2, 2.8, 0.16);
+      this.strikeTrail(p, 'handR', w, c, 0.1, now, 0.2, 2.8, 0.16);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
@@ -810,7 +810,7 @@ export class Effects {
       this.puffs(x, z, 6, 4.6, 0.3, 0.02, p.vx * 0.3, p.vz * 0.3);
       for (const s of [-0.34, -0.12, 0.1, 0.3]) this.p.emit(K.gash, s === 0.1 ? WHITE : ramp(p.side).hot, x - (p.vz / (speed || 1)) * s, 0.017, z + (p.vx / (speed || 1)) * s, this.r(0.1, 0.17), this.r(0.45, 0.75), p.vx * 1.2, 0, p.vz * 1.2, Math.atan2(p.vz, p.vx), 0, 2.6);
       for (const s of [-1, 1]) this.puffs(x - p.vz / (speed || 1) * 0.35 * s, z + p.vx / (speed || 1) * 0.35 * s, 4, 1.2, 0.34, 0.05, p.vx * 0.5 - p.vz * 0.35 * s, p.vz * 0.5 + p.vx * 0.35 * s);
-      this.crack(x, z, 1.1, 0.8, ramp(p.side).main, 1.5);
+      this.crack(x + p.vx * 0.12, z + p.vz * 0.12, 1.1, 0.35, ramp(p.side).main, 1.5);
       this.ring(x, z, WHITE, 0.3, 2.4, 0.22, 0.9);
       this.light(ramp(p.side).hot, 0.4, x, 0.3, z);
       this.shock(x, 0.2, z, 0.3, 0.5, 0.3);
