@@ -248,6 +248,7 @@ export class Post {
         if (uStill > 0.001) {
           float own = smoothstep(0.74, 0.92, mask), l = dot(c, vec3(0.25, 0.65, 0.10));
           vec3 dark = mix(mix(vec3(l), c, 0.92), c, fig) * mix(mix(0.46, 0.14, smoothstep(0.02, ${ALPHA.stands.toFixed(2)}, mask)), 0.9, fig);
+          dark = mix(dark, c, smoothstep(0.9, 2.0, l) * (1.0 - fig));
           c = mix(c, dark, uStill * (1.0 - own) * (1.0 - uPhantom));
         }
 

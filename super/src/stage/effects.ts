@@ -5,7 +5,7 @@ import { CELL, FACE, FADE, SLOT, look, type Look, type Particles } from './parti
 import { Paper } from './paper';
 import type { Ribbon, Ribbons } from './ribbons';
 import { JOINT, type Shades } from './shades';
-import { WAVES, PHANTOM, clamp, damp, hash, ramp, type Ramp, type Shared } from './shared';
+import { WAVES, PHANTOM, clamp, damp, hash, ramp, smooth, type Ramp, type Shared } from './shared';
 
 export interface Shock {
   x: number; y: number; z: number;
@@ -49,6 +49,7 @@ const K = {
   dustB: look({ cell: CELL.dustB, drag: 4.4, grow: 1.9, add: 0, behind: 0.6 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 4, gravity: 7, stretch: 3.4, bright: 4, heat: 0.7, fade: FADE.soft, real: 1 }),
   dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 9, stretch: 5, bright: 2.4, heat: 0.7, fade: FADE.soft, real: 1, behind: 0.5 }),
+  wake: look({ cell: CELL.needle, face: FACE.velocity, drag: 3, stretch: 16, bright: 3, heat: 0.6, fade: FADE.soft, behind: 0.3 }),
   flare: look({ cell: CELL.needle, face: FACE.velocity, drag: 16, stretch: 2.6, bright: 5, heat: 0.95, fade: FADE.soft, real: 1, behind: -1.1 }),
   sweat: look({ cell: CELL.glow, face: FACE.velocity, drag: 1.4, gravity: 7, stretch: 1.6, bright: 1.1, add: 0.8, heat: 0.8, fade: FADE.soft }),
   halo: look({ cell: CELL.glow, grow: 1.2, bright: 0.45, fade: FADE.soft, real: 1, behind: 1 }),
@@ -90,6 +91,7 @@ interface Track {
   wayX: number;
   wayZ: number;
   scuffAt: number;
+  sparkAt: number;
 }
 
 /** Turns what happens in the raid into light, ink and dust. Shapes stand behind the bodies; only sparks cross in front, at the point of contact. */
@@ -104,7 +106,7 @@ const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
-const STAR = 0.24;
+const STAR = 0.32;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
 /** Metres his ghost runs on the way a feint sells. */
@@ -115,6 +117,8 @@ const BUILDS = 0.2;
 const SWAYS = 0.03, CATCHES = 0.12, HOLDS_ON = 0.6;
 /** Seconds in which his feet draw the way he cut. */
 const CARVES = 0.2;
+/** Metres from the middle line at which a raider with points begins to burn for home, and burns in full. */
+const HOMING = [6, 3] as const;
 /** Change of pace, in metres a second, that makes a shoe bite the mat. */
 const CUTS = { raider: 1.7, defender: 1.35 } as const;
 /** Seconds after the last strain in which getting home still tears a grip open. */
@@ -153,7 +157,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, struckTill: 0, struck: 'handR', skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, cutsTill: 0, beaten: false }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, struckTill: 0, struck: 'handR', skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -220,6 +224,8 @@ export class Effects {
   }
 
   /** Puffs raised lately: the more there are, the thinner each new one is, so a pile of men never sinks into fog. */
+  /** How hard he is running home with points, 0 to 1. */
+  homing = 0;
   private haze = 0;
   private eluded = 0;
 
@@ -462,8 +468,8 @@ export class Effects {
         const x = reached ? world[j]! : e.x, y = reached ? world[j + 1]! : foot ? 0.35 : Math.max(e.y, CHESTS), z = reached ? world[j + 2]! : e.z;
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const on = this.struck(poses[P.findIndex((q) => q.id === e.target)]?.world, x, y, z);
-        this.pinned = { mark: this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.34 + 0.09 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz), on: reached ? at : P.findIndex((q) => q.id === e.target), joint: reached ? j : on[3], left: STAR };
-        const way = Math.atan2(dz, dx), burst = (0.62 + 0.2 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        this.pinned = { mark: this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, (0.42 + 0.12 * k) * (1 + BUILDS * Math.min(3, e.combo - 1)), STAR, dx, dz), on: reached ? at : P.findIndex((q) => q.id === e.target), joint: reached ? j : on[3], left: STAR };
+        const way = Math.atan2(dz, dx), burst = (0.85 + 0.27 * k) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
         p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
         p.emit(K.halo, c.main, x, y, z, 0.26 + 0.2 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
@@ -475,7 +481,7 @@ export class Effects {
         this.wave(x, z, c.main, 0.6 + 0.6 * k + 0.2 * (e.combo - 1));
         if (e.combo > 1) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, 0.26 + 0.06 * e.combo, 0, 5.8, 0.26, 0.5);
         this.blast(x, z, c.main, 0.45 + 0.12 * Math.min(3, e.combo), 4, 0.42);
-        this.ribbons.drop(id);
+        for (const q of P) this.ribbons.drop(q.id);
         this.flash = Math.max(this.flash, 0.15 * k);
         this.rip = Math.max(this.rip, 0.3);
         this.excite = Math.min(1.1, this.excite + 0.3 + 0.1 * e.combo);
@@ -495,7 +501,10 @@ export class Effects {
       case 'dodge':
         if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.32, actor.raider ? 0.8 : 0.4);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
-        if (actor?.raider || actor?.human) this.shoves(e.x, e.z, ax, az, c);
+        if (actor?.raider || actor?.human) {
+          this.shoves(e.x, e.z, ax, az, c);
+          this.slash(c.main, e.x + ax * 0.5, 0.85, e.z + az * 0.5, ax, az, 0.95);
+        }
         break;
       case 'leapOver':
         this.dust(e.x, e.z, 7, 2.2, 0.28);
@@ -660,7 +669,7 @@ export class Effects {
 
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
-    if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.cutsTill = 0;
+    if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
     const drawn = t.swings && t.act === 'strike' && p.act === 'feint';
     t.act = p.act;
@@ -724,6 +733,17 @@ export class Effects {
         this.scorch(w[f]!, w[f + 2]!, x, z, c, p.raider ? 0.08 : 0.06);
         if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 5, 0.9, 0.24, 0, x * 2.6, z * 2.6); else this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 3, 0.7, 0.17, 0, x * 2, z * 2);
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
+      }
+    }
+    const home = p.raider && live && raid.tags > 0 && p.act === 'move' ? smooth(3, 4.6, -p.vx * Math.sign(p.x)) * smooth(HOMING[0], HOMING[1], Math.abs(p.x)) : 0;
+    this.homing = p.raider ? damp(this.homing, home, 9, 1 / 60) : this.homing;
+    if (home > 0.1) {
+      for (const l of LIMBS) this.strikeTrail(p, l, w, c, (l.startsWith('foot') ? 0.13 : 0.09) * (0.5 + 0.5 * home), now, 0, 2.4, 0.2 + 0.14 * home);
+      if (now > t.sparkAt) {
+        t.sparkAt = now + 0.05;
+        const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
+        for (let i = 0; i < 5; i++) this.p.emit(K.dash, i % 2 ? c.hot : c.main, w[f]!, 0.04, w[f + 2]!, 0.04, this.r(0.16, 0.3), -p.vx * this.r(0.3, 0.9), this.r(0.5, 2.6), -p.vz * 0.5 + this.r(-2, 2), 0, 0, 2.4);
+        for (const s of [-1, 1]) { const off = s * this.r(0.3, 1.1), run = p.vx / speed, side = p.vz / speed; this.p.emit(K.wake, off * off > 0.4 ? c.main : c.hot, p.x + run * 0.7 - side * off, this.r(0.03, 0.9), p.z + side * 0.7 + run * off, 0.05 + 0.05 * home, 0.3, -p.vx * 1.7, 0, -p.vz * 1.7); }
       }
     }
     if (now < t.cutsTill && p.act === 'move') for (const l of FEET) this.strikeTrail(p, l, w, c, 0.07, now, 0.5, 2, 0.24);

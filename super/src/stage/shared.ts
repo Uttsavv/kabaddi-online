@@ -97,7 +97,7 @@ export const OVERLAY = {
   blendDst: THREE.OneMinusSrcAlphaFactor,
   blendEquationAlpha: THREE.AddEquation,
   blendSrcAlpha: THREE.ZeroFactor,
-  blendDstAlpha: THREE.OneFactor,
+  blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 } as const;
 
 export function hash(i: number, k: number): number {

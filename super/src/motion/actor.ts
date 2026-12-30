@@ -12,7 +12,7 @@ import { Rest } from './stances.ts';
 import { Nerve } from './nerve.ts';
 import { STAND, MAT } from './pile.ts';
 import type { Role } from './pile.ts';
-import { clamp, damp, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
+import { TAU, clamp, damp, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
 
 const FPS = 30;
 /** Metres a second below which a waiting man is standing. */
@@ -1380,6 +1380,18 @@ export class Actor {
   private readonly airs = new Float64Array(2);
 
   /** The solve of a tackle can leave the tackler hanging off the man he holds, so he drops until a knee or foot is all but on the mat. */
+  /** Brings a thigh that trails too far behind the hips back to where a hip lets it be. */
+  private unhinge(t: number): boolean {
+    const b = this.body, h = t * 3, x = b.p[h + 3] - b.p[h], y = b.p[h + 4] - b.p[h + 1], z = b.p[h + 5] - b.p[h + 2], m = Math.hypot(x, y, z);
+    qrot(v0, 0, b.g, 0, 0, 0, 1);
+    const back = (x * v0[0] + y * v0[1] + z * v0[2]) / m;
+    if (back >= HANGS_BACK) return false;
+    const rest = Math.sqrt((1 - HANGS_BACK * HANGS_BACK) / (1 - back * back)), on = m * (HANGS_BACK - back * rest);
+    qbetween(q0, 0, x, y, z, x * rest + v0[0] * on, y * rest + v0[1] * on, z * rest + v0[2] * on);
+    b.swing(t, t + 4, q0);
+    return true;
+  }
+
   private alight(holding: boolean, dt: number, jumped: boolean) {
     const b = this.body;
     if (holding && dt > 0) dt = Math.max(dt, this.real * CLAMPS);
@@ -1402,6 +1414,7 @@ export class Actor {
       b.limb(t, tx, b.p[f + 1] - down, tz, Math.sin(this.facing), 0.15, Math.cos(this.facing), 0, 0.985);
       if (stood[e] && Math.hypot(b.p[f] - tx, b.p[f + 2] - tz) > 0.004) { stood[e] = 0; airs[e] = TREADS; }
       b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+      if (this.unhinge(t)) { stood[e] = 0; airs[e] = TREADS; }
     }
     let low = holding ? Infinity : CLEAR;
     if (holding) for (let j = 0; j < JOINTS; j++) low = Math.min(low, b.p[j * 3 + 1] - (j === J.toeL || j === J.toeR ? b.toe : j === J.footL || j === J.footR ? b.ankle : j < J.clavL ? 0.14 * b.scale : KNEE * b.scale));
@@ -2148,6 +2161,22 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
+  private sprinting = 0;
+  /** Flat out he leans into the run and drives his bent arms against his legs. */
+  private sprints(p: PlayerView, dt: number) {
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), on = this.striding && p.act === 'move' ? smooth(p.vx * fx + p.vz * fz, SPRINTS[0], SPRINTS[1]) : 0;
+    this.sprinting += (on - this.sprinting) * damp(0.08, dt);
+    const w = this.sprinting;
+    if (w < 0.02) return;
+    qaxis(q0, 0, fz, 0, -fx, LEANS_IN * w);
+    b.swing(J.spine1, J.thighL, q0);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, k = b.scale;
+      const swing = Math.cos((this.gait.phase + (e ? 0 : 0.5)) * TAU), ahead = lerp(-0.16, 0.4, 0.5 + 0.5 * swing) * k, down = lerp(0.46, 0.14, 0.5 + 0.5 * swing) * k, out = lerp(0.12, -0.1, 0.5 + 0.5 * swing) * k;
+      b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + lx * out, w), lerp(b.p[h + 1], b.p[s + 1] - down, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead + lz * out, w), lx * 0.35 - fx, -0.5, lz * 0.35 - fz, DRIVES_ARMS * w);
+    }
+  }
+
   /** Fists drawn to the hips while power gathers, arms thrown open when it goes off. */
   private accents(p: PlayerView, dt: number) {
     const b = this.body, blast = (p.act === 'burst' && p.actTime > 0.03) || (p.act === 'awaken' && p.actTime > p.actHit - 0.02 && p.actTime < p.actHit + 0.22);
@@ -2156,6 +2185,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.flare += (wide - this.flare) * damp(wide > this.flare ? 0.022 : 0.1, dt);
     this.alarm = Math.max(0, this.alarm - dt / STARTLES);
     this.pump(p, dt);
+    this.sprints(p, dt);
     if (this.fist < 0.02 && this.flare < 0.02) return;
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
     const l = Math.hypot(v0[0], v0[2]) || 1, fx = v0[0] / l, fz = v0[2] / l;
@@ -2981,6 +3011,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 }
 
+/** How far a thigh can trail behind the hips, as the sine of the angle. */
+const HANGS_BACK = -0.47;
+/** Metres a second at which a run turns into a sprint, how far he leans into it, and how much of the arm drive is his. */
+const SPRINTS = [3.2, 4.8] as const, LEANS_IN = 0.17, DRIVES_ARMS = 0.8;
 /** What a body on the mat can rest its weight on, best first by height. */
 const PROPS: readonly (readonly [number, number])[] = [[J.toeL, 0.025], [J.toeR, 0.025], [J.calfL, 0.055], [J.calfR, 0.055], [J.hips, 0.13], [J.chest, 0.13], [J.handL, 0.035], [J.handR, 0.035]];
 const ECHO: readonly number[] = [J.neck, J.head, J.upperArmL, J.foreArmL, J.handL, J.upperArmR, J.foreArmR, J.handR];
