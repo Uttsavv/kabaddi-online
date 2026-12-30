@@ -250,7 +250,8 @@ impl Sim {
         let to = r.pos + r.vel * ((gap.len() / speed).min(0.35) * 0.8) - me.pos;
         let straight = to.norm_or(me.facing());
         let steer = me.wish.norm_or(straight);
-        let aim = if me.wish.len() < 0.3 || steer.dot(straight) > libm::cosf(T.dive_cone) || gap.len() < 1.2 { straight } else { steer };
+        // A man he can get to is the man he goes for, wherever his feet were taking him.
+        let aim = if gap.len() < far + T.hold(kind).reach || me.wish.len() < 0.3 || steer.dot(straight) > libm::cosf(T.dive_cone) { straight } else { steer };
         let p = &mut self.p[i];
         p.tackle = match kind {
             _ if dive && gap.len() > 1.9 => TackleKind::Dash,
