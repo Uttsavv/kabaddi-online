@@ -36,6 +36,8 @@ const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2,
 const BUSY: ReadonlySet<string> = new Set(['tackle', 'hold', 'whiff']);
 /** How far a man who covers the player's man thins out: a whole step of the samples, or he would be drawn in dots. */
 const THINS = 0.75;
+/** How much wider the space in front of a held man is kept clear: he lies across the picture, and the camera is close. */
+const SPRAWLS = 1.6;
 interface Body {
   object: THREE.Object3D;
   meshes: THREE.Mesh[];
@@ -424,9 +426,10 @@ export class Stage {
 
   /** Bounds and orders the bodies: nearest drawn first, only the nearest few reflected. */
   /** How squarely he stands between the camera and the player's man. */
-  private covers(q: PlayerView, own: PlayerView): number {
-    const e = this.camera.position, x = own.x - e.x, z = own.z - e.z, far = Math.hypot(x, z) || 1, dx = q.x - e.x, dz = q.z - e.z;
-    return smooth(0.6, 0.3, Math.abs(dx * z - dz * x) / far) * smooth(0.25, 0.6, far - (dx * x + dz * z) / far);
+  private covers(i: number, own: PlayerView): number {
+    const e = this.camera.position, him = this.athletes[i]!.sphere.center, me = this.athletes[this.follow]!.sphere.center, x = me.x - e.x, z = me.z - e.z, far = Math.hypot(x, z) || 1, dx = him.x - e.x, dz = him.z - e.z, held = own.act === 'struggle' || own.act === 'pinned';
+    const wide = held ? SPRAWLS : 1;
+    return smooth(0.6 * wide, 0.3 * wide, Math.abs(dx * z - dz * x) / far) * smooth(held ? 0.1 : 0.25, held ? 0.3 : 0.6, far - (dx * x + dz * z) / far);
   }
 
   private sort(raid: RaidView, poses: readonly Pose[], dt: number): void {
@@ -436,7 +439,7 @@ export class Stage {
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
       b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
-      b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && !BUSY.has(q.act) && this.covers(q, own) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 16, dt);
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && !BUSY.has(q.act) && this.covers(i, own) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, 16, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       through = Math.max(through, b.thin / THINS);
       b.veil.value = q === own && raid.phase === 'raid' ? 0 : Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
