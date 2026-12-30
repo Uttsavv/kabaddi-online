@@ -347,6 +347,13 @@ impl Sim {
         if matches!(r.act, Act::Pinned) {
             return;
         }
+        if r.act == Act::Rise {
+            slide_to_rest(r, 12.0, dt);
+            if r.act_t >= r.act_span {
+                r.go(Act::Dejected);
+            }
+            return;
+        }
         if r.y > 0.0 {
             r.y = (r.y - 4.0 * dt).max(0.0);
         }

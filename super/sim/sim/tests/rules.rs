@@ -1130,7 +1130,7 @@ fn nobody_stands_in_a_man_who_lies_there_after_a_raid() {
 fn defenders_keep_out_of_each_others_way() {
     let mut pairs = [0u32; 3];
     let mut close = [0u32; 3];
-    for seed in 0..30 {
+    for seed in 0..90 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         while s.phase != Phase::Over {
             s.step(&ROBOTS);
@@ -1184,8 +1184,9 @@ fn the_man_who_made_the_catch_gets_up_to_celebrate() {
             } else if s.phase == Phase::Raid && first.is_empty() {
                 first = s.defenders().filter(|&i| s.p[i].act == Act::Hold).collect();
             }
-            if was == Phase::Result && s.outcome == Outcome::Caught && s.phase_t > T.result - 2.0 * TICK && s.phase_t < T.result {
+            if was == Phase::Result && s.outcome == Outcome::Caught && s.phase_t > T.result_caught - 2.0 * TICK && s.phase_t < T.result_caught {
                 assert!(first.iter().any(|&i| s.p[i].act == Act::Celebrate), "seed {seed} tick {}", s.tick);
+                assert!(!s.p.iter().any(|p| p.on_mat && matches!(p.act, Act::Hold | Act::Pinned)), "seed {seed} tick {}: nobody still lies there", s.tick);
                 caught += 1;
             }
         }

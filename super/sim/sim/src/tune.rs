@@ -415,10 +415,13 @@ pub struct Tune {
     pub result: f32,
     pub result_empty: f32,
     pub result_super: f32,
+    pub result_caught: f32,
     /// Seconds into a result from which a press moves the match on.
     pub wave_on: f32,
     /// Seconds after a catch at which the man who made it lets go and gets up.
     pub tackler_up: f32,
+    /// Seconds between one man getting off the raider and the next.
+    pub peel: f32,
     /// How fast a defender dragged over the midline returns to his half, in m/s.
     pub back_over: f32,
     /// Metres over the midline beyond which he counts as dragged there and not jostled.
@@ -786,8 +789,10 @@ pub const GAME: Tune = Tune {
     result: 1.5,
     result_empty: 0.8,
     result_super: 1.9,
+    result_caught: 2.2,
     wave_on: 0.6,
     tackler_up: 0.13,
+    peel: 0.28,
     back_over: 4.0,
     stray: 0.1,
     welcome: 1.3,

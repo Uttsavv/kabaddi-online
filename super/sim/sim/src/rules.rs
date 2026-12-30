@@ -187,7 +187,12 @@ impl Sim {
                     self.begin_raid(next);
                 }
             }
-            Phase::Result if self.outcome == Outcome::Caught && self.phase_t >= T.tackler_up && self.phase_t - dt < T.tackler_up => self.tackler_up(),
+            Phase::Result if self.outcome == Outcome::Caught => {
+                let beat = |t: f32| libm::floorf((t - T.tackler_up) / T.peel) as i32;
+                if beat(self.phase_t) > beat(self.phase_t - dt).max(-1) {
+                    self.peel();
+                }
+            }
             _ => {}
         }
     }
@@ -196,6 +201,7 @@ impl Sim {
     fn applause(&self) -> f32 {
         match self.outcome {
             Outcome::Empty => T.result_empty,
+            Outcome::Caught => T.result_caught,
             _ if self.points >= 3 => T.result_super,
             _ => T.result,
         }
@@ -206,10 +212,13 @@ impl Sim {
         self.phase_t > T.wave_on && self.p.iter().any(|p| p.human && (p.buf_attack == T.buffer_ticks || p.buf_evade == T.buffer_ticks))
     }
 
-    /// The man who made the catch gets up to enjoy it; those who joined him stay on the raider.
-    fn tackler_up(&mut self) {
+    /// The man who made the catch gets up to enjoy it, then the others from the last on, and the raider when nobody holds him.
+    fn peel(&mut self) {
         let on = self.defenders().filter(|&i| self.p[i].act == Act::Hold);
-        if let Some(i) = on.min_by(|&a, &b| self.p[b].act_t.total_cmp(&self.p[a].act_t)) {
+        let age = |&a: &usize, &b: &usize| self.p[a].act_t.total_cmp(&self.p[b].act_t);
+        let next = if self.phase_t < T.tackler_up + T.peel { on.max_by(age) } else { on.min_by(age) };
+        let i = next.unwrap_or(self.raider as usize);
+        if matches!(self.p[i].act, Act::Hold | Act::Pinned) {
             self.p[i].start(Act::Rise, T.rise_time, 0.0);
         }
     }
