@@ -276,6 +276,8 @@ const BOLTS = 3.4;
 const SIGHTS = 0.2;
 /** How much of his leg a dodging man may stretch to the spot he lands on. */
 const FULL = 0.92, SNAPS = 8;
+/** Metres a foot may be from where a new act wants it. */
+const BEHINDS = 1.3;
 /** How fast he gets that foot there, as a share of the time an ordinary step takes. */
 const HASTE = 0.75;
 /** Seconds into a dodge at which his other foot takes his weight, and at which the first gives it up. */
@@ -2706,7 +2708,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const short = e === this.leads ? lands * Math.max(0, STRIDES * b.scale - (x - b.p[0]) * wx - (z - b.p[2]) * wz) : follows * Math.max(0, CATCHES_UP * b.scale - (x - b.p[0]) * wx - (z - b.p[2]) * wz);
       const under = e === this.rests ? Math.max(0, RESTS * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : 0;
       x += wx * short + sx * under; z += wz * short + sz * under;
-      if (walked) { slip[o] = clamp(footBefore[o] - x, -0.5, 0.5); slip[o + 2] = clamp(footBefore[o + 2] - z, -0.5, 0.5); slipVel[o] = slipVel[o + 2] = 0; }
+      if (walked) { slip[o] = clamp(footBefore[o] - x, -BEHINDS, BEHINDS); slip[o + 2] = clamp(footBefore[o + 2] - z, -BEHINDS, BEHINDS); slipVel[o] = slipVel[o + 2] = 0; }
       const low = this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && hypot(p.vx, p.vz) < 0.8;
       if (!locked[e] && !jumped && (reaches || p.act === 'dodge')) {
         const ox = x + slip[o] - footBefore[o] - hx, oz = z + slip[o + 2] - footBefore[o + 2] - hz, whip = hypot(ox, oz);
@@ -2718,7 +2720,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const drift = dt > 1e-4 && !this.reseat ? hypot(x - this.bare[e * 2], z - this.bare[e * 2 + 1]) / dt : 0;
       if (jumped) locked[e] = 0;
       if (this.reseat && !jumped && !locked[e] && footBefore[o + 1] > 0) {
-        slip[o] = clamp(2 * footBefore[o] - this.footOlder[o] - x, -0.5, 0.5); slip[o + 2] = clamp(2 * footBefore[o + 2] - this.footOlder[o + 2] - z, -0.5, 0.5);
+        slip[o] = clamp(2 * footBefore[o] - this.footOlder[o] - x, -BEHINDS, BEHINDS); slip[o + 2] = clamp(2 * footBefore[o + 2] - this.footOlder[o + 2] - z, -BEHINDS, BEHINDS);
         slipVel[o] = slipVel[o + 2] = 0;
       }
       if (catches && !locked[e] || down && !locked[e] && !barred[e] && (drift < 2.2 || low || !STEPPING.has(p.act)) && b.p[t * 3 + 1] < b.toe + 0.06) {
