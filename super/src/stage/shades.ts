@@ -4,10 +4,8 @@ import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './
 
 /** How far a fire that changes sides leaps above its height. */
 const LEAPS_UP = 1.5;
-/** How far the old fire flares while the new one climbs over it. */
-const HOLDS_UP = 0.9;
-/** Seconds the fire of the other side takes to burn up over the old one. */
-const TAKES = 0.17;
+/** Seconds nothing burns between the fire of one side and that of the other. */
+const BARE = 0.05;
 /** Pictures a second the fire is drawn at, as on paper. */
 const DRAWN = 20;
 /** Metres behind a man that his fire stands. */
@@ -32,9 +30,9 @@ class Shade {
   seed = 0;
   bolt = 0;
   ramp: Ramp | null = null;
-  /** The colour that burns up from the ground over the one he has now. */
+  /** The colour that breaks out once the one he has now is out. */
   next: Ramp | null = null;
-  taken = 0;
+  out = 0;
   surge = 0;
   readonly world = new Float32Array(BONES.length * 3);
 }
@@ -45,8 +43,8 @@ export class Shades {
   readonly pool = Array.from({ length: SHADES }, () => new Shade());
   private readonly segs = new Float32Array(SEGS * SHADES * 4);
   private readonly tex = new THREE.DataTexture(this.segs, SEGS, SHADES, THREE.RGBAFormat, THREE.FloatType);
-  private readonly inst = new Float32Array(SHADES * 24);
-  private readonly buffer = new THREE.InstancedInterleavedBuffer(this.inst, 24, 1);
+  private readonly inst = new Float32Array(SHADES * 16);
+  private readonly buffer = new THREE.InstancedInterleavedBuffer(this.inst, 16, 1);
   private readonly geometry = new THREE.InstancedBufferGeometry();
   private readonly right = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -57,19 +55,19 @@ export class Shades {
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
-    ['aBox', 'aForm', 'aDeep', 'aMain', 'aNextDeep', 'aNextMain'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
+    ['aBox', 'aForm', 'aDeep', 'aMain'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
     g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       ...OVERLAY,
       uniforms: { tSeg: uniform(this.tex), tNoise: uniform(tex.noise), uTime: shared.time },
       vertexShader: /* glsl */ `
-        attribute vec4 aBox, aForm, aDeep, aMain, aNextDeep, aNextMain;
-        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain, vNextDeep, vNextMain; flat varying int vRow;
+        attribute vec4 aBox, aForm, aDeep, aMain;
+        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
         void main() {
           vEdge = position.xy;
           vRow = int(aForm.w);
           vP = position.xy * aBox.w + vec2(0.0, aBox.w * 0.22);
-          vForm = aForm; vDeep = aDeep; vMain = aMain; vNextDeep = aNextDeep; vNextMain = aNextMain;
+          vForm = aForm; vDeep = aDeep; vMain = aMain;
           vec4 mv = viewMatrix * vec4(aBox.xyz, 1.0);
           mv.xy += vP;
           mv.xyz *= 1.0 + ${BEHIND} / max(0.5, -mv.z);
@@ -77,7 +75,7 @@ export class Shades {
         }`,
       fragmentShader: /* glsl */ `
         uniform highp sampler2D tSeg; uniform sampler2D tNoise; uniform float uTime;
-        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain, vNextDeep, vNextMain; flat varying int vRow;
+        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
         const vec2 GIRTH[${SEGS}] = vec2[${SEGS}](${LIMB.map(([, , a, b]) => `vec2(${a.toFixed(3)}, ${b.toFixed(3)})`).join(', ')});
         void main() {
           float power = vForm.x, seed = vForm.y, bolt = vDeep.w, low = vForm.z, now = floor(uTime * ${DRAWN}.0) / ${DRAWN}.0;
@@ -96,8 +94,7 @@ export class Shades {
             v.y *= v.y > 0.0 ? mix(0.42, 0.42 / (1.0 + 1.1 * power), low) : 1.4;
             d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : 0.12 * low));
           }
-          float front = vNextDeep.w - p.y + (n1 - 0.5) * 0.7, turned = step(0.0, front), edge = turned * step(front, 0.05) * step(0.001, vNextMain.w);
-          vec3 deep = mix(vDeep.rgb, vNextDeep.rgb, turned), mainc = mix(vMain.rgb, vNextMain.rgb, turned);
+          vec3 deep = vDeep.rgb, mainc = vMain.rgb;
           float st = texture2D(tNoise, vec2(q.x * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;
           float st2 = texture2D(tNoise, vec2(q.x * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - now * 2.3)).r;
           float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38);
@@ -113,7 +110,6 @@ export class Shades {
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
           vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mainc * 0.9, cel * lick);
           c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.4) * 1.15, core * lick);
-          c = mix(c, mainc * 0.6 + 1.3, edge * lick);
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
@@ -134,10 +130,10 @@ export class Shades {
     if (!s) {
       if (want <= 0.01) return;
       s = this.free();
-      s.owner = owner; s.power = s.surge = s.taken = 0; s.ramp = s.next = null; s.seed = owner * 0.31 + 0.13;
+      s.owner = owner; s.power = s.surge = s.out = 0; s.ramp = s.next = null; s.seed = owner * 0.31 + 0.13;
     }
     s.life = 1; s.want = want; s.bolt = bolt;
-    if (!s.ramp) s.ramp = ramp; else if (want > 0.01 && !s.next && ramp !== s.ramp) { s.next = ramp; s.taken = 0; s.surge = Math.max(s.surge, HOLDS_UP); }
+    if (!s.ramp) s.ramp = ramp; else if (want > 0.01 && !s.next && ramp !== s.ramp) { s.next = ramp; s.out = 0; }
     s.world.set(world);
   }
 
@@ -164,9 +160,9 @@ export class Shades {
     let n = 0;
     for (const s of this.pool) {
       if (s.life <= 0 || !s.ramp) continue;
-      if (s.next && (s.taken += dt / TAKES) >= 1) { s.ramp = s.next; s.next = null; s.surge = LEAPS_UP; }
-      const goal = s.want + s.surge;
-      s.power += (goal - s.power) * Math.min(1, dt * (s.surge > 0.1 ? 24 : 7));
+      if (s.next && s.power < 0.05 && (s.out += dt) > BARE) { s.ramp = s.next; s.next = null; s.surge = LEAPS_UP; }
+      const goal = s.next ? 0 : s.want + s.surge;
+      s.power += (goal - s.power) * Math.min(1, dt * (s.next ? 30 : s.surge > 0.1 ? 24 : 7));
       s.surge *= Math.exp(-dt * 5);
       if (s.want <= 0.01 && s.power < 0.03) { s.life = 0; s.owner = -1; continue; }
       s.want = 0;
@@ -174,7 +170,7 @@ export class Shades {
       const px = w[0]!, py = w[1]! + 0.12, pz = w[2]!;
       const depth = (px - cx) * this.fwd.x + (py - cy) * this.fwd.y + (pz - cz) * this.fwd.z;
       if (depth < 0.4) continue;
-      const o = n * 24, d = this.inst, row = n * SEGS * 4;
+      const o = n * 16, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;
       for (let i = 0; i < SEGS; i++) {
         const [a, b] = PAIRS[i]!, k = row + i * 4;
@@ -195,9 +191,6 @@ export class Shades {
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
       d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = (cy * (1 - 1 / (1 + BEHIND / Math.max(0.5, depth))) - py) / Math.max(0.3, this.up.y);
       d[o + 6] = low; d[o + 7] = n;
-      const { deep, main } = s.next ?? s.ramp, foot = d[o + 15]!, top = far * 1.5;
-      d[o + 16] = deep.r; d[o + 17] = deep.g; d[o + 18] = deep.b; d[o + 19] = s.next ? foot - 0.4 + (top - foot + 0.8) * s.taken : -99;
-      d[o + 20] = main.r; d[o + 21] = main.g; d[o + 22] = main.b; d[o + 23] = s.next ? 1 : 0;
       n++;
     }
     this.geometry.instanceCount = n;
