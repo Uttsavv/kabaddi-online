@@ -665,8 +665,8 @@ export class Effects {
         if (e.superTackle) this.rip = 0.8;
         const torn = won ? P.findIndex((q, i) => q.raider && this.tracks[i & 15]!.act === 'struggle') : -1;
         if (torn >= 0) {
-          const q = P[torn]!, k = ramp(e.side), y = poses[torn]?.world[JOINT.chest + 1] ?? 0.9;
-          this.punch(k.main, q.x, y, q.z);
+          const q = P[torn]!, k = ramp(e.side), t = poses[torn]?.world, y = t?.[JOINT.chest + 1] ?? 0.9;
+          this.punch(k.main, t?.[JOINT.chest] ?? q.x, y, t?.[JOINT.chest + 2] ?? q.z);
           this.inkSpan = 7 * FRAME;
           this.slashes(k, q.x, y, q.z, 24);
           this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.24, 0.5);
@@ -693,7 +693,8 @@ export class Effects {
           this.wave(cx, cz, team.main, 1.6);
           this.rain = RAINS;
           if (won) {
-            this.punch(team.main, cx, 1, cz);
+            const home = poses[P.findIndex((q) => q.raider)]?.world;
+            this.punch(team.main, home?.[JOINT.chest] ?? cx, home?.[JOINT.chest + 1] ?? 1, home?.[JOINT.chest + 2] ?? cz);
             this.inkSpan = (e.points > 2 ? 7 : e.points > 1 ? 5 : 4) * FRAME;
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
           }
