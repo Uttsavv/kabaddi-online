@@ -169,6 +169,13 @@ test('real raids: men take whole steps and finish their moves', () => {
   }
 });
 
+test('real raids: arms do not tremble', () => {
+  for (const [act, list] of Object.entries(real.tremble)) {
+    const share = list.reduce((a, x) => a + x, 0) / list.length;
+    if (list.length > 300) assert.ok(share < (act === 'strike' ? 0.1 : act === 'hold' || act === 'feint' ? 0.02 : 0.01), `${act}: ${(share * 100).toFixed(2)}% of pictures`);
+  }
+});
+
 test('real raids: no joint turns faster than a smear frame can carry', () => {
   for (const [act, list] of Object.entries(real.spin)) if (list.length > 300) under(`spin ${act}`, list, 0.995, 85);
 });

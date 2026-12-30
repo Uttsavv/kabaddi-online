@@ -26,6 +26,14 @@ const turned = new Float64Array(4);
 const way = new Float64Array(3);
 const DEGREES = 180 / Math.PI;
 
+/** Radians between two pictures from which an arm that keeps turning back is seen to shake. */
+const TREMOR = 0.1;
+/** Twice the axis of the turn from one picture's rotation to the next, as long as the angle is small. */
+function swing(from: ArrayLike<number>, to: ArrayLike<number>, o: number): readonly [number, number, number] {
+  const [ax, ay, az, aw, bx, by, bz, bw] = [from[o], from[o + 1], from[o + 2], from[o + 3], to[o], to[o + 1], to[o + 2], to[o + 3]], s = ax * bx + ay * by + az * bz + aw * bw < 0 ? -2 : 2;
+  return [s * (bx * aw - bw * ax - by * az + bz * ay), s * (by * aw - bw * ay - bz * ax + bx * az), s * (bz * aw - bw * az - bx * ay + by * ax)];
+}
+
 /** Acts of a man on his own two feet. */
 const AFOOT: ReadonlySet<string> = new Set(['move', 'ready', 'watch', 'windup', 'feint', 'dejected']);
 const EASY: ReadonlySet<string> = new Set(['watch', 'dejected']);
@@ -59,6 +67,9 @@ function clear(w: Float32Array, a: number, b: number, o: Float32Array): number {
 export class Audit {
   readonly skate: Table = {};
   readonly spin: Table = {};
+  /** 1 for each picture in which an arm swings straight back the way it just came, by act. */
+  readonly tremble: Table = {};
+  private readonly swung = new Map<string, readonly [number, number, number]>();
   readonly pile: Table = {};
   readonly self: Table = {};
   /** Metres from a holder's forearm to the middle of the trunk of the floored man he lies on, by his grip. */
@@ -176,6 +187,13 @@ export class Audit {
           clip[i] = a.clip.id;
           strode[i] = a.clip.act === 'gait';
         }
+        if (p.onMat && dt > 0.013) for (const b of ['upperArmL', 'upperArmR'] as const) {
+          const key = `${i} ${b}`, now = swing(rot[i], pose.rot, at[b] * 4), last = this.swung.get(key) ?? [0, 0, 0], a = Math.hypot(...now), c = Math.hypot(...last);
+          this.swung.set(key, now);
+          const back = a > TREMOR && c > TREMOR && now[0] * last[0] + now[1] * last[1] + now[2] * last[2] < -0.5 * a * c;
+          add(this.tremble, p.act, back ? 1 : 0);
+          if (back) this.note('tremble', Math.min(a, c) * DEGREES, `${where} ${b}`);
+        }
         if (p.onMat && Math.hypot(p.x - w0.x, p.z - w0.z) < 0.6) {
           let most = 0, which = '';
           for (const b of JOINTS) {
@@ -274,6 +292,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'tremble', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }
