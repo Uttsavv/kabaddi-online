@@ -106,6 +106,8 @@ const WRENCHES = [0.6, 0.2] as const;
 const UNDER = 0.85;
 /** How much fight is left in a pile once the whistle has gone. */
 const BEATEN = 0.75;
+/** How far a man who is being brought down topples to the side he already leans to, in radians. */
+const KEELS = 0.9;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
@@ -1511,6 +1513,8 @@ export class Actor {
     }
   }
 
+  /** The side he falls to: 1 is his left. */
+  private tips = 1;
   private scrambling = 0;
   /** Seconds since he broke out from under them. */
   private uprise = 0;
@@ -1973,6 +1977,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const load = hypot(hung[0], hung[1]);
     b.shift(0, JOINTS, 0, -0.1 * load * w * b.scale, 0);
     if (load > 0.01) { qaxis(q0, 0, hung[1] / load, 0, -hung[0] / load, 0.34 * load * w); b.swing(J.spine1, J.thighL, q0); }
+    const keels = KEELS * smooth(this.low, 0.02, 0.35) * smooth(this.low, 1, 0.65) * w, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    if (this.low < 0.02) this.tips = (b.p[J.chest * 3] - b.p[0]) * fz - (b.p[J.chest * 3 + 2] - b.p[2]) * fx < 0 ? -1 : 1;
+    if (keels > 0.01) { qaxis(q0, 0, fx, 0, fz, -this.tips * keels); b.swing(J.spine1, J.thighL, q0); }
     const grip = Math.max(this.legged, SURGES) * w, tug = Math.max(0, Math.sin(this.fight * TUGS)) ** 2 * grip;
     if (tug > 0.01) {
       b.shift(0, JOINTS, Math.sin(this.theta) * 0.09 * tug, -0.05 * tug, Math.cos(this.theta) * 0.09 * tug);
