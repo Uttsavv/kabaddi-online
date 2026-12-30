@@ -225,6 +225,8 @@ const SIGHTS = 0.2;
 const STRIDES = 0.38, FLINGS = 0.09;
 /** Seconds in which a man who joins a pile leads with his chest. */
 const FLOPS = 0.22;
+/** Metres a man's hips go in behind the hand he reaches with. */
+const DRIVES_IN = 0.17;
 /** How far the men on a floored raider press his chest down, and the jolt of one more. */
 const PRESSES = [0.2, 0.3] as const;
 /** How far over his hips a man goes as he shapes to join a pile and as he lands on it, and seconds in which his hips follow his chest down. */
@@ -1399,7 +1401,7 @@ export class Actor {
 
   /** Lets go of every lean and crouch he carried from where he was. */
   private afresh() {
-    this.coil = this.stretch = this.bow = this.seize = this.rears = this.rear = this.wrestleWeight = this.guarding = this.crouch = this.leanX = this.leanZ = 0;
+    this.coil = this.stretch = this.bow = this.driven = this.seize = this.rears = this.rear = this.wrestleWeight = this.guarding = this.crouch = this.leanX = this.leanZ = 0;
     this.brace.fill(0); this.leash.fill(1);
     this.nerve.steady();
   }
@@ -1422,6 +1424,7 @@ export class Actor {
     this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.013 : 0.09, dt);
     const bow = this.stretch * (mark ? smooth(Math.hypot(mark.x - p.x, mark.z - p.z), NEARLY, FAR_OFF) : 1);
     this.bow += (bow - this.bow) * damp(bow > this.bow ? BOWS : 0.03, dt);
+    this.driven += ((act === 'strike' ? this.bow : 0) - this.driven) * damp(0.03, act === 'strike' ? dt : Math.max(dt, this.real));
     if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
 
     if (this.height > 0.02) this.landed = ABSORBS; else if (this.landed > 0) this.landed = Math.max(0, this.landed - dt);
@@ -1435,7 +1438,7 @@ export class Actor {
     this.brace[0] -= (this.ax * braced + this.brace[0]) * bk; this.brace[1] -= (this.az * braced + this.brace[1]) * bk;
     this.leanX += (gx - this.leanX) * lk; this.leanZ += (gz - this.leanZ) * lk;
 
-    let hx = this.x + this.nowHips[0], hy = this.nowHips[1], hz = this.z + this.nowHips[2];
+    let hx = this.x + this.nowHips[0] + Math.sin(this.reachYaw) * DRIVES_IN * this.driven, hy = this.nowHips[1], hz = this.z + this.nowHips[2] + Math.cos(this.reachYaw) * DRIVES_IN * this.driven;
     const lean = Math.hypot(this.leanX, this.leanZ), sway = this.idle((act === 'watch' || act === 'bench') && speed < STROLL && !this.afoot, dt);
     hx += Math.cos(this.theta) * sway * SWAYS; hz -= Math.sin(this.theta) * sway * SWAYS;
     b.fk(this.now, hx, hy, hz);
@@ -1863,7 +1866,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const lands = p.act === 'hold', shapes = (p.act === 'windup' || p.act === 'tackle') && !p.raider;
     if (!lands) this.rode = shapes ? up : 0;
     const c = J.chest * 3, on = !!o && (lands ? this.rode > 0.38 : shapes) && Math.hypot(o[c] - b.p[0], o[c + 2] - b.p[2]) < COMES + 0.6;
-    const goal = on ? smooth(raid.low, 0.35, 0.7) * (lands ? 1 - smooth(p.actTime, ...TRAILS_IN) : 1) : 0;
+    const goal = on ? smooth(raid.low, lands ? 0.35 : 0.1, lands ? 0.7 : 0.45) * (lands ? 1 - smooth(p.actTime, ...TRAILS_IN) : 1) : 0;
     this.plunged += (goal - this.plunged) * damp(lands ? 0.02 : 0.07, dt);
     if (this.plunged < 0.02) return;
     if (lands) b.shift(0, JOINTS, 0, Math.max(0, this.rode - up) * b.scale * this.plunged, 0);
@@ -2683,6 +2686,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private ram = 0;
+  private driven = 0;
 
   private clinch(raid: RaidView, others: readonly Actor[], dt: number) {
     const b = this.body, target = others[this.holds];
