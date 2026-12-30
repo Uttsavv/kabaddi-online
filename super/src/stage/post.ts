@@ -254,9 +254,11 @@ export class Post {
 
         vec2 fd = (vUv - uFocus) * asp; float fr = length(fd);
         if (uLines > 0.01) {
-          float seed = floor(uTime * 24.0) * 0.173;
-          float ln = rays(fd, 210.0, seed) * smoothstep(0.50, 1.15, fr + 0.30 * rays(fd, 60.0, seed + 0.3));
-          c = mix(c, c * 0.6 + vec3(0.95, 0.97, 1.0) * 0.85, ln * uLines * 0.5 * (1.0 - fig));
+          float seed = floor(uTime * 15.0) * 0.173, turn = (atan(fd.y, fd.x) / 6.28318 + 0.5) * 72.0;
+          vec4 pick = texture2D(tNoise, vec2(floor(turn) * 0.137 + seed, seed * 0.7));
+          float from = 0.55 + 0.5 * pick.r, crowd = step(0.5, texture2D(tNoise, vec2(floor(turn / 6.0) * 0.311 + seed, 0.37)).a);
+          float wedge = (fr - from) * (0.35 + 1.1 * pick.a) * (0.35 + 0.65 * crowd) - abs(fract(turn) * 2.0 - 1.0), fine = fwidth(turn) * 2.0 + 0.02;
+          c = mix(c, vec3(0.92, 0.95, 1.0), smoothstep(0.0, fine, wedge) * min(0.8, uLines * 1.3) * (1.0 - fig));
         }
 
         c = film(c * uExposure);

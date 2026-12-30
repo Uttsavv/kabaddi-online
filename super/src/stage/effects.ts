@@ -35,7 +35,7 @@ const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Qu
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 2.8, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.6 }),
+  puff: look({ cell: CELL.dustA, grow: 2.4, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.4, opacity: 0.94 }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -214,10 +214,10 @@ export class Effects {
   private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.17): void {
     const from = n > 6 ? 0.38 : 0.12, thin = 1 / (1 + this.haze / CLOUDY);
     this.haze += n;
-    for (let i = 0; i < Math.ceil(n * DRAWS); i++) {
+    for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.3, 0.55);
       const o = this.p.emit(K.puff, DUST, x + c * from, wide * 0.8, z + s * from, wide, this.r(0.24, 0.4), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(-0.1, 0.1));
-      this.p.data[o + SLOT.opacity] = Math.min(0.6, 2.4 * opacity) * thin;
+      this.p.data[o + SLOT.opacity] = Math.min(0.94, 4.5 * opacity);
     }
   }
 
