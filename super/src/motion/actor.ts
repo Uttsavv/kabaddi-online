@@ -2922,7 +2922,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         this.push[e] += Math.min((Math.min(roll, TIPTOE) - this.push[e]) * damp(0.02, dt), PEELS * dt);
       }
       const runs = this.stepping ? smooth(this.pace, 1.5, 3.5) : 0;
-      this.dip += (Math.min(need, lerp(0.3, 0.05, runs)) - this.dip) * damp(need > this.dip ? lerp(0.01, 0.05, runs) : 0.08, dt);
+      this.dip += (Math.min(need, lerp(this.act === 'move' ? 0.14 : 0.3, 0.05, runs)) - this.dip) * damp(need > this.dip ? lerp(0.01, 0.05, runs) : 0.08, dt);
       if (this.dip > 1e-4) b.shift(0, JOINTS, 0, -this.dip, 0);
     }
     for (let e = 0; e < 2; e++) {
