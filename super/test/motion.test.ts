@@ -143,6 +143,22 @@ test('a raider who dodges at a run comes down on a foot', () => {
   }
 });
 
+test('a leap is one arc', () => {
+  for (let seed = 0; seed < 4; seed++) {
+    const s = new Stage(), r = s.add(0, 0, 0, true), c = new Choreographer(db, [defaultSkeleton()], seed), hips: number[] = [];
+    r.stickX = 1;
+    for (let i = 0; i < 100; i++) {
+      if (i === 40) s.evade(r, 'leap', 1, 0);
+      s.step(1 / 60);
+      const w = c.update(s.view, 1 / 60)[0].world;
+      if (r.act === 'leap') hips.push(w[at.hips * 3 + 1]);
+    }
+    const top = hips.indexOf(Math.max(...hips)), falls = hips.slice(top);
+    assert.ok(hips.length > 20 && hips[top] > 1.1, `he only gets up to ${hips[top]?.toFixed(2)} m`);
+    falls.reduce((low, y) => { assert.ok(y < low + 0.03, `he rises again by ${(y - low).toFixed(2)} m on the way down`); return Math.min(low, y); });
+  }
+});
+
 test('a touch is felt by the man it lands on', () => {
   const head = (touched: boolean) => {
     const s = new Stage(), f = (s.add(0, 0, Math.PI / 2, true), s.add(1.1, 0, -Math.PI / 2)), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];

@@ -19,6 +19,8 @@ const GOLD = new THREE.Color(1, 0.62, 0.05), VIOLET = new THREE.Color(0.5, 0.25,
 export const CLOSING = [1.5, 0.55] as const;
 /** Below this share of his wind a dodge no longer keeps him safe. */
 const SPENT = 0.28;
+/** Seconds the ring takes to run from one man to the next as the player gets another. */
+const HANDS_OVER = 0.2;
 
 /** Everything painted on the mat, in one draw: contact shadows, the reach arc, footprints that glow as a defender coils, the dash lane and the way home. */
 export class Floor {
@@ -174,10 +176,10 @@ export class Floor {
     }
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     const own = P[follow], mine = own === r;
-    if (mine) this.wind(r, r.x, r.z, attack, this.ring);
+    this.pass(own, poses[follow]?.world);
+    if (mine) this.wind(r, attack, this.ring);
     else this.mark(KIND.ring, r.x, r.z, 0, 0.62, 0.62, 0.03, this.ring * 0.9, team.hot, 1.2);
-    const under = own?.act === 'hold' ? poses[follow]?.world : undefined;
-    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, under?.[JOINT.hips] ?? own.x, under?.[JOINT.hips + 2] ?? own.z, -attack, 1);
+    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, -attack, 1);
     this.warn(raid, own);
     this.dodge(raid, own, dt);
     const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
@@ -205,8 +207,27 @@ export class Floor {
     }
   }
 
+  /** The spot under the player's man, how far off his last man stood, and when the ring set off from there. */
+  private readonly at = { x: 0, z: 0 };
+  private readonly from = { x: 0, z: 0 };
+  private since = -1;
+  private owned = -1;
+  private pass(own: PlayerView | undefined, w: Float32Array | undefined): void {
+    if (!own) { this.owned = -1; return; }
+    const under = (k: number): number => w![JOINT.hips + k]! / 2 + (w![JOINT.toeL + k]! + w![JOINT.toeR + k]!) / 4;
+    const x = w ? under(0) : own.x, z = w ? under(2) : own.z;
+    if (own.id !== this.owned) {
+      this.from.x = this.at.x - x; this.from.z = this.at.z - z;
+      this.since = this.owned < 0 || Math.hypot(this.from.x, this.from.z) > 8 ? -HANDS_OVER : this.shared.time.value;
+      this.owned = own.id;
+    }
+    this.at.x = x; this.at.z = z;
+  }
+
   /** The white ring he stands in, and his stamina as how much is left of a second one round it. */
-  private wind(p: PlayerView, x: number, z: number, ahead: number, alpha: number): void {
+  private wind(p: PlayerView, ahead: number, alpha: number): void {
+    const left = (1 - clamp((this.shared.time.value - this.since) / HANDS_OVER, 0, 1)) ** 2, x = this.at.x + this.from.x * left, z = this.at.z + this.from.z * left, long = Math.hypot(this.from.x, this.from.z) * left;
+    if (left > 0.01) this.mark(KIND.line, this.at.x + this.from.x * left / 2, this.at.z + this.from.z * left / 2, Math.atan2(this.from.z, this.from.x) + Math.PI / 2, 0.14, long / 2, 0, alpha, WHITE, 1.6);
     const turn = ahead > 0 ? 0 : Math.PI, spent = p.stamina < SPENT;
     this.mark(KIND.gauge, x, z, turn, 0.62, 0.62, 1, alpha * 0.95, WHITE, 1.15);
     this.mark(KIND.gauge, x, z, turn, 0.75, 0.75, p.stamina, alpha * 0.8 * smooth(1, 0.94, p.stamina), spent ? OUT : WHITE, spent ? 1.6 : 0.8);
