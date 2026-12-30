@@ -29,8 +29,8 @@ const GLIMPSE = 2 * FRAME;
 const SHEDS = 0.75;
 /** How much larger a grab's star is when the tackler's own back is in front of it. */
 const OUTGROWS = 1.6;
-/** How much more a held raider burns once he is down, so that the pile does not smother it. */
-const BURNS_ON = 0.3;
+/** Height of a held man's chest below which the men on him hide him. */
+const SLUMPS = 0.95;
 /** Seconds the world stays violet after a clean dodge at most. */
 const VIOLET = 0.26;
 /** From the head joint to just outside each eye, in the head's own axes. */
@@ -357,10 +357,11 @@ export class Effects {
     this.reaching = null;
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
     const men = raid.players.filter((q) => q.act === 'hold').length, joins = men > 1 ? Math.min(4, men - 1) : 0, him = raid.players.find((q) => q.raider);
-    this.dust(x, z, 12 + 5 * joins, 3 + 0.8 * joins, 0.36 + 0.05 * joins);
+    this.dust(x, z, 12 + 7 * joins, 3 + 1.1 * joins, 0.36 + 0.07 * joins);
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
-    this.bite(c, x, y + (hides ? 0.25 : 0), z, (joins ? 0.5 + 0.2 * joins : 0.92) * (hides ? OUTGROWS : 1));
+    const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
+    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.25 : y + (hides ? 0.25 : 0), z, (joins ? 0.75 + 0.1 * joins : 0.92) * (hides && !heaped ? OUTGROWS : 1));
     if (joins > 2 && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -494,7 +495,7 @@ export class Effects {
         const x = reached ? world[j]! : on[0], y = reached ? world[j + 1]! : on[1], z = reached ? world[j + 2]! : on[2];
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, 0.19 + 0.06 * k, STAR, dx, dz);
-        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.7 + 0.2 * k) * (again ? 0.6 : 1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.7 + 0.2 * k) * (again ? 0.85 : 1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         this.touchedAt = this.shared.time.value;
         if (world) {
           EYE.setFromMatrixColumn(this.lens, 0);
@@ -601,6 +602,7 @@ export class Effects {
       }
       case 'land': {
         const f = clamp(e.force, 0, 1);
+        if (actor?.act === 'hold') this.reaching = { by: at, side: actor.side, at: [e.x, 0.4, e.z], left: LATE };
         this.dust(e.x, e.z, 3 + Math.round(6 * f), 1.2 + 2.4 * f, 0.24 + 0.14 * f);
         if (f > 0.35) {
           p.emit(K.scar, INK, e.x, 0.016, e.z, 0.5 + 0.7 * f, 1.6, 0, 0, 0, this.r(0, 6));
@@ -708,7 +710,7 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (BURNS_ON * (1 - stands) + 0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, stands = smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const aura = Math.max(fights, leaps, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
