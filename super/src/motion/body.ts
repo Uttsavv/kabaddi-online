@@ -54,6 +54,17 @@ export interface Hand { curl: number; spread: number; thumb: number; point?: num
 const FLIPS = 1.5;
 
 /** One athlete's proportions and scratch pose. Globals are on the capture skeleton's axes; output is corrected to the athlete's own rest directions. */
+/** Radians a joint may always turn back by, and the share of its last turn it may turn back by past that. */
+const TREMBLES = 0.05, CALMS = 0.3;
+const step = new Float64Array(3);
+/** Leaves in `step` how far and about what axis `q` is turned from the rotation at `from`. */
+function turned4(from: ArrayLike<number>, o: number, q: ArrayLike<number>, flip: number) {
+  const x = from[o] * flip, y = from[o + 1] * flip, z = from[o + 2] * flip, w = from[o + 3] * flip;
+  step[0] = 2 * (q[0] * w - q[3] * x - q[1] * z + q[2] * y);
+  step[1] = 2 * (q[1] * w - q[3] * y - q[2] * x + q[0] * z);
+  step[2] = 2 * (q[2] * w - q[3] * z - q[0] * y + q[1] * x);
+}
+
 export class Body {
   readonly off = new Float64Array(JOINTS * 3);
   readonly g = new Float64Array(JOINTS * 4);
@@ -71,6 +82,8 @@ export class Body {
   readonly pose: Pose = { rot: new Float32Array(BONE_COUNT * 4), hips: new Float32Array(3), world: new Float32Array(BONE_COUNT * 3) };
   /** Where each elbow and knee pointed last frame, and how far it may swing round its limb in this one. */
   private readonly past = new Float64Array(12);
+  /** Radians each limb was kept from rolling to where this picture wants it: the next solve of the same picture starts from there, or two solves pull it to and fro. */
+  private readonly owed = new Float64Array(4);
   roll = 9;
   /** How far `gave` may move in one frame. */
   ease = 1;
@@ -205,7 +218,14 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     qrot(v1, 0, g, a * 4, 0, 0, a >= J.thighL ? 1 : -1);
     qrot(v1, 0, q0, 0, v1[0], v1[1], v1[2]);
     k = v1[0] * dx + v1[1] * dy + v1[2] * dz;
-    const hx = v1[0] - dx * k, hy = v1[1] - dy * k, hz = v1[2] - dz * k, hl = hypot(hx, hy, hz) || 1;
+    let hx = v1[0] - dx * k, hy = v1[1] - dy * k, hz = v1[2] - dz * k;
+    const hl = hypot(hx, hy, hz) || 1, owed = this.grips ? 0 : this.owed[LIMB_AT[a]];
+    if (owed !== 0) {
+      const c1 = Math.cos(owed), s1 = Math.sin(owed), bu = bx, bv = by, bw = bz, hu = hx, hv = hy, hw = hz;
+      bx = bu * c1 + (dy * bw - dz * bv) * s1; by = bv * c1 + (dz * bu - dx * bw) * s1; bz = bw * c1 + (dx * bv - dy * bu) * s1;
+      hx = hu * c1 + (dy * hw - dz * hv) * s1; hy = hv * c1 + (dz * hu - dx * hw) * s1; hz = hw * c1 + (dx * hv - dy * hu) * s1;
+    }
+    this.owed[LIMB_AT[a]] = 0;
     let bl = hypot(bx, by, bz) || 1e-6;
     const side = clamp((bx * hx + by * hy + bz * hz) / (hl * l1 * 0.08), 0, 1), m = (1 - side) / hl;
     bx = (bx / bl) * side + hx * m; by = (by / bl) * side + hy * m; bz = (bz / bl) * side + hz * m;
@@ -231,6 +251,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       if (Math.abs(turn) > this.roll) {
         const c1 = Math.cos(this.roll), s1 = Math.sin(this.roll) * Math.sign(turn);
         bx = ox * c1 + tx * s1; by = oy * c1 + ty * s1; bz = oz * c1 + tz * s1;
+        this.owed[LIMB_AT[a]] = turn - this.roll * Math.sign(turn);
       }
     }
     const mx = ax + (dx * ca + (bx / bl) * sa) * l1, my = ay + (dy * ca + (by / bl) * sa) * l1, mz = az + (dz * ca + (bz / bl) * sa) * l1;
@@ -245,6 +266,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   /** How far to turn the elbow round the line from shoulder to hand so that the shoulder sits as it can in life. */
   private elbow(a: number, dx: number, dy: number, dz: number, bx: number, by: number, bz: number, ca: number, sa: number): number {
     const { g } = this, cx = dy * bz - dz * by, cy = dz * bx - dx * bz, cz = dx * by - dy * bx;
+    const o = LIMB_AT[a] * 3, was = this.past;
     let best = 0, least = Infinity;
     qcopy(kept, 0, g, a * 4); qcopy(kept, 4, g, a * 4 + 4);
     for (const turn of TURNS) {
@@ -253,9 +275,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       this.aim(a, a + 1, dx * ca + x * sa, dy * ca + y * sa, dz * ca + z * sa);
       this.square(a, a, y * dz - z * dy, z * dx - x * dz, x * dy - y * dx);
       qdiv(q1, 0, g, PARENT[a] * 4, g, a * 4);
-      const cost = Math.max(0, this.range.distance(a, q1, 0) - SLACK) + Math.abs(turn) * 0.12;
+      const cost = Math.max(0, this.range.distance(a, q1, 0) - SLACK) + Math.abs(turn) * 0.12, leaves = (this.lashes ? 0 : STAYS) * (1 - x * was[o] - y * was[o + 1] - z * was[o + 2]);
       qcopy(g, a * 4, kept, 0); qcopy(g, a * 4 + 4, kept, 4);
-      if (cost < least) { least = cost; best = turn; }
+      if (cost + leaves < least) { least = cost + leaves; best = turn; }
       if (cost === 0) break;
     }
     return best;
@@ -359,8 +381,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
       const past = local[3] * shown[o + 3] < 0 ? -1 : 1, flip = j === J.handL || j === J.handR ? past : d < 0 ? -1 : 1;
       d = clamp(d * flip, -0.9999, 1);
-      const angle = 2 * Math.acos(d), most = MOST[j] * share * (j >= J.upperArmL && j < J.thighL && j !== J.clavR ? limbs : j === J.thighL || j === J.thighR || j === J.calfL || j === J.calfR ? legs : 1);
-      if (angle > most) {
+      const angle = 2 * Math.acos(d); let most = MOST[j] * share * (j >= J.upperArmL && j < J.thighL && j !== J.clavR ? limbs : j === J.thighL || j === J.thighR || j === J.calfL || j === J.calfR ? legs : 1);
+      if (angle > Math.min(most, this.reverses(j, flip, angle))) {
+        most = Math.min(most, this.back);
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
         for (let k = 0; k < 4; k++) local[k] = shown[o + k] * u + local[k] * w;
         qnorm(local, 0);
@@ -372,6 +395,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
         if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
         moved = true;
       }
+      this.goes(j);
       qcopy(shown, o, local, 0);
       if (!moved) continue;
       if (a < 0) { qcopy(g, 0, local, 0); continue; }
@@ -379,6 +403,29 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       qrot(v0, 0, g, a * 4, this.off[j * 3], this.off[j * 3 + 1], this.off[j * 3 + 2]);
       p[j * 3] = p[a * 3] + v0[0]; p[j * 3 + 1] = p[a * 3 + 1] + v0[1]; p[j * 3 + 2] = p[a * 3 + 2] + v0[2];
     }
+  }
+
+  /** How far joint `j` may turn when it was just turning the other way: no muscle throws an arm to and fro from one picture to the next. */
+  private reverses(j: number, flip: number, angle: number): number {
+    this.back = Infinity;
+    if (this.lashes || j >= J.thighL || j === 0) return Infinity;
+    const { shown, went } = this, o = j * 4, k = j * 3, last = hypot(went[k], went[k + 1], went[k + 2]);
+    if (last < TREMBLES || angle < TREMBLES) return Infinity;
+    turned4(shown, o, local, flip);
+    if (step[0] * went[k] + step[1] * went[k + 1] + step[2] * went[k + 2] < -0.3 * last * angle) this.back = Math.max(TREMBLES, last * CALMS);
+    return this.back;
+  }
+  private back = Infinity;
+  /** A blow does go from drawn back to thrown at once. */
+  lashes = false;
+  /** His hands hold on, so his elbows go where the grip sends them. */
+  grips = false;
+  /** How each joint turned in the last picture. */
+  private readonly went = new Float64Array(JOINTS * 3);
+  private goes(j: number) {
+    const { shown, went } = this, o = j * 4, k = j * 3;
+    turned4(shown, o, local, local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3] < 0 ? -1 : 1);
+    went[k] = step[0]; went[k + 1] = step[1]; went[k + 2] = step[2];
   }
 
   /** Collar bones go with the arms: up as an arm rises past the ribs, back as it goes out or behind, forward as it reaches. The hands stay where they are, and shoulders pressed to the mat stay put. */
@@ -554,6 +601,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
 
   write(hands: readonly [Hand, Hand], jaw: number, girdle = true) {
     const { g, p, out, pose, boneOff } = this, rot = pose.rot, world = pose.world;
+    this.owed.fill(0);
     for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, 0, 0, i < 2 ? -1 : 1);
     const first = J.clavL, end = JOINTS;
     keptG.set(g.subarray(first * 4, end * 4)); keptP.set(p.subarray(first * 3, end * 3));
@@ -683,6 +731,8 @@ const eased = (x: number, most: number): number => {
   return a <= free ? x : Math.sign(x) * (free + soft * Math.tanh((a - free) / soft));
 };
 const FLAT = 1 * DEG, ROUNDS = 0.15, TIPS = 0.7;
+/** What it costs an elbow to point the other way from where it last did, in radians out of its range. */
+const STAYS = 0.2;
 const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
 /** The limbs before the collar bones moved and they were put clear of one another, which is what the next frame goes on from. */
 const bareG = new Float64Array(JOINTS * 4), bareP = new Float64Array(JOINTS * 3);

@@ -82,14 +82,14 @@ const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
 const CLAMPS = 0.6;
 /** Times a holder's arms are set again after his joints have had their say. */
-const REGRIPS = 2;
+const REGRIPS = 3;
 /** How far a raider's weight may hang outside his feet when he is not speeding up or braking, and how much further each m/s² of that takes it. */
 const HANGS = [0.08, 0.03, 0.12] as const;
 /** Radians a man who leans back out over nothing brings his trunk forward to. */
 const TILTS_IN = 0.3;
-const POISED: ReadonlySet<Act> = new Set<Act>(['strike', 'feint', 'move']);
+const POISED: ReadonlySet<Act> = new Set<Act>(['strike', 'feint', 'move', 'dodge']);
 /** What a defender does on his feet between tackles, his weight never behind his heels. */
-const BIDES = new Set<Act>(['move', 'windup']);
+const BIDES = new Set<Act>(['move', 'windup', 'dodge']);
 /** How fast a raider who has just been grabbed gives while the picture hangs, against real time, and for how many seconds. */
 const GIVES = [0.6, 0.25] as const;
 /** How far short of the raider's chest the head of a man who holds him on his feet stays. */
@@ -1680,6 +1680,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!grounded || lying || act === 'hold') this.floor(); else this.palms();
     this.handsFlat();
     this.clear(act);
+    b.lashes = act === 'strike';
+    b.grips = holding;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
@@ -1846,8 +1848,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const o = raid.players[i];
       if (i === this.index || !o.onMat || (thrown ? !o.raider && !LYING.has(o.act) : o.act === 'blown') || hypot(others[i].x - this.x, others[i].z - this.z) > (LYING.has(o.act) || o.act === 'hold' ? 2 : 1.4)) continue;
       const x = out2[0], z = out2[1];
-      if (this.flesh.press(others[i].flesh, out2, 0.03) <= 0 || LYING.has(p.act) || LYING.has(o.act)) continue;
-      const ax = this.x - others[i].x, az = this.z - others[i].z, back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (ax * ax + az * az || 1);
+      const deep = this.flesh.press(others[i].flesh, out2, 0.03);
+      if (deep <= 0 || LYING.has(p.act) || LYING.has(o.act)) continue;
+      const mates = p.side === o.side, ax = mates ? p.x - o.x : this.x - others[i].x, az = mates ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
+      if (mates) { out2[0] = x + (ax / l) * deep; out2[1] = z + (az / l) * deep; continue; }
+      const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
       if (back < 0) { out2[0] -= 2 * back * ax; out2[1] -= 2 * back * az; }
     }
     this.press[0] = this.press[0] * 0.96 + out2[0] * 0.6; this.press[1] = this.press[1] * 0.96 + out2[1] * 0.6;
@@ -2263,6 +2268,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       x += (fx * 0.8 + lx * m * 0.5) * tight * 1.5; y -= 0.35 * tight * 1.5; z += (fz * 0.8 + lz * m * 0.5) * tight * 1.5;
       const claws = (e === this.pushSide ? 0 : 1) * this.wrestleWeight * smooth(b.p[a * 3] * home, CLAWS, CLAWS - 0.4) * smooth(-home * fx, -0.2, 0.4) * smooth(Math.sin(this.fight * 3.1 + this.seed * 6), -0.5, 0.5), far = b.arm * (0.88 + 0.1 * beat);
       x = lerp(x, b.p[a * 3] - home * far, claws); y = lerp(y, b.p[a * 3 + 1] - (0.45 - 0.2 * beat) * b.arm, claws); z = lerp(z, b.p[a * 3 + 2], claws);
+      x += home * Math.max(0, SHORT * b.scale - x * home) * this.shy;
       b.limb(a, x, y, z, lx * m, lerp(-0.6, 0, k * (1 - claws)), lz * m, 0.8 * w, 0.985);
     }
   }
@@ -2855,12 +2861,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private poise(p: PlayerView, dt: number, jumped: boolean, grounded: boolean) {
     const b = this.body, { foot, tilted } = this, n = J.neck * 3;
     let gx = 0, gz = 0;
-    const on = !grounded || this.height > 0.02 || !(p.raider ? POISED : BIDES).has(p.act) ? 0 : p.act === 'strike' ? (this.strikeFoot ? 0 : smooth(p.actTime, p.actHit, p.actHit + 0.08)) : 1;
+    const on = !grounded || this.height > 0.02 || !(p.raider ? POISED : BIDES).has(p.act) ? 0 : p.act === 'strike' && this.strikeFoot ? 0 : 1;
     if (on > 0) {
       const ux = foot[3] - foot[0], uz = foot[5] - foot[2], cx = b.p[0] * 0.45 + b.p[n] * 0.55, cz = b.p[2] * 0.45 + b.p[n + 2] * 0.55;
       const k = clamp(((cx - foot[0]) * ux + (cz - foot[2]) * uz) / (ux * ux + uz * uz || 1), 0, 1), a = hypot(this.ax, this.az), most = Math.min(1, HANGS[2] / (a * HANGS[1] || 1)) * HANGS[1];
       const ox = cx - foot[0] - ux * k - this.ax * most, oz = cz - foot[2] - uz * k - this.az * most, l = hypot(ox, oz) || 1, over = (Math.max(0, l - HANGS[0] * b.scale) / l) * on;
-      const back = p.raider ? 1 : (p.act === 'windup' ? 1 : this.piling) * smooth(-(ox * Math.sin(this.theta) + oz * Math.cos(this.theta)) / l, 0.2, 0.7);
+      const leans = p.raider ? (p.act === 'strike' ? smooth(p.actTime, p.actHit, p.actHit + 0.08) : p.act === 'dodge' ? 0 : 1) : 0, sits = p.raider ? 1 : p.act === 'windup' ? 1 : p.act === 'dodge' ? 0.7 : this.piling;
+      const back = Math.max(leans, sits * smooth(-(ox * Math.sin(this.theta) + oz * Math.cos(this.theta)) / l, 0.2, 0.7));
       gx = -ox * over * back; gz = -oz * over * back;
     }
     const h = jumped ? 1 : damp(0.03, dt);
@@ -3019,7 +3026,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const o = e * 4, w = clasp[o + 3], a = J.upperArmL + e * 4, h = (a + 2) * 3;
       if (w < 0.02) continue;
       const x = clasp[o] - b.p[a * 3], y = clasp[o + 1] - b.p[a * 3 + 1], z = clasp[o + 2] - b.p[a * 3 + 2], k = 1 - back / (hypot(x, y, z) || 1);
-      b.limb(a, lerp(b.p[h], b.p[a * 3] + x * k, w), lerp(b.p[h + 1], b.p[a * 3 + 1] + y * k, w), lerp(b.p[h + 2], b.p[a * 3 + 2] + z * k, w), 0, -1, 0, 0.4 * w, 0.99);
+      b.limb(a, lerp(b.p[h], b.p[a * 3] + x * k, w), lerp(b.p[h + 1], b.p[a * 3 + 1] + y * k, w), lerp(b.p[h + 2], b.p[a * 3 + 2] + z * k, w), 0, -1, 0, 0.8 * w, 0.99);
     }
   }
 
@@ -3335,7 +3342,7 @@ const PALM_LONG = 0.18, PALM_THICK = 0.02;
 /** Leg lengths from the hip at which a dragged man's foot comes off its spot. */
 const STRAINED = 1.02;
 /** Tries at bringing a holding arm out of the man, where along the forearm it is felt for, and how far the elbow bows out. */
-const ROUNDS = 3, ALONG = [0, 0.35, 0.7, 1] as const, ELBOWS_OUT = 0.5;
+const ROUNDS = 3, ALONG = [0, 0.35, 0.7, 1] as const, ELBOWS_OUT = 0.25;
 /** Metres of air a reach that found nobody leaves, and how far a man draws his chest back to touch one who is close. */
 const CLEARS_BY = 0.14, HOLDS_BACK = 0.12;
 /** Radians his trunk tips at least toward the man he reaches for. */

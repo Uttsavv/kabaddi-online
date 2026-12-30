@@ -497,7 +497,7 @@ export class Effects {
       case 'phantom':
         this.phantomOn = actor?.raider === true;
         this.phantomFor = 0;
-        this.ghosts.spawn(at, PHANTOM, 1.0, 1, true);
+        this.ghosts.spawn(at, PHANTOM, 0.45, 1, true);
         this.ring(e.x, e.z, PHANTOM.main, 0.35, 5, 0.6, 0.35);
         this.shock(e.x, 1, e.z, 0.5, 1.1, 0.4);
         this.wave(e.x, e.z, PHANTOM.main, 0.5);
@@ -648,9 +648,9 @@ export class Effects {
           for (const q of P) if (q.raider) { cx = q.x; cz = q.z; }
           this.wave(cx, cz, team.main, 1.6);
           this.rain = RAINS;
-          if (won && e.points > 1) {
+          if (won) {
             this.punch(team.main, cx, 1, cz);
-            this.inkSpan = (e.points > 2 ? 7 : 4) * FRAME;
+            this.inkSpan = (e.points > 2 ? 7 : e.points > 1 ? 5 : 4) * FRAME;
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
           }
           for (let i = 0; i < 70 + 40 * Math.min(4, e.points); i++) {
@@ -759,7 +759,7 @@ export class Effects {
       }
     }
     if (now < t.cutsTill && p.act === 'move') for (const l of FEET) this.strikeTrail(p, l, w, c, 0.07, now, 0.5, 2, 0.24);
-    if (p.act === 'move' && speed > 3.4 && now > t.stepAt) {
+    if (p.act === 'move' && speed > 4.6 && now > t.stepAt) {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
       if (w[f + 1]! < 0.13) {
         t.stepAt = now + 0.17;

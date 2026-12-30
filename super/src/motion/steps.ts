@@ -22,7 +22,7 @@ const HURRIES = 0.05, BRISK = 0.17;
 /** Seconds a foot is in the air when the clip does not say, standing and running. */
 const EASY = 0.27, QUICK = 0.24;
 /** Metres a foot may stand from where the clip has it, standing and for each metre a second. */
-const SLACK = 0.135, GIVES = 0.045;
+const SLACK = 0.15, GIVES = 0.045;
 /** The share of a step by which the foot has come clear of the mat, and by which it is over its spot. */
 const OFF = 0.1;
 export const ON = 0.8;
