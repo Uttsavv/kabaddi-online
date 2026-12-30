@@ -385,7 +385,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       const swings = (j === J.footL || j === J.footR) && this.loose[j === J.footL ? 0 : 1];
       if (swings) most *= FLOPS;
       if ((j === J.handL || j === J.handR) && !this.grips && !this.lashes) most = Math.min(most, Math.max(STIRS, angle * EASES));
-      if (j > 0 && j < J.thighL || this.boots >= 0 && j - J.thighL >> 2 === this.boots) most = Math.min(most, this.gathers(j, flip, share));
+      if (this.binds || j > 0 && j < J.thighL || this.boots >= 0 && j - J.thighL >> 2 === this.boots) most = Math.min(most, this.gathers(j, flip, share));
       if (angle > Math.min(most, this.reverses(j, flip, angle, swings))) {
         most = Math.min(most, this.back);
         const t = most / angle, h = angle / 2, u = Math.sin((1 - t) * h) / Math.sin(h), w = (Math.sin(t * h) / Math.sin(h)) * flip;
@@ -430,6 +430,8 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   private back = Infinity;
   /** A blow does go from drawn back to thrown at once. */
   lashes = false;
+  /** He holds on to somebody or lies on the mat, so his feet need not stay where they are. */
+  binds = false;
   /** The arm he strikes with. */
   slaps = -1;
   /** The leg he kicks with, or -1. */
