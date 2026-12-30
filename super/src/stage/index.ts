@@ -32,11 +32,17 @@ const DRAIN = { drained: 0.5, falls: 0.3, black: 0.58, line: 0.66 } as const;
 const V = new THREE.Vector3(), W = new THREE.Vector3();
 const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2, 1), MIX = new THREE.Color();
 
+/** Acts in which a man is part of the fight and stays solid. */
+const BUSY: ReadonlySet<string> = new Set(['windup', 'tackle', 'hold', 'whiff']);
+/** How far a man who covers the player's man thins out. */
+const THINS = 0.6;
 interface Body {
   object: THREE.Object3D;
   meshes: THREE.Mesh[];
   sphere: THREE.Sphere;
   veil: THREE.IUniform<number>;
+  /** How far he is thinned out because he covers the player's man. */
+  thin: number;
   /** How far his colour drains once he is touched, the flash of the touch itself, how far he steps back out of the light, and red while he comes for the player. */
   tell: THREE.IUniform<THREE.Vector4>;
   lead: boolean;
@@ -271,7 +277,7 @@ export class Stage {
 
   /** Athletes go in the same order as `raid.players`. */
   addAthlete(object: THREE.Object3D, team: Side): void {
-    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), lead: false };
+    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), lead: false, thin: 0 };
     object.userData.team = team;
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -289,10 +295,12 @@ export class Stage {
     this.scene.add(object);
   }
 
-  /** Opaque athlete materials write a constant alpha that the post pass reads as its figure mask, and can thin out to a screen of dots with only the outline kept. */
+  /** Opaque athlete materials write a constant alpha that the post pass reads as its figure mask, and can thin out smoothly. */
   private stamp(mesh: THREE.Mesh, body: Body): void {
+    const layers = (this.parts?.post.format ?? this.tier).samples || 1;
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       if (m.transparent) continue;
+      m.alphaToCoverage = layers > 1;
       m.blending = THREE.CustomBlending;
       m.blendSrc = THREE.OneFactor;
       m.blendDst = THREE.ZeroFactor;
@@ -303,20 +311,21 @@ export class Stage {
       m.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) => {
         build.call(m, s, r);
         s.uniforms.uVeil = body.veil;
-        s.uniforms.uDense = this.dense;
         s.uniforms.uTell = body.tell;
         const shaped = s.fragmentShader.includes('#include <normal_pars_fragment>');
-        const rim = shaped ? '0.25 * smoothstep(0.55, 0.95, 1.0 - abs(normalize(vNormal).z)) * step(uVeil, 0.97)' : '0.0';
-        s.fragmentShader = s.fragmentShader.replace('void main() {', () => `uniform float uVeil, uDense;
+        s.fragmentShader = s.fragmentShader.replace('void main() {', () => `uniform float uVeil;
           uniform vec4 uTell;
           void main() {
+            float shows = 1.0;
             if (uVeil > 0.004) {
-              vec2 at = gl_FragCoord.xy / uDense;
-              if (abs(fract((at.x + at.y * 0.55) / 7.0) - 0.5) * 2.0 < uVeil * 1.04 - ${rim}) discard;
+              vec2 at = floor(mod(gl_FragCoord.xy, 2.0));
+              shows = floor((1.0 - uVeil) * ${layers}.0 + (at.x == at.y ? at.x * 0.25 : 0.5 + at.x * 0.25) + 0.125) / ${layers}.0;
+              if (shows <= 0.0) discard;
             }`);
         const edge = shaped ? 'pow(1.0 - clamp(abs(normalize(vNormal).z), 0.0, 1.0), 2.5)' : '0.25';
         s.fragmentShader = s.fragmentShader.replace(/}\s*$/, () => `
             gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.25, 0.65, 0.10))) * 0.35, uTell.z);
+            gl_FragColor.a = shows;
             float tell = ${edge};
             gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15))), gl_FragColor.rgb, 0.7) * 0.4, uTell.x * (1.0 - uTell.w));
             gl_FragColor.rgb += vec3(1.0, 0.82, 0.6) * tell * tell * 1.8 * uTell.y;
@@ -383,7 +392,7 @@ export class Stage {
     p.floor.update(raid, poses, dt, this.follow, this.target, this.director.veil);
     p.floor.flush();
     this.tell(raid, events, dt);
-    this.sort(raid, poses);
+    this.sort(raid, poses, dt);
     p.particles.flush();
     this.screen(raid, raider, pose, dt);
   }
@@ -412,12 +421,20 @@ export class Stage {
   }
 
   /** Bounds and orders the bodies: nearest drawn first, only the nearest few reflected. */
-  private sort(raid: RaidView, poses: readonly Pose[]): void {
+  /** How squarely he stands between the camera and the player's man. */
+  private covers(q: PlayerView, own: PlayerView): number {
+    const e = this.camera.position, x = own.x - e.x, z = own.z - e.z, far = Math.hypot(x, z) || 1, dx = q.x - e.x, dz = q.z - e.z;
+    return smooth(0.6, 0.3, Math.abs(dx * z - dz * x) / far) * smooth(0.25, 0.6, far - (dx * x + dz * z) / far);
+  }
+
+  private sort(raid: RaidView, poses: readonly Pose[], dt: number): void {
+    const own = raid.players[this.follow];
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips;
       b.lead = q.raider || q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
-      b.veil.value = smooth(0.12, 0.45, this.director.veil[i]!);
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && !b.lead && !BUSY.has(q.act) ? THINS * this.covers(q, own) : 0, 14, dt);
+      b.veil.value = Math.max(b.thin, smooth(0.12, 0.45, this.director.veil[i]!));
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
       else b.sphere.center.set(q.x, q.y + 1, q.z);
@@ -519,7 +536,7 @@ export class Stage {
     }
     L.speed.value = d.cut ? 0 : e.rip;
     const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
-    L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, r?.act === 'dodge' || e.slipped ? 0.45 : 0, e.breaking * 0.7, s.phantom.value * 0.35), 12, dt);
+    L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(smooth(0.6, 1, d.rush) * (r?.awake ? 0.4 : 0.25), strike, e.slipped ? 0.45 : 0, e.breaking * 0.7, s.phantom.value * 0.35), 12, dt);
     L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
     L.ink.value = e.ink;
@@ -581,9 +598,6 @@ export class Stage {
     p.post.render(this.scene, this.camera, mirror ? this.mirrorCam : null, relief < (this.tier.mirror ? 2 : 1) || (this.frames++ & 1) === 0);
   }
 
-  /** Pixels drawn for each pixel of a phone held on its side. */
-  private readonly dense = uniform(1);
-
   resize(w: number, h: number, dpr: number): void {
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
@@ -591,7 +605,6 @@ export class Stage {
     const ratio = Math.min(dpr, this.tier.dpr);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.width, this.height, false);
-    this.dense.value = (this.height * ratio) / 390;
     this.parts?.post.resize(Math.round(this.width * ratio), Math.round(this.height * ratio));
   }
 }

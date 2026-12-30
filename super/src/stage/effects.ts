@@ -25,6 +25,8 @@ const FRAME = 1 / 60;
 const STILL = 5 * FRAME;
 /** How long the bodies stand in their own light on a dark hall before the ink lets go. */
 const GLIMPSE = 2 * FRAME;
+/** Metres a dodging man covers between one afterimage and the next. */
+const SHEDS = 0.42;
 /** Seconds the world stays violet after a clean dodge at most. */
 const VIOLET = 0.26;
 /** From the head joint to just outside each eye, in the head's own axes. */
@@ -78,6 +80,8 @@ interface Track {
   swings: boolean;
   stepAt: number;
   ghostAt: number;
+  /** Where he left his last afterimage as he dodges. */
+  leftX: number; leftZ: number;
   /** Until when a feint is only an arm drawn back from a strike. */
   struckTill: number; struck: Limb;
   skidAt: number;
@@ -167,7 +171,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, struckTill: 0, struck: 'handR', skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, beaten: false }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -515,7 +519,6 @@ export class Effects {
         this.excite = Math.min(1.1, this.excite + 0.3);
         break;
       case 'dodge':
-        if (actor?.raider || actor?.human) this.ghosts.spawn(at, c, 0.28, actor.raider ? 1 : 0.5);
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
         if (actor?.raider || actor?.human) {
           this.shoves(e.x, e.z, ax, az, c);
@@ -710,6 +713,10 @@ export class Effects {
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
+      if (p.act === 'dodge' && Math.hypot(p.x - t.leftX, p.z - t.leftZ) > SHEDS) {
+        t.leftX = p.x; t.leftZ = p.z;
+        this.ghosts.spawn(i, k, 0.36, 1, true);
+      }
       if (p.act === 'leap') {
         const b = this.ribbons.take(p.id, 'arc'), j = JOINT.hips;
         b.ramp = k; b.width = 0.3; b.ink = 0; b.bright = 3.2; b.span = 0.6; b.life = 1;
@@ -717,7 +724,7 @@ export class Effects {
       }
       if (now > t.ghostAt) {
         t.ghostAt = now + (p.act === 'leap' ? 0.13 : 0.07);
-        this.ghosts.spawn(i, k, 0.28, p.act === 'leap' ? 0.65 : 0.9);
+        if (p.act === 'leap') this.ghosts.spawn(i, k, 0.28, 0.65);
       }
     } else if (p.act === 'blown') {
       const b = this.ribbons.take(p.id, 'core'), j = JOINT.chest;

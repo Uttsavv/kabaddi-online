@@ -22,7 +22,7 @@ const HURRIES = 0.05, BRISK = 0.17;
 /** Seconds a foot is in the air when the clip does not say, standing and running. */
 const EASY = 0.27, QUICK = 0.24;
 /** Metres a foot may stand from where the clip has it, standing and for each metre a second. */
-const SLACK = 0.15, GIVES = 0.045;
+const SLACK = 0.165, GIVES = 0.045;
 /** The share of a step by which the foot has come clear of the mat, and by which it is over its spot. */
 const OFF = 0.1;
 export const ON = 0.8;
@@ -89,7 +89,7 @@ export class Steps {
       const due = (a.air && far[e] > 0.05 + 0.3 * this.calm && this.stood[e] > STANDS) || far[e] > most || a.taut > 1.03;
       const waits = this.done[other] === 1 && this.stood[other] > this.stood[e] && (asks[other].taut > 1 && asks[other].taut > a.taut || speed > 0.4 && this.stood[e] < 0.2 && far[e] < most * 1.8 && a.taut < 1.03);
       if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)) || (speed > RUNS && a.taut > FLIES))) continue;
-      const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5));
+      const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5)) * this.haste;
       this.span[e] = a.air ? clamp(a.down, usual * 0.8, 0.42) : usual;
       this.done[e] = 0; this.rest[e] = this.at[e * 3 + 1];
       land(e, this.span[e], spot);
@@ -99,7 +99,7 @@ export class Steps {
       const o = e * 3;
       if (this.done[e] === 1) { this.swing[e * 2] = this.swing[e * 2 + 1] = 0; this.rest[e] *= Math.exp(-dt * 40); this.at[o + 1] = this.rest[e]; continue; }
       const left = Math.max(HURRIES, asks[e].air ? asks[e].down : 0);
-      if (speed > 2 && (1 - this.done[e]) * this.span[e] > left) this.span[e] = Math.max(BRISK, left / (1 - this.done[e]));
+      if (speed > 2 && (1 - this.done[e]) * this.span[e] > left) this.span[e] = Math.max(BRISK * this.haste, left / (1 - this.done[e]));
       if (this.brake === e) this.span[e] = Math.min(this.span[e], (this.done[e] < KNEED ? THROUGH : SLAMS) / (1 - this.done[e]));
       const from = this.done[e], to = Math.min(1, from + dt / this.span[e]);
       land(e, (1 - to) * this.span[e], spot);
@@ -122,6 +122,8 @@ export class Steps {
   }
   /** 1 for a man bearing down on something with his hands: he keeps his feet until he has to move them. */
   calm = 0;
+  /** Share of its usual time a foot spends in the air. */
+  haste = 1;
   private readonly clear = [0, 0];
   /** Metres a second each foot swings at. */
   private readonly swing = [0, 0, 0, 0];

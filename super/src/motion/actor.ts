@@ -246,7 +246,10 @@ const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 2.
 const BOLTS = 3.4;
 /** Seconds in which a man about to dive has squared up to the raider. */
 const SIGHTS = 0.2;
-/** Metres ahead of his hips that a dodging raider plants a foot, and seconds it is in the air. */
+/** How much of his leg a dodging man may stretch to the spot he lands on. */
+const FULL = 0.92;
+/** How fast he gets that foot there, as a share of the time an ordinary step takes. */
+const HASTE = 0.75;
 /** Seconds into a dodge at which his other foot takes his weight, and at which the first gives it up. */
 const PASSES = [0.24, 0.28] as const;
 /** Metres a second from which a reach is a lunge, with a foot thrown out ahead to land on. */
@@ -2483,7 +2486,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.act === 'struggle') { const pulled = Math.min(this.height, this.dangling); this.height -= pulled; this.dangling -= pulled; }
     this.aloft = Math.max(0, this.height - under);
     this.lift = p.act === 'blown' ? (this.clip.style === 'stumble' ? 0 : flight(s0, p.actSpan)) : LYING.has(p.act) ? p.y : this.aloft;
-    if (grounded && this.height < 0.02 && this.lift < 0.02 && (STEPS.has(p.act) && (p.act !== 'dodge' || !p.raider) || p.act === 'strike' && !this.strikeFoot && p.actTime > p.actHit + WALKS_OUT)) { this.walk(p, speed, dt, jumped, warp); return; }
+    if (grounded && this.height < 0.02 && this.lift < 0.02 && (STEPS.has(p.act) || p.act === 'strike' && !this.strikeFoot && p.actTime > p.actHit + WALKS_OUT)) { this.walk(p, speed, dt, jumped, warp); return; }
     const walked = this.stepping && !jumped;
     this.stepping = false;
     const reaches = p.act === 'strike' && !this.strikeFoot;
@@ -2586,6 +2589,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       a.taut = hypot(steps.at[e * 3] - b.p[(t - 3) * 3], steps.at[e * 3 + 2] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle) / b.leg + (this.strained[e] ? 0.1 : 0);
     }
     const brakes = Math.min(0, this.ax * p.vx + this.az * p.vz) / Math.max(0.25, speed * speed);
+    steps.haste = p.act === 'dodge' && p.raider ? HASTE : 1;
     steps.calm = Math.min(1, 1.6 * this.piling);
     steps.update(asks, { x: b.p[0], z: b.p[2], ux: speed > 0.05 ? p.vx / speed : 0, uz: speed > 0.05 ? p.vz / speed : 0 }, speed, speed > 0.05 ? -(this.ax * p.vx + this.az * p.vz) / speed : 0, dt, (e, seconds, out) => {
       let x: number, z: number;
@@ -2620,6 +2624,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     for (let e = 0; e < 2; e++) {
       const o = e * 3, stands = steps.done[e] >= ON, aside = stands ? 0 : e === 0 ? clash : -clash;
       steps.at[o] += cos * aside; steps.at[o + 2] -= sin * aside;
+      if (p.act === 'dodge' && p.raider && steps.done[e] < 1) {
+        const h = (J.thighL + e * 4) * 3, ox = steps.at[o] - b.p[h], oz = steps.at[o + 2] - b.p[h + 2], tall = b.p[h + 1] - b.ankle, over = hypot(ox, oz) / Math.sqrt(Math.max(0.01, (FULL * b.leg) ** 2 - tall * tall));
+        if (over > 1) { steps.at[o] = b.p[h] + ox / over; steps.at[o + 2] = b.p[h + 2] + oz / over; }
+      }
       foot[o] = steps.at[o]; foot[o + 1] = b.toe + steps.at[o + 1]; foot[o + 2] = steps.at[o + 2];
       this.locked[e] = stands ? 1 : 0; this.barred[e] = 0; this.lock[e * 2] = foot[o]; this.lock[e * 2 + 1] = foot[o + 2];
       this.slip[o] = foot[o] - asks[e].x; this.slip[o + 2] = foot[o + 2] - asks[e].z; this.slipVel[o] = this.slipVel[o + 2] = 0;

@@ -205,9 +205,11 @@ export class Floor {
     }
   }
 
-  /** His stamina, as how much is left of the ring he stands in. */
+  /** The white ring he stands in, and his stamina as how much is left of a second one round it. */
   private wind(p: PlayerView, x: number, z: number, ahead: number, alpha: number): void {
-    this.mark(KIND.gauge, x, z, ahead > 0 ? 0 : Math.PI, 0.62, 0.62, p.stamina, alpha * 0.95, p.stamina < SPENT ? OUT : WHITE, p.stamina < SPENT ? 1.6 : 1.15);
+    const turn = ahead > 0 ? 0 : Math.PI, spent = p.stamina < SPENT;
+    this.mark(KIND.gauge, x, z, turn, 0.62, 0.62, 1, alpha * 0.95, WHITE, 1.15);
+    this.mark(KIND.gauge, x, z, turn, 0.75, 0.75, p.stamina, alpha * 0.8 * smooth(1, 0.94, p.stamina), spent ? OUT : WHITE, spent ? 1.6 : 0.8);
   }
 
   /** An arrow at the player's feet, the way he goes if he dodges now: faint while nobody comes, in the colour of the warning once somebody does. */
