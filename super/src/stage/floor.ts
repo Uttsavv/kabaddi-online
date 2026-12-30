@@ -150,7 +150,7 @@ export class Floor {
       const open = live && !held && p.onMat && !p.touched && (p.act === 'move' || p.act === 'windup' || p.act === 'tackle' || p.act === 'whiff' || p.act === 'stagger');
       this.near[k] = damp(this.near[k]!, open && d < reach ? 1 : 0, 14, dt);
       const n = this.near[k]!;
-      if (P[follow] === r && i !== target) this.mark(KIND.ring, p.x, p.z, 0, 0.44, 0.44, 0.04, n * 0.55, p.set ? ramp(p.side).main : GOLD);
+      if (P[follow] === r && i !== target) this.mark(KIND.ring, p.x, p.z, 0, 0.44, 0.44, 0.04, n * 0.55 * loud, p.set ? ramp(p.side).main : GOLD);
       if (!live || !w || !p.onMat) continue;
       if (P[follow] && !P[follow]!.raider && i !== follow) continue;
       const winding = p.act === 'windup', coil = held ? 0 : winding ? 1 : p.act === 'tackle' ? 0.7 : smooth(0.55, 1, p.intent) * 0.45 * smooth(5, 3, d);
@@ -231,8 +231,8 @@ export class Floor {
     const left = (1 - clamp((this.shared.time.value - this.since) / HANDS_OVER, 0, 1)) ** 2, x = this.at.x + this.from.x * left, z = this.at.z + this.from.z * left, long = Math.hypot(this.from.x, this.from.z) * left;
     if (left > 0.01) this.mark(KIND.line, this.at.x + this.from.x * left / 2, this.at.z + this.from.z * left / 2, Math.atan2(this.from.z, this.from.x) + Math.PI / 2, 0.14, long / 2, 0, alpha, WHITE, 1.6);
     const turn = ahead > 0 ? 0 : Math.PI, spent = p.stamina < SPENT;
-    this.mark(KIND.gauge, x, z, turn, 0.62, 0.62, 1, alpha * 0.95, WHITE, 1.15);
-    this.mark(KIND.gauge, x, z, turn, 0.75, 0.75, p.stamina, alpha * 0.8 * smooth(1, 0.94, p.stamina), spent ? OUT : WHITE, spent ? 1.6 : 0.8);
+    this.mark(KIND.gauge, x, z, turn, 0.62, 0.62, 1, alpha * (0.4 + 0.55 * this.loud), WHITE, 1.15);
+    this.mark(KIND.gauge, x, z, turn, 0.75, 0.75, p.stamina, alpha * 0.8 * smooth(1, 0.94, p.stamina) * (0.25 + 0.75 * this.loud), spent ? OUT : WHITE, spent ? 1.6 : 0.8);
   }
 
   /** An arrow at the player's feet, the way he goes if he dodges now: faint while nobody comes, in the colour of the warning once somebody does. */
@@ -244,8 +244,8 @@ export class Floor {
     }
     this.arrow = damp(this.arrow, own && own.act !== 'leap' && far > 0.1 && raid.phase === 'raid' ? soon ? 1 : 0.35 * (1 - this.lock) : 0, 16, dt);
     if (!own || this.arrow < 0.03) return;
-    const half = soon ? 0.6 : 0.2, at = (soon ? 1.15 : 0.74) + half;
-    this.mark(KIND.arrow, own.x + Math.cos(this.way) * at, own.z + Math.sin(this.way) * at, this.way, half, soon ? 0.48 : 0.18, 0, this.arrow, !soon ? WHITE : w.clean ? VIOLET : OUT, soon ? w.clean ? 3 : 2 : 1);
+    const half = soon ? 0.46 : 0.2, at = (soon ? 1.15 : 0.74) + half;
+    this.mark(KIND.arrow, own.x + Math.cos(this.way) * at, own.z + Math.sin(this.way) * at, this.way, half, soon ? 0.4 : 0.18, 0, this.arrow, !soon ? WHITE : w.clean ? VIOLET : OUT, soon ? w.clean ? 1.8 : 1.25 : 1, soon ? 0.9 : 0);
   }
 
   /** A ring that shrinks onto the player's man and meets him as the hands do: gold while his own hand would be first, red once it would not, violet when a dodge is clean. */

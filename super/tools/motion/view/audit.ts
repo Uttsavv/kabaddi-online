@@ -14,6 +14,7 @@ import { sessions } from './play.ts';
 
 const at = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const JOINTS: readonly Bone[] = ['hips', 'spine1', 'chest', 'neck', 'head', 'upperArmL', 'foreArmL', 'handL', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'];
+const ENDS: readonly Bone[] = ['head', 'handL', 'handR', 'footL', 'footR'];
 const REACHES: readonly Bone[] = ['handL', 'handR', 'index3L', 'index3R', 'fingers3L', 'fingers3R'];
 
 export function realSkeletons(): Skeleton[] {
@@ -67,6 +68,8 @@ function clear(w: Float32Array, a: number, b: number, o: Float32Array): number {
 export class Audit {
   readonly skate: Table = {};
   readonly spin: Table = {};
+  /** Metres by which a hand, a foot or the head goes further over the hips in one picture than in the last. */
+  readonly jolt: Table = {};
   /** 1 for each picture in which an arm swings straight back the way it just came, by act. */
   readonly tremble: Table = {};
   private readonly swung = new Map<string, readonly [number, number, number]>();
@@ -109,6 +112,7 @@ export class Audit {
   /** For each man and pace: seconds, clips begun, steps begun, and seconds with both feet clear of the mat. */
   readonly gait: Record<string, { time: number; clips: number; steps: number; air: number }> = {};
   readonly worst: Record<string, Worst[]> = {};
+  private readonly jolted = new Map<string, { tick: number; by: number[] }>();
   ticks = 0;
 
   note(kind: string, value: number, where: string) {
@@ -201,6 +205,11 @@ export class Audit {
             if (deg > most) { most = deg; which = b; }
           }
           add(this.spin, p.act, most);
+          if (dt > 0.012) for (const b of ENDS) {
+            const k = at[b] * 3, h = at.hips * 3, now = [0, 1, 2].map((c) => w[k + c] - w[h + c] - o[k + c] + o[h + c]), key = `${i} ${b}`, last = this.jolted.get(key);
+            if (last && last.tick === tick - 1) { const v = Math.hypot(...now.map((x, c) => x - last.by[c])); add(this.jolt, b.slice(0, 4), v); this.note(`jolt ${b.slice(0, 4)}`, v, where); }
+            this.jolted.set(key, { tick, by: now });
+          }
           this.note('spin', most, `${where} ${which} from ${w0.act}`);
           for (const e of ['L', 'R'] as const) {
             const t = at[`toe${e}`] * 3, f = at[`foot${e}`] * 3, floor = skels[i].rest[t + 1] + 0.012, ankle = skels[i].rest[f + 1] + 0.012;
@@ -292,6 +301,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'tremble', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'jolt', 'tremble', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }
