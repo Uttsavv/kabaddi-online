@@ -280,7 +280,7 @@ const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
 /** How far a raider's hips go from a diver, in metres, and how far he folds over them, in radians. */
-const SHIES = 0.14, FOLDS_OVER = 0.26, SHY: ReadonlySet<Act> = new Set(['move', 'dodge', 'feint', 'strike']);
+const SHIES = 0.1, FOLDS_OVER = 0.34, SHY: ReadonlySet<Act> = new Set(['move', 'dodge', 'feint', 'strike']);
 const NOSES = 0.26, HEELS = 0.55;
 /** Seconds a man who missed lies flat after he lands, how long each leg takes to drop, and how long he takes to draw them up again. */
 const SPLATS = 0.2, SLAPS = [0.075, 0.12], GATHERS = 0.24;
