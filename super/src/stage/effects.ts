@@ -24,7 +24,7 @@ const FRAME = 1 / 60;
 /** How long the picture of a beaten man holds. */
 const STILL = 5 * FRAME;
 /** Seconds the winners' fire burns after a catch. */
-const CROWNS = 0.5;
+const CROWNS = 0.32;
 /** How long the bodies stand in their own light on a dark hall before the ink lets go. */
 const GLIMPSE = 2 * FRAME;
 /** Seconds the world stays violet after a clean dodge at most. */
@@ -600,8 +600,8 @@ export class Effects {
           this.inkSpan = 7 * FRAME;
           this.haze = 0;
           this.crowned = { on: q.id, side: e.side, at: this.shared.time.value };
-          for (const [size, turn] of [[3.4, 0], [1.9, 2]] as const) {
-            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.6, 0, 0, 0, turn, 0, 2.8);
+          for (const [size, turn] of [[2.6, 0], [1.6, 2]] as const) {
+            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.34, 0, 0, 0, turn, 0, 2.6);
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
@@ -674,7 +674,7 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? 0.16 + 0.34 * near + 0.03 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? 0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0, crown = this.crowned?.on === p.id && real < this.crowned.at + CROWNS ? 1 - (real - this.crowned.at) / CROWNS : 0;
     const aura = Math.max(fights, leaps, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0, 1.3 * Math.sqrt(crown));
     this.shades.aura(p.id, w, crown > 0 || fights > 0 && t.beaten ? ramp((1 - p.side) as Side) : c, aura, p.awake ? (live ? 0.8 : 0) : 0);
