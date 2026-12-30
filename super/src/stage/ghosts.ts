@@ -76,7 +76,7 @@ export class Ghosts {
           if (keep < 0.01 || slit < (age - 0.3) * 1.5) discard;
           float rim = smoothstep(0.52, 0.66, edge);
           vec3 c = mix(uDeep * 0.8 + uMain * 0.2, uMain * 1.9, rim);
-          gl_FragColor = vec4(c, 1.0) * min(0.62, 1.1 * keep) * mix(0.4, 1.0, rim);
+          gl_FragColor = vec4(c, 1.0) * min(0.78, 1.5 * keep) * mix(0.6, 1.0, rim);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));

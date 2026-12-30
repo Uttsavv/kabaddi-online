@@ -25,7 +25,7 @@ const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
 const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['mid'], thigh: ['mid'], waist: ['mid', 'high'], block: ['high'], dash: ['mid', 'high'] };
 /** The take in which both feet leave the mat. */
-const FLAT_DIVE = '90_16';
+const FLAT_DIVE = '90_16', TURNS_AWAY = '82_06';
 /** Metres to the side of the raider's chest that a tackler's head goes in. */
 const SIDLES = 0.27;
 /** The lean from which a missed tackle ends on the chest; short of it he stumbles on. */
@@ -277,6 +277,8 @@ const LAUNCHES = [0.95, 1.3] as const, SHOVES_OFF = [0.05, 0.2] as const;
 const SOFT = 0.12;
 /** Radians a second at which a heel can come up. */
 const PEELS = 6;
+/** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
+const NEAR_SIDE = 0.14;
 const NOSES = 0.26, HEELS = 0.55;
 /** Seconds a man who missed lies flat after he lands, how long each leg takes to drop, and how long he takes to draw them up again. */
 const SPLATS = 0.2, SLAPS = [0.075, 0.12], GATHERS = 0.24;
@@ -768,7 +770,7 @@ export class Actor {
         break;
       }
       case 'tackle': {
-        const c = this.pick('tackle', (k) => (k.style === p.tackle ? 0 : 50));
+        const c = this.pick('tackle', (k) => (k.style !== p.tackle ? 50 : k.take === TURNS_AWAY ? 40 : 0));
         this.heading(p, 0);
         this.play(c, Math.max(0, c.hit - 6), 0.05);
         break;
@@ -2678,7 +2680,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (w < 0.02) return;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, out = b.arm * lerp(0.94, 0.8, near);
-      let x = (dx / far) * out + (dz / far) * m * wide, v = y + (e === this.strikeSide ? 0.05 : -0.05) - b.p[a * 3 + 1], z = (dz / far) * out - (dx / far) * m * wide;
+      let x = (dx / far) * out + (dz / far) * m * wide, v = Math.max(y + (e === this.strikeSide ? 0.05 : -0.05) - b.p[a * 3 + 1], -lerp(1, 0.42, this.stretched) * out), z = (dz / far) * out - (dx / far) * m * wide;
       const l = Math.hypot(x, v, z), k = Math.min(1, out / l);
       x *= k; v *= k; z *= k;
       b.limb(a, lerp(b.p[h], b.p[a * 3] + x, w), lerp(b.p[h + 1], Math.max(0.06, b.p[a * 3 + 1] + v), w), lerp(b.p[h + 2], b.p[a * 3 + 2] + z, w), (dz / far) * m, -0.6, (-dx / far) * m, 0.4 * w, 0.985);
@@ -2810,6 +2812,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
       const s = a * 3, behind = Math.max(0, FRONT * b.arm - (x - b.p[s]) * v0[0] - (y - b.p[s + 1]) * v0[1] - (z - b.p[s + 2]) * v0[2]);
       x += v0[0] * behind; y += v0[1] * behind; z += v0[2] * behind;
+      const short = smooth(Math.hypot(x - b.p[s], y - b.p[s + 1], z - b.p[s + 2]) - b.arm, -0.03, 0.17);
+      if (short > 0 && (this.role === 'waist' || this.role === 'high')) {
+        const t = target.body.p, j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, ox = b.p[s] - t[j], oz = b.p[s + 2] - t[j + 2], out = NEAR_SIDE * target.body.scale / (Math.hypot(ox, oz) || 1);
+        x = lerp(x, t[j] + ox * out, short); y = lerp(y, t[j + 1], short); z = lerp(z, t[j + 2] + oz * out, short);
+      }
       if (over > 0) {
         const t = target.body.p, n = J.neck * 3, ux = t[n] - t[0], uy = t[n + 1] - t[1], uz = t[n + 2] - t[2], along = clamp(((x - t[0]) * ux + (y - t[1]) * uy + (z - t[2]) * uz) / (ux * ux + uy * uy + uz * uz || 1), 0, 1);
         const ox = x - t[0] - ux * along, oy = y - t[1] - uy * along, oz = z - t[2] - uz * along;
@@ -2913,10 +2920,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const b = this.body, going = p.act === 'down' || this.toppling ? smooth(b.p[1] / b.scale, 0.28, 0.45) * smooth(b.pitch(this.theta), 0.4, 0.9) : 0;
     this.falls += (going - this.falls) * damp(going > this.falls ? 0.06 : 0.09, dt);
     if (this.falls < 0.02) return;
-    const fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta), dives = this.act === 'whiff';
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, w = this.falls, ahead = b.arm * 0.5, aside = b.arm * 0.16 * m;
-      const y = Math.max(0.05, b.p[s + 1] - b.arm * 0.85);
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, w = this.falls, ahead = b.arm * (dives ? 0.8 : 0.5), aside = b.arm * 0.16 * m;
+      const y = Math.max(0.05, b.p[s + 1] - b.arm * (dives ? 0.42 : 0.85));
       b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + fz * aside, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead - fx * aside, w), fz * m, 0.2, -fx * m, 0.4 * w, 0.96);
     }
   }
