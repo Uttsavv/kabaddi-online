@@ -251,7 +251,11 @@ const PRESSES = [0.2, 0.3] as const;
 /** How far over his hips a man goes as he shapes to join a pile and as he lands on it, and seconds in which his hips follow his chest down. */
 const PLUNGES = [1.2, 1.5] as const, TRAILS_IN = [0.05, 0.3] as const;
 /** Seconds a hand stays on the man it touches. */
-const LINGERS = 0.075, PAYS_OUT = 0.08;
+/** Radians across his own chest at which a man leaves the touch to his other hand, how far an arm reaches by itself, and how far the ribs turn to help it. */
+const SWAPS = 1.05, ACROSS = 0.2, OPENS = 0.9;
+/** Metres within which a man touched in passing is touched with a hand. */
+const BRUSHES = 1.2;
+const LINGERS = 0.11, PAYS_OUT = 0.08;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.27, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -1596,8 +1600,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.seize > 0.02) this.snatch(raid, p, others);
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
-    this.strikeArm();
     if (p.raider) this.wards(raid, p, dt);
+    this.strikeArm();
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
     this.post(dt);
     this.squash(others, dt);
@@ -2192,7 +2196,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const cx = b.p[a * 3] + lerp(fx * out + lx * m * 0.08, sx1, legged), cy = b.p[a * 3 + 1] + lerp(b.arm * (0.02 - 0.2 * beat), sy1, legged), cz = b.p[a * 3 + 2] + lerp(fz * out + lz * m * 0.08, sz1, legged);
       const s = J.neck * 3, gx = b.p[0] - o[s], gz = b.p[2] - o[s + 2], gl = hypot(gx, gz) || 1;
       const k = push[e], w = this.wrestleWeight * lerp(0.72, 0.92, k);
-      let x = lerp(cx, o[s] + (gx / gl) * 0.1, k) - b.p[a * 3], y = lerp(cy, o[s + 1] + 0.06 + 0.03 * beat, k) - b.p[a * 3 + 1], z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k) - b.p[a * 3 + 2];
+      let x = lerp(cx, o[s] + (gx / gl) * 0.1, k) - b.p[a * 3], y = lerp(cy, o[s + 1] + 0.1 + 0.03 * beat, k) - b.p[a * 3 + 1], z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k) - b.p[a * 3 + 2];
       const cramped = Math.max(0, b.arm * 0.62 - hypot(x, y, z));
       x += (fx * 0.8 + lx * m * 0.5) * cramped * 1.5; y -= 0.35 * cramped * 1.5; z += (fz * 0.8 + lz * m * 0.5) * cramped * 1.5;
       x += b.p[a * 3]; y += b.p[a * 3 + 1]; z += b.p[a * 3 + 2];
@@ -2203,7 +2207,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       x += (fx * 0.8 + lx * m * 0.5) * tight * 1.5; y -= 0.35 * tight * 1.5; z += (fz * 0.8 + lz * m * 0.5) * tight * 1.5;
       const claws = (e === this.pushSide ? 0 : 1) * this.wrestleWeight * smooth(b.p[a * 3] * home, CLAWS, CLAWS - 0.4) * smooth(-home * fx, -0.2, 0.4) * smooth(Math.sin(this.fight * 3.1 + this.seed * 6), -0.5, 0.5), far = b.arm * (0.88 + 0.1 * beat);
       x = lerp(x, b.p[a * 3] - home * far, claws); y = lerp(y, b.p[a * 3 + 1] - (0.45 - 0.2 * beat) * b.arm, claws); z = lerp(z, b.p[a * 3 + 2], claws);
-      b.limb(a, x, y, z, lx * m, -0.6, lz * m, 0.8 * w, 0.985);
+      b.limb(a, x, y, z, lx * m, lerp(-0.6, 0, k * (1 - claws)), lz * m, 0.8 * w, 0.985);
     }
   }
 
@@ -2665,9 +2669,35 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
   private readonly carry = new Float64Array(2);
 
+  private brushing = 0;
+
+  /** A man touched in passing, with no strike begun: the nearer hand goes to him. */
+  private brush(raid: RaidView, p: PlayerView) {
+    const h = this.body.p, l = J.handL * 3, r = J.handR * 3;
+    for (let i = 0; i < raid.players.length; i++) {
+      const o = raid.players[i], x = o.x - p.x, z = o.z - p.z;
+      if (o.side === p.side || !o.touched || this.wereTouched.has(i) || o.act === 'hold' || hypot(x, z) > BRUSHES) continue;
+      this.strikeOn = i; this.strikeFrozen = 0; this.strikeJoint = -1; this.strikeFoot = false;
+      this.strikeSide = hypot(o.x - h[l], o.z - h[l + 2]) < hypot(o.x - h[r], o.z - h[r + 2]) ? 0 : 1;
+      this.brushing = LINGERS + 0.05;
+      return;
+    }
+  }
+
+  /** The part of him that the hand is nearest to, seen from the wrist. */
+  private nearest(o: Body): number {
+    const { p } = this.body, h = (J.handL + this.strikeSide * 4) * 3;
+    let best = Infinity, pick = 0;
+    TOUCHED.forEach(([j, out], i) => { const d = hypot(o.p[j * 3] - p[h], o.p[j * 3 + 1] - p[h + 1], o.p[j * 3 + 2] - p[h + 2]) - out + (i < 2 ? 0.08 : 0); if (d < best) { best = d; pick = i; } });
+    return pick;
+  }
+
   /** Finds the point on the target to touch and brings the shoulders toward it. */
   private reach(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
-    const b = this.body, on = p.act === 'strike' && this.strikePart >= 0, { real } = this;
+    const b = this.body, strikes = p.act === 'strike' && this.strikePart >= 0, { real } = this;
+    this.brushing = strikes ? 0 : Math.max(0, this.brushing - dt);
+    if (p.raider && !strikes && this.brushing <= 0 && p.act === 'dodge') this.brush(raid, p);
+    const on = strikes || this.brushing > 0;
     let goal = 0, quick = this.strikeFoot ? 0.022 : 0.012;
     if (!on) for (let i = 0; i < raid.players.length; i++) { if (raid.players[i].touched) this.wereTouched.add(i); else this.wereTouched.delete(i); }
     else {
@@ -2678,25 +2708,31 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       }
     }
     const at = this.strikeOn;
+    if (on && !this.strikeFoot && at >= 0 && at < others.length && (this.strikeWeight < 0.3 || this.strikeFrozen <= 0 && raid.players[at].touched)) {
+      qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
+      const o = others[at].body.p, n = J.neck * 3, c = J.chest * 3;
+      if ((this.strikeSide === 0 ? 1 : -1) * wrap(Math.atan2(v0[0], v0[2]) - Math.atan2(o[c] - b.p[n], o[c + 2] - b.p[n + 2])) > SWAPS) this.strikeSide = 1 - this.strikeSide;
+    }
     if (on && at >= 0 && at < others.length) {
       const victim = raid.players[at], o = others[at].body, a = this.strikeFoot ? J.thighL + this.strikeSide * 4 : J.upperArmL + this.strikeSide * 4;
       const tagged = victim.touched && !this.wereTouched.has(at), speed = hypot(p.vx - victim.vx, p.vz - victim.vz);
       const flat = hypot(p.x - victim.x, p.z - victim.z) || 1, nx = (p.x - victim.x) / flat, nz = (p.z - victim.z) / flat;
-      if (!tagged || this.strikeJoint < 0) {
-        const apart = smooth(flat, 0.6, 1), list = this.strikeFoot ? KICKED : TOUCHED, settled = this.strikeWeight > 0.3 && this.strikeJoint >= 0;
+      if (tagged && this.strikeFrozen <= 0 && !this.strikeFoot && this.strikeJoint >= 0) this.strikeJoint = this.nearest(o);
+      if (!tagged || this.strikeJoint < 0 || !this.strikeFoot && this.strikeFrozen < LINGERS) {
+        const apart = smooth(flat, 0.6, 1), list = this.strikeFoot ? KICKED : TOUCHED, settled = (tagged || this.strikeWeight > 0.3) && this.strikeJoint >= 0;
         let best = Infinity, pick = settled ? this.strikeJoint : 0;
         for (let i = 0; i < list.length && !settled; i++) {
           const j = list[i][0] * 3;
           const s = hypot(o.p[j] - p.x, o.p[j + 2] - p.z) + Math.abs(o.p[j + 1] - (this.strikeFoot ? this.clip.reach[1] : lerp(1.4, 1.05, apart))) * lerp(1.6, 0.6, this.strikeFoot ? 1 : apart) - (i === this.strikeJoint ? 0.45 : 0);
           if (s < best) { best = s; pick = i; }
         }
-        const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1), k = this.strikeWeight < 0.05 ? 1 : damp(0.005, real);
+        const j = list[pick][0] * 3, out = list[pick][1] + (this.strikeFoot ? 0.04 : 0.1), k = this.strikeWeight < 0.05 ? 1 : damp(tagged ? 0.02 : 0.005, real);
         this.strikeJoint = pick;
         this.strikePoint[0] += (o.p[j] + nx * out - this.strikePoint[0]) * k;
         this.strikePoint[1] += (o.p[j + 1] - this.strikePoint[1]) * k;
         this.strikePoint[2] += (o.p[j + 2] + nz * out - this.strikePoint[2]) * k;
       }
-      if (tagged && this.strikeFrozen < 0.04) { this.strikePoint[0] += victim.vx * dt; this.strikePoint[2] += victim.vz * dt; }
+      if (tagged && this.strikeFoot && this.strikeFrozen < 0.04) { this.strikePoint[0] += victim.vx * dt; this.strikePoint[2] += victim.vz * dt; }
       const d = hypot(this.strikePoint[0] - b.p[a * 3], this.strikePoint[1] - b.p[a * 3 + 1], this.strikePoint[2] - b.p[a * 3 + 2]);
       const len = this.strikeFoot ? b.leg : b.arm;
       const front = smooth(((this.strikePoint[0] - this.x) * Math.sin(this.facing) + (this.strikePoint[2] - this.z) * Math.cos(this.facing)) / flat, -0.6, -0.05);
@@ -2829,6 +2865,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       b.limb(a, lerp(b.p[h * 3], b.p[a * 3] + Math.sin(this.reachYaw) * far, air), lerp(b.p[h * 3 + 1], b.p[a * 3 + 1] - 0.3 * far, air), lerp(b.p[h * 3 + 2], b.p[a * 3 + 2] + Math.cos(this.reachYaw) * far, air), 0, -1, 0, 0.15 * air, 0.99);
     }
     if (w < 0.01) return;
+    this.opens(a, w);
     const x = lerp(b.p[h * 3], this.strikePoint[0], w), y = lerp(b.p[h * 3 + 1], this.strikePoint[1], w), z = lerp(b.p[h * 3 + 2], this.strikePoint[2], w);
     const m = this.strikeSide === 0 ? 1 : -1, close = 1 - smooth(hypot(x - b.p[a * 3], y - b.p[a * 3 + 1], z - b.p[a * 3 + 2]) / b.arm, 0.55, 0.85);
     b.limb(a, x, y, z, Math.cos(this.theta) * m * close, -lerp(1, 0.25, close), -Math.sin(this.theta) * m * close, lerp(0.15, 0.85, close) * w, 0.995);
@@ -2836,6 +2873,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qrot(upHips, 0, b.g, (a + 1) * 4, m, 0, 0);
     qbetween(q0, 0, v0[0], v0[1], v0[2], lerp(v0[0], upHips[0], w * 0.7), lerp(v0[1], upHips[1] + 0.25, w * 0.7), lerp(v0[2], upHips[2], w * 0.7));
     qmul(b.g, h * 4, q0, 0, b.g, h * 4);
+  }
+
+  /** An arm goes only so far across the chest, so the ribs turn to bring its shoulder round to the man he touches. */
+  private opens(a: number, w: number) {
+    const b = this.body, m = this.strikeSide === 0 ? 1 : -1, s = a * 3;
+    for (let n = 0, left = OPENS; n < 3 && left > 0.003; n++) {
+      qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
+      const across = m * wrap(Math.atan2(v0[0], v0[2]) - Math.atan2(this.strikePoint[0] - b.p[s], this.strikePoint[2] - b.p[s + 2])), turn = clamp(across - ACROSS, 0, left) * smooth(across, Math.PI, 2.4) * w / 3;
+      if (turn < 0.003) return;
+      left -= turn * 3;
+      qaxis(q0, 0, 0, 1, 0, -m * turn);
+      for (const j of [J.spine1, J.spine2, J.chest]) b.swing(j, J.thighL, q0);
+      b.human(J.spine1, J.clavL);
+    }
   }
 
   /** Where this holder's two hands belong on the raider, and the shift that brings his chest to them. */
