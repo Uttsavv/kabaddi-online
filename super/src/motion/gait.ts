@@ -36,8 +36,14 @@ export class Gait {
   }
 
   /** The loop that shows most. */
-  get main(): Clip { return this.loops[this.weights.indexOf(Math.max(...this.weights))].clip; }
-  get frame(): number { const l = this.loops[this.weights.indexOf(Math.max(...this.weights))]; return this.time(l, this.phase); }
+  get main(): Clip { return this.most.clip; }
+  get frame(): number { return this.time(this.most, this.phase); }
+  private get most(): Loop {
+    const { weights } = this;
+    let at = 0;
+    for (let i = 1; i < weights.length; i++) if (weights[i] > weights[at]) at = i;
+    return this.loops[at];
+  }
 
   /** Sets off with the stride whose feet are nearest to `feet`, left x, z, right x, z about the body. */
   start(vx: number, vz: number, feet: ArrayLike<number>): void {
@@ -92,17 +98,17 @@ export class Gait {
   sample(ago: number, outRot: Float64Array, outHips: Float64Array): void {
     let sum = 0;
     const phase = this.phase - this.cadence * ago;
-    this.loops.forEach((l, i) => {
-      const w = this.weights[i];
-      if (w < 0.01) return;
+    for (let i = 0; i < this.loops.length; i++) {
+      const l = this.loops[i], w = this.weights[i];
+      if (w < 0.01) continue;
       const first = sum === 0;
       sum += w;
       this.db.sample(l.clip, this.time(l, phase), l.mirror, first ? outRot : rot, first ? outHips : hips);
-      if (first) return;
+      if (first) continue;
       const k = w / sum;
       for (let j = 0; j < JOINTS; j++) qmix(outRot, j * 4, outRot, j * 4, rot, j * 4, k);
       for (let d = 0; d < 3; d++) outHips[d] += (hips[d] - outHips[d]) * k;
-    });
+    }
   }
 
   /** Where foot `e` is about the body at a phase. */
@@ -123,7 +129,7 @@ export class Gait {
 
   /** Seconds until foot `e` stands on the mat, 0 while it does. */
   lands(e: number): number {
-    const l = this.loops[this.weights.indexOf(Math.max(...this.weights))], side = l.mirror ? 1 - e : e;
+    const l = this.most, side = l.mirror ? 1 - e : e;
     for (let i = 0; i < 32; i++) {
       const f = Math.round(this.time(l, this.phase + i / 32)) % (l.clip.n - 1);
       if ((this.db.contact[l.clip.at + f] >> side) & 1) return i / 32 / this.cadence;

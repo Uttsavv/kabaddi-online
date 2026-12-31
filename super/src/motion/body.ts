@@ -275,7 +275,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       this.aim(a, a + 1, dx * ca + x * sa, dy * ca + y * sa, dz * ca + z * sa);
       this.square(a, a, y * dz - z * dy, z * dx - x * dz, x * dy - y * dx);
       qdiv(q1, 0, g, PARENT[a] * 4, g, a * 4);
-      const cost = Math.max(0, this.range.distance(a, q1, 0) - SLACK) + Math.abs(turn) * 0.12, leaves = (this.lashes ? 0 : STAYS) * (1 - x * was[o] - y * was[o + 1] - z * was[o + 2]);
+      const cost = Math.max(0, this.range.distance(a, q1, 0, SLACK) - SLACK) + Math.abs(turn) * 0.12, leaves = (this.lashes ? 0 : STAYS) * (1 - x * was[o] - y * was[o + 1] - z * was[o + 2]);
       qcopy(g, a * 4, kept, 0); qcopy(g, a * 4 + 4, kept, 4);
       if (cost + leaves < least) { least = cost + leaves; best = turn; }
       if (cost === 0) break;

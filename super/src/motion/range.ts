@@ -11,7 +11,7 @@ const SKIP: ReadonlySet<number> = new Set([J.hips, J.foreArmL, J.foreArmR, J.cal
 
 /** Every way each joint was turned in the capture, which is every way it may turn in the game. */
 export class Range {
-  private readonly sets: readonly Float32Array[];
+  private readonly sets: readonly Float64Array[];
   /** How close the last rotation measured came to each captured one, as a cosine of half the angle. */
   private readonly near: Float64Array;
   /** The captured rotation each joint was last close to, which it is usually still close to. */
@@ -30,18 +30,20 @@ export class Range {
       }
     }
     for (let j = 0; j < JOINTS; j++) if (MIRROR[j] < j) found[j] = found[MIRROR[j]].map((v, i) => (i % 4 === 1 || i % 4 === 2 ? -v : v));
-    this.sets = found.map((s) => Float32Array.from(s));
+    this.sets = found.map((s) => Float64Array.from(s));
     this.near = new Float64Array(Math.max(...this.sets.map((s) => s.length / 4)));
   }
 
   size(j: number): number { return this.sets[j].length / 4; }
 
-  /** Radians from the rotation at q[i] to the nearest captured one. */
-  distance(j: number, q: Nums, i: number): number {
-    const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3];
+  /** Radians from the rotation at q[i] to the nearest captured one, or 0 once one is found within `slack`. */
+  distance(j: number, q: Nums, i: number, slack = 0): number {
+    const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = this.last[j], close = slack > 0 ? Math.cos(slack / 2) : Infinity;
+    if (Math.abs(s[n] * x + s[n + 1] * y + s[n + 2] * z + s[n + 3] * w) > close) return 0;
     let best = 0;
     for (let k = 0; k < s.length; k += 4) {
       const d = Math.abs(s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w);
+      if (d > close) { this.last[j] = k; return 0; }
       if (d > best) best = d;
     }
     return s.length ? 2 * Math.acos(Math.min(1, best)) : 0;
