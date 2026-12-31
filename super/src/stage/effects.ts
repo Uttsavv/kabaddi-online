@@ -128,6 +128,8 @@ const MISSES = 0.015, LATE = 0.08, CLOSED = 0.24;
 const CLOUDY = 9, SETTLES = 1.6;
 /** Seconds that paper falls on a raider who brings points home. */
 const RAINS = 1.6;
+/** A dive: metres between the shapes it leaves, their seconds and strength, and how many streaks run beside it over how many metres. */
+const PLUNGES = { every: 0.7, stays: 0.22, power: 1, streaks: 7, wide: 1.1 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
@@ -359,6 +361,25 @@ export class Effects {
   }
 
   /** Short blades of light thrown out all round from one point. */
+  /** A diver kicks the mat away behind him, tears the air along his flight and leaves his own shape hanging where he was. */
+  private plunges(p: PlayerView, i: number, t: Track, w: Float32Array, c: Ramp, now: number, pushes: boolean): void {
+    const l = Math.hypot(p.dirX, p.dirZ) || 1, x = p.dirX / l, z = p.dirZ / l;
+    if (pushes) {
+      t.leftX = p.x; t.leftZ = p.z;
+      this.ghosts.spawn(i, c, PLUNGES.stays, PLUNGES.power, true);
+      this.dust(p.x - x * 0.3, p.z - z * 0.3, 8, 1.2, 0.34, -x * 2.2, -z * 2.2, 0.3);
+      this.p.emit(K.skid, INK, p.x - x * 0.2, 0.012, p.z - z * 0.2, 0.45, 5, 0, 0, 0, Math.atan2(-z, -x));
+      for (let k = 0; k < PLUNGES.streaks; k++) {
+        const side = (k / (PLUNGES.streaks - 1) - 0.5) * PLUNGES.wide, back = this.r(0.5, 1.1), v = this.r(5, 9);
+        this.p.emit(K.dash, k % 2 ? c.hot : WHITE, p.x - x * back - z * side, this.r(0.25, 1), p.z - z * back + x * side, this.r(0.025, 0.04), 0.24, x * v, 0, z * v);
+      }
+    } else if (Math.hypot(p.x - t.leftX, p.z - t.leftZ) > PLUNGES.every) {
+      t.leftX = p.x; t.leftZ = p.z;
+      this.ghosts.spawn(i, c, PLUNGES.stays, PLUNGES.power, true);
+    }
+    for (const limb of FEET) this.strikeTrail(p, limb, w, c, 0.13, now, 0.3, 2.2, 0.24);
+  }
+
   private slashes(c: Ramp, x: number, y: number, z: number, n: number): void {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + this.r(-0.3, 0.3), v = this.r(8, 13);
@@ -855,9 +876,11 @@ export class Effects {
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
     const drawn = t.swings && t.act === 'strike' && p.act === 'feint';
     if (t.act === 'struggle' && p.act !== 'struggle' && p.act !== 'pinned' && raid.phase === 'raid') t.freeAt = now;
+    const pushes = p.act === 'tackle' && t.act !== 'tackle';
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
+    if (live && p.act === 'tackle') this.plunges(p, i, t, w, c, now, pushes);
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
