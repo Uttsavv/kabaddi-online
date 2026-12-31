@@ -8,6 +8,8 @@ export interface Ask {
   air: boolean; down: number;
   /** Metres from hip to the spot the foot stands on over the length of the leg. */
   taut: number;
+  /** It stands on a man who has gone down. */
+  trod: boolean;
 }
 
 /** Where the hips are and which way they go. */
@@ -17,6 +19,8 @@ export interface Going { x: number; z: number; ux: number; uz: number }
 const TRAILS = 0.75, LEADS = -0.05, KNEED = 0.6;
 /** Seconds a foot bears him at least before the clip may lift it again. */
 const STANDS = 0.1;
+/** Seconds a foot stays on somebody at the most. */
+const TROD = 0.12;
 /** Seconds left at least to a foot that is late, and the shortest whole step. */
 const HURRIES = 0.05, BRISK = 0.17;
 /** Seconds a foot is in the air when the clip does not say, standing and running. */
@@ -86,7 +90,7 @@ export class Steps {
       if (this.done[e] < 1) continue;
       this.stood[e] += dt;
       if (this.stood[e] < 0 && a.taut < 1.12 || this.brake === other) continue;
-      const due = (a.air && far[e] > 0.05 + 0.3 * this.calm && this.stood[e] > STANDS) || far[e] > most || a.taut > 1.03;
+      const due = (a.air && far[e] > 0.05 + 0.3 * this.calm && this.stood[e] > STANDS) || far[e] > most || a.taut > 1.03 || a.trod && this.stood[e] > TROD;
       const waits = this.done[other] === 1 && this.stood[other] > this.stood[e] && (asks[other].taut > 1 && asks[other].taut > a.taut || speed > 0.4 && this.stood[e] < 0.2 && far[e] < most * 1.8 && a.taut < 1.03);
       if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)) || (speed > RUNS && a.taut > FLIES))) continue;
       const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5)) * this.haste;
