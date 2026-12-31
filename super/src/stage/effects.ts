@@ -132,6 +132,8 @@ const ENDS = 2;
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.32;
+/** Metres higher another holder must be to take the pile's fire over. */
+const CRESTS = 0.2;
 /** How much fire each point he carries gives a raider on his run home, and the most it can be. */
 const BLAZES = [0.32, 0.95] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
@@ -748,6 +750,17 @@ export class Effects {
     for (let i = 0; i < 10; i++) { const off = this.r(-1, 1), tall = 1 - Math.abs(off) * 0.7; this.p.emit(K.jump, hot, x + this.r(-0.04, 0.04), 0.03, z + off * 1.6, 0.03 + 0.025 * tall, this.r(0.3, 0.7), this.r(-1.2, 1.2), this.r(1.5, 6.5) * tall, off * 2.2, 0, 0, bright * 1.3); }
   }
 
+  /** The man on top of the pile, whose fire stands for all who hold. */
+  private crest = -1;
+  private crowns(raid: RaidView, poses: readonly Pose[]): void {
+    const high = (i: number) => raid.players[i]?.act === 'hold' ? poses[i]?.world[JOINT.chest + 1] ?? 0 : -1;
+    const now = raid.players.findIndex((q) => q.id === this.crest);
+    let best = now, top = now < 0 ? -1 : high(now);
+    if (top >= 0) top += CRESTS;
+    for (let i = 0; i < raid.players.length; i++) if (high(i) > top) { best = i; top = high(i); }
+    this.crest = top < 0 ? -1 : raid.players[best]!.id;
+  }
+
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView, limb: Limb): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = -9;
@@ -759,11 +772,11 @@ export class Effects {
     const live = raid.phase === 'raid';
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = live && p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
-    const grips = live && p.act === 'hold' && raid.players.find((q) => q.act === 'hold') === p ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.06 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) : 0;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.13 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) : 0;
     const aura = Math.max(fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
@@ -982,6 +995,7 @@ export class Effects {
 
     let energy = 0;
     const P = raid.players;
+    this.crowns(raid, poses);
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, w = poses[i]?.world;
       if (!w || p.act === 'bench') continue;
