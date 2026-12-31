@@ -179,6 +179,8 @@ const HOPS_EVERY = 1, HOPS_HIGH = 0.07;
 const HOPS_AT = [1, 0.4] as const;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.85, SCRABBLES = 0.9;
+/** Radians a held man tips forward from the hips against the men he drags behind him. */
+const TOWS = 0.25;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
 const BENT = 0.75, STRAINS = 0.35;
 /** Acts in which a man gives way to a body he runs into. */
@@ -404,7 +406,7 @@ const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
 /** Metres a held raider's hips rise on each heave, how far his chest comes up with them, and the leg lengths his hips sink to between heaves when only a leg is held. */
-const BUCKS = { lifts: 0.15, opens: 0.4, legged: 0.76 } as const;
+const BUCKS = { lifts: 0.09, opens: 0.12, legged: 0.76 } as const;
 /** Metres a held raider's foot may be from its place before he steps. */
 const SHIFTS = 0.24;
 /** Metres between two men who press in on a raider side by side. */
@@ -2584,7 +2586,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     hung[0] += (hx / l - hung[0]) * k; hung[1] += (hz / l - hung[1]) * k;
     const load = hypot(hung[0], hung[1]);
     b.shift(0, JOINTS, 0, -0.1 * load * w * b.scale, 0);
-    if (load > 0.01) { qaxis(q0, 0, hung[1] / load, 0, -hung[0] / load, 0.34 * load * w); b.swing(J.spine1, J.thighL, q0); }
+    const wayX = Math.sin(this.theta), wayZ = Math.cos(this.theta), tows = Math.max(0, -hung[0] * wayX - hung[1] * wayZ), px = hung[0] + wayX * tows, pz = hung[1] + wayZ * tows, pull = hypot(px, pz);
+    if (pull > 0.01) { qaxis(q0, 0, pz / pull, 0, -px / pull, 0.34 * pull * w); b.swing(J.spine1, J.thighL, q0); }
+    this.tows = tows * w;
     const keels = KEELS * smooth(this.low, 0.02, 0.35) * smooth(this.low, 1, 0.65) * w, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     if (this.low < 0.02) this.tips = (b.p[J.chest * 3] - b.p[0]) * fz - (b.p[J.chest * 3 + 2] - b.p[2]) * fx < 0 ? -1 : 1;
     if (keels > 0.01) { qaxis(q0, 0, fx, 0, fz, -this.tips * keels); b.swing(J.spine1, J.thighL, q0); }
@@ -2971,10 +2975,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   wrung = 0;
 
   private opened = 0;
+  /** How far the men he drags are behind him, 0 to 1. */
+  private tows = 0;
   /** He drives up off both legs, then lets them take his weight again. */
   private bucks() {
     const b = this.body, turn = Math.sin(this.fight * TUGS), w = this.wrestleWeight * (1 - smooth(this.low, 0.02, 0.2)) * (1 - smooth(this.pinners, 1, 4)) * (1 + 0.4 * this.surge);
     if (w < 0.02) { this.opened = 0; return; }
+    qrot(v0, 0, b.g, 0, 1, 0, 0);
+    const hipX = v0[0], hipY = v0[1], hipZ = v0[2], square = Math.max(0, hipX * Math.cos(this.theta) - hipZ * Math.sin(this.theta));
+    qaxis(q0, 0, hipX, hipY, hipZ, TOWS * this.tows * square * Math.min(1, w)); b.tip(q0);
     const up = Math.max(0, turn) ** 2 * w;
     const low = this.legged * Math.min(1, w) * (1 - 0.6 * Math.min(1, up)) * Math.max(0, b.p[1] - BUCKS.legged * b.leg), rises = (1 - this.legged) * up;
     if (low > 0.005) this.sinks(low, 0);
