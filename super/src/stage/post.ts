@@ -50,6 +50,8 @@ export class Post {
     lines: uniform(0), linesColor: uniform(new THREE.Color(1, 1, 1)),
     /** 0 off, 1 dark ink on white, 2 light ink on black, 3 the background drops away. */
     ink: uniform(0),
+    /** One of LAID. */
+    inkLaid: uniform(0),
     inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
     /** The colour of the one man the ink is about. */
     inkMan: uniform(new THREE.Color(1, 0.4, 0.06)),
@@ -154,12 +156,13 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uLinesColor: L.linesColor, uInk: L.ink, uInkColor: L.inkColor, uInkMan: L.inkMan, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uLinesColor: L.linesColor, uInk: L.ink, uInkLaid: L.inkLaid, uInkColor: L.inkColor, uInkMan: L.inkMan, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter, uLineAt;
       uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uDrain, uDark, uLine, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
+      uniform float uInkLaid;
       uniform vec3 uInkColor, uInkMan, uFlashColor, uLineColor, uLinesColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
@@ -170,6 +173,19 @@ export class Post {
         float r = texture2D(tNoise, vec2(floor(a * n) * 0.137 + seed, seed * 0.7)).a;
         float tri = 1.0 - abs(fract(a * n) * 2.0 - 1.0);
         return smoothstep(1.0 - r * 0.9, 1.0, tri + 0.1) * r * step(0.42, r);
+      }
+      float lanes(float across, float along, float seed) {
+        float k = across * 22.0, r = texture2D(tNoise, vec2(floor(k) * 0.137 + seed, seed * 0.7)).a;
+        float tri = 1.0 - abs(fract(k) * 2.0 - 1.0);
+        return smoothstep(1.0 - r * 0.9 * clamp(abs(along) * 2.2 - r * 0.5, 0.0, 1.0), 1.0, tri + 0.04) * r * step(0.38, r);
+      }
+      // The lines of an ink frame, and how far a point is from its bare middle.
+      vec2 laid(vec2 d, float n, float seed) {
+        if (uInkLaid < 0.5) return vec2(rays(d, n, seed), length(d));
+        if (uInkLaid > 1.5 && uInkLaid < 2.5) return vec2(d.y > -0.06 ? lanes(d.x, d.y, seed) : rays(d * vec2(1.0, 2.6), n, seed), min(length(d * vec2(1.5, 0.5)), length((d + vec2(0.0, 0.05)) * vec2(0.5, 2.1))));
+        vec2 way = uInkLaid < 1.5 ? vec2(0.84, 0.54) : vec2(1.0, 0.0), t = vec2(dot(d, way), dot(d, vec2(-way.y, way.x)));
+        float torn = texture2D(tNoise, vec2(floor(t.y * 44.0) * 0.137 + seed, seed * 0.7)).a;
+        return vec2(lanes(t.y, t.x, seed), length(t * vec2(0.95 - 0.7 * torn, 1.35)));
       }
       void main() {
         vec2 uv = vUv, asp = vec2(uAspect, 1.0);
@@ -278,14 +294,14 @@ export class Post {
         }
         if (uInk > 2.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
-          float ln = smoothstep(0.30, 0.62, rays(d, 96.0, 0.61) * smoothstep(0.30, 0.95, r) * 1.4);
+          float ln = smoothstep(0.30, 0.62, laid(d, 96.0, 0.61).x * smoothstep(0.30, 0.95, r) * 1.4);
           vec3 dark = c * 0.20 + mix(uInkColor, vec3(1.0), 0.6 * ln * ln) * ln * 0.75;
           float burns = smoothstep(0.35, 0.65, max(c.r, c.b)) * (1.0 - smoothstep(0.02, 0.10, mask));
           c = mix(dark, clamp(c * 1.12 + 0.015, 0.0, 1.0), max(fig, burns));
         } else if (uInk > 0.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
-          float ln = rays(d, 46.0, uInk * 0.37) ;
-          float burst = smoothstep(0.10, 0.12, r * (0.55 + 0.9 * ln) - 0.02);
+          vec2 lay = laid(d, 46.0, uInk * 0.37);
+          float ln = lay.x, bare = lay.y;
           float streak = step(0.32, ln * smoothstep(0.10, 0.55, r) * 1.4);
           float raw = dot(s0.rgb, vec3(0.3, 0.6, 0.1));
           float tone = smoothstep(0.10, 0.16, raw), bright = smoothstep(2.4, 2.8, raw) * (1.0 - fig);
@@ -299,7 +315,7 @@ export class Post {
           } else {
             vec3 bg = mix(ink, uInkColor, step(0.44, ln * smoothstep(0.10, 0.55, r) * 1.4) * 0.95);
             float a = atan(d.y, d.x) * 5.09, tooth = abs(fract(a) - 0.5) * 2.0, spike = fract(sin(floor(a) * 12.9898) * 43758.5453);
-            bg = mix(paper, bg, step(0.13 + 0.07 * tooth * tooth * (0.4 + spike), r) * step(0.10, r * (0.55 + 0.9 * ln)));
+            bg = mix(paper, bg, step(0.13 + 0.07 * tooth * tooth * (0.4 + spike), bare) * step(0.10, bare * (0.55 + 0.9 * ln)));
             vec3 man = mix(mix(vec3(0.045, 0.042, 0.06), ink, hero), mix(vec3(0.20, 0.195, 0.23), mix(uInkMan, paper, 0.12), hero), tone);
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);

@@ -23,6 +23,9 @@ const RUNS_ON = 1.2;
 const CLAPS = 0.4;
 /** How often a man keeps to his own way of standing even when it gets tense. */
 const OWN_WAY = 0.4;
+/** Metres from the raider at which an attack on him alarms his waiting mates, the quickest and the slowest of them to crouch, in seconds, the seconds it lasts, and the share who take it standing. */
+const PERIL = { near: 3, quick: 0.12, slow: 0.7, lasts: 1.8, cool: 0.2 } as const;
+const CHARGES: ReadonlySet<Act> = new Set(['windup', 'tackle', 'whiff']);
 const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
 const MISS: Record<RaidView['players'][number]['tackle'], readonly string[]> = { ankle: ['mid'], thigh: ['mid'], waist: ['mid', 'high'], block: ['high'], dash: ['mid', 'high'] };
@@ -135,6 +138,8 @@ const BACKS = [J.hips, J.spine2, J.chest] as const;
 const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
 const GETS_UP = [1.1, 0.35] as const;
+/** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
+const PUSHES_UP = [0.4, 1.5] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
 const NUDGES = 0.03, RETURNS = 1.5;
 const SHOVABLE = new Set<PlayerView['act']>(['rise', 'down', 'move', 'watch', 'celebrate', 'dejected']);
@@ -1097,7 +1102,7 @@ export class Actor {
   private standEasy(keen: number, others: readonly Actor[]) {
     this.tense = keen > (this.tense ? 0.35 : 0.55);
     const same = (k: Clip) => others.reduce((n, o) => n + (o !== this && o.act === 'watch' && o.clip === k ? 1.5 : 0), 0);
-    const c = this.pick(!this.tense || this.rng.next() < OWN_WAY ? 'bench' : this.rng.next() < CLAPS ? 'celebrate' : 'ready', (k) => same(k) + (k.act === 'bench' && k.style !== this.temper ? 50 : 0) + (k.act === 'celebrate' && k.style !== 'clap' ? 50 : 0));
+    const c = this.pick(!this.tense || this.rng.next() < (this.fretting ? 0 : OWN_WAY) ? 'bench' : this.rng.next() < CLAPS ? 'celebrate' : 'ready', (k) => same(k) + (k.act === 'bench' && k.style !== this.temper ? 50 : 0) + (k.act === 'celebrate' && k.style !== 'clap' ? 50 : 0));
     this.play(c, this.rng.range(0, c.n * 0.6), 0.22);
     this.easeIn = this.rng.range(3.5, 8);
   }
@@ -1113,6 +1118,15 @@ export class Actor {
     this.overlayTime = Math.min(this.overlay.n - 1.05, this.overlayTime + dt * FPS);
   }
   private tense = false;
+  /** From 0 at his ease to 1 when his raider is in trouble. */
+  private peril = 0;
+  private fretting = false;
+  private frets(raid: RaidView, dt: number): boolean {
+    const r = raid.phase === 'raid' ? raid.players.find((q) => q.raider) : undefined;
+    const hot = !!r && (r.act === 'struggle' || raid.players.some((q) => q.side !== r.side && CHARGES.has(q.act) && hypot(q.x - r.x, q.z - r.z) < PERIL.near));
+    this.peril = clamp(this.peril + (hot ? dt / lerp(PERIL.quick, PERIL.slow, this.seed) : -dt / PERIL.lasts), 0, 1);
+    return this.peril > (this.fretting ? 0 : 0.99) && this.seed < 1 - PERIL.cool;
+  }
   private restlessAt = -1;
 
   /** He stands another way every so often, never the way he stood before. */
@@ -1332,10 +1346,15 @@ export class Actor {
       case 'watch': {
         this.rooting = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.act === 'struggle') ? this.rooting + dt : 0;
         const shouts = this.rooting > ROOTS[1] * this.seed && this.seed < ROOTS[0];
-        if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { if (shouts) this.hollers(dt); else { if (this.overlay.act === 'celebrate') this.overlayGoal = 0; this.strollArms(dt); } this.locomotion(p, dt, 'walk'); return; }
+        this.fretting = this.frets(raid, dt);
+        if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) {
+          if (shouts) this.hollers(dt); else { if (this.fretting || this.overlay.act === 'celebrate') this.overlayGoal = 0; if (!this.fretting) this.strollArms(dt); }
+          this.locomotion(p, dt, this.fretting ? 'guard' : 'walk'); return;
+        }
         if (shouts) this.hollers(dt); else this.overlayGoal = 0;
         this.easeIn -= dt;
-        if (this.afoot || this.easeIn <= 0 || this.tense !== p.intent > (this.tense ? 0.35 : 0.55)) this.standEasy(p.intent, others);
+        const keen = this.fretting ? 1 : p.intent;
+        if (this.afoot || this.easeIn <= 0 || this.tense !== keen > (this.tense ? 0.35 : 0.55)) this.standEasy(keen, others);
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
         return;
       }
@@ -1640,14 +1659,17 @@ export class Actor {
   private scrambling = 0;
   /** Seconds since he broke out from under them. */
   private uprise = 0;
+  private lastHip = Infinity;
   /** A raider who breaks out from under a pile comes up like a sprinter: hands off the mat, chest low, upright only once he runs. */
   private scramble(p: PlayerView, dt: number) {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
-    if (p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
+    const flat = p.act === 'move' && p.actTime < 0.02 && this.lastHip < PUSHES_UP[0] * b.leg;
+    this.lastHip = b.p[1];
+    if (flat || p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
     else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.35, dt)) : 0;
     const w = this.scrambling;
     if (w < 0.02) return;
-    this.uprise += dt;
+    this.uprise += p.raider ? dt : dt * PUSHES_UP[1];
     this.crouches(lerp(GETS_UP[1], 1, smooth(this.uprise, 0.05, GETS_UP[0])) * b.leg, w);
     const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * w;
     qaxis(q0, 0, fz, 0, -fx, stoop); b.swing(J.spine1, J.thighL, q0);
@@ -1810,8 +1832,8 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(this.stretched > 0.08 && (act === 'tackle' || act === 'whiff' || act === 'hold')) && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : 0;
-    this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : 0.06, dt);
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.6, 1.4, this.seed) : 0;
+    this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : act === 'watch' ? 0.12 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
     const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
@@ -2615,8 +2637,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const at = Float64Array.from(b.p);
     b.shift(0, JOINTS, 0, -drop, 0);
     for (const t of [J.thighL, J.thighR]) {
-      const f = (t + 2) * 3;
-      b.limb(t, at[f], at[f + 1], at[f + 2], fx, 0.3, fz, 0.7);
+      const f = (t + 2) * 3, h = t * 3, down = Math.max(0.05, b.p[h + 1] - at[f + 1]), on = (at[f] - b.p[h]) * fx + (at[f + 2] - b.p[h + 2]) * fz;
+      b.limb(t, at[f], at[f + 1], at[f + 2], fx * down, on, fz * down, 0.7);
       b.p[f + 3] = b.p[f] + at[f + 3] - at[f]; b.p[f + 4] = b.p[f + 1] + at[f + 4] - at[f + 1]; b.p[f + 5] = b.p[f + 2] + at[f + 5] - at[f + 2];
     }
   }
