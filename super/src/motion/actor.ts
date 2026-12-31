@@ -148,6 +148,8 @@ const HARRY = [1.6, 2.5] as const;
 const GETS_UP = [1.1, 0.35] as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
 const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
+/** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
+const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it and when he is thrown, the speed that throws him, and how far it lifts the hips. */
 const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.05 } as const;
 /** Metres a lying man's foot may rise over his knee. */
@@ -1131,6 +1133,20 @@ export class Actor {
     const g = this.body.p, h = J.head * 3;
     return vx * (g[h + 2] - g[2]) - vz * (g[h] - g[0]) > 0 ? 1 : -1;
   }
+  /** A man who rolls over folds his arms on his chest: one left out in front of him would prop him up in the air. */
+  private tucks() {
+    if (this.rolling === 0 || this.act !== 'rise' || this.actTime >= this.rolls) return;
+    const b = this.body, { p, g } = b, w = smooth(this.actTime, 0, 0.22 * this.rolls) * smooth(this.actTime, this.rolls, 0.7 * this.rolls), c = J.chest * 3;
+    if (w < 0.01) return;
+    const ahead = new Float64Array(3), aside = new Float64Array(3);
+    qrot(ahead, 0, g, J.chest * 4, 0, 0, 1); qrot(aside, 0, g, J.chest * 4, 1, 0, 0);
+    const down = [p[0] - p[c], p[1] - p[c + 1], p[2] - p[c + 2]].map((d) => d / (hypot(p[0] - p[c], p[1] - p[c + 1], p[2] - p[c + 2]) || 1));
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, at = (k: number) => lerp(p[h + k], p[c + k] + (ahead[k] * ARMS_IN[0] + aside[k] * m * ARMS_IN[1] + down[k]! * ARMS_IN[2]) * b.scale, w), to = (k: number) => down[k]! + aside[k] * m * 0.6;
+      b.limb(a, at(0), Math.max(0.06, at(1)), at(2), to(0), to(1) + 0.8 * w, to(2), w, 0.99);
+      b.human(a, a + 3);
+    }
+  }
   /** The side of a lying man with more room to roll to: 1 turns him about the line from hips to head, -1 the other way. */
   private clearSide(others: readonly Actor[]): number {
     const g = this.body.p, h = J.head * 3, ax = g[h] - g[0], az = g[h + 2] - g[2], l = hypot(ax, az) || 1;
@@ -2090,6 +2106,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else this.drawnUp = 0;
     this.breakFall(p, dt);
+    this.tucks();
     if (!grounded || lying || act === 'hold' || b.p[1] < NEARS_MAT * b.scale) this.floor(); else this.palms();
     this.handsFlat();
     this.clear(act);
