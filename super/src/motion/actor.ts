@@ -311,6 +311,8 @@ const THROWS: Record<PlayerView['tackle'], number> = { ankle: 0.1, thigh: 0.35, 
 const TWISTS = 3;
 /** The lean past which a tackler's trunk would point into the mat. */
 const DIPS = 1.35;
+/** The lean with which any tackler comes in: a man who straightens up first sits back on nothing. */
+const LEANS_AT_LEAST = 0.7;
 /** Seconds a man drives on with his shoulder after his hands arrive, seconds until he has straightened to wrestle, and how far over he is as he hits a man who stands and one who is down. */
 const RAMS = [0.14, 0.42, 0.95, 1.25] as const;
 /** How much of his strength a pinned man still struggles with. */
@@ -2236,7 +2238,7 @@ export class Actor {
     this.seize += (seizing - this.seize) * (jumped ? 1 : damp(seizing ? 0.05 : 0.09, dt));
     this.gropes(raid, p, others, dt);
     if (this.seize > 0.02 && !prey) {
-      qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(THROWS[p.tackle] * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
+      qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(Math.max(THROWS[p.tackle], act === 'tackle' ? LEANS_AT_LEAST - b.pitch(this.theta) : 0) * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
       b.swing(J.spine1, J.thighL, q0);
     }
     if (this.bow > 0.02) {
