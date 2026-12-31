@@ -107,10 +107,11 @@ export class Shades {
           float across = (q.x + 0.18 * d) * 5.2 + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
           float tall = 0.55 + 0.45 * sin(col * 2.4 + now * (5.0 + mod(col, 3.0)) + seed * 11.0);
           w *= mix(0.3 + 1.75 * mix(0.45, 1.0, tall) * pow(1.0 - off, 1.25), 1.0, low);
-          float f = 1.0 - d / w - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
+          d += (1.0 - low) * smoothstep(0.42, 0.25, power) * 0.14 * mix(off, 1.0, 0.5 - 0.5 * tall) * smoothstep(0.5, 1.4, rise);
+          float f = min(mix(1.35, 9.0, low), 1.0 - d / w) - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
-          float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34);
           float gap = low * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
+          float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34 - 0.9 * gap * smoothstep(0.3, 0.9, rise));
           float body2 = f * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap);
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
           vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mix(deep, mainc, 0.72) * 0.9, cel * lick);
