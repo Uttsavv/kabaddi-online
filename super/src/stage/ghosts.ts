@@ -26,10 +26,6 @@ interface Spot { readonly x: number; readonly z: number }
 const CLEAR = [0.3, 0.65] as const;
 /** How strongly a hidden man shows through those in front of him. */
 const TINT = 0.3, RIM = 5;
-/** The same for a man under a pile, where edges alone would be a tangle. */
-const SOLID = [1.15, 0.5] as const;
-/** That man is hatched: pixels from one stroke to the next, and how much of that is ink. */
-const HATCH = [9, 0.6] as const;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -91,7 +87,7 @@ export class Ghosts {
 
   /** One flat tint on what is nearer than he is. Each pixel takes it once, because it leaves behind the alpha of 1 that his own pixels carry. */
   private silhouette(from: Source): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
-    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uPower: uniform(new THREE.Vector3()) };
+    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uPower: uniform(0) };
     for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
     const mesh = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({
       ...OVERLAY,
@@ -103,12 +99,11 @@ export class Ghosts {
       uniforms,
       vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, 'gl_Position = projectionMatrix * mvPosition;\n'),
       fragmentShader: /* glsl */ `
-        uniform vec3 uMain; uniform vec3 uPower;
+        uniform vec3 uMain; uniform float uPower;
         varying vec3 vN, vW;
         void main() {
           float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          if (fract((gl_FragCoord.x + gl_FragCoord.y) / ${HATCH[0].toFixed(1)}) > mix(1.0, ${HATCH[1].toFixed(2)}, uPower.z)) discard;
-          gl_FragColor = vec4(uMain * (uPower.x + uPower.y * smoothstep(0.74, 0.9, edge)), 1.0);
+          gl_FragColor = vec4(uMain * ((${TINT.toFixed(2)} + ${RIM.toFixed(2)} * smoothstep(0.74, 0.9, edge)) * uPower), 1.0);
         }`,
     }));
     mesh.frustumCulled = false;
@@ -120,7 +115,7 @@ export class Ghosts {
   }
 
   /** Keeps the shape of player `index` showing through the men in front of him. */
-  reveal(index: number, ramp: Ramp, power: number, solid: number): void {
+  reveal(index: number, ramp: Ramp, power: number): void {
     const from = this.sources[index];
     for (const mesh of this.through) {
       mesh.visible = power > 0.01 && !!from?.uniforms.uBones;
@@ -130,7 +125,7 @@ export class Ghosts {
       for (const [k, v] of from!.frozen) if (u[k]) u[k].value = v;
       mesh.geometry = from!.geometry;
       (u.uMain!.value as THREE.Color).copy(ramp.main);
-      (u.uPower!.value as THREE.Vector3).set(power * (TINT + (SOLID[0] - TINT) * solid), power * (RIM + (SOLID[1] - RIM) * solid), solid);
+      u.uPower!.value = power;
     }
   }
 

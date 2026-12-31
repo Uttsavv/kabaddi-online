@@ -106,6 +106,7 @@ export class Shades {
           float lit = smoothstep(0.0, 0.5, power), w = 0.05 + 0.33 * lit * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
           float spire = texture2D(tNoise, vec2(q.x * 0.62 + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * 1.7 - seed, now * 0.5)).g * 0.3;
           float reach = (mix(0.3, 0.42, low) + mix(1.6, 1.5, low) * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * (1.0 + ${TOWERS[2].toFixed(2)} * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power)) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / mix(0.56, 0.86, low)), 2.0));
+          w *= 1.0 + 0.8 * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power);
           float across = (q.x + 0.18 * d) * 5.2 + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
           float tall = 0.55 + 0.45 * sin(col * 2.4 + now * (5.0 + mod(col, 3.0)) + seed * 11.0);
           w *= mix(0.3 + 1.75 * mix(0.45, 1.0, tall) * pow(1.0 - off, 1.25), 1.0, low);
