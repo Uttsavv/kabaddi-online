@@ -130,7 +130,7 @@ const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
 
 test('in real raids the raider is always in view, and so are the line and the chasers on the way home', () => {
   const tally = { home: 0, line: 0, chasers: 0, near: 0 };
-  for (let seed = 1; seed <= 120; seed++) {
+  for (let seed = 1; seed <= 300; seed++) {
     const raid = new kit.Raid(sim, { seed, difficulty: (['easy', 'normal', 'hard'] as const)[seed % 3]!, humanSide: -1, humanSlot: 0, mode: 'raid', defenders: 7 });
     const d = new kit.Director(), v = raid.view;
     d.aspect = [844 / 390, 16 / 9, 932 / 430][seed % 3]!;
@@ -332,7 +332,7 @@ test('nobody blinks in or out of a staged shot: the pile stays, and a man who jo
   const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
   const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false };
   let shots = 0, gone = 0, raiders = 0, joins = 0, sudden = 0;
-  for (let seed = 300; seed < 330; seed++) {
+  for (let seed = 300; seed < 390; seed++) {
     const raid = new kit.Raid(sim, { seed, difficulty: 'first', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), d = new kit.Director(), v = raid.view;
     let phase = '', staged: string | null = null;
     const was = v.players.map(() => 0), seen = v.players.map(() => 0), act = v.players.map(() => '');
@@ -409,7 +409,7 @@ test('a pull in a hold nudges the lens, and a catch goes at once to the face of 
   const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
   const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false }, waits: number[] = [];
   let pulls = 0, felt = 0, widest = 0, backs = 0;
-  for (let seed = 300; seed < 400; seed++) {
+  for (let seed = 300; seed < 550; seed++) {
     const raid = new kit.Raid(sim, { seed, difficulty: 'first', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), d = new kit.Director(), v = raid.view;
     let phase = '', grip = 0, since = -1, due = 0;
     while (v.phase !== 'over') {

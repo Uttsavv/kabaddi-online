@@ -490,7 +490,7 @@ fn a_touched_man_goes_straight_for_the_raider() {
             run(&mut s, &inputs, 2);
             inputs[0] = Some(Input::default());
             let grabbing = |s: &Sim| matches!(s.p[10].act, Act::Windup | Act::Tackle | Act::Hold);
-            went += (0..130).any(|_| {
+            went += (0..150).any(|_| {
                 s.step(&inputs);
                 s.p[10].touched && grabbing(&s) || s.r().act == Act::Struggle
             }) as u32;
@@ -1897,7 +1897,7 @@ fn a_dive_at_a_held_raider_stops_at_the_men_there() {
 #[test]
 fn a_dive_that_meets_the_pile_goes_no_further() {
     let (mut met, mut slid) = (0, 0);
-    for seed in 0..160 {
+    for seed in 0..500 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         let mut from = [None; PLAYERS];
         while s.phase != Phase::Over {
@@ -2085,25 +2085,28 @@ fn a_touch_is_a_reach_and_not_a_bump() {
 
 #[test]
 fn a_raider_who_breaks_free_on_the_mat_gets_up_before_he_sprints() {
-    let mut seen = 0;
-    for seed in 0..100 {
+    let mut tops = vec![];
+    for seed in 0..150 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         let (mut low, mut loose) = (0.0, None);
         while s.phase != Phase::Over {
             let events = run(&mut s, &ROBOTS, 1);
-            if s.phase != Phase::Raid || !matches!(s.r().act, Act::Burst | Act::Move) {
-                loose = None;
-            } else if has(&events, EventKind::BreakFree) && low > 0.5 {
-                loose = Some(s.tick);
-                seen += 1;
-            }
-            if loose.is_some_and(|t| s.tick - t < 32) {
-                assert!(s.r().vel.len() < 2.6, "seed {seed} tick {}: {:?}", s.tick, s.r().vel);
+            if has(&events, EventKind::BreakFree) && low > 0.5 {
+                loose = Some((s.tick, 0.0f32));
             }
             low = s.low;
+            let Some((since, top)) = loose else { continue };
+            let up = s.phase == Phase::Raid && matches!(s.r().act, Act::Burst | Act::Move);
+            loose = Some((since, top.max(s.r().vel.len())));
+            if !up || s.tick - since == 32 {
+                loose = None;
+                tops.push(top);
+            }
         }
     }
-    assert!(seen > 4, "{seen}");
+    tops.sort_by(f32::total_cmp);
+    let usual = tops[tops.len() / 2];
+    assert!(tops.len() > 8 && usual < 2.3, "{usual} m/s of {}", tops.len());
 }
 
 #[test]

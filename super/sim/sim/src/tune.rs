@@ -135,6 +135,8 @@ pub struct Tune {
 
     pub raider: Gait,
     pub defender: Gait,
+    /// The same for a defender a person moves, whose stick has to answer at once.
+    pub led: Gait,
     /// How fast a lunge, a dive or a dodge gathers speed, how a reach slows into the touch, and how a missed dive slides out.
     pub launch: f32,
     pub land: f32,
@@ -578,7 +580,8 @@ pub const GAME: Tune = Tune {
     trap_shove: 7.0,
 
     raider: Gait { forward: 6.8, side: 5.0, back: 4.0, accel: 26.0, accel_top: 9.0, brake: 24.0, cut: 21.0, turn_still: 15.0, turn_run: 10.5 },
-    defender: Gait { forward: 6.2, side: 4.4, back: 4.2, accel: 19.0, accel_top: 7.0, brake: 20.0, cut: 17.0, turn_still: 12.0, turn_run: 8.0 },
+    defender: Gait { forward: 6.2, side: 4.4, back: 4.2, accel: 10.0, accel_top: 7.0, brake: 12.0, cut: 10.0, turn_still: 12.0, turn_run: 8.0 },
+    led: Gait { forward: 6.2, side: 4.4, back: 4.2, accel: 19.0, accel_top: 7.0, brake: 20.0, cut: 17.0, turn_still: 12.0, turn_run: 8.0 },
     launch: 260.0,
     land: 130.0,
     dive_slide: 28.0,
@@ -962,7 +965,7 @@ pub const GAME: Tune = Tune {
             second: 0.3,
         },
         Level {
-            reaction_ticks: 22,
+            reaction_ticks: 19,
             windup: 0.7,
             coordination: 0.0,
             gap: [3.0, 5.0],
