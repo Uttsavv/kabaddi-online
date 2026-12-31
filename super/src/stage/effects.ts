@@ -378,7 +378,7 @@ export class Effects {
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
     const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
-    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : y + (hides ? 0.25 : 0), z, (joins ? 0.62 + 0.06 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
+    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : y + (hides ? 0.25 : 0), z, (heaped ? 0.5 : joins ? 0.62 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z, ramp((1 - g.side) as Side).main); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -733,7 +733,7 @@ export class Effects {
     const live = raid.phase === 'raid';
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, stands = 0.45 + 0.55 * smooth(0.5, 0.85, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? stands * (0.12 + 0.26 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.2 * lies + 0.24 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = live && p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
     const aura = Math.max(fights, leaps, freed, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
@@ -968,7 +968,7 @@ export class Effects {
       }
       if (p.act === 'blown' && p.actTime < 0.25) this.rip = Math.max(this.rip, 0.35);
     }
-    for (const w of s.waves.value) { w.z += dt * 9; w.w = damp(w.w, 0, 2.4, dt); }
+    for (const w of s.waves.value) { w.z += dt * 9; w.w = damp(w.w, 0, raid.warning ? 11 : 2.4, dt); }
     this.wasOpening = raid.opening > 0;
     const flicker = 0.82 + 0.12 * Math.sin(s.time.value * 31) + 0.08 * Math.sin(s.time.value * 53);
     let want = energy * flicker;

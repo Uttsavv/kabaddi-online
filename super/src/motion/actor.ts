@@ -349,7 +349,14 @@ const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR
 const PALM_UP = 0.08, GETS_DOWN = 0.2;
 const COMES = 1.7, ARRIVES = 0.47, STEPS_IN = 1.1, SQUATS = 0.18, HUNCHES = 0.35;
 /** Metres further he would go for the raider than for a man lying on him, and before he changes what he presses on. */
-const SECOND = 0.2, KEEPS = 0.2;
+const SECOND = 0.35, KEEPS = 0.2;
+/** What of a team mate in the pile a man puts his hands on: his back, not his legs. */
+const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
+/** How many limbs on the mat a man looks out for, how low they lie, and how near their owner is. */
+const HURDLED = [40, 0.6, 1.8] as const;
+const HURDLE = [[J.hips, J.chest, 0.21], [J.thighL, J.calfL, 0.16], [J.calfL, J.footL, 0.13], [J.thighR, J.calfR, 0.16], [J.calfR, J.footR, 0.13]] as const;
+/** Metres one foot goes back and the other one forward for a man who goes down on one knee, and how high his hips are then. */
+const GENUFLECTS = [0.6, 0.1, 0.48] as const;
 const RINGS = 2.6, CROUCHED = 1.3;
 /** Metres a second he can add to go in and out again. */
 const DARTS = 1.5;
@@ -424,7 +431,7 @@ const SAGS = 0.05;
 /** Metres from the nearest body in a pile at which a man begins to go down to it, and at which he has. */
 const KNEELS_AT = [1, 0.5] as const;
 /** Each way to press on a pile: how much he squats, how much he folds, and how far his far hand is on it. */
-const HEAPS = [{ squats: 1.5, folds: 0.7, second: 1 }, { squats: 0.1, folds: 1.4, second: 1 }, { squats: 0.8, folds: 0.9, second: 1 }] as const;
+const HEAPS = [{ squats: 0, folds: 0.7, second: 1, kneels: 1 }, { squats: 0.1, folds: 1.4, second: 1, kneels: 0 }, { squats: 0, folds: 0.9, second: 1, kneels: 1 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
 const WARDS_AT = 2.8, WARDS_BENT = 0.45;
 /** Seconds in which half of a full lunge is gone once a man straightens out of it. */
@@ -1272,7 +1279,7 @@ export class Actor {
     for (let i = 0; i < others.length; i++) {
       const o = others[i];
       if (i !== raider && (o.act !== 'hold' || o.holds !== raider)) continue;
-      for (const j of PRESSED) {
+      for (const j of i === raider ? PRESSED : BACKED) {
         const q = o.body.p, d = hypot(q[j * 3] - p[c], q[j * 3 + 2] - p[c + 2]), costs = d + (i === raider ? 0 : SECOND) + (j === this.pressed && i === this.presses ? -KEEPS : 0);
         if (costs < best) { best = costs; near = d; pressed = j; presses = i; }
       }
@@ -1779,7 +1786,7 @@ export class Actor {
     const sinks = (1 - 0.75 * this.launch) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const shut = act === 'dodge' && p.raider ? smooth(hypot(b.p[J.footL * 3] - b.p[J.footR * 3], b.p[J.footL * 3 + 2] - b.p[J.footR * 3 + 2]) / b.scale, 0.62, 0.3) : 0;
     this.rising += (shut * clamp(SPRINGS_UP[0] - b.p[1] / b.scale, 0, SPRINGS_UP[1]) - this.rising) * damp(0.045, dt);
-    const drop = (Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale;
+    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
     if (lean > 1e-4 || Math.abs(drop) > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -1849,6 +1856,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.human(J.spine1, J.clavL);
 
     this.weigh(speed, dt, jumped, grounded);
+    this.fallen(p, others);
     this.feet(p, dt, jumped, grounded);
     this.standOff(mark && !this.strikeFoot ? others[this.strikeOn] : undefined, dt);
     this.poise(p, dt, jumped, grounded);
@@ -2457,6 +2465,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private squaring = 0;
   private crouch = 0;
   private stooping = 0;
+  /** How far he is down on one knee by the pile. */
+  private get kneeling() { return this.manner.kneels * smooth(this.piling, 0.3, 0.8) * smooth(this.stooping, 0.05, 0.4); }
   /** How far he is laid out behind a reaching hand, and which way. */
   private stretch = 0;
   private bow = 0;
@@ -2838,7 +2848,38 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private readonly steps = new Steps();
   private stepping = false;
   private pace = 0;
-  private readonly asks: [Ask, Ask] = [{ x: 0, z: 0, lift: 0, air: false, down: 0, taut: 0 }, { x: 0, z: 0, lift: 0, air: false, down: 0, taut: 0 }];
+  private readonly asks: [Ask, Ask] = [{ x: 0, z: 0, lift: 0, air: false, down: 0, taut: 0, trod: false }, { x: 0, z: 0, lift: 0, air: false, down: 0, taut: 0, trod: false }];
+
+  /** The limbs and trunks on the mat round him, each as two ends and a width, and how many there are. */
+  private readonly hurdles = new Float64Array(5 * HURDLED[0]);
+  private hurdling = 0;
+  private readonly sole = { x: 0, z: 0 };
+  private fallen(p: PlayerView, others: readonly Actor[]) {
+    this.hurdling = 0;
+    if (!p.onMat || p.raider || p.act !== 'move' && p.act !== 'windup' && p.act !== 'celebrate') return;
+    for (const o of others) {
+      const q = o.body.p;
+      if (o === this || q[1] > HURDLED[1] || hypot(q[0] - this.x, q[2] - this.z) > HURDLED[2]) continue;
+      for (const [from, to, wide] of HURDLE) {
+        const n = this.hurdling * 5;
+        if (n >= this.hurdles.length || Math.min(q[from * 3 + 1], q[to * 3 + 1]) > HURDLED[1]) continue;
+        this.hurdles[n] = q[from * 3]; this.hurdles[n + 1] = q[from * 3 + 2]; this.hurdles[n + 2] = q[to * 3]; this.hurdles[n + 3] = q[to * 3 + 2]; this.hurdles[n + 4] = wide;
+        this.hurdling++;
+      }
+    }
+  }
+  /** Moves a spot on the mat off the men who lie on it, and says how far it was on them. */
+  private beyond(at: { x: number; z: number }) {
+    const { x, z } = at, h = this.hurdles;
+    for (let n = 0; n < 2; n++) for (let i = 0; i < this.hurdling * 5; i += 5) {
+      const lx = h[i + 2] - h[i], lz = h[i + 3] - h[i + 1], t = clamp(((at.x - h[i]) * lx + (at.z - h[i + 1]) * lz) / (lx * lx + lz * lz || 1), 0, 1), dx = at.x - h[i] - lx * t, dz = at.z - h[i + 1] - lz * t, d = hypot(dx, dz), out = h[i + 4] - d;
+      if (out > 0 && d > 1e-4) { at.x += (dx / d) * out; at.z += (dz / d) * out; }
+    }
+    return hypot(at.x - x, at.z - z);
+  }
+
+  /** Metres foot `e` stands behind its place for a man on one knee. */
+  private kneels(e: number) { return this.kneeling * this.body.scale * (e === this.index % 2 ? GENUFLECTS[0] : -GENUFLECTS[1]); }
 
   /** Feet of a man on the move: each stands where it is until the clip or his own weight calls for a step. */
   private walk(p: PlayerView, speed: number, dt: number, jumped: boolean, warp: (x: number, z: number, e: number) => void) {
@@ -2852,7 +2893,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     for (let e = 0; e < 2; e++) {
       const t = J.toeL + e * 4, a = asks[e], bit = this.mirror ? 1 - e : e;
       warp(b.p[t * 3] - this.x, b.p[t * 3 + 2] - this.z, e);
-      a.x = warped[0] + this.x; a.z = warped[1] + this.z; a.lift = clamp(b.p[t * 3 + 1] - b.toe, 0, KICK * b.leg);
+      const back = this.kneels(e);
+      a.x = warped[0] + this.x - sin * back; a.z = warped[1] + this.z - cos * back; this.sole.x = steps.at[e * 3]; this.sole.z = steps.at[e * 3 + 2]; a.trod = this.hurdling > 0 && this.beyond(this.sole) > 0.05; if (this.hurdling) this.beyond(a); a.lift = clamp(b.p[t * 3 + 1] - b.toe, 0, KICK * b.leg);
       if (this.striding) { a.down = this.gait.lands(e); a.air = a.down > 0 && speed > PULLS_UP; } else {
       let f = now;
       while (f < clip.n - 1 && f - now < 16 && !((db.contact[clip.at + f] >> bit) & 1)) f++;
@@ -2862,7 +2904,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     const brakes = Math.min(0, this.ax * p.vx + this.az * p.vz) / Math.max(0.25, speed * speed);
     steps.haste = p.act === 'dodge' && p.raider ? HASTE : 1;
-    steps.calm = Math.min(1, 1.6 * this.piling);
+    steps.calm = Math.min(1, 1.6 * this.piling) * (1 - this.kneeling * smooth(Math.max(hypot(asks[0].x - steps.at[0], asks[0].z - steps.at[2]), hypot(asks[1].x - steps.at[3], asks[1].z - steps.at[5])), 0.2, 0.3));
     steps.update(asks, { x: b.p[0], z: b.p[2], ux: speed > 0.05 ? p.vx / speed : 0, uz: speed > 0.05 ? p.vz / speed : 0 }, speed, speed > 0.05 ? -(this.ax * p.vx + this.az * p.vz) / speed : 0, dt, (e, seconds, out) => {
       let x: number, z: number;
       if (this.striding) { this.gait.foot(e, this.gait.after(seconds), stood3); x = stood3[0] * k; z = stood3[2] * k; } else {
@@ -2870,6 +2912,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         x = db.toes[i] * (this.mirror ? -k : k); z = db.toes[i + 2] * k;
       }
       warp(x * cos + z * sin, z * cos - x * sin, e);
+      const back = this.kneels(e);
+      warped[0] -= sin * back; warped[1] -= cos * back;
       const push = hypot(this.ax, this.az), gains = push > 1 ? Math.min(0.5 * seconds * seconds, OUTRUN / push) : 0;
       const h = (J.thighL + e * 4) * 3, gx = (p.vx + this.strayX) * seconds + gains * (this.ax - brakes * p.vx), gz = (p.vz + this.strayZ) * seconds + gains * (this.az - brakes * p.vz), tall = b.p[h + 1] - b.ankle, most = Math.sqrt(Math.max(0.01, b.leg * b.leg * 0.98 - tall * tall));
       const wx = this.x + warped[0] - b.p[h], wz = this.z + warped[1] - b.p[h + 2], near = Math.min(1, most / (hypot(wx, wz) || 1));
@@ -2891,6 +2935,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const more = (base - Math.min(apart, base)) / apart;
         out.x += ox * more; out.z += oz * more;
       }
+      if (this.hurdling) this.beyond(out);
     });
     const apart = (steps.at[0] - steps.at[3]) * cos - (steps.at[2] - steps.at[5]) * sin, ahead = (steps.at[0] - steps.at[3]) * sin + (steps.at[2] - steps.at[5]) * cos;
     const sideways = Math.abs(p.vx * cos - p.vz * sin) / Math.max(1, speed);

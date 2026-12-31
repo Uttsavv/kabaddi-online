@@ -45,6 +45,10 @@ const BESIDE = 1.1, LENS = 1.7;
 const LOOMS = 4;
 /** The same for a man who has no part in it: beside the raider in the picture, in front of him, and during a hold. */
 const STANDS = [2.2, 3.4, 5] as const;
+/** A man this close to a raider who is being held, in metres, belongs to the pile, and stays unless he is this close to the camera. */
+const PILED = [1.8, 1.2] as const;
+/** Height of the raider's hips under which the pile hides him, and how strongly he then shows through it. */
+const BURIED = [0.55, 0.6] as const;
 /** Square metres the camera moves in one picture only when it cuts. */
 const CUTS = 0.5;
 /** How much wider the space in front of a held man is kept clear: he lies across the picture, and the camera is close. */
@@ -404,8 +408,8 @@ export class Stage {
     p.shades.update(this.camera, dt);
     if (this.director.cut) p.ghosts.clear();
     p.ghosts.update(this.camera.position, raid.players);
-    const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && q.act === 'tackle' && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
-    this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
+    const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && q.act === 'tackle' && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && (raider?.act !== 'struggle' || !!pose?.hips && pose.hips[1]! < BURIED[0]) && !p.effects.ink && this.director.staged !== 'hero';
+    this.shown = damp(this.shown, seen ? (raider?.act === 'struggle' ? BURIED[1] : 1) : 0, dived ? 60 : 14, dt);
     p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.unseen);
     p.floor.flush();
@@ -455,6 +459,7 @@ export class Stage {
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
     const held = own?.act === 'struggle' || own?.act === 'pinned', cuts = this.stoodAt.distanceToSquared(camera.position) > CUTS;
     this.stoodAt.copy(camera.position);
+    const caught = held ? undefined : athletes[raid.players.findIndex((q) => q.act === 'struggle')]?.sphere.center;
     const slips = this.shared.phantom.value > 0.3 ? raid.players.find((q) => q.raider) : undefined;
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');
@@ -462,7 +467,7 @@ export class Stage {
       b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       const far = Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z);
-      const beside = own && raid.phase === 'raid' && far > (busy || Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? held ? LOOMS : LENS : held ? STANDS[2] : this.covers(i, own) > 0.2 ? STANDS[1] : STANDS[0]);
+      const beside = own && raid.phase === 'raid' && far > (caught && Math.hypot(b.sphere.center.x - caught.x, b.sphere.center.z - caught.z) < PILED[0] ? PILED[1] : busy || Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? held ? LOOMS : LENS : held ? STANDS[2] : this.covers(i, own) > 0.2 ? STANDS[1] : STANDS[0]);
       if (beside) b.thin = 0;
       const veil = q === own && raid.phase === 'raid' || beside ? 0 : this.director.veil[i]!;
       b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, cuts ? 1e3 : 45, dt), 0, 1);
