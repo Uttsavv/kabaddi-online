@@ -130,6 +130,8 @@ interface Track {
   /** Until when a feint is only an arm drawn back from a strike. */
   struckTill: number; struck: Limb;
   skidAt: number;
+  skidX: number;
+  skidZ: number;
   riseAt: number;
   crack: number;
   /** The way he has been going. */
@@ -150,6 +152,8 @@ const RAINS = 1.6;
 const PLUNGES = { every: 0.7, stays: 0.22, power: 1, streaks: 7, wide: 1.1 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = 1.25;
+/** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
+const SKIDS = { apart: 0.45, stays: 1.4 };
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
 const SWIPE = [[0, 0.5, 0.3, 'main'], [0.3, 0.34, 0.24, 'hot'], [-0.28, 0.3, 0.26, 'main']] as const;
 /** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
@@ -157,7 +161,7 @@ const LIES_LOW = 0.5;
 /** The fire of the only man who holds. */
 const ALONE = 0.8;
 /** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
-const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 4, 'ink'], [0.3, 0.17, 0.26, 'main'], [-0.02, 0.24, 0.2, 'hot'], [-0.36, 0.11, 0.16, 'main']] } as const;
+const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 1.4, 'ink'], [0.3, 0.17, 0.26, 'main'], [-0.02, 0.24, 0.2, 'hot'], [-0.36, 0.11, 0.16, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** How strongly a raider burns who has just let a dive go past him, and for how many seconds. */
@@ -191,6 +195,8 @@ const TRIUMPHS = [0.5, 1.1, 0.4, 0.3] as const;
 const CHEERS = [1.5, 0.54, 4.5] as const;
 /** How high the fire of the man who will roar stands once he is up, and how far it leaps as he does. */
 const ROARS = [0.62, 0.9] as const;
+/** The share of his fire a raider keeps as his hand lands, and the seconds until it is back. */
+const HUSHES = [0.3, 0.32] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
@@ -256,7 +262,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, freeAt: -9, wonAt: -9, wins: 0, beaten: false }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, skidX: 99, skidZ: 99, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, freeAt: -9, wonAt: -9, wins: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -390,7 +396,7 @@ export class Effects {
       t.leftX = p.x; t.leftZ = p.z;
       this.ghosts.spawn(i, c, PLUNGES.stays, PLUNGES.power, true);
       this.dust(p.x - x * 0.3, p.z - z * 0.3, 8, 1.2, 0.34, -x * 2.2, -z * 2.2, 0.3);
-      this.p.emit(K.skid, INK, p.x - x * 0.2, 0.012, p.z - z * 0.2, 0.45, 5, 0, 0, 0, Math.atan2(-z, -x));
+      this.p.emit(K.skid, INK, p.x - x * 0.2, 0.012, p.z - z * 0.2, 0.45, SKIDS.stays, 0, 0, 0, Math.atan2(-z, -x));
       for (let k = 0; k < PLUNGES.streaks; k++) {
         const side = (k / (PLUNGES.streaks - 1) - 0.5) * PLUNGES.wide, back = this.r(0.5, 1.1), v = this.r(5, 9);
         this.p.emit(K.dash, k % 2 ? c.hot : WHITE, p.x - x * back - z * side, this.r(0.25, 1), p.z - z * back + x * side, this.r(0.025, 0.04), 0.24, x * v, 0, z * v);
@@ -983,12 +989,13 @@ export class Effects {
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.struggle > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
-    if (p.act === 'burst') t.freeAt = now;
+    if (p.act === 'burst') t.freeAt = now; else if (p.act === 'struggle' || p.act === 'pinned' || p.act === 'down') t.freeAt = -9;
     if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real);
     if (fights > 0 && lies > 0.5) this.groans(w, ramp((raid.struggle > 0.5 ? p.side : 1 - p.side) as Side), smooth(GROANS.from, 0.95, near), real);
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
+    const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
     const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near)) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
@@ -996,7 +1003,7 @@ export class Effects {
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 1.5 : 0.6) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(0.3, 0.75, w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot * hush, blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
@@ -1229,7 +1236,9 @@ export class Effects {
 
   private skid(p: PlayerView, t: Track, now: number, size: number): void {
     t.skidAt = now + 0.09;
-    this.p.emit(K.skid, INK, p.x, 0.012, p.z, size * 0.55, 5, 0, 0, 0, Math.atan2(-p.vz, -p.vx));
+    if (Math.hypot(p.x - t.skidX, p.z - t.skidZ) < SKIDS.apart) return;
+    t.skidX = p.x; t.skidZ = p.z;
+    this.p.emit(K.skid, INK, p.x, 0.012, p.z, size * 0.55, SKIDS.stays, 0, 0, 0, Math.atan2(-p.vz, -p.vx));
   }
 
   update(raid: RaidView, events: readonly GameEvent[], poses: readonly Pose[], dt: number): void {

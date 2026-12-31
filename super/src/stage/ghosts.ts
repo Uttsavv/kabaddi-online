@@ -22,12 +22,14 @@ interface Slot {
 }
 
 /** Metres the strokes of an afterimage stretch at most, and the share of the way to the man that they go. */
-const CHASES = 1.3, SHORT_OF = 0.8;
+const CHASES = 1.7, SHORT_OF = 0.95;
+/** How unevenly the strokes trail off behind, and the share of their length over which they come to a point. */
+const TAILS = 0.45, TAPERS = 0.4;
 interface Spot { readonly x: number; readonly z: number }
 /** Metres to the side of a man at which his afterimage begins to show, and shows in full. */
 const CLEAR = [0.3, 0.65] as const;
 /** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the strokes in a metre of its height that fly after the man one by one. */
-const FILLS = 0.82, INKED = 0.8, STROKES = 16;
+const FILLS = 0.82, INKED = 0.8, STROKES = 9;
 /** How strongly a hidden man shows through those in front of him. */
 const TINT = 0.3, RIM = 5;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
@@ -48,8 +50,8 @@ export class Ghosts {
     const skinned = shader.uniforms.uBones?.value instanceof THREE.DataTexture;
     const normal = shader.vertexShader.includes('vec3 turn(') ? 'turn(normal)' : 'normal';
     const vertex = (skinned ? shader.vertexShader : PLAIN)
-      .replace('#include <common>', () => '#include <common>\nvarying vec3 vN, vW; varying float vHair; uniform vec3 uChase;')
-      .replace('#include <project_vertex>', () => `float stroke = fract(sin(floor(transformed.y * ${STROKES.toFixed(1)}) * 12.9898) * 43758.5453);\ntransformed.xz += uChase.xy * smoothstep(0.5 * stroke, 0.5 + 0.5 * stroke, uChase.z);\n#include <project_vertex>\nmvPosition.xyz *= 1.0 + 0.4 / max(0.6, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;\nvN = normalize(${normal}); vW = transformed; vHair = ${skinned ? 'step(3.5, aKind.x)' : '0.0'};`);
+      .replace('#include <common>', () => '#include <common>\nvarying vec3 vN, vW; varying float vHair; varying vec2 vRow; uniform vec3 uChase;')
+      .replace('#include <project_vertex>', () => `float stroke = fract(sin(floor(transformed.y * ${STROKES.toFixed(1)}) * 12.9898) * 43758.5453);\nvec2 way = uChase.xy / max(length(uChase.xy), 0.001);\nfloat fore = length(uChase.xy) < 0.01 ? 1.0 : smoothstep(-0.7, 0.7, dot(normalize(${normal}).xz, way) + 0.3 * (stroke - 0.5));\nvRow = vec2(transformed.y * ${STROKES.toFixed(1)}, fore);\ntransformed.xz += uChase.xy * fore;\n#include <project_vertex>\nmvPosition.xyz *= 1.0 + 0.4 / max(0.6, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;\nvN = normalize(${normal}); vW = transformed; vHair = ${skinned ? 'step(3.5, aKind.x)' : '0.0'};`);
     const frozen = new Map<string, unknown>();
     for (const k in shader.uniforms) if (k.startsWith('uMorph')) frozen.set(k, shader.uniforms[k]!.value);
     this.sources.push({ geometry: mesh.isMesh ? mesh.geometry : new THREE.BufferGeometry(), uniforms: skinned ? shader.uniforms : {}, frozen, vertex });
@@ -72,11 +74,12 @@ export class Ghosts {
       vertexShader: from.vertex,
       fragmentShader: /* glsl */ `
         uniform vec3 uMain; uniform vec4 uGhost;
-        varying vec3 vN, vW; varying float vHair;
+        varying vec3 vN, vW; varying float vHair; varying vec2 vRow;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.35, 0.9, age));
-          if (keep < 0.01) discard;
+          float tail = mix(${TAILS.toFixed(2)} * fract(sin(floor(vRow.x) * 12.9898) * 43758.5453), 1.0, smoothstep(0.1, 0.9, age));
+          if (keep < 0.01 || abs(fract(vRow.x) - 0.5) * 2.0 > smoothstep(tail - 0.05, tail + ${TAPERS.toFixed(2)}, vRow.y)) discard;
           float rim = smoothstep(0.55, 0.9, edge) * (1.0 - step(0.01, vHair)), most = max(uMain.r, max(uMain.g, uMain.b));
           vec3 deep = mix(uMain, uMain * uMain / max(most, 0.001), 0.35) * ${INKED.toFixed(2)};
           gl_FragColor = vec4(mix(deep, mix(uMain, vec3(1.0), 0.65) * 1.5, rim), 1.0) * min(1.0, keep) * mix(${FILLS.toFixed(2)}, 0.8, rim);
