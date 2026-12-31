@@ -73,12 +73,20 @@ const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 
 const CATCHES_ON = 0.2;
 /** A team roars once he lies this flat, each man after his own moment. */
 const FLAT = 0.5, ROARS = 0.3;
+/** The share of team mates who shout for a raider who is held, and the seconds until the last of them does. */
+const ROOTS = [0.7, 0.8] as const;
 /** Share of real time at which men in a hold wrestle on at least, however slowly the game runs. */
 const FIGHTS_ON = 0.7;
 /** Metres from the middle of a floored man's trunk that a wrist on him keeps. */
 const GIRTH = 0.2;
 /** Metres a holder gives way at most to the bodies round him, and the room each man past the third takes in a pile. */
 const YIELDS = 0.75, SPREADS = 0.12;
+/** Seconds a beaten man stands one way before he shifts, and one who waits at the side. */
+const MOPES = [1.5, 3.2] as const, IDLES = [4, 8] as const;
+/** How much deeper and faster a beaten man breathes, and how far he shakes his head. */
+/** Seconds after a catch before a man on the mat looks up from it, and how far his chest and head come up. */
+const EXULTS = [0.35, 0.9] as const, PROUD = [0.24, 0.2, 0.42] as const;
+const PANTS = [0.034, 3] as const, REGRETS = 0.24;
 /** How far the hold must swing at once to be a heave. */
 const HEAVES = 0.02;
 /** Share of real time in which hands close on a man however slowly the game runs. */
@@ -1067,6 +1075,18 @@ export class Actor {
     this.overlayTime = Math.min(this.overlay.n - 1.05, this.overlayTime + dt * FPS);
   }
   private tense = false;
+  private restlessAt = -1;
+
+  /** He stands another way every so often, never the way he stood before. */
+  private restless(p: PlayerView, [least, most]: readonly [number, number]) {
+    const turn = Math.floor(p.actTime / lerp(least, most, this.seed) + this.seed * 0.5);
+    if (p.actTime < 0.1 || this.restlessAt < 0) this.restlessAt = turn;
+    if (turn === this.restlessAt) return;
+    this.restlessAt = turn;
+    const own = this.clips(p.act).filter((k) => p.act !== 'bench' || k.style === this.temper), next = own[(own.indexOf(this.clip) + 1 + (own.length > 2 ? turn % (own.length - 1) : 0)) % own.length];
+    if (next) this.play(next, this.time % next.n, 0.24);
+  }
+
   /** Seconds before he shifts into another way of standing. */
   private easeIn = 0;
 
@@ -1149,8 +1169,11 @@ export class Actor {
     this.hovering = won && this.seed > CRIES;
     if (this.hovering) { this.overlayGoal = 0; return; }
     if (this.roused < ROARS * this.seed) { if (!won) this.overlayGoal = 0; return; }
-    if (!won) return;
-    if (this.overlayGoal === 0 || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
+    if (won) this.hollers(dt);
+  }
+  /** Shouts and beats time with his arms, whatever his legs do. */
+  private hollers(dt: number) {
+    if (this.overlayGoal === 0 || this.overlay.act !== 'celebrate' || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
       this.overlay = this.pick('celebrate', (k) => (k.style === 'jump' ? 50 : k.style === 'clap' ? 1.5 : 0));
       this.overlayMirror = this.rng.next() < 0.5 ? 1 : 0;
       this.overlayTime = CHEERS[this.overlay.style][0];
@@ -1158,6 +1181,8 @@ export class Actor {
     }
     this.overlayTime += dt * FPS;
   }
+  /** Seconds he has watched his own raider fight a hold. */
+  private rooting = 0;
   /** Seconds since he saw the raider flat. */
   private roused = 0;
   /** He stands over the pile ready to drop on it. */
@@ -1266,19 +1291,23 @@ export class Actor {
         if (this.height > 0.02 && (c.act === 'leap' || this.height > DROPS)) { this.comeDown(dt); return; }
         this.urge(raid, p, dt);
         this.locomotion(p, dt, 'guard'); return;
-      case 'watch':
-        if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { this.strollArms(dt); this.locomotion(p, dt, 'walk'); return; }
-        this.overlayGoal = 0;
+      case 'watch': {
+        this.rooting = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.side === p.side && q.act === 'struggle') ? this.rooting + dt : 0;
+        const shouts = this.rooting > ROOTS[1] * this.seed && this.seed < ROOTS[0];
+        if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { if (shouts) this.hollers(dt); else { if (this.overlay.act === 'celebrate') this.overlayGoal = 0; this.strollArms(dt); } this.locomotion(p, dt, 'walk'); return; }
+        if (shouts) this.hollers(dt); else this.overlayGoal = 0;
         this.easeIn -= dt;
         if (this.afoot || this.easeIn <= 0 || this.tense !== p.intent > (this.tense ? 0.35 : 0.55)) this.standEasy(p.intent, others);
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
         return;
+      }
       case 'windup':
         if (speed > 0.6 || this.afoot) { this.locomotion(p, dt, 'guard'); this.overlayTime = Math.min(this.overlay.n - 2, this.overlayTime + dt * FPS); return; }
         this.settle(dt); this.cycle(dt, 1); this.overlayTime = this.time; return;
       case 'dejected':
         if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { this.locomotion(p, dt, 'sad'); return; }
         if (this.afoot) { const next = this.pick('dejected', () => 0); this.play(next, 0, 0.3); }
+        this.restless(p, MOPES);
         this.settle(dt); this.cycle(dt); return;
       case 'strike': {
         this.settle(dt);
@@ -1349,6 +1378,13 @@ export class Actor {
         if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', (k) => (k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
+      case 'bench': {
+        const cheers = raid.players.some((q) => q.side === p.side && (q.act === 'celebrate' || raid.phase === 'raid' && q.raider && q.act === 'struggle'));
+        this.rooting = cheers ? this.rooting + dt : 0;
+        if (this.rooting > ROOTS[1] * this.seed) this.hollers(dt); else { this.overlayGoal = 0; this.restless(p, IDLES); }
+        this.settle(dt); this.cycle(dt); this.facing = this.theta;
+        return;
+      }
       default: this.settle(dt); this.cycle(dt); if (!LYING.has(p.act)) this.facing = this.theta;
     }
   }
@@ -1726,7 +1762,7 @@ export class Actor {
     this.leanX += (gx - this.leanX) * lk; this.leanZ += (gz - this.leanZ) * lk;
 
     let hx = this.x + this.nowHips[0] + Math.sin(this.reachYaw) * DRIVES_IN * this.driven, hy = this.nowHips[1], hz = this.z + this.nowHips[2] + Math.cos(this.reachYaw) * DRIVES_IN * this.driven;
-    const lean = hypot(this.leanX, this.leanZ), sway = this.idle((act === 'watch' || act === 'bench') && speed < STROLL && !this.afoot, dt);
+    const lean = hypot(this.leanX, this.leanZ), sway = this.idle((act === 'watch' || act === 'bench' || act === 'dejected') && speed < STROLL && !this.afoot, dt);
     hx += Math.cos(this.theta) * sway * SWAYS; hz -= Math.sin(this.theta) * sway * SWAYS;
     b.fk(this.now, hx, hy, hz);
     if (Math.abs(sway) > 0.01) {
@@ -1794,6 +1830,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.upright += (ease - this.upright) * damp(ease < this.upright ? 0.03 : 0.15, dt);
     if (grounded) this.carriage.body(b, this.theta);
     this.breathe(p, dt);
+    this.exult(raid, p, dt);
     if (act === 'blown') this.trail(p);
     this.wrestleWeight += ((act === 'struggle' ? 1 - this.low : 0) - this.wrestleWeight) * damp(0.06, dt);
     if (this.wrestleWeight > 0.02) this.strain(raid, p, dt);
@@ -1823,6 +1860,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.seize > 0.02) this.snatch(raid, p, others);
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);
     if (holding) this.duckIn(others[this.holds].flesh);
+    if (holding) for (let i = 0; i < raid.players.length; i++) { const o = raid.players[i]; if (i !== this.index && o.act === 'hold') this.duckIn(others[i].flesh); }
     if (p.raider) this.wards(raid, p, dt);
     this.strikeArm();
     this.wrung = 0;
@@ -1853,7 +1891,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.clear(act);
     this.kneeDrive(p, dt);
     this.scramble(p, dt);
-    b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
+    b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
@@ -2041,13 +2079,33 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }
 
+  private pride = 0;
+
+  /** The catch is made: a man who still lies on the raider props himself up and roars. */
+  private exult(raid: RaidView, p: PlayerView, dt: number) {
+    const b = this.body, up = p.act === 'hold' && raid.phase !== 'raid' && this.low > 0.6;
+    this.caughtFor = up ? this.caughtFor + dt : 0;
+    qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
+    const goal = smooth(this.caughtFor, EXULTS[0], EXULTS[1]) * smooth(v0[1], -0.2, -0.6) * (0.8 + 0.2 * Math.sin(this.clock * 7 + this.seed * 9));
+    this.pride += (goal - this.pride) * damp(0.08, dt);
+    if (this.pride < 0.01) return;
+    qrot(v0, 0, b.g, 0, 1, 0, 0);
+    [J.spine1, J.spine2, J.neck].forEach((j, i) => { qaxis(q0, 0, v0[0], v0[1], v0[2], -PROUD[i] * this.pride); b.swing(j, j === J.neck ? J.clavL : J.thighL, q0); });
+  }
+  private caughtFor = 0;
+
   private breathe(p: PlayerView, dt: number) {
     const b = this.body, tired = 1 - p.stamina;
-    this.breathing += dt * (2.2 + tired * 4.5 + (p.raider ? 1.2 : 0));
-    const a = Math.sin(this.breathing) * (0.014 + tired * 0.03);
+    const beaten = p.act === 'dejected' ? 1 : 0;
+    this.breathing += dt * (2.2 + tired * 4.5 + (p.raider ? 1.2 : 0) + beaten * PANTS[1]);
+    const a = Math.sin(this.breathing) * (0.014 + tired * 0.03 + beaten * PANTS[0]);
     qrot(v0, 0, b.g, J.chest * 4, 1, 0, 0);
     qaxis(q0, 0, v0[0], v0[1], v0[2], -a);
     b.swing(J.spine2, J.thighL, q0);
+    const shakes = (this.clip.stance?.hands.includes('crown') ? 0 : beaten) * smooth(p.actTime, 0.4, 0.8) * smooth(Math.sin(this.clock * 1.1 + this.seed * 9), 0.3, 0.7);
+    if (shakes < 0.01) return;
+    qaxis(q0, 0, 0, 1, 0, REGRETS * shakes * Math.sin(this.clock * 6 + this.seed * 5));
+    b.swing(J.neck, J.clavL, q0);
   }
 
   /** Turns the trunk toward the way out and heaves, bent over and pulled down by whoever hangs on him. */
@@ -2922,7 +2980,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         this.push[e] += Math.min((Math.min(roll, TIPTOE) - this.push[e]) * damp(0.02, dt), PEELS * dt);
       }
       const runs = this.stepping ? smooth(this.pace, 1.5, 3.5) : 0;
-      this.dip += (Math.min(need, lerp(0.3, 0.05, runs)) - this.dip) * damp(need > this.dip ? lerp(0.01, 0.05, runs) : 0.08, dt);
+      this.dip += (Math.min(need, lerp(this.act === 'move' ? 0.14 : 0.3, 0.05, runs)) - this.dip) * damp(need > this.dip ? lerp(0.01, 0.05, runs) : 0.08, dt);
       if (this.dip > 1e-4) b.shift(0, JOINTS, 0, -this.dip, 0);
     }
     for (let e = 0; e < 2; e++) {
