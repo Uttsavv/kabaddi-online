@@ -66,6 +66,10 @@ const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', '
 const FELT = 0.07;
 /** Seconds in which a touch snaps him back in real time; from its peak on he hangs with the rest of the picture. */
 const FLINCHES = 0.1;
+/** How hard a touch throws the trunk of a man who totters from it as well. */
+const REELED = 1.4;
+/** Seconds a touched man totters before he moves again. */
+const TOTTERS = 0.36;
 /** Seconds after a touch between which a man gets his balance back. */
 const REELS = [0.2, 0.55] as const;
 /** Metres his weight may be off one foot before a touched man throws the other out past it, how far for each metre more, and how far at most. */
@@ -145,7 +149,7 @@ const GETS_UP = [1.1, 0.35] as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
 const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it and when he is thrown, the speed that throws him, and how far it lifts the hips. */
-const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.07 } as const;
+const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.05 } as const;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
@@ -443,7 +447,7 @@ const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
 /** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
-const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.05, armP = new Float64Array(9), armG = new Float64Array(12);
+const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.05, ELBOW_HOLDS = 0.2, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
 /** How deep in the raider's trunk the straight way to the far grip runs, in metres, before a holder takes hold on the near side. */
 const BARS = [0.03, 0.1] as const;
 /** How far a raider's hips go from a diver, in metres, and how far he folds over them, in radians. */
@@ -741,12 +745,19 @@ export class Actor {
     }
     return foe ? { ...p, act: 'move', yaw: Math.atan2(foe.z - p.z, foe.x - p.x) } : p;
   }
+  /** A defender who is touched on his feet staggers from it before he does anything else. */
+  private reels(raid: RaidView, p: PlayerView): PlayerView {
+    const since = this.felt - FELT;
+    if (!p.touched || p.raider || p.act !== 'move' || raid.phase !== 'raid' || since < 0 || since >= TOTTERS) return p;
+    const by = raid.players.find((q) => q.raider), dx = by ? p.x - by.x : 0, dz = by ? p.z - by.z : 0, d = hypot(dx, dz) || 1;
+    return { ...p, act: 'stagger', actTime: since, actSpan: TOTTERS, dirX: dx / d, dirZ: dz / d };
+  }
   private regained = false;
   /** Seconds since his dive missed, for one who was in it when the raid was decided. */
   private finishing = -1;
 
   update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
-    const p = this.regain(raid, seen);
+    const p = this.reels(raid, this.regain(raid, seen));
     const gone = p.actTime - this.actTime, own = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
     this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
     this.caught = p.act === 'struggle' ? this.caught + this.real : 0;
@@ -915,7 +926,7 @@ export class Actor {
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = hypot(dx, dz) || 1;
       if (d > 2.4) continue;
-      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, p.act === 'dodge' ? 0.9 : 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
+      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, p.act === 'dodge' ? 0.9 : p.act === 'move' ? REELED : 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); const k = p.act === 'move' ? KNOCKS * 0.4 : KNOCKS; this.knockVel[0] += (dx / d) * k; this.knockVel[1] += (dz / d) * k; }
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (2.4 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') {
@@ -930,7 +941,7 @@ export class Actor {
       }
       else if (foe && o.act === 'burst' && fresh) {
         const near = smooth(d, BLOWN_BACK.reach, 0.8);
-        if (near > 0 && !LYING.has(p.act)) {
+        if (near > 0 && p.act !== 'stagger' && !LYING.has(p.act)) {
           this.nerve.slam(dx / d, dz / d, BLOWN_BACK.slam * near);
           this.knockVel[0] += (dx / d) * BLOWN_BACK.push * near; this.knockVel[1] += (dz / d) * BLOWN_BACK.push * near;
         } else this.nerve.hit(dx / d, dz / d, 2.6 * near, false);
@@ -1035,8 +1046,8 @@ export class Actor {
       case 'stagger': {
         const a = wrap((hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : Math.atan2(p.vx, p.vz)) - this.theta);
         const c = this.pick('stagger', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))));
-        this.play(c, Math.max(0, c.hit - 4), 0.05);
-        this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
+        this.play(c, Math.max(0, c.hit - 4), was === 'move' ? 0.11 : 0.05);
+        if (was !== 'move') this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
         if (was === 'hold') this.nerve.sting(p.dirX, p.dirZ, this.seed < 0.5 ? 1 : -1);
         break;
       }
@@ -1049,6 +1060,7 @@ export class Actor {
         const rolls = flung || (shed && raid.phase !== 'raid' && (this.index * 0.618) % 1 < ROLLS.share);
         this.rolls = flung ? ROLLS.thrown : ROLLS.takes;
         this.rolling = !rolls ? 0 : flung ? this.rollsWith(p.vx, p.vz) : this.clearSide(others);
+        if (rolls) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
         this.lie('rise', rolls || this.supine());
         break;
       }
@@ -1111,6 +1123,9 @@ export class Actor {
   /** Which way he rolls onto his back, 0 when he does not. */
   private rolling = 0;
   private rolls: number = ROLLS.takes;
+  /** How he lay as he began to roll: he turns over as one piece and only then draws up his legs. */
+  private readonly rollFrom = new Float64Array(JOINTS * 4);
+  private rollFromHeight = 0;
   /** The way he rolls when he is thrown along (vx, vz). */
   private rollsWith(vx: number, vz: number): number {
     const g = this.body.p, h = J.head * 3;
@@ -1586,7 +1601,12 @@ export class Actor {
       const along = this.facing + (this.mirror ? -this.clip.axis : this.clip.axis), left = 1 - smooth(this.actTime, 0, this.rolls);
       qaxis(q0, 0, Math.sin(along), 0, Math.cos(along), Math.PI * left * this.rolling);
       qmul(this.want, 0, q0, 0, this.want, 0);
-      this.wantHips[1] += ROLLS.lifts * Math.sin(Math.PI * left);
+      const opens = smooth(this.actTime, 0.45 * this.rolls, this.rolls);
+      qaxis(q0, 0, Math.sin(along), 0, Math.cos(along), Math.PI * (left - 1) * this.rolling);
+      qmul(q1, 0, q0, 0, this.rollFrom, 0);
+      qmix(this.want, 0, q1, 0, this.want, 0, opens);
+      for (let j = 1; j < JOINTS; j++) qmix(this.want, j * 4, this.rollFrom, j * 4, this.want, j * 4, opens);
+      this.wantHips[1] = lerp(this.rollFromHeight, this.wantHips[1], opens) + ROLLS.lifts * Math.sin(Math.PI * left);
     }
   }
 
@@ -2063,7 +2083,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
-    if (holding && others[this.holds]) this.reachRound(others[this.holds]!);
+    if (holding && others[this.holds]) this.reachRound(others[this.holds]!, dt);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
     this.legsSlap(dt);
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
@@ -3752,14 +3772,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   private readonly goals = new Float64Array(6);
   private readonly elbow = new Int8Array(2);
+  /** Seconds until he may take the grip with his elbow elsewhere again. */
+  private readonly elbowRests = new Float64Array(2);
 
   /** A grip that his shoulder cannot reach with the elbow where it is, he takes with the elbow somewhere else. */
-  private reachRound(o: Actor) {
+  private reachRound(o: Actor, dt: number) {
     const b = this.body, dx = Math.sin(this.theta), dz = Math.cos(this.theta), { goals } = this;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, off = () => hypot(b.p[h] - goals[e * 3], b.p[h + 1] - goals[e * 3 + 1], b.p[h + 2] - goals[e * 3 + 2]);
-      let best = off() - (this.elbow[e] === 0 ? ELBOW_STAYS : 0), kept = 0;
-      if (best < MISSES) { this.elbow[e] = 0; continue; }
+      const was = this.elbow[e]!, stays = (this.elbowRests[e] = Math.max(0, this.elbowRests[e]! - dt)) > 0 ? ELBOW_HOLDS : ELBOW_STAYS;
+      let best = off() - (was === 0 ? stays : 0), kept = 0;
+      if (best < MISSES && (was === 0 || stays === ELBOW_STAYS)) { if (was !== 0) this.elbowRests[e] = ELBOW_RESTS; this.elbow[e] = 0; continue; }
       armP.set(b.p.subarray(a * 3, h + 3)); armG.set(b.g.subarray(a * 4, a * 4 + 12));
       for (let n = 0; n < POLES.length * 2; n++) {
         if (n === POLES.length) {
@@ -3770,10 +3793,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const [side, up, ahead] = POLES[n % POLES.length]!;
         b.limb(a, goals[e * 3], goals[e * 3 + 1], goals[e * 3 + 2], dz * m * side + dx * ahead, up, -dx * m * side + dz * ahead, 1, 0.99);
         b.human(a, a + 3);
-        const d = off() - (this.elbow[e] === n + 1 ? ELBOW_STAYS : 0);
+        const d = off() - (was === n + 1 ? stays : 0);
         if (d < best) { best = d; kept = n + 1; armP.set(b.p.subarray(a * 3, h + 3)); armG.set(b.g.subarray(a * 4, a * 4 + 12)); }
       }
       b.p.set(armP, a * 3); b.g.set(armG, a * 4);
+      if (kept !== was) this.elbowRests[e] = ELBOW_RESTS;
       this.elbow[e] = kept;
       if (kept && this.role !== 'ankle') this.wrapRound(o, a);
     }

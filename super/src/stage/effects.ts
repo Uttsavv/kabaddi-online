@@ -115,6 +115,10 @@ const CLOUDY = 9, SETTLES = 1.6;
 const RAINS = 1.6;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = 1.25;
+/** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
+const SWIPE = [[0, 0.5, 0.3, 'main'], [0.3, 0.34, 0.24, 'hot'], [-0.28, 0.3, 0.26, 'main']] as const;
+/** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
+const LIES_LOW = 0.5;
 /** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
 const SWATHE = { wake: 1.15, strokes: [[0, 0.95, 4, 'ink'], [0.26, 0.6, 0.42, 'main'], [-0.2, 0.46, 0.34, 'hot'], [-0.42, 0.3, 0.26, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
@@ -554,7 +558,7 @@ export class Effects {
         this.light(c.hot, 0.35 * k, x, y, z);
         if (!again) {
           this.wave(x, z, c.main, 0.6 + 0.6 * k + 0.2 * (e.combo - 1));
-          this.blast(x, z, c.main, 0.45 + 0.12 * Math.min(3, e.combo), 4, 0.42);
+          this.swathe(x, z, dx, dz, c, SWIPE, (raid.warning ? 0.75 : 1) * (0.85 + 0.12 * Math.min(3, e.combo)));
         }
         if (e.combo > 1 && !again) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, 0.26 + 0.06 * e.combo, 0, 5.8, 0.26, 0.5);
         for (const q of P) this.ribbons.drop(q.id);
@@ -789,7 +793,7 @@ export class Effects {
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.13 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) : 0;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.13 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) * (1 - LIES_LOW * lies) : 0;
     const aura = Math.max(fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
@@ -930,13 +934,13 @@ export class Effects {
   }
 
   /** The broad torn mark of a dive that caught nothing: ink with his colour laid beside it, along the way he flew. */
-  private swathe(x: number, z: number, dx: number, dz: number, c: Ramp): void {
+  private swathe(x: number, z: number, dx: number, dz: number, c: Ramp, strokes: typeof SWATHE.strokes | typeof SWIPE = SWATHE.strokes, big = 1): void {
     const l = Math.hypot(dx, dz);
     if (l < 0.1) return;
     const ux = dx / l, uz = dz / l, a = Math.atan2(uz, ux);
-    for (const [s, size, life, how] of SWATHE.strokes) {
+    for (const [s, size, life, how] of strokes) {
       const o = how === 'ink' ? INK : how === 'hot' ? c.hot : c.main;
-      this.p.emit(how === 'ink' ? K.skid : K.gash, o, x + ux * 0.7 - uz * s, how === 'ink' ? 0.012 : 0.018, z + uz * 0.7 + ux * s, size, life, how === 'ink' ? 0 : ux * 2.6, 0, how === 'ink' ? 0 : uz * 2.6, a, 0, how === 'ink' ? 1 : 2.6);
+      this.p.emit(how === 'ink' ? K.skid : K.gash, o, x + ux * 0.7 - uz * s, how === 'ink' ? 0.012 : 0.018, z + uz * 0.7 + ux * s, size * big, life, how === 'ink' ? 0 : ux * 2.6, 0, how === 'ink' ? 0 : uz * 2.6, a, 0, how === 'ink' ? 1 : 2.6);
     }
   }
 

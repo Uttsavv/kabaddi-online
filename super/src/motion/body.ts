@@ -418,7 +418,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     const { shown, went } = this, o = j * 4, k = j * 3, last = hypot(went[k], went[k + 1], went[k + 2]);
     if (last < TREMBLES || angle < TREMBLES) return Infinity;
     turned4(shown, o, local, flip);
-    if (step[0] * went[k] + step[1] * went[k + 1] + step[2] * went[k + 2] < -0.3 * last * angle) this.back = Math.max(TREMBLES, last * CALMS);
+    if (step[0] * went[k] + step[1] * went[k + 1] + step[2] * went[k + 2] < -0.3 * last * angle) this.back = Math.max(TREMBLES, last * CALMS * (this.grips ? CALMS : 1));
     return this.back;
   }
   /** How far joint `j` may turn when it has to get going first: a limb is thrown, it does not start at full speed. */
