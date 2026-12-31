@@ -352,9 +352,9 @@ export class Effects {
   }
 
   /** The floor gives way: the cracks glow, then stay as dark marks. */
-  private breaks(x: number, z: number, c: THREE.Color, size: number): void {
+  private breaks(x: number, z: number, c: THREE.Color, size: number, glows = 0.9): void {
     const turn = this.r(0, 6);
-    this.p.emit(K.crack, c, x, 0.018, z, size, 0.9, 0, 0, 0, turn, 0, 2.6);
+    this.p.emit(K.crack, c, x, 0.018, z, size, glows, 0, 0, 0, turn, 0, 2.6);
     this.p.emit(K.scar, INK, x, 0.017, z, size, 3.5, 0, 0, 0, turn);
   }
 
@@ -638,7 +638,7 @@ export class Effects {
         this.strokes(c, x, y, z, 14, 0.62, 0, 5.8, 0.24, 0.5);
         this.blast(x, z, c.main, 0.7, 5.5 + 1.2 * more, 0.34 + 0.05 * more, 6 * FRAME);
         this.tear(c, x, Math.max(y, 0.75), z, 6 * FRAME, 1 + 0.2 * more);
-        if (more) this.breaks(x, z, c.main, 1 + 0.35 * more);
+        if (more) this.breaks(x, z, c.main, 1 + 0.35 * more, 0.3);
         this.shock(x, y, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
         for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, y, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
