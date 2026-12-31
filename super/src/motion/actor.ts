@@ -328,7 +328,7 @@ const DASHES = 4;
 /** Seconds after a hand lands from which he walks out of the reach. */
 const WALKS_OUT = 0.12;
 /** Metres in front of his hips that a man who reaches keeps one foot at least. */
-const RESTS = 0.08;
+const RESTS = 0.22;
 /** The heights of his hips between which a held man comes to stand, and how much of his weight he then brings back over his feet. */
 const STANDS_UP = [0.48, 0.62] as const, HAULS_UP = 0.4;
 /** Metres behind that at which the foot steps up, in real time, so that a stopped picture never leaves him on his knees. */
@@ -2049,7 +2049,7 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(this.stretched > 0.08 && (act === 'tackle' || act === 'whiff' || act === 'hold')) && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
+    const coilGoal = act === 'strike' && !this.strikeFoot ? 1.1 : act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : act === 'watch' || act === 'struggle' ? 0.12 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
@@ -3135,7 +3135,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       warp(x, z, e);
       x = warped[0] + this.x; z = warped[1] + this.z;
       const short = e === this.leads ? lands * Math.max(0, STRIDES * b.scale - (x - b.p[0]) * wx - (z - b.p[2]) * wz) : follows * Math.max(0, CATCHES_UP * b.scale - (x - b.p[0]) * wx - (z - b.p[2]) * wz);
-      const under = e === this.rests ? Math.max(0, RESTS * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : 0;
+      const under = e === this.rests ? Math.max(0, RESTS * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : this.rests >= 0 ? Math.min(0, -0.2 * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : 0;
       x += wx * short + sx * under; z += wz * short + sz * under;
       if (walked) { slip[o] = clamp(footBefore[o] - x, -BEHINDS, BEHINDS); slip[o + 2] = clamp(footBefore[o + 2] - z, -BEHINDS, BEHINDS); slipVel[o] = slipVel[o + 2] = 0; }
       const low = this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && hypot(p.vx, p.vz) < 0.8;
