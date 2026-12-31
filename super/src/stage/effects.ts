@@ -151,13 +151,13 @@ const CRESTS = 0.2;
 /** How much fire each point he carries gives a raider on his run home, and the most it can be. */
 const BLAZES = [0.46, 0.95] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
-const KINDLES = [2, 0.26, 0.12] as const;
+const KINDLES = [2, 0.38, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
 const DRAWS = 0.4, BILLOWS = 0.6;
 /** Drawn clouds that may hang over the mat at once, and how fast they are forgotten. */
 const CLOUDS = 8, WAFTS = 3;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
-const AGAIN = 0.7;
+const AGAIN = 0.35;
 /** Metres to the side of the raider within which his back hides the burst from the lens, and how far it then moves out and up. */
 const HIDES = 0.4, PEEKS = 0.42;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
@@ -874,7 +874,7 @@ export class Effects {
     }
     const home = p.raider && live && raid.tags > 0 && p.act === 'move' ? smooth(3, 4.6, -p.vx * Math.sign(p.x)) * smooth(HOMING[0], HOMING[1], Math.abs(p.x)) : 0;
     if (p.raider) {
-      this.homing = damp(this.homing, home, 9, 1 / 60);
+      this.homing = damp(this.homing, home, home > this.homing ? 9 : 1.6, 1 / 60);
       this.homed = home > 0.1 ? this.homed + 1 / 60 : 0;
       this.breaking = this.homing * (1 - smooth(BREAKS[0], BREAKS[1], this.homed));
     }

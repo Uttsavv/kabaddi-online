@@ -88,6 +88,7 @@ export class Body {
   /** How far `gave` may move in one frame. */
   ease = 1;
   private readonly range: Range;
+  private readonly lastNear = new Uint32Array(JOINTS);
   private readonly boneOff = new Float32Array(BONE_COUNT * 3);
   private readonly fix = new Float64Array(JOINTS * 4);
   readonly girth: Girth | undefined;
@@ -275,7 +276,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       this.aim(a, a + 1, dx * ca + x * sa, dy * ca + y * sa, dz * ca + z * sa);
       this.square(a, a, y * dz - z * dy, z * dx - x * dz, x * dy - y * dx);
       qdiv(q1, 0, g, PARENT[a] * 4, g, a * 4);
-      const cost = Math.max(0, this.range.distance(a, q1, 0, SLACK) - SLACK) + Math.abs(turn) * 0.12, leaves = (this.lashes ? 0 : STAYS) * (1 - x * was[o] - y * was[o + 1] - z * was[o + 2]);
+      const cost = Math.max(0, this.range.distance(a, q1, 0, SLACK, this.lastNear) - SLACK) + Math.abs(turn) * 0.12, leaves = (this.lashes ? 0 : STAYS) * (1 - x * was[o] - y * was[o + 1] - z * was[o + 2]);
       qcopy(g, a * 4, kept, 0); qcopy(g, a * 4 + 4, kept, 4);
       if (cost + leaves < least) { least = cost + leaves; best = turn; }
       if (cost === 0) break;
@@ -289,7 +290,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     for (let j = from; j < end; j++) {
       const a = PARENT[j] * 4;
       qdiv(held, 0, g, a, g, j * 4);
-      const bent = this.range.hold(j, held, 0, SLACK), back = (j === J.thighL || j === J.thighR) && forward(held, 0, -1, -0.5);
+      const bent = this.range.hold(j, held, 0, SLACK, this.lastNear), back = (j === J.thighL || j === J.thighR) && forward(held, 0, -1, -0.5);
       if (!bent && !back) continue;
       qmul(held, 0, g, a, held, 0);
       qset(kept, 0, -g[j * 4], -g[j * 4 + 1], -g[j * 4 + 2], g[j * 4 + 3]);
@@ -328,7 +329,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   ankleHold(j: number): boolean {
     const { g } = this, a = PARENT[j] * 4;
     qdiv(held, 0, g, a, g, j * 4);
-    if (!this.range.hold(j, held, 0, SLACK, 0.005)) return false;
+    if (!this.range.hold(j, held, 0, SLACK, this.lastNear, 0.005)) return false;
     qmul(g, j * 4, g, a, held, 0);
     return true;
   }
@@ -375,7 +376,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       const o = j * 4, a = PARENT[j];
       if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
       qcopy(before4, o, g, o);
-      if (a >= 0 && j < J.thighL && this.range.hold(j, local, 0, SLACK)) moved = true;
+      if (a >= 0 && j < J.thighL && this.range.hold(j, local, 0, SLACK, this.lastNear)) moved = true;
       if ((j === J.upperArmL || j === J.upperArmR) && shoulder(local, j === J.upperArmR, ribs)) moved = true;
       if ((j === J.thighL || j === J.thighR) && forward(local, 0, -1, -0.5)) moved = true;
       if ((j === J.foreArmL || j === J.foreArmR) && hinge(local, j === J.foreArmL ? 1 : -1)) moved = true;
@@ -398,7 +399,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
         }
         if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
         if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
-        if (swings) this.range.hold(j, local, 0, SLACK, 0.005);
+        if (swings) this.range.hold(j, local, 0, SLACK, this.lastNear, 0.005);
         moved = true;
       }
       this.goes(j);

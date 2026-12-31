@@ -123,6 +123,7 @@ export class Shades {
           float tall = 0.55 + 0.45 * sin(col * 2.4 + now * (5.0 + mod(col, 3.0)) + seed * 11.0);
           w *= mix(0.3 + 0.35 * runs + 1.75 * mix(0.45, 1.0, tall) * mix(pow(1.0 - off, 1.25), 0.7, 0.55 * roots), 1.0, low);
           d += (1.0 - low) * smoothstep(0.42, 0.25, power) * 0.14 * mix(off, 1.0, 0.5 - 0.5 * tall) * smoothstep(0.5, 1.4, rise);
+          d += (1.0 - low) * smoothstep(0.65, 0.35, power) * 0.5 * max(0.0, p.y - texelFetch(tSeg, ivec2(1, vRow), 0).w - 0.08);
           float f = min(mix(1.35, 9.0, low), 1.0 - d / w) - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float gap = low * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
