@@ -458,6 +458,8 @@ const FOLLOWS = 2.8, BOWS = 0.08;
 /** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
 /** The deepest a raider bows as he jumps out of reach: his eyes stay on the men he left. */
 const LOOKS_UP = 0.65;
+/** The share of a reach's bow that a raider puts into a fake. */
+const FAKES = 0.15;
 const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 /** Metres that a feint plants the near foot out towards the man it is shown to. */
 const JABS = 0.42;
@@ -2189,7 +2191,7 @@ export class Actor {
     const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
     const near = p.raider && (act === 'move' || act === 'feint') && !this.landed ? this.probes(raid, p) : 0;
     this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.013 : near > PROBES && near > this.stretch ? 0.035 : 0.09, dt);
-    const bow = this.stretch * (mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), NEARLY, FAR_OFF) : 1);
+    const bow = this.stretch * (mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), NEARLY, FAR_OFF) : act === 'feint' ? FAKES : 1);
     this.bow += (bow - this.bow) * damp(bow > this.bow ? BOWS : 0.03, dt);
     this.driven += ((act === 'strike' ? this.bow : 0) - this.driven) * damp(0.03, act === 'strike' ? dt : Math.max(dt, this.real));
     if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
