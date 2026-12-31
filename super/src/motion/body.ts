@@ -307,6 +307,17 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     }
   }
 
+  /** Takes the roll no shoulder allows out of an upper arm, and leaves its elbow where it is. */
+  untwist(j: number) {
+    const { g } = this, a = PARENT[j] * 4;
+    qdiv(held, 0, g, a, g, j * 4);
+    if (!unroll(held, j >= J.clavR)) return;
+    qmul(held, 0, g, a, held, 0);
+    qset(kept, 0, -g[j * 4], -g[j * 4 + 1], -g[j * 4 + 2], g[j * 4 + 3]);
+    qmul(held, 0, held, 0, kept, 0);
+    this.swing(j, j + 3, held);
+  }
+
   /** The head goes where a neck can carry it, and neck and head share the bend. */
   carryHead(limit: Neck) {
     const { g } = this, c = J.chest * 4, n = J.neck * 4, h = J.head * 4;

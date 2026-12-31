@@ -30,6 +30,8 @@ const FLEES = { lasts: 1.1, every: 0.55 } as const;
 const GROANS = { from: 0.35, every: 0.24, size: 3.7, bright: 1.9 } as const;
 /** The ring, cracks, dust and chips thrown out where a raider is driven into the mat. */
 const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.6, puffs: 16, chips: 18 } as const;
+/** How much of the winners' fire shows on a man who still lies on the raider: more would hide the man they caught. */
+const SMOTHERS = 0.2;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
@@ -953,7 +955,8 @@ export class Effects {
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 1.5 : 0.6) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const rests = SMOTHERS + (1 - SMOTHERS) * smooth(0.3, 0.75, w[JOINT.chest + 1]!);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
