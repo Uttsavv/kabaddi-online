@@ -71,8 +71,6 @@ const CATCHES = [0.1, 1.6, 0.4] as const;
 const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 6], clap: [16, 18], aloft: [18, 4], jump: [0, 14] };
 /** Seconds until the last man of a team joins the cheering. */
 const CATCHES_ON = 0.2;
-/** How much faster the first cheer goes up than the next. */
-const ERUPTS = 1.9;
 /** A team roars once he lies this flat, each man after his own moment. */
 const FLAT = 0.5, ROARS = 0.3;
 /** The share of team mates who shout for a raider who is held, and the seconds until the last of them does. */
@@ -1378,7 +1376,7 @@ export class Actor {
       case 'celebrate':
         if (c.act !== 'celebrate' && speed > (this.afoot ? STROLL : RUNS_ON)) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt); this.facing = this.theta;
-        this.cycle(dt, (p.raider ? 1 : lerp(1.2, 0.85, this.seed)) * lerp(ERUPTS, 1, smooth(t, 0.4, 0.9)));
+        this.cycle(dt, p.raider ? 1 : lerp(1.2, 0.85, this.seed));
         if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', (k) => (k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
