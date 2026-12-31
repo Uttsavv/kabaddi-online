@@ -59,6 +59,8 @@ const K = {
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
+  blotFlat: look({ face: FACE.ground, stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1 }),
+  starFlat: look({ face: FACE.ground, stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1 }),
   star: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   slash: look({ bright: 2.6, add: 0.5, heat: 1, fade: FADE.slash, real: 1, behind: 0.7, drag: 9 }),
@@ -367,11 +369,11 @@ export class Effects {
   }
 
   /** A grip torn open: a hard star behind the man who got out, as the picture starts to move again. */
-  private tear(c: Ramp, x: number, y: number, z: number, delay: number, big = 1): void {
+  private tear(c: Ramp, x: number, y: number, z: number, delay: number, big = 1, flat = false): void {
     const way = this.r(0, 6.283), d = this.p.data;
     for (const o of [
-      this.p.emit(K.blotBack, INK, x, y, z, TEARS * 1.25 * big, TORN * big, 0, 0, 0, way),
-      this.p.emit(K.starBack, c.main, x, y, z, TEARS * big, TORN * big, 0, 0, 0, way),
+      this.p.emit(flat ? K.blotFlat : K.blotBack, INK, x, y, z, TEARS * 1.25 * big, TORN * (flat ? 1 : big), 0, 0, 0, way),
+      this.p.emit(flat ? K.starFlat : K.starBack, c.main, x, flat ? y + 0.004 : y, z, TEARS * big, TORN * (flat ? 1 : big), 0, 0, 0, way),
     ]) d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
   }
 
@@ -736,7 +738,7 @@ export class Effects {
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
-          this.tear({ ...ramp(e.side), main: ramp(e.side).main.clone().lerp(ramp(e.side).hot, 0.5) }, q.x, 0.6, q.z, 7 * FRAME, e.superTackle ? 1.7 : 1.35);
+          this.tear({ ...ramp(e.side), main: ramp(e.side).main.clone().lerp(ramp(e.side).hot, 0.5) }, q.x, 0.022, q.z, 7 * FRAME, 1.1 + 0.24 * Math.min(6, P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length), true);
           for (let i = 0; i < 12; i++) {
             const a = (i / 12) * 6.283;
             this.dust(q.x + Math.cos(a), q.z + Math.sin(a), 1, 1, 0.42, Math.cos(a) * 7, Math.sin(a) * 7, 0.09);

@@ -374,6 +374,12 @@ const SWINGS = 0.8;
 const STRIDING: ReadonlySet<Act> = new Set(['strike', 'dodge']);
 /** Metres of height between which a man still on his way down from a leap keeps his knees up. */
 const TUCKS = [0.12, 0.4] as const;
+/** Balls down a leg in the air: from the foot or the shin, how far along, and how thick. */
+const SPARES = [[0, 1, 0.04], [0, 0, 0.05], [1, 0.5, 0.06], [1, 0, 0.07]] as const;
+const VAULTS = 0.25;
+/** Head heights of men he can get over, and of those he can only clip. */
+const CLEARED = [1.25, 1.4] as const;
+const out3 = new Float64Array(3);
 /** Height of his hips over the feet he leaps off, which from there on fly one arc however his legs fold. */
 const HIPS_UP = 0.82;
 const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
@@ -1856,6 +1862,41 @@ export class Actor {
     b.shift(0, JOINTS, 0, this.hopping, 0);
   }
 
+  private vaults = 0;
+  private readonly spared = new Float64Array(6);
+  /** In the air he draws each leg clear of the man below, by way of the foot. */
+  private spares(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, flies = this.height > 0.05, soon = damp(flies ? 0.012 : 0.05, dt), fx = Math.sin(this.theta), fz = Math.cos(this.theta), foes = flies ? others.filter((q) => raid.players[q.index]?.side !== p.side && hypot(q.x - this.x, q.z - this.z) < 1.8) : [];
+    let high = 0;
+    for (const q of foes) for (let e = 0; e < 2; e++) for (let i = 0; i < 4; i++) {
+      const h = (J.thighL + e * 4) * 3, u = i / 3;
+      const deep = q.flesh.sink(lerp(b.p[h], b.p[h + 3], u), lerp(b.p[h + 1], b.p[h + 4], u), lerp(b.p[h + 2], b.p[h + 5], u), 0.085 * b.scale, v0);
+      if (deep > 0) high = Math.max(high, 1.5 * deep * (1 - 0.4 * Math.abs(v0[1])) * smooth(q.body.p[J.head * 3 + 1], CLEARED[1], CLEARED[0]));
+    }
+    this.vaults += (Math.min(VAULTS, this.vaults * (flies ? 0.96 : 0) + high) - this.vaults) * soon;
+    if (this.vaults > 0.002) b.shift(0, JOINTS, 0, this.vaults, 0);
+    for (let e = 0; e < 2; e++) {
+      const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, n = (t + 1) * 3, o = e * 3;
+      out3.fill(0);
+      for (const q of foes) {
+        let most = 0;
+        for (const [j, u, r] of SPARES) {
+          const at = j === 0 ? f : n, to = j === 0 ? k : f;
+          const deep = q.flesh.sink(lerp(b.p[at], b.p[to], u), lerp(b.p[at + 1], b.p[to + 1], u), lerp(b.p[at + 2], b.p[to + 2], u), r * b.scale, v0);
+          if (deep <= most) continue;
+          most = deep;
+          out3[0] = v0[0] * deep; out3[1] = Math.max(0.5, v0[1]) * deep; out3[2] = v0[2] * deep;
+        }
+      }
+      for (let i = 0; i < 3; i++) this.spared[o + i] += (Math.min(0.3, out3[i] * 1.3) - this.spared[o + i]) * soon;
+      if (hypot(this.spared[o], this.spared[o + 1], this.spared[o + 2]) < 0.004) continue;
+      const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
+      b.limb(t, b.p[f] + this.spared[o], b.p[f + 1] + this.spared[o + 1], b.p[f + 2] + this.spared[o + 2], fx, 0.6, fz, 0.3);
+      b.human(t, t + 1);
+      b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+    }
+  }
+
   private tucked = 0;
   /** Over a man in one bound: chest forward, both knees drawn up under him and out again in time to land. */
   private frog(p: PlayerView, dt: number) {
@@ -2240,6 +2281,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);
     this.hop(raid, p, others, dt);
+    if (p.raider) this.spares(raid, p, others, dt);
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);
