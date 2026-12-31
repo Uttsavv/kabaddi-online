@@ -17,6 +17,7 @@ jobs:
       - run: npm test
       - run: npm run test:super
       - run: npm run build:super
+      - run: npm run smoke:super
       - run: npm run build:bench
       - run: npm run check:assets
       - run: npm run smoke
