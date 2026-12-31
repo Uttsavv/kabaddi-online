@@ -35,6 +35,10 @@ const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2,
 
 /** Acts in which a man is part of the fight and stays solid. */
 const BUSY: ReadonlySet<string> = new Set(['windup', 'tackle', 'hold', 'whiff']);
+/** What a raider does under other men, who then stay in front of him. */
+const HELD_DOWN: ReadonlySet<string> = new Set(['struggle', 'pinned', 'down']);
+/** The part of the depth range that a man drawn over everyone gets. */
+const IN_FRONT = 0.02;
 /** Seconds a man stays gone or solid before he may change again. */
 const DWELLS = 0.6;
 /** How far a man who covers the player's man thins out: a whole step of the samples, or he would be drawn in dots. */
@@ -66,6 +70,8 @@ interface Body {
   /** How far his colour drains once he is touched, the flash of the touch itself, how far he steps back out of the light, and red while he comes for the player. */
   tell: THREE.IUniform<THREE.Vector4>;
   lead: boolean;
+  /** Drawn over everyone, as in a comic panel. */
+  foremost: boolean;
 }
 
 interface Loaded {
@@ -297,7 +303,7 @@ export class Stage {
 
   /** Athletes go in the same order as `raid.players`. */
   addAthlete(object: THREE.Object3D, team: Side): void {
-    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), lead: false, thin: 0, gone: false, since: 1, away: 0 };
+    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), lead: false, foremost: false, thin: 0, gone: false, since: 1, away: 0 };
     object.userData.team = team;
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -357,6 +363,12 @@ export class Stage {
     mesh.onBeforeRender = (...a) => {
       before.apply(mesh, a);
       if (!a[4].transparent) a[4].blendAlpha = body.lead ? ALPHA.raider : ALPHA.body;
+      if (body.foremost) a[0].getContext().depthRange(0, IN_FRONT);
+    };
+    const after = mesh.onAfterRender;
+    mesh.onAfterRender = (...a) => {
+      after.apply(mesh, a);
+      if (body.foremost) a[0].getContext().depthRange(0, 1);
     };
   }
 
@@ -462,6 +474,7 @@ export class Stage {
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');
       b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
+      b.foremost = q.raider && this.parts!.effects.ink > 0 && !HELD_DOWN.has(q.act);
       b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       const far = Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z);
