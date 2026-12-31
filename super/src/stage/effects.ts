@@ -14,6 +14,8 @@ export interface Shock {
 
 /** What the picture does on contact: 0 nothing, 1 dark ink on white, 2 light ink on black, 3 the world drops away behind the bodies. */
 export type Ink = 0 | 1 | 2 | 3;
+/** How the ink is laid: rays about the man, slashes across him, a blow from above, or streaks along the mat. */
+export const LAID = { rays: 0, slashes: 1, blow: 2, streaks: 3 } as const;
 
 const INK = new THREE.Color(0.012, 0.01, 0.018);
 const WHITE = new THREE.Color(1, 0.97, 0.92);
@@ -130,6 +132,8 @@ const ENDS = 2;
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.32;
+/** How much fire each point he carries gives a raider on his run home, and the most it can be. */
+const BLAZES = [0.32, 0.95] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.16, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
@@ -185,6 +189,7 @@ export class Effects {
   readonly inkAt = new THREE.Vector3();
   private phantomOn = false;
   private phantomFor = 0;
+  inkLaid: number = LAID.rays;
   private inkT = 1;
   private inkSpan = 0;
   /** The ink holds as a still picture instead of running through its frames. */
@@ -339,8 +344,9 @@ export class Effects {
   }
 
   /** A few frames of ink, only for the moments that decide a raid. */
-  private punch(c: THREE.Color, x: number, y: number, z: number, man = c): void {
+  private punch(c: THREE.Color, x: number, y: number, z: number, man = c, laid: number = LAID.rays): void {
     this.inkT = 0;
+    this.inkLaid = laid;
     this.ghosts.clear();
     this.inkSpan = 4 * FRAME;
     this.inkStill = false;
@@ -609,7 +615,7 @@ export class Effects {
       case 'breakFree': {
         this.gripped = null;
         const { x, z } = e, y = world?.[JOINT.chest + 1] ?? 0.9;
-        this.punch(c.main, x, y, z);
+        this.punch(c.main, x, y, z, c.main, LAID.slashes);
         this.inkSpan = 6 * FRAME;
         this.slashes(c, x, y, z, 22);
         this.strokes(c, x, y, z, 14, 0.62, 0, 5.8, 0.24, 0.5);
@@ -657,10 +663,14 @@ export class Effects {
         const won = e.result === 'escape';
         this.excite = won ? 1.2 : 1;
         this.phantomOn = false;
-        if (e.result === 'caught') for (const q of P) if (q.raider) {
+        const dragged = e.result === 'out' && P.some((q, i) => q.raider && this.tracks[i & 15]!.act === 'struggle');
+        if (e.result === 'caught' || dragged) for (const q of P) if (q.raider) {
           const w = poses[P.indexOf(q)]?.world;
-          this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main);
+          this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main, LAID.blow);
           this.inkSpan = 7 * FRAME;
+          this.crack(q.x, q.z, 2, 0.8, ramp(e.side).main, 2.6);
+          this.p.emit(K.scar, INK, q.x, 0.017, q.z, 2, 3.5, 0, 0, 0, this.r(0, 6));
+          this.dust(q.x, q.z, 22, 5.5, 0.5);
           this.haze = 0;
           for (const [size, turn] of [[2.6, 0], [1.6, 2]] as const) {
             const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.34, 0, 0, 0, turn, 0, 2.6);
@@ -677,7 +687,7 @@ export class Effects {
         const torn = won ? P.findIndex((q, i) => q.raider && this.tracks[i & 15]!.act === 'struggle') : -1;
         if (torn >= 0) {
           const q = P[torn]!, k = ramp(e.side), t = poses[torn]?.world, y = t?.[JOINT.chest + 1] ?? 0.9;
-          this.punch(k.main, t?.[JOINT.chest] ?? q.x, y, t?.[JOINT.chest + 2] ?? q.z);
+          this.punch(k.main, t?.[JOINT.chest] ?? q.x, y, t?.[JOINT.chest + 2] ?? q.z, k.main, LAID.slashes);
           this.inkSpan = 7 * FRAME;
           this.slashes(k, q.x, y, q.z, 24);
           this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.24, 0.5);
@@ -705,13 +715,13 @@ export class Effects {
           this.rain = RAINS;
           if (won) {
             const home = poses[P.findIndex((q) => q.raider)]?.world;
-            this.punch(team.main, home?.[JOINT.chest] ?? cx, home?.[JOINT.chest + 1] ?? 1, home?.[JOINT.chest + 2] ?? cz);
+            this.punch(team.main, home?.[JOINT.chest] ?? cx, home?.[JOINT.chest + 1] ?? 1, home?.[JOINT.chest + 2] ?? cz, team.main, torn >= 0 ? LAID.slashes : LAID.streaks);
             this.inkSpan = (e.points > 2 ? 7 : e.points > 1 ? 5 : 4) * FRAME;
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
           }
           if (e.result === 'breathless') {
             const i = P.findIndex((q) => q.raider), w = poses[i]?.world, x = w?.[JOINT.chest] ?? cx, y = w?.[JOINT.chest + 1] ?? 1, z = w?.[JOINT.chest + 2] ?? cz;
-            this.punch(team.main, x, y, z, P[i] ? ramp(P[i].side).main : team.main);
+            this.punch(team.main, x, y, z, P[i] ? ramp(P[i].side).main : team.main, LAID.blow);
             this.inkSpan = 6 * FRAME;
             this.crack(cx, cz, 1.6, 1.8, team.main, 2.4);
             this.blast(cx, cz, team.main, 0.8, 5, 0.5, this.inkSpan);
@@ -752,9 +762,9 @@ export class Effects {
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = live && p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
-    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches);
+    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const grips = live && p.act === 'hold' && raid.players.find((q) => q.act === 'hold') === p ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.06 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) : 0;
-    const aura = Math.max(fights, leaps, freed, hot, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {

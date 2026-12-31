@@ -582,6 +582,7 @@ export class Stage {
     L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
     L.ink.value = e.ink;
+    L.inkLaid.value = e.inkLaid;
     L.inkColor.value.copy(e.inkColor);
     L.inkMan.value.copy(e.inkMan);
     this.project(e.inkAt.x, e.inkAt.y, e.inkAt.z, L.inkCenter.value);
