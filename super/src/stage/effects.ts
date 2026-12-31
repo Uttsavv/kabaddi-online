@@ -43,6 +43,8 @@ const SHEDS = 1.3;
 const OUTGROWS = 1.6;
 /** Height of a held man's chest below which the men on him hide him. */
 const SLUMPS = 0.95;
+/** Metres up to which a grab is a low one, at the shin or ankle. */
+const SHINS = 0.45;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
 const RIBS = 1;
 /** Seconds the world stays violet after a clean dodge at most. */
@@ -433,7 +435,13 @@ export class Effects {
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
     const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
-    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : hides ? Math.min(y + 0.25, RIBS) : y, z, (heaped ? 0.5 : joins ? 0.62 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
+    if (by && y < SHINS && !heaped) {
+      const dx = x - by[JOINT.hips]!, dz = z - by[JOINT.hips + 2]!, l = Math.hypot(dx, dz) || 1;
+      this.tear(c, x + (dx / l) * 0.2, 0.022, z + (dz / l) * 0.2, 0, 0.6, true);
+      this.slash(c.main, x, y + 0.1, z, dx / l, dz / l, 1.3);
+      this.slash(WHITE, x, y + 0.14, z, dx / l, dz / l, 0.8);
+      this.star(c, x, y, z, 0.3, 0.14, dx / l, dz / l);
+    } else this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : hides ? Math.min(y + 0.25, RIBS) : y, z, (heaped ? 0.5 : joins ? 0.62 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z, ramp((1 - g.side) as Side).main); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
