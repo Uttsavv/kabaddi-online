@@ -132,7 +132,7 @@ const UNDER = 0.85;
 /** How much fight is left in a pile once the whistle has gone. */
 const BEATEN = 0.75;
 /** How far a man who is being brought down topples to the side he already leans to, in radians. */
-const KEELS = 0.9;
+const KEELS = 0.5;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
 /** How deep, in metres, a man who cheers sinks at the knees with every beat. */
@@ -407,6 +407,10 @@ const PALM_UP = 0.08, GETS_DOWN = 0.2;
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Shares of the struggle from which a raider who is winning on his feet can no longer be dragged down, how far down he must be for it to be too late, and how fast he sinks otherwise. */
 const STAYS_UP = [0.78, 0.9, 0.5, 4, 0.55, 1.2] as const;
+/** How far down he is when his fall alone bends him, no longer the men who hang on him. */
+const BOWS_OUT = 0.35;
+/** How much of that speed a man has as he starts to go over, and once he is falling. */
+const KEELS_IN = [0.7, 3] as const;
 /** How far down a flat raider still is when he has worked himself up onto his knees. */
 const KNEES_UP = 0.8;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
@@ -876,7 +880,7 @@ export class Actor {
       this.enter(raid, p, others, was);
     }
     this.actTime = p.actTime;
-    this.sinking = raid.low < 0.01 ? 0 : this.sinking > STAYS_UP[2] ? this.sinking + clamp(raid.low * lerp(1, STAYS_UP[4], smooth(raid.struggle, STAYS_UP[0], STAYS_UP[1])) - this.sinking, -STAYS_UP[5] * dt, STAYS_UP[3] * dt) : Math.min(raid.low, this.sinking + dt * STAYS_UP[3] * (1 - smooth(raid.struggle, STAYS_UP[0], STAYS_UP[1])));
+    this.sinking = raid.low < 0.01 ? 0 : this.sinking > STAYS_UP[2] ? this.sinking + clamp(raid.low * lerp(1, STAYS_UP[4], smooth(raid.struggle, STAYS_UP[0], STAYS_UP[1])) - this.sinking, -STAYS_UP[5] * dt, STAYS_UP[3] * dt) : Math.min(raid.low, this.sinking + dt * STAYS_UP[3] * lerp(KEELS_IN[0], KEELS_IN[1], smooth(this.sinking, 0, 0.5)) * (1 - smooth(raid.struggle, STAYS_UP[0], STAYS_UP[1])));
     this.low = p.raider || p.act === 'hold' ? this.sinking : 0;
     this.pinners = 0;
     if (p.raider) for (const q of raid.players) if (q.act === 'hold') this.pinners++;
@@ -1731,7 +1735,7 @@ export class Actor {
       this.play(c, this.rng.range(0, c.n * 0.4), 0.12);
       return;
     }
-    if (this.clip.act !== 'fall') this.play(this.pick('fall', () => 0), 0, 0.12);
+    if (this.clip.act !== 'fall') this.play(this.pick('fall', () => 0), 0, 0.18);
     this.time = Math.max(this.time, lerp(0, this.clip.hit, this.low));
     const piled = this.pinners > 1;
     if (this.low >= (piled ? 0.6 : 1)) { const c = this.pick('crawl', (k) => (k.style === (piled ? 'flat' : 'knees') ? 0 : 50)); this.play(c, c.hit, piled ? 0.06 : 0.14); }
@@ -2593,7 +2597,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Turns the trunk toward the way out and heaves, bent over and pulled down by whoever hangs on him. */
   private strain(raid: RaidView, p: PlayerView, dt: number) {
-    const b = this.body, w = this.wrestleWeight, hung = this.hung, k = damp(0.11, dt);
+    const b = this.body, w = this.wrestleWeight, bends = w * (1 - smooth(this.low, 0, BOWS_OUT)), hung = this.hung, k = damp(0.11, dt);
     let hx = 0, hz = 0;
     for (const o of raid.players) if (o.act === 'hold') { const l = hypot(o.x - p.x, o.z - p.z) || 1; hx += (o.x - p.x) / l; hz += (o.z - p.z) / l; }
     const l = Math.max(1, hypot(hx, hz));
@@ -2601,12 +2605,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const load = hypot(hung[0], hung[1]);
     b.shift(0, JOINTS, 0, -0.1 * load * w * b.scale, 0);
     const wayX = Math.sin(this.theta), wayZ = Math.cos(this.theta), tows = Math.max(0, -hung[0] * wayX - hung[1] * wayZ), px = hung[0] + wayX * tows, pz = hung[1] + wayZ * tows, pull = hypot(px, pz);
-    if (pull > 0.01) { qaxis(q0, 0, pz / pull, 0, -px / pull, 0.34 * pull * w); b.swing(J.spine1, J.thighL, q0); }
+    if (pull > 0.01) { qaxis(q0, 0, pz / pull, 0, -px / pull, 0.34 * pull * bends); b.swing(J.spine1, J.thighL, q0); }
     this.tows = tows * w;
-    const keels = KEELS * smooth(this.low, 0.02, 0.35) * smooth(this.low, 1, 0.65) * w, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const keels = KEELS * smooth(this.low, 0.1, 0.6) * smooth(this.low, 1, 0.65) * w, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     if (this.low < 0.02) this.tips = (b.p[J.chest * 3] - b.p[0]) * fz - (b.p[J.chest * 3 + 2] - b.p[2]) * fx < 0 ? -1 : 1;
     if (keels > 0.01) { qaxis(q0, 0, fx, 0, fz, -this.tips * keels); b.swing(J.spine1, J.thighL, q0); }
-    const grip = Math.max(this.legged, SURGES) * w, tug = Math.max(0, Math.sin(this.fight * TUGS)) ** 2 * grip;
+    const grip = Math.max(this.legged, SURGES) * bends, tug = Math.max(0, Math.sin(this.fight * TUGS)) ** 2 * grip;
     if (tug > 0.01) {
       b.shift(0, JOINTS, Math.sin(this.theta) * 0.09 * tug, -0.05 * tug, Math.cos(this.theta) * 0.09 * tug);
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), 0.22 * tug); b.swing(J.spine1, J.thighL, q0);
@@ -2617,7 +2621,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.squaring = w < 0.1 ? off : this.squaring + (off - this.squaring) * damp(0.06, dt);
     qaxis(q0, 0, 0, 1, 0, (this.squaring * 0.7 + 0.24 * Math.sin(this.fight * 3.7 + this.seed * 9)) * w);
     b.swing(J.spine1, J.thighL, q0);
-    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), (0.16 + 0.13 * heave) * upright * w);
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), (0.16 + 0.13 * heave) * upright * bends);
     b.swing(J.spine1, J.thighL, q0);
   }
   /** On the mat he throws his hips about under the men who hold him, and they ride it. The nearer he is to beaten the less he can lift them. */
