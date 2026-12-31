@@ -132,6 +132,8 @@ const NEAR_MISS = 2.2, GRAZES = 1.25;
 const SWIPE = [[0, 0.5, 0.3, 'main'], [0.3, 0.34, 0.24, 'hot'], [-0.28, 0.3, 0.26, 'main']] as const;
 /** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
 const LIES_LOW = 0.5;
+/** The fire of the only man who holds. */
+const ALONE = 0.8;
 /** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
 const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 4, 'ink'], [0.3, 0.17, 0.26, 'main'], [-0.02, 0.24, 0.2, 'hot'], [-0.36, 0.11, 0.16, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
@@ -855,7 +857,7 @@ export class Effects {
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const hands = raid.players.filter((q) => q.act === 'hold').length;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.26 + 0.2 * Math.min(5, hands)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies / Math.max(1, hands - 1)) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near)) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
@@ -912,6 +914,7 @@ export class Effects {
     const low = Math.min(w[JOINT.hips + 1]!, w[JOINT.chest + 1]!) < (t.fell ? 0.55 : 0.32);
     if (low && !t.fell && now > 0.1) this.fall(p, w, speed);
     t.fell = low;
+    if (live && p.act === 'hold' && lies > 0.5 && speed > 0.35 && now > t.skidAt) { this.skid(p, t, now, 0.6); this.dust(p.x, p.z, 2, 0.8, 0.26, p.vx * 0.4, p.vz * 0.4, 0.15); }
     if (low && speed > 1.2 && now > t.skidAt) { this.skid(p, t, now, 0.5); this.dust(p.x, p.z, 2, 0.7, 0.24, p.vx * 0.35, p.vz * 0.35, 0.14); }
 
     const turnX = p.vx - t.wayX, turnZ = p.vz - t.wayZ, turn = Math.hypot(turnX, turnZ);
