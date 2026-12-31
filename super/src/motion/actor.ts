@@ -152,6 +152,8 @@ const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** How hard a man is thrown back whose grip is torn open. */
 const TORN_OFF = 2.6;
+/** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
+const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it and when he is thrown, the speed that throws him, and how far it lifts the hips. */
 const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.05 } as const;
 /** Metres a lying man's foot may rise over his knee. */
@@ -459,7 +461,7 @@ const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
 /** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
-const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.05, ELBOW_HOLDS = 0.2, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
+const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.1, ELBOW_HOLDS = 0.3, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
 /** How deep in the raider's trunk the straight way to the far grip runs, in metres, before a holder takes hold on the near side. */
 const BARS = [0.03, 0.1] as const;
 /** How far a raider's hips go from a diver, in metres, and how far he folds over them, in radians. */
@@ -1068,6 +1070,7 @@ export class Actor {
         const c = this.pick('stagger', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))));
         this.play(c, Math.max(0, c.hit - 4), was === 'move' ? 0.11 : 0.05);
         if (was === 'hold') this.nerve.slam(p.dirX, p.dirZ, TORN_OFF); else if (was !== 'move') this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
+        this.savesOn = was === 'hold' && (this.seed * 5 + this.clock * 0.61) % 1 < SAVES.share ? (this.seed < 0.5 ? 0 : 1) : -1;
         if (was === 'hold') this.nerve.sting(p.dirX, p.dirZ, this.seed < 0.5 ? 1 : -1);
         break;
       }
@@ -2115,6 +2118,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.strikeArm();
     this.wrung = 0;
     if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
+    this.saves(p, dt);
     this.post(dt);
     this.squash(others, dt);
     if (p.raider) this.jolt(others);
@@ -2610,6 +2614,22 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, y = Math.max(0.05, b.p[s + 1] - b.arm * 0.92), flat = Math.min(0.62 * b.arm, Math.sqrt(Math.max(0.02, (b.arm * 0.94) ** 2 - (b.p[s + 1] - y) ** 2))), aside = 0.2 * b.arm * m;
       b.limb(a, lerp(b.p[h], b.p[s] + fx * flat + fz * aside, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], b.p[s + 2] + fz * flat - fx * aside, w), fz * m, 0.3, -fx * m, 0.4 * w, 0.97);
     }
+  }
+
+  /** The hand on which he catches himself, or -1, and how far he is down on it. */
+  private savesOn = -1;
+  private saving = 0;
+  /** Torn off a hold, he goes down on one hand and pushes himself up from it. */
+  private saves(p: PlayerView, dt: number) {
+    const t = p.actTime / (p.actSpan || 1), goal = this.act === 'stagger' && this.savesOn >= 0 ? smooth(t, SAVES.down[0], SAVES.down[1]) * (1 - smooth(t, SAVES.up[0], SAVES.up[1])) : 0;
+    const w = this.saving += (goal - this.saving) * damp(0.025, dt);
+    if (w < 0.01) return;
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), e = this.savesOn > 0 ? 1 : 0, m = e === 0 ? 1 : -1, a = J.upperArmL + e * 4, s = a * 3, h = s + 6;
+    this.crouches(SAVES.hips * b.scale, w);
+    qaxis(q0, 0, fz, 0, -fx, SAVES.bend * w); b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, fx, 0, fz, -m * 0.25 * w); b.swing(J.spine1, J.thighL, q0);
+    const ahead = 0.3 * b.arm, aside = 0.2 * b.arm * m;
+    b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + fz * aside, w), lerp(b.p[h + 1], 0.05, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead - fx * aside, w), fz * m, 0.2, -fx * m, 0.4 * w, 0.97);
   }
 
   private squashed = 0;
