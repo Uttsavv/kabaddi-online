@@ -313,6 +313,8 @@ const SPENT = 0.8;
 const SLAMS: Record<RaidView['players'][number]['tackle'], number> = { ankle: 2.6, thigh: 3.8, waist: 4.4, block: 4.6, dash: 5 };
 /** How hard a man lurches on as the hold on him gives. */
 const BOLTS = 3.4;
+/** How far over a man who has torn free drives for the line, and the seconds from which and until which he comes up out of it. */
+const TEARS = [0.8, 0.12, 0.85] as const;
 /** Seconds in which a man about to dive has squared up to the raider. */
 const SIGHTS = 0.2;
 /** How much of his leg a dodging man may stretch to the spot he lands on. */
@@ -798,6 +800,7 @@ export class Actor {
     this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
     this.caught = p.act === 'struggle' ? this.caught + this.real : 0;
     const dt = own > 0 && this.caught > 0 && this.caught < GIVES[1] ? Math.max(own, this.real * GIVES[0]) : own;
+    this.tore += dt;
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(own / shared, 0.02, 30);
     const rootTheta = this.stance(p, dt);
@@ -1005,7 +1008,7 @@ export class Actor {
         this.searchIn = 0;
         this.halflife = 0.1;
         this.dodged = was === 'dodge';
-        if (was === 'struggle') this.nerve.hit(p.dirX, p.dirZ, BOLTS, false);
+        if (was === 'struggle') { this.nerve.hit(p.dirX, p.dirZ, BOLTS, false); this.tore = 0; }
         if (p.act === 'feint' && was === 'strike') { this.overlay = this.clip; this.overlayMirror = this.mirror; this.overlayTime = Math.min(this.time, this.clip.hit); this.overlayGoal = this.overlayWeight = 1; }
         break;
       case 'ready': {
@@ -2148,7 +2151,8 @@ export class Actor {
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
     const pitch = b.pitch(this.theta), excess = act === 'move' ? Math.max(smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push), this.halt * Math.max(0, pitch - HALTS)) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'whiff' && this.clip.style !== 'flat' ? Math.min(0, pitch - STAYS_LOW - OVERSHOOTS * smooth(p.actTime, 0.02, 0.16) * (1 - smooth(p.actTime, 0.3, 0.55))) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
-    this.rears += (excess - this.rears) * damp(0.06, dt);
+    const drives = act === 'move' ? Math.min(0, pitch - TEARS[0] * (1 - smooth(this.tore, TEARS[1], TEARS[2])) * smooth(speed, 2, 4)) : 0;
+    this.rears += ((this.tore < TEARS[2] && drives < 0 ? drives : excess) - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
     this.carriage.update(p, this.nerve.tension, speed, dt);
 const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weight) * (1 - smooth(speed, 0.5, 1.5));
@@ -2819,6 +2823,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** How far he is turning his chest back to face the way he pulls. A man bent double has no such direction. */
   private squaring = 0;
   private crouch = 0;
+  private tore = 9;
   private stooping = 0;
   /** How far he is down on one knee by the pile. */
   private get kneeling() { return this.manner.kneels * smooth(this.piling, 0.3, 0.8) * smooth(this.stooping, 0.05, 0.4); }

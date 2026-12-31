@@ -213,7 +213,7 @@ export class Shades {
           far = Math.max(far, Math.abs(u), Math.abs(v));
         }
       }
-      const low = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3));
+      const low = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3)) * Math.min(1, Math.max(0, (0.75 - w[JOINT.chest + 1]!) / 0.2));
       d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62 + 0.5 * Math.min(1.4, s.power) * low + TOWERS[2] * Math.min(1, Math.max(0, (s.power - TOWERS[0]) / (TOWERS[1] - TOWERS[0])));
       d[o + 4] = s.power; d[o + 5] = s.seed;
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
