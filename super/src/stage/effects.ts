@@ -25,7 +25,9 @@ const SMOULDERS = 0.5;
 /** How much a raider's fire grows as he tears a hold open, by the square of his lead, and once more just before it gives. */
 const SURGES = [1.15, 1.1] as const;
 /** Seconds a raider who has torn free leaves shapes behind him, and the metres between them. */
-const FLEES = { lasts: 0.8, every: 0.7 } as const;
+const FLEES = { lasts: 1.1, every: 0.55 } as const;
+/** How far a pile must have swung to one side before the floor under it gives, seconds between its cracks, and metres and brightness of one at the end of the fight. */
+const GROANS = { from: 0.35, every: 0.24, size: 3.7, bright: 1.9 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
@@ -884,6 +886,21 @@ export class Effects {
     return (cheering.find((q) => q.id === this.gathers) ?? cheering.find((q) => q.human) ?? cheering[0])?.id ?? -1;
   }
 
+  private groansAt = 0;
+  /** The floor under a pile cracks wider, and sparks jump out from between the bodies, the nearer one side is to winning. */
+  private groans(w: Float32Array, c: Ramp, k: number, real: number): void {
+    if (k < 0.02 || real < this.groansAt && real > this.groansAt - 1) return;
+    this.groansAt = real + GROANS.every;
+    const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
+    EYE.setFromMatrixPosition(this.lens);
+    const far = smooth(3, 6.5, Math.hypot(EYE.x - x, EYE.y, EYE.z - z));
+    this.crack(x, z, GROANS.size * (0.45 + 0.55 * k) * (0.6 + 0.4 * far), GROANS.every * 1.35, c.main, GROANS.bright * (0.4 + 0.6 * k) * (0.35 + 0.65 * far));
+    for (let i = 0; i < 3 + 7 * k; i++) {
+      const a = this.r(0, 6.283), v = this.r(3, 4 + 4 * k), ca = Math.cos(a), sa = Math.sin(a);
+      this.p.emit(K.needle, i % 3 ? c.main : c.hot, x + ca * 0.6, this.r(0.1, 0.4), z + sa * 0.6, this.r(0.02, 0.035), this.r(0.25, 0.4), ca * v, this.r(1, 2 + 2 * k), sa * v);
+    }
+  }
+
   /** Whoever gets up nearest the lens after a win, and until when he has not roared. */
   private gathers = -1;
   private roarsTill = 0;
@@ -923,6 +940,8 @@ export class Effects {
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.struggle > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
+    if (p.act === 'burst') t.freeAt = now;
+    if (fights > 0 && lies > 0.5) this.groans(w, ramp((raid.struggle > 0.5 ? p.side : 1 - p.side) as Side), smooth(GROANS.from, 0.95, near), real);
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
@@ -980,6 +999,8 @@ export class Effects {
       if (Math.hypot(p.x - t.leftX, p.z - t.leftZ) > FLEES.every) {
         t.leftX = p.x; t.leftZ = p.z;
         this.ghosts.spawn(i, c, 0.3, 1, true);
+        for (const l of FEET) this.p.emit(K.gash, c.main, w[JOINT[l]]!, 0.02, w[JOINT[l] + 2]!, 0.2, 0.9, 0, 0, 0, Math.atan2(p.vz, p.vx), 0, 2.4);
+        this.dust(p.x, p.z, 2, 1.6, 0.26, -p.vx * 0.3, -p.vz * 0.3);
       }
     }
     if (live && !p.awake && p.act === 'move' && (p.raider || p.human)) {
