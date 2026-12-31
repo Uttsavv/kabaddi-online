@@ -24,6 +24,10 @@ const DUST = new THREE.Color(0.46, 0.52, 0.72);
 const SMOULDERS = 0.5;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
+/** How much of the losing side's fire is gone when the struggle is all but lost. */
+const DWINDLES = 0.65;
+/** How much higher his fire stands in the first moments after he tears free. */
+const FREED = 0.65;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -791,11 +795,11 @@ export class Effects {
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
-    const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
+    const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.13 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) * (1 - LIES_LOW * lies) : 0;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.32 + 0.13 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies) : 0;
     const aura = Math.max(fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
-    this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
+    this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
       t.riseAt = real + 0.05 / (0.3 + aura);

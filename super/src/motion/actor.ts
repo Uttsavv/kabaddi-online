@@ -757,11 +757,19 @@ export class Actor {
   }
   /** A defender who is touched on his feet staggers from it before he does anything else. */
   private reels(raid: RaidView, p: PlayerView): PlayerView {
+    const thrown = this.thrownAs;
+    this.thrownAs = p.act === 'stagger' && !p.raider ? p : undefined;
+    if (thrown && OUTCOME.has(p.act) && thrown.actTime + p.actTime < thrown.actSpan) {
+      this.thrownAs = thrown;
+      return { ...p, act: 'stagger', actTime: thrown.actTime + p.actTime, actSpan: thrown.actSpan, dirX: thrown.dirX, dirZ: thrown.dirZ };
+    }
     const since = this.felt - FELT;
     if (!p.touched || p.raider || p.act !== 'move' || raid.phase !== 'raid' || since < 0 || since >= TOTTERS) return p;
     const by = raid.players.find((q) => q.raider), dx = by ? p.x - by.x : 0, dz = by ? p.z - by.z : 0, d = hypot(dx, dz) || 1;
     return { ...p, act: 'stagger', actTime: since, actSpan: TOTTERS, dirX: dx / d, dirZ: dz / d };
   }
+  /** The stagger he was in when the raid was decided: he finishes it before he shows what he thinks of the result. */
+  private thrownAs: PlayerView | undefined;
   private regained = false;
   /** Seconds since his dive missed, for one who was in it when the raid was decided. */
   private finishing = -1;
