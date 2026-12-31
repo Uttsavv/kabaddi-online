@@ -2693,7 +2693,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.digging.fill(0);
     this.squashed += (goal - this.squashed) * damp(goal > this.squashed ? 0.06 : 0.12, dt);
     const w = this.squashed;
-    if (w < 0.02) return;
+    if (w < 0.02) { this.clawing = 0; return; }
     const b = this.body, l = J.upperArmL * 3, r = J.upperArmR * 3, x = (b.p[l] + b.p[r]) / 2 - b.p[0], y = (b.p[l + 1] + b.p[r + 1]) / 2, z = (b.p[l + 2] + b.p[r + 2]) / 2 - b.p[2];
     const drop = clamp(y - PRESSED_AT * b.scale, 0, 0.3) * w;
     qbetween(q0, 0, x, y - b.p[1], z, x, y - drop - b.p[1], z);
@@ -2706,6 +2706,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const { grasp } = this, spot = (n: number, ahead: number, aside: number) => b.p[s + n] + (n ? fz * ahead - fx * m * aside : fx * ahead + fz * m * aside) * b.arm;
       if (fights < 0.05) { grasp[e * 2] = b.p[h]!; grasp[e * 2 + 1] = b.p[h + 2]!; }
       else if (swings) for (const n of [0, 2]) grasp[e * 2 + n / 2] += (spot(n, GRABS.ahead, GRABS.aside) - grasp[e * 2 + n / 2]!) * clamp(step / (GRABS.swings - u + step), 0, 1);
+      const gx = grasp[e * 2]! - b.p[s]!, gz = grasp[e * 2 + 1]! - b.p[s + 2]!, slips = Math.min(1, (GRABS.stretches * b.arm) / (hypot(gx, gz) || 1));
+      grasp[e * 2] = b.p[s]! + gx * slips; grasp[e * 2 + 1] = b.p[s + 2]! + gz * slips;
       this.swung[e] = u; this.digging[e] = swings ? 0 : fights * w;
       const up = swings ? 0.13 * Math.sin((Math.PI * u) / GRABS.swings) * fights : 0, tx = lerp(spot(0, rests, wide), grasp[e * 2]!, fights), tz = lerp(spot(2, rests, wide), grasp[e * 2 + 1]!, fights);
       b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045 + up + FLUNG * b.arm * this.jolted, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
@@ -4088,8 +4090,8 @@ const ROUNDS = 3, ALONG = [0, 0.35, 0.7, 1] as const, ELBOWS_OUT = 0.25;
 const CLEARS_BY = 0.14, HOLDS_BACK = 0.12;
 /** Radians his trunk tips at least toward the man he reaches for. */
 const TIPS_IN = 0.4;
-/** Turns a second of each hand of a raider who drags himself along, the share of one it is off the mat, and where it lands, in arm lengths. */
-const GRABS = { each: 1.0, swings: 0.32, ahead: 0.42, aside: 0.3 } as const;
+/** Turns a second of each hand of a raider who drags himself along, the share of one it is off the mat, where it lands and how far it stretches before it slips, in arm lengths. */
+const GRABS = { each: 1.0, swings: 0.32, ahead: 0.42, aside: 0.3, stretches: 0.94 } as const;
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
