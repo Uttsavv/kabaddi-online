@@ -417,6 +417,8 @@ pub struct Tune {
     pub spent_time: f32,
     /// Share of a shrug that moves a man who lies at the raider's ankles.
     pub shrug_low: f32,
+    /// How fast those who stand round him are knocked back when he breaks free, in metres a second, and within how many metres.
+    pub jolt: [f32; 2],
     pub intro: f32,
     pub result: f32,
     pub result_empty: f32,
@@ -797,7 +799,8 @@ pub const GAME: Tune = Tune {
     break_time: 0.3,
     stagger_time: 0.5,
     spent_time: 0.4,
-    shrug_low: 0.4,
+    shrug_low: 0.8,
+    jolt: [3.2, 2.6],
     intro: 0.6,
     result: 1.5,
     result_empty: 0.8,
