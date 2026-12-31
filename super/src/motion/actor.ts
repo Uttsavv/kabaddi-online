@@ -397,6 +397,8 @@ const PALM_UP = 0.08, GETS_DOWN = 0.2;
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
+/** Metres a held raider's hips rise on each heave, and how far his chest comes up with them. */
+const BUCKS = { lifts: 0.15, opens: 0.4 } as const;
 /** Metres between two men who press in on a raider side by side. */
 const SHOULDERS = 0.7;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
@@ -2293,7 +2295,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.wards(raid, p, dt);
     this.strikeArm();
     this.wrung = 0;
-    if (this.wrestleWeight > 0.02) this.wrestle(raid, others, dt);
+    if (this.wrestleWeight > 0.02) { this.bucks(); this.wrestle(raid, others, dt); }
     this.saves(p, dt);
     this.post(dt);
     this.squash(others, dt);
@@ -2507,7 +2509,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const v = hypot(o.vx, o.vz) || 1;
         this.brushedBy.add(o.id); if (p.act !== 'dodge') this.nerve.hit(o.vx / v, o.vz / v, BRUSHED, false, 0.3 * Math.sign(o.vx * Math.cos(this.theta) - o.vz * Math.sin(this.theta)));
       }
-      const mates = p.side === o.side, ax = mates ? p.x - o.x : this.x - others[i].x, az = mates ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
+      const mates = p.side === o.side, up = mates && p.act !== 'rise' && o.act !== 'rise', ax = up ? p.x - o.x : this.x - others[i].x, az = up ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
       if (mates) { out2[0] = x + (ax / l) * deep; out2[1] = z + (az / l) * deep; continue; }
       const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
       if (back < 0) { out2[0] -= 2 * back * ax; out2[1] -= 2 * back * az; }
@@ -2946,6 +2948,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** How far round he has his shoulders against those who hold him, -1 to 1. */
   wrung = 0;
 
+  private opened = 0;
+  /** He drives up off both legs, then lets them take his weight again. */
+  private bucks() {
+    const b = this.body, turn = Math.sin(this.fight * TUGS), w = this.wrestleWeight * (1 - smooth(this.low, 0.02, 0.2)) * (1 - smooth(this.pinners, 1, 4)) * (1 + 0.4 * this.surge);
+    if (w < 0.02) { this.opened = 0; return; }
+    const up = Math.max(0, turn) ** 2 * w;
+    if (up > 0.02) this.sinks(-Math.min(BUCKS.lifts * up * b.scale, 0.6 * this.headroom()), 0);
+    this.opened = BUCKS.opens * up;
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.opened * smooth(b.pitch(this.theta), 0.3, 0.8)); b.swing(J.spine1, J.thighL, q0);
+  }
+
   /** One hand shoves the nearest holder off, the other claws for the line. */
   private wrestle(raid: RaidView, others: readonly Actor[], dt: number) {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), lx = fz, lz = -fx;
@@ -2965,7 +2978,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const low = grabber >= 0 && (others[grabber].role === 'ankle' || raid.players.every((q, i) => q.act !== 'hold' || others[i]?.byLeg));
     this.legged += ((low ? 1 - smooth(this.low, 0.2, 0.6) : 0) - this.legged) * damp(0.08, dt);
     const home = raid.raidingSide === 0 ? 1 : -1;
-    const bowed = b.pitch(this.theta), strain = clamp(BENT + 0.3 * this.legged - bowed, 0, STRAINS + 0.3 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
+    const bowed = b.pitch(this.theta), strain = clamp(BENT - this.opened + 0.3 * this.legged - bowed, 0, STRAINS + 0.3 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
     if (strain > 0.01) { qaxis(q0, 0, lx, 0, lz, strain); b.swing(J.spine1, J.thighL, q0); }
     const wrench = this.wrestleWeight * (1 - smooth(this.low, 0.2, 0.6)) * (1 + 0.5 * this.surge), beat = Math.sin(this.fight * TUGS * 0.6 + this.seed * 6);
     this.wrung = wrench * beat;
@@ -3011,12 +3024,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** Moves the hips down, or up for less than nothing, over feet that stay. */
-  private sinks(drop: number) {
+  private sinks(drop: number, bends = 0.7) {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), at = Float64Array.from(b.p);
     b.shift(0, JOINTS, 0, -drop, 0);
     for (const t of [J.thighL, J.thighR]) {
       const f = (t + 2) * 3, h = t * 3, down = Math.max(0.05, b.p[h + 1] - at[f + 1]), on = (at[f] - b.p[h]) * fx + (at[f + 2] - b.p[h + 2]) * fz;
-      b.limb(t, at[f], at[f + 1], at[f + 2], fx * down, on, fz * down, 0.7);
+      b.limb(t, at[f], at[f + 1], at[f + 2], fx * down, on, fz * down, bends);
       b.p[f + 3] = b.p[f] + at[f + 3] - at[f]; b.p[f + 4] = b.p[f + 1] + at[f + 4] - at[f + 1]; b.p[f + 5] = b.p[f + 2] + at[f + 5] - at[f + 2];
     }
   }
