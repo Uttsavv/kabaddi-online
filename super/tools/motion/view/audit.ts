@@ -271,7 +271,7 @@ export class Audit {
       }
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
         const p = raid.players[i], q = raid.players[j];
-        if (!p.onMat || !q.onMat || p.act === 'hold' || q.act === 'hold' || p.act === 'blown' || q.act === 'blown' || Math.hypot(p.x - q.x, p.z - q.z) > 1.8) continue;
+        if (!p.onMat || !q.onMat || p.act === 'hold' || q.act === 'hold' || p.act === 'blown' || q.act === 'blown' || Math.hypot(p.x - q.x, p.z - q.z) > (raid.phase === 'raid' ? 1.3 : 1.8)) continue;
         const d = overlap(meat[i], meat[j]);
         if (d > 0) { const when = raid.phase === 'raid' ? 'bump' : 'after'; add(this[when], p.side === q.side ? 'mates' : 'foes', d); this.note(when, d, `${label}@${tick} ${i}:${p.act} ${j}:${q.act}`); }
       }

@@ -2023,7 +2023,6 @@ fn a_man_off_the_ankles_or_out_of_a_pile_gets_up_before_he_runs() {
     let (mut thrown, mut dug_out) = (0, 0);
     for seed in 0..80 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
-        let mut down = 0;
         while s.phase != Phase::Over {
             let (was, phase, low) = (s.p, s.phase, s.low);
             s.step(&ROBOTS);
@@ -2033,13 +2032,15 @@ fn a_man_off_the_ankles_or_out_of_a_pile_gets_up_before_he_runs() {
             }
             if phase == Phase::Raid && s.phase == Phase::Result && s.outcome == Outcome::Escape && low > 0.5 {
                 dug_out += 1;
-                down = s.tick;
+                assert_eq!(s.r().act, Act::Down, "seed {seed} tick {}", s.tick);
             }
-            if down > 0 && s.phase == Phase::Result && (down + 12..down + 60).contains(&s.tick) {
-                assert!(s.r().vel.len() < 1.0, "seed {seed} tick {}: {:?} at {:?}", s.tick, s.r().act, s.r().vel);
-            }
-            if s.phase == Phase::Intro {
-                down = 0;
+            let before = was[s.raider as usize].act;
+            if s.phase == Phase::Result && s.outcome == Outcome::Escape && before != s.r().act {
+                match before {
+                    Act::Down => assert_eq!(s.r().act, Act::Rise, "seed {seed} tick {}", s.tick),
+                    Act::Rise => assert!(s.r().act == Act::Move && s.r().vel.len() < 1.0, "seed {seed} tick {}: {:?} at {:?}", s.tick, s.r().act, s.r().vel),
+                    _ => {}
+                }
             }
         }
     }

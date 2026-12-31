@@ -409,7 +409,7 @@ impl Sim {
                         } else if either(&[Act::Windup, Act::Tackle, Act::Whiff]) {
                             T.lean
                         } else {
-                            0.0
+                            T.elbows
                         };
                         push_apart(&mut w.p, i, j, 0.5, T.body * 2.0 + extra);
                     }

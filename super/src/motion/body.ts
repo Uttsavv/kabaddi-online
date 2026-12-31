@@ -289,7 +289,8 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     for (let j = from; j < end; j++) {
       const a = PARENT[j] * 4;
       qdiv(held, 0, g, a, g, j * 4);
-      if (!this.range.hold(j, held, 0, SLACK)) continue;
+      const bent = this.range.hold(j, held, 0, SLACK), back = (j === J.thighL || j === J.thighR) && forward(held, 0, -1, -0.5);
+      if (!bent && !back) continue;
       qmul(held, 0, g, a, held, 0);
       qset(kept, 0, -g[j * 4], -g[j * 4 + 1], -g[j * 4 + 2], g[j * 4 + 3]);
       qmul(held, 0, held, 0, kept, 0);
