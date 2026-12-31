@@ -332,7 +332,7 @@ impl Sim {
 
     fn settle(&mut self, dt: f32) {
         if self.outcome == Outcome::Escape && self.r().act == Act::Move {
-            let clear = self.r().pos.x < -T.run_on || self.phase_t > T.run_on_time;
+            let clear = self.r().pos.x < -T.run_on || self.r().act_t > T.run_on_time;
             let upright = 1.0 - 0.7 * self.low;
             let r = self.rm();
             if clear {
@@ -343,6 +343,7 @@ impl Sim {
             }
         }
         let running = self.r().act == Act::Move;
+        let home = self.outcome == Outcome::Escape;
         let r = self.rm();
         if matches!(r.act, Act::Pinned) {
             return;
@@ -350,9 +351,12 @@ impl Sim {
         if r.act == Act::Rise {
             slide_to_rest(r, 12.0, dt);
             if r.act_t >= r.act_span {
-                r.go(Act::Dejected);
+                r.go(if home { Act::Move } else { Act::Dejected });
             }
             return;
+        }
+        if r.act == Act::Down && r.act_t >= T.spent_time {
+            r.start(Act::Rise, T.rise_time, 0.0);
         }
         if r.y > 0.0 {
             r.y = (r.y - 4.0 * dt).max(0.0);

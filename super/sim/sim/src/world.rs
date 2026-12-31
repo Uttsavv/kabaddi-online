@@ -174,6 +174,7 @@ wire! {
         pub bonus: bool,
         pub bonus_open: bool,
         pub lobbies: bool,
+        pub dug_out: bool,
         pub crossed: bool,
         pub deepest: f32,
         pub tags: u8,
@@ -218,7 +219,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_000A;
+const VERSION: u32 = 0x5355_000B;
 pub const SNAPSHOT_MAX: usize = 4608;
 
 impl core::ops::Deref for Sim {

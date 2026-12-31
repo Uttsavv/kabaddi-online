@@ -670,11 +670,22 @@ impl Sim {
         Input { stick, ..Input::default() }
     }
 
+    /// Until it is his turn to go he does not run at the raider's shoulder: he falls back to where a dive can start.
+    fn make_way(&mut self, i: usize, g: &Glimpse, dt: f32) -> Input {
+        let input = self.stalk(i, g, dt);
+        let gap = self.p[i].pos - self.r().pos;
+        let near = ramp(gap.len(), T.give_way[0], T.give_way[1]);
+        if self.r().act == Act::Struggle || near == 0.0 {
+            return input;
+        }
+        Input { stick: input.stick.lerp(gap.norm_or(v2(1.0, 0.0)), near), ..input }
+    }
+
     fn press_home(&mut self, i: usize, g: &Glimpse, level: &Level, dt: f32) -> Input {
         let me = self.p[i];
         let feint = me.brain.plan == Plan::Feint;
         if me.brain.delay > 0.0 {
-            let input = self.stalk(i, g, dt);
+            let input = self.make_way(i, g, dt);
             let p = &mut self.p[i];
             p.brain.delay -= dt;
             p.brain.plan_t = 0.0;
@@ -710,7 +721,7 @@ impl Sim {
         let ready = dist < want + closing;
         // One man goes at a time, so every warning can be read and answered.
         if ready && !held && self.squad.turn_t > 0.0 {
-            return self.stalk(i, g, dt);
+            return self.make_way(i, g, dt);
         }
         let lost = me.brain.plan_t > T.close_time || self.p[i].brain.nerve < 0.12 && !held;
         let p = &mut self.p[i];

@@ -209,19 +209,24 @@ impl Sim {
     }
 
     fn bodies(&mut self) {
-        let home = self.p.map(|p| p.pos.x >= 0.0);
+        let before = self.p.map(|p| p.pos);
+        let home = before.map(|at| at.x >= 0.0);
         self.shove_apart();
         self.chain_catch();
         self.stand_clear();
         self.stop_at_pile();
         self.stand_beside();
         self.make_room();
+        let over = self.phase == Phase::Result;
+        for (p, was) in self.p.iter_mut().zip(before) {
+            p.pos = was + (p.pos - was).clamp_len(GIVE);
+        }
         let line = self.side_line() - 0.05;
         for i in self.defenders() {
             let p = &mut self.p[i];
             if p.active() && p.act != Act::Hold {
                 let near = if p.pos.x < -T.stray && !home[i] { p.pos.x } else { 0.1 };
-                let over = if p.act == Act::Rise { p.pos.x - T.back_over * TICK } else { 0.0 };
+                let over = if p.act == Act::Rise || over { p.pos.x - T.back_over * TICK } else { 0.0 };
                 let deep = (T.court.half_length - 0.02).max(over);
                 p.pos.x = p.pos.x.max(near.min((p.pos.x + T.back_over * TICK).max(0.02))).min(deep);
                 let wide = line.max(p.pos.z.abs() - T.back_over * TICK);
@@ -404,7 +409,7 @@ impl Sim {
                         } else if either(&[Act::Windup, Act::Tackle, Act::Whiff]) {
                             T.lean
                         } else {
-                            0.0
+                            T.elbows
                         };
                         push_apart(&mut w.p, i, j, 0.5, T.body * 2.0 + extra);
                     }
