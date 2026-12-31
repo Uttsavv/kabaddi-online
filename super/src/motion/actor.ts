@@ -77,7 +77,9 @@ const CATCHES_ON = 0.2;
 /** A team roars once he lies this flat, each man after his own moment. */
 const FLAT = 0.5, ROARS = 0.3;
 /** The share of team mates who shout for a raider who is held, and the seconds until the last of them does. */
-const ROOTS = [0.7, 0.8] as const;
+const ROOTS = [0.6, 0.8] as const;
+/** Seconds a man draws breath between one shout and the next, the shortest and the longest. */
+const BREATHES = [0.35, 1.5] as const;
 /** Share of real time at which men in a hold wrestle on at least, however slowly the game runs. */
 const FIGHTS_ON = 0.7;
 /** Metres from the middle of a floored man's trunk that a wrist on him keeps. */
@@ -189,7 +191,9 @@ const KICK = 0.5;
 const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
 /** Metres out from his middle at which a held man keeps each foot. */
-const STRADDLES = 0.17;
+const STRADDLES = 0.2;
+/** How deep a held raider sits against one man and against three, in decimetres, how far he rocks there, and his rocks a second. */
+const DIGS = { one: 0.7, three: 1.9, rocks: 0.35, beat: 1.3 } as const;
 /** Metres in front of his hips at which his other foot comes down after the first has caught him. */
 const CATCHES_UP = 0;
 const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
@@ -1225,7 +1229,10 @@ export class Actor {
   }
   /** Shouts and beats time with his arms, whatever his legs do. */
   private hollers(dt: number) {
+    this.breath -= dt;
+    if (this.breath > 0) { this.overlayGoal = 0; return; }
     if (this.overlayGoal === 0 || this.overlay.act !== 'celebrate' || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
+      if (this.overlayGoal > 0 && this.overlay.act === 'celebrate') { this.breath = lerp(BREATHES[0], BREATHES[1], (this.seed * 7) % 1); this.overlayGoal = 0; return; }
       this.overlay = this.pick('celebrate', (k) => (k.style === 'jump' ? 50 : k.style === 'clap' ? 1.5 : 0));
       this.overlayMirror = this.rng.next() < 0.5 ? 1 : 0;
       this.overlayTime = CHEERS[this.overlay.style][0];
@@ -1233,6 +1240,7 @@ export class Actor {
     }
     this.overlayTime += dt * FPS;
   }
+  private breath = 0;
   /** Seconds he has watched the raider fight a hold. */
   private rooting = 0;
   /** Seconds since he saw the raider flat. */
@@ -1654,6 +1662,11 @@ export class Actor {
     }
   }
 
+  /** A man with others hanging on him drops his hips and fights from there. */
+  private digs(): number {
+    return (lerp(DIGS.one, DIGS.three, clamp((this.pinners - 1) / 2, 0, 1)) + DIGS.rocks * Math.sin(this.caught * 2 * Math.PI * DIGS.beat)) * (1 - smooth(this.low, 0.2, 0.6));
+  }
+
   /** The side he falls to: 1 is his left. */
   private tips = 1;
   private scrambling = 0;
@@ -1832,8 +1845,8 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(this.stretched > 0.08 && (act === 'tackle' || act === 'whiff' || act === 'hold')) && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.6, 1.4, this.seed) : 0;
-    this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : act === 'watch' ? 0.12 : 0.06, dt);
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.6, 1.4, this.seed) : act === 'struggle' ? this.digs() : 0;
+    this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : act === 'watch' || act === 'struggle' ? 0.12 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
     const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;

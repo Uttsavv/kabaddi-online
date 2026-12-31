@@ -132,6 +132,8 @@ const ENDS = 2;
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
 const BUILDS = 0.32;
+/** How much fire each point he carries gives a raider on his run home, and the most it can be. */
+const BLAZES = [0.32, 0.95] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.16, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
@@ -666,7 +668,8 @@ export class Effects {
           const w = poses[P.indexOf(q)]?.world;
           this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main, LAID.blow);
           this.inkSpan = 7 * FRAME;
-          this.crack(q.x, q.z, 2, 2.2, ramp(e.side).main, 2.6);
+          this.crack(q.x, q.z, 2, 0.8, ramp(e.side).main, 2.6);
+          this.p.emit(K.scar, INK, q.x, 0.017, q.z, 2, 3.5, 0, 0, 0, this.r(0, 6));
           this.dust(q.x, q.z, 22, 5.5, 0.5);
           this.haze = 0;
           for (const [size, turn] of [[2.6, 0], [1.6, 2]] as const) {
@@ -759,9 +762,9 @@ export class Effects {
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = live && p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
-    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches);
+    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const grips = live && p.act === 'hold' && raid.players.find((q) => q.act === 'hold') === p ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.06 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) : 0;
-    const aura = Math.max(fights, leaps, freed, hot, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
