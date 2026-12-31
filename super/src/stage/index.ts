@@ -4,7 +4,7 @@ import { athleteGlobals } from '../athlete/shader';
 import { Arena, parseArena } from './arena';
 import { Crowd } from './crowd';
 import { Director } from './director';
-import { Effects } from './effects';
+import { Effects, LAID } from './effects';
 import { CLOSING, Floor, REACH } from './floor';
 import { Ghosts } from './ghosts';
 import { Pacer } from './pace';
@@ -594,6 +594,7 @@ export class Stage {
     L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
     L.ink.value = e.ink;
     L.inkLaid.value = e.inkLaid;
+    if ((e.ink === 1 || e.ink === 2) && e.inkLaid === LAID.blow) this.parts!.shades.mesh.visible = false;
     L.inkColor.value.copy(e.inkColor);
     L.inkMan.value.copy(e.inkMan);
     this.project(e.inkAt.x, e.inkAt.y, e.inkAt.z, L.inkCenter.value);

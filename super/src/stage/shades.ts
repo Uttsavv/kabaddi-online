@@ -10,6 +10,10 @@ const BARE = 0.05;
 const DRAWN = 20;
 /** Metres behind a man that his fire stands. */
 const BEHIND = 0.55;
+/** Numbers each fire hands to the shader. */
+const STRIDE = 18;
+/** How far a fire bends back for each metre a second its man runs, and the speed at which it burns as one sheet. */
+const STREAMS = [0.2, 4.5] as const;
 export const SHADES = 8;
 const at = (b: Bone): number => BONES.findIndex(([n]) => n === b) * 3;
 export const JOINT = Object.fromEntries(BONES.map(([n], i) => [n, i * 3])) as Record<Bone, number>;
@@ -22,6 +26,7 @@ const LIMB: readonly (readonly [Bone, Bone, number, number])[] = [
 const SEGS = LIMB.length;
 /** The segment from which on they are legs, which burn lower. */
 const LEGS = LIMB.findIndex(([a]) => a === 'thighL');
+const TO = new THREE.Vector3();
 const PAIRS = LIMB.map(([a, b]) => [at(a), at(b)] as const);
 
 class Shade {
@@ -37,6 +42,8 @@ class Shade {
   out = 0;
   surge = 0;
   readonly world = new Float32Array(BONES.length * 3);
+  readonly was = new THREE.Vector3(NaN, 0, 0);
+  readonly runs = new THREE.Vector3();
 }
 
 /** Strength from which a fire starts to tower and at which it stands highest, and how much taller it is by then. */
@@ -47,8 +54,8 @@ export class Shades {
   readonly pool = Array.from({ length: SHADES }, () => new Shade());
   private readonly segs = new Float32Array(SEGS * SHADES * 4);
   private readonly tex = new THREE.DataTexture(this.segs, SEGS, SHADES, THREE.RGBAFormat, THREE.FloatType);
-  private readonly inst = new Float32Array(SHADES * 16);
-  private readonly buffer = new THREE.InstancedInterleavedBuffer(this.inst, 16, 1);
+  private readonly inst = new Float32Array(SHADES * STRIDE);
+  private readonly buffer = new THREE.InstancedInterleavedBuffer(this.inst, STRIDE, 1);
   private readonly geometry = new THREE.InstancedBufferGeometry();
   private readonly right = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -60,18 +67,19 @@ export class Shades {
     g.setIndex([0, 1, 2, 0, 2, 3]);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
     ['aBox', 'aForm', 'aDeep', 'aMain'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
+    g.setAttribute('aFlow', new THREE.InterleavedBufferAttribute(this.buffer, 2, 16));
     g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       ...OVERLAY,
       uniforms: { tSeg: uniform(this.tex), tNoise: uniform(tex.noise), uTime: shared.time },
       vertexShader: /* glsl */ `
-        attribute vec4 aBox, aForm, aDeep, aMain;
-        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
+        attribute vec4 aBox, aForm, aDeep, aMain; attribute vec2 aFlow;
+        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow; flat varying vec2 vFlow;
         void main() {
           vEdge = position.xy;
           vRow = int(aForm.w);
           vP = position.xy * aBox.w + vec2(0.0, aBox.w * 0.22);
-          vForm = aForm; vDeep = aDeep; vMain = aMain;
+          vFlow = aFlow; vForm = aForm; vDeep = aDeep; vMain = aMain;
           vec4 mv = viewMatrix * vec4(aBox.xyz, 1.0);
           mv.xy += vP;
           mv.xyz *= 1.0 + ${BEHIND} / max(0.5, -mv.z);
@@ -79,7 +87,7 @@ export class Shades {
         }`,
       fragmentShader: /* glsl */ `
         uniform highp sampler2D tSeg; uniform sampler2D tNoise; uniform float uTime;
-        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow;
+        varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow; flat varying vec2 vFlow;
         const vec2 GIRTH[${SEGS}] = vec2[${SEGS}](${LIMB.map(([, , a, b]) => `vec2(${a.toFixed(3)}, ${b.toFixed(3)})`).join(', ')});
         void main() {
           float power = vForm.x, seed = vForm.y, bolt = vDeep.w, low = vForm.z, now = floor(uTime * ${DRAWN}.0) / ${DRAWN}.0;
@@ -88,6 +96,8 @@ export class Shades {
           float d = 9.0, body = 9.0;
           float rise = max(0.0, p.y - vMain.w);
           vec2 q = p + vec2((n1 - 0.5) * 0.16 + (0.05 * sin(p.y * 3.1 - now * 6.0 + seed * 9.0) + 0.14 * (n1 - 0.5)) * rise * 0.7, 0.0);
+          vec2 dir = vec2(0.0, 1.0) - vFlow * ${STREAMS[0].toFixed(2)} * (1.0 - low); dir = normalize(vec2(dir.x, max(0.3, dir.y)));
+          float runs = smoothstep(0.0, ${STREAMS[1].toFixed(1)}, length(vFlow)) * (1.0 - low), side = q.x * dir.y - (q.y - vMain.w) * dir.x;
           for (int i = 0; i < ${SEGS}; i++) {
             vec4 s = texelFetch(tSeg, ivec2(i, vRow), 0); vec2 r = GIRTH[i];
             vec2 ba = s.zw - s.xy, pa = q - s.xy;
@@ -95,27 +105,29 @@ export class Shades {
             vec2 v = pa - ba * h;
             float rad = mix(r.x, r.y, h);
             body = min(body, length(v) - rad);
-            v.y *= v.y > 0.0 ? mix(0.42, 0.42 / (1.0 + 1.1 * power), low) : 1.4;
+            float along = dot(v, dir);
+            v += dir * along * ((along > 0.0 ? mix(0.42 - 0.14 * runs, 0.42 / (1.0 + 1.1 * power), low) : 1.4) - 1.0);
             d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : i < ${LEGS} ? 0.12 * low : 0.16));
           }
           vec3 deep = vDeep.rgb, mainc = vMain.rgb;
-          float st = texture2D(tNoise, vec2(q.x * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;
-          float st2 = texture2D(tNoise, vec2(q.x * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - now * 2.3)).r;
-          float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38);
+          float st = texture2D(tNoise, vec2(side * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;
+          float st2 = texture2D(tNoise, vec2(side * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - now * 2.3)).r;
+          float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38), roots = (1.0 - low) * smoothstep(0.22, 0.04, body) * smoothstep(1.62, 1.2, rise) * (0.35 + 0.65 * smoothstep(0.35, 0.6, texture2D(tNoise, vec2(side * 0.9 + seed * 2.0, now * 0.4)).g));
+          float held = mix(tongue, 0.4 + 0.6 * tongue, roots);
           float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, now * 0.3)).g;
-          float lit = smoothstep(0.0, 0.5, power), w = 0.05 + 0.33 * lit * mix(tongue, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
+          float lit = smoothstep(0.0, 0.5, power), w = 0.05 + 0.33 * lit * mix(held, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
           float spire = texture2D(tNoise, vec2(q.x * 0.62 + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * 1.7 - seed, now * 0.5)).g * 0.3;
           float reach = (mix(0.3, 0.42, low) + mix(1.6, 1.5, low) * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * (1.0 + ${TOWERS[2].toFixed(2)} * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power)) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / mix(0.56, 0.86, low)), 2.0));
           w *= 1.0 + 0.8 * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power);
-          float across = (q.x + 0.18 * d) * 5.2 + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
+          float across = (side + 0.18 * d) * 5.2 + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
           float tall = 0.55 + 0.45 * sin(col * 2.4 + now * (5.0 + mod(col, 3.0)) + seed * 11.0);
-          w *= mix(0.3 + 1.75 * mix(0.45, 1.0, tall) * pow(1.0 - off, 1.25), 1.0, low);
+          w *= mix(0.3 + 0.35 * runs + 1.75 * mix(0.45, 1.0, tall) * mix(pow(1.0 - off, 1.25), 0.7, 0.55 * roots), 1.0, low);
           d += (1.0 - low) * smoothstep(0.42, 0.25, power) * 0.14 * mix(off, 1.0, 0.5 - 0.5 * tall) * smoothstep(0.5, 1.4, rise);
           float f = min(mix(1.35, 9.0, low), 1.0 - d / w) - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float gap = low * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
-          float lick = smoothstep(0.02, 0.10, f - (1.0 - tongue) * 0.34 - 0.9 * gap * smoothstep(0.3, 0.9, rise));
-          float body2 = f * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap);
+          float lick = smoothstep(0.02, 0.10, f - (1.0 - held) * 0.34 - 0.9 * gap * smoothstep(0.3, 0.9, rise));
+          float body2 = min(f, 1.0 - 0.45 * roots * (1.0 - tongue)) * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap);
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
           vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mix(deep, mainc, 0.72) * 0.9, cel * lick);
           c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.18), core * lick);
@@ -139,7 +151,7 @@ export class Shades {
     if (!s) {
       if (want <= 0.01) return;
       s = this.free();
-      s.owner = owner; s.power = s.surge = s.out = 0; s.ramp = s.next = null; s.seed = owner * 0.31 + 0.13;
+      s.was.x = NaN; s.owner = owner; s.power = s.surge = s.out = 0; s.ramp = s.next = null; s.seed = owner * 0.31 + 0.13;
     }
     s.life = 1; s.want = want; s.bolt = bolt;
     if (!s.ramp) s.ramp = ramp; else if (want > 0.01 && !s.next && ramp !== s.ramp) { s.next = ramp; s.out = 0; }
@@ -176,10 +188,16 @@ export class Shades {
       if (s.want <= 0.01 && s.power < 0.03) { s.life = 0; s.owner = -1; continue; }
       s.want = 0;
       const w = s.world;
+      if (dt > 1e-4) {
+        TO.set(w[0]!, w[1]!, w[2]!);
+        const fast = s.was.x === s.was.x ? s.was.distanceTo(TO) / dt : 99;
+        if (fast < 12) s.runs.lerp(s.was.subVectors(TO, s.was).divideScalar(dt), Math.min(1, dt * 9)); else s.runs.setScalar(0);
+        s.was.copy(TO);
+      }
       const px = w[0]!, py = w[1]! + 0.12, pz = w[2]!;
       const depth = (px - cx) * this.fwd.x + (py - cy) * this.fwd.y + (pz - cz) * this.fwd.z;
       if (depth < 0.4) continue;
-      const o = n * 16, d = this.inst, row = n * SEGS * 4;
+      const o = n * STRIDE, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;
       for (let i = 0; i < SEGS; i++) {
         const [a, b] = PAIRS[i]!, k = row + i * 4;
@@ -199,7 +217,7 @@ export class Shades {
       d[o + 4] = s.power; d[o + 5] = s.seed;
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
       d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = (cy * (1 - 1 / (1 + BEHIND / Math.max(0.5, depth))) - py) / Math.max(0.3, this.up.y);
-      d[o + 6] = low; d[o + 7] = n;
+      d[o + 6] = low; d[o + 7] = n; d[o + 16] = s.runs.dot(this.right); d[o + 17] = s.runs.dot(this.up);
       n++;
     }
     this.geometry.instanceCount = n;
