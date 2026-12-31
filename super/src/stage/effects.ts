@@ -157,7 +157,7 @@ const DRAWS = 0.4, BILLOWS = 0.6;
 /** Drawn clouds that may hang over the mat at once, and how fast they are forgotten. */
 const CLOUDS = 8, WAFTS = 3;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
-const AGAIN = 0.7;
+const AGAIN = 0.35;
 /** Metres to the side of the raider within which his back hides the burst from the lens, and how far it then moves out and up. */
 const HIDES = 0.4, PEEKS = 0.42;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */

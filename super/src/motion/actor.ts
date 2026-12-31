@@ -25,8 +25,10 @@ const CLAPS = 0.4;
 const OWN_WAY = 0.4;
 /** Metres from the raider at which an attack on him alarms his waiting mates, the quickest and the slowest of them to crouch, in seconds, the seconds it lasts, and the share who take it standing. */
 const PERIL = { near: 3, quick: 0.12, slow: 0.7, lasts: 1.8, cool: 0.2 } as const;
+/** Seconds before he comes within touch of a man at which a raider starts to reach and has reached, that distance in metres, and how far his arm goes. */
+const FORESEES = { most: 0.24, least: 0.05, near: 1.08, arm: 0.9 } as const;
 /** Metres from which a touch makes the defenders around its target drop low, the quickest and the slowest to do it, the seconds until they ease, and how low they go. */
-const TENSES = { near: 6.5, quick: 0.07, slow: 0.34, lasts: 1.1, sinks: 2.1 } as const;
+const TENSES = { near: 6.5, quick: 0.07, slow: 0.34, lasts: 1.1, sinks: 1.6 } as const;
 const CHARGES: ReadonlySet<Act> = new Set(['windup', 'tackle', 'whiff']);
 const WALK = GROUPS.indexOf('PendulumHands');
 /** How a man who grabbed at air ends up. */
@@ -1949,7 +1951,7 @@ export class Actor {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     for (let e = 0; e < 2; e++) {
       const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, up = b.toe + SKIMS - b.p[k + 1];
-      if (this.locked[e] || up <= 0) continue;
+      if (this.locked[e] && !this.strained[e] && b.p[k + 1] > b.toe - SKIMS || up <= 0) continue;
       const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
       b.limb(t, b.p[f], b.p[f + 1] + up, b.p[f + 2], fx, 0.6, fz, 0.3);
       b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
@@ -2066,7 +2068,7 @@ export class Actor {
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
     const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
     const near = p.raider && (act === 'move' || act === 'feint') && !this.landed ? this.probes(raid, p) : 0;
-    this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.013 : 0.09, dt);
+    this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.013 : near > PROBES && near > this.stretch ? 0.035 : 0.09, dt);
     const bow = this.stretch * (mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), NEARLY, FAR_OFF) : 1);
     this.bow += (bow - this.bow) * damp(bow > this.bow ? BOWS : 0.03, dt);
     this.driven += ((act === 'strike' ? this.bow : 0) - this.driven) * damp(0.03, act === 'strike' ? dt : Math.max(dt, this.real));
@@ -2226,7 +2228,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(this.turnsOver ? ROLLED_ON : SETTLED);
-    if (act === 'tackle') this.clearMat();
+    if (act === 'tackle' || this.dashed >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
     if (holding) this.dig(smooth(p.actTime, 0, 0.1));
@@ -2250,7 +2252,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (q.side === p.side || !q.onMat || LYING.has(q.act)) continue;
       const dx = q.x - p.x, dz = q.z - p.z, far = hypot(dx, dz), front = (dx * Math.sin(this.theta) + dz * Math.cos(this.theta)) / (far || 1);
       const w = PROBES * (1 - smooth(far, 1.4, 2.6)) * smooth(front, 0.3, 0.8);
-      if (w > best) { best = w; this.reachYaw = Math.atan2(dx, dz); }
+      const closes = ((p.vx - q.vx) * dx + (p.vz - q.vz) * dz) / (far || 1), soon = closes > 1 && raid.phase === 'raid' ? FORESEES.arm * (1 - smooth((far - FORESEES.near) / closes, FORESEES.least, FORESEES.most)) * smooth(front, 0, 0.5) : 0;
+      if (Math.max(w, soon) > best) { best = Math.max(w, soon); this.reachYaw = Math.atan2(dx, dz); }
     }
     return best;
   }
@@ -3189,11 +3192,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       this.bare[e * 2] = x; this.bare[e * 2 + 1] = z;
       const hop = barred[e] ? Math.min(0.07, hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? hypot(vx, vz) / dt : 0;
-      const bears = p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
+      const flies = reaches && pace > DASHES, bears = !flies && p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
       const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, lerp(0.02, clamp(pace * 0.02, 0.045, 0.1), !bears ? 1 : p.act === 'tackle' || p.act === 'struggle' && this.planted(e) === 0 ? smooth(pace, 1.5, 3) : 0)) : 0;
-      this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? (p.act === 'move' || p.act === 'tackle' || p.act === 'windup' ? 0.005 : 0.012) : 0.03, dt);
+      this.skim[e] += (skim - this.skim[e]) * damp(flies ? 0.001 : skim > this.skim[e] ? (p.act === 'move' || p.act === 'tackle' || p.act === 'windup' ? 0.005 : 0.012) : 0.03, dt);
       const wanted = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) - y;
-      this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);
+      this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(flies ? 0.001 : STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);
       const high = Math.max(b.toe, y + this.raise[e]) + this.lift, stuck = footBefore[o] - x, stick = footBefore[o + 2] - z;
       if (!locked[e] && !jumped && grounded && !LYING.has(p.act) && high < b.toe + PEEL && footBefore[o + 1] < b.toe + PEEL && hypot(stuck, stick) < 0.3) { slip[o] = stuck; slip[o + 2] = stick; }
       foot[o] = x + slip[o]; foot[o + 1] = Math.max(b.toe, y + this.raise[e]) + this.lift * (p.act === 'leap' ? 1.32 : 1); foot[o + 2] = z + slip[o + 2];
