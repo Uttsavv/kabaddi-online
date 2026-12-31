@@ -32,6 +32,10 @@ const GROANS = { from: 0.35, every: 0.24, size: 3.7, bright: 1.9 } as const;
 const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.6, puffs: 16, chips: 18 } as const;
 /** How much of the winners' fire shows on a man who still lies on the raider: more would hide the man they caught. */
 const SMOTHERS = 0.2;
+/** What the first touch of a raid leaves in the air and on the mat, in seconds, metres a second and embers. */
+const LINGERS = { strokes: 0.36, ring: 0.5, grows: 3, embers: 22, cut: 0.95 } as const;
+/** A clean run home: the star behind him and what each point adds, the second ring's speed and wait, and the cracks underfoot. */
+const FINISHES = { star: 0.72, more: 0.08, grows: 5, after: 0.12, cracks: 1.8 } as const;
 /** Seconds between the heaves of an even struggle, seconds over which they grow to their full strength, and the cracks and sparks of one. */
 const CLASHES = { every: 0.42, grows: 2, cracks: 2.4, sparks: 16 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
@@ -651,6 +655,12 @@ export class Effects {
           this.wave(x, z, c.main, 0.6 + 0.6 * k + 0.2 * (e.combo - 1));
           this.swathe(x, z, dx, dz, c, SWIPE, (raid.warning ? 0.75 : 1) * (0.85 + 0.12 * Math.min(3, e.combo)));
         }
+        if (e.combo === 1 && !again) {
+          this.strokes(c, on[0], on[1], on[2], 7, 0.34, 0, 5.8, LINGERS.strokes, 0.5);
+          this.blast(x, z, c.main, 0.45, LINGERS.grows, LINGERS.ring);
+          this.slash(c.main, on[0] + dx * 0.1, on[1], on[2] + dz * 0.1, dx, dz, LINGERS.cut);
+          for (let i = 0; i < LINGERS.embers; i++) { const b = this.r(-1.1, 1.1), v = this.r(0.8, 2.4); p.emit(K.mote, i % 3 ? c.main : c.hot, on[0], on[1] + this.r(-0.3, 0.3), on[2], this.r(0.025, 0.05), this.r(0.6, 1), (dx * Math.cos(b) - dz * Math.sin(b)) * v, this.r(0.4, 1.8), (dx * Math.sin(b) + dz * Math.cos(b)) * v, this.r(0, 6), this.r(-5, 5)); }
+        }
         if (e.combo > 1 && !again) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, 0.26 + 0.06 * e.combo, 0, 5.8, 0.26, 0.5);
         for (const q of P) this.ribbons.drop(q.id);
         this.flash = Math.max(this.flash, 0.15 * k);
@@ -845,6 +855,11 @@ export class Effects {
             this.crack(cx, cz, 0.7 + 0.2 * Math.min(3, e.points), 0.9, team.main, 2);
             this.shock(cx, 0.9, cz, 0.3, 0.8, 0.35);
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
+            if (torn < 0) {
+              this.tear(team, cx, home?.[JOINT.chest + 1] ?? 1, cz, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(4, e.points));
+              this.blast(cx, cz, team.hot, 0.5, FINISHES.grows + e.points, 0.7, this.inkSpan + FINISHES.after);
+              this.breaks(cx, cz, team.main, FINISHES.cracks);
+            }
           }
           if (e.result === 'breathless') {
             const i = P.findIndex((q) => q.raider), w = poses[i]?.world, x = w?.[JOINT.chest] ?? cx, y = w?.[JOINT.chest + 1] ?? 1, z = w?.[JOINT.chest + 2] ?? cz;
