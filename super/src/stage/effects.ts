@@ -36,8 +36,8 @@ const SMOTHERS = 0.2;
 const LINGERS = { strokes: 0.36, ring: 0.5, grows: 3, embers: 22, cut: 0.95 } as const;
 /** A clean run home: the star behind him and what each point adds, the second ring's speed and wait, and the cracks underfoot. */
 const FINISHES = { star: 0.72, more: 0.08, grows: 5, after: 0.12, cracks: 1.8 } as const;
-/** Seconds between the heaves of an even struggle, seconds over which they grow to their full strength, and the cracks and sparks of one. */
-const CLASHES = { every: 0.42, grows: 2, cracks: 2.4, sparks: 16 } as const;
+/** Seconds between the heaves of an even struggle at first and at last, the seconds over which they grow and then swell, how far they swell, and the strength that splits the mat, with its cracks and sparks. */
+const CLASHES = { every: [0.42, 0.24], grows: 1.5, swells: [1.7, 2.8], more: 0.55, splits: 0.7, cracks: 2.4, sparks: 16 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
@@ -914,12 +914,13 @@ export class Effects {
   /** While neither side is winning, each heaves in turn: a jolt of its colour through the mat and sparks at the grip, stronger the longer it lasts. */
   private clashes(p: PlayerView, w: Float32Array, real: number): void {
     if (real < this.clashAt && real > this.clashAt - 1) return;
-    this.clashAt = real + CLASHES.every;
+    const late = smooth(CLASHES.swells[0], CLASHES.swells[1], p.actTime);
+    this.clashAt = real + THREE.MathUtils.lerp(CLASHES.every[0], CLASHES.every[1], late);
     this.turns++;
-    const c = ramp((this.turns % 2 ? p.side : 1 - p.side) as Side), x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!, y = Math.max(0.35, w[JOINT.chest + 1]!), k = 0.35 + 0.65 * smooth(0, CLASHES.grows, p.actTime);
+    const c = ramp((this.turns % 2 ? p.side : 1 - p.side) as Side), x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!, y = Math.max(0.35, w[JOINT.chest + 1]!), k = 0.35 + 0.65 * smooth(0, CLASHES.grows, p.actTime) + CLASHES.more * late;
     this.wave(x, z, c.main, 1.5 * k);
     this.ring(x, z, c.main, 0.5, 4 * k, 0.32, 1.6 * k);
-    this.crack(x, z, CLASHES.cracks * k, 0.3, c.main, 1.5 * k);
+    if (k > CLASHES.splits) this.crack(x, z, CLASHES.cracks * k, 0.3, c.main, 1.5 * k);
     this.light(c.hot, 0.45 * k, x, y, z);
     this.shock(x, y, z, 0.24, 0.45 * k, 0.4 * k);
     for (let i = 0; i < CLASHES.sparks * k; i++) {
