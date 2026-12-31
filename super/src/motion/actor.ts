@@ -393,6 +393,10 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** Seconds in which a man who takes hold on his feet goes down with his grip. */
+const SINKS_IN = 0.2;
+/** How fast a man goes down with his grip against how fast he was filmed, and the seconds over which that limit is lifted. */
+const HASTES = [1.05, 0.3, 0.6] as const;
 /** How far back a man's trunk may lean while he celebrates, in radians. */
 const ROARS_BACK = 0.08;
 /** The lean at which a diving man's front leg starts to follow the rest of him, and at which it has. */
@@ -973,7 +977,7 @@ export class Actor {
       case 'hold': {
         const style = this.role ?? 'waist';
         const c = this.pick('hold', (k) => (k.style === style || style === 'high' && k.style === 'waist' ? 0 : 50));
-        this.play(c, this.rng.range(0, c.n * 0.5), style === 'ankle' ? 0.1 : 0.09);
+        this.play(c, this.rng.range(0, c.n * 0.5), lerp(style === 'ankle' ? 0.1 : 0.09, SINKS_IN, smooth(this.body.p[1] / this.body.leg, 0.35, 0.75)));
         this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
         break;
       }
@@ -1394,7 +1398,7 @@ export class Actor {
         if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
         const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
         this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
-        this.cycle(dt, lerp(clamp(0.65 + v * 0.6, 0.65, 1.7), 0.5, still));
+        this.cycle(dt, lerp(clamp(0.65 + v * 0.6, 0.65, p.act === 'hold' ? lerp(HASTES[0], 1.7, smooth(p.actTime, HASTES[1], HASTES[2])) : 1.7), 0.5, still));
         return;
       }
       case 'celebrate':
