@@ -22,6 +22,10 @@ const WHITE = new THREE.Color(1, 0.97, 0.92);
 const DUST = new THREE.Color(0.46, 0.52, 0.72);
 /** How much of his fire is left to a man who is losing the fight against a hold. */
 const SMOULDERS = 0.5;
+/** How much a raider's fire grows, by the square of his lead, as he tears a hold open. */
+const SURGES = 1.15;
+/** Seconds a raider who has torn free leaves shapes behind him, and the metres between them. */
+const FLEES = { lasts: 0.8, every: 0.7 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
@@ -883,7 +887,7 @@ export class Effects {
     if (live && p.act === 'tackle') this.plunges(p, i, t, w, c, now, pushes);
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.struggle > 0.5 ? SURGES * near : 0.48) * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
@@ -932,6 +936,15 @@ export class Effects {
       }
     } else if (p.awake && speed > 2 && raid.zone === 0) {
       for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.04 : 0.03, now, 0.15, 1.4, 0.26);
+    }
+    if (live && p.raider && t.freeAt >= 0 && now >= t.freeAt && now - t.freeAt < FLEES.lasts && speed > 1) {
+      const b = this.ribbons.take(p.id, 'core'), j = JOINT.chest;
+      b.ramp = c; b.width = 0.26; b.ink = 0.3; b.bright = 3; b.span = 0.42; b.life = 1;
+      b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
+      if (Math.hypot(p.x - t.leftX, p.z - t.leftZ) > FLEES.every) {
+        t.leftX = p.x; t.leftZ = p.z;
+        this.ghosts.spawn(i, c, 0.3, 1, true);
+      }
     }
     if (live && !p.awake && p.act === 'move' && (p.raider || p.human)) {
       const run = smooth(PACES[0], PACES[1], speed);

@@ -38,7 +38,7 @@ export class Paper {
           p += (u * position.x * ${WIDE.toFixed(3)} + v * position.y * ${TALL.toFixed(3)}) * left * (0.75 + 0.6 * fract(seed * 13.0));
           vColor = aTint.rgb * (0.35 + 0.95 * abs(dot(n, vec3(0.31, 0.89, 0.33))));
           vec4 mv = viewMatrix * vec4(p, 1.0);
-          gl_Position = -mv.z < 2.8 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+          gl_Position = -mv.z < 4.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `varying vec3 vColor; void main() { gl_FragColor = vec4(vColor, ${ALPHA.body.toFixed(2)}); }`,
     }));
