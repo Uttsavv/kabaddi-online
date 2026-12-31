@@ -253,7 +253,7 @@ test('real raids: no joint turns faster than a smear frame can carry', () => {
 });
 
 test('real raids: every joint bends the way it did in the capture', () => {
-  for (const joint of ['spine', 'neck', 'shoulder', 'wrist', 'hip', 'ankle']) under(`${joint} degrees`, real.bent[joint], joint === 'hip' ? 0.995 : 0.999, joint === 'ankle' ? 25.5 : 25);
+  for (const joint of ['spine', 'neck', 'shoulder', 'wrist', 'hip', 'ankle']) under(`${joint} degrees`, real.bent[joint], joint === 'hip' ? 0.995 : 0.999, 25);
 });
 
 test('real raids: no arm or leg ever bends the wrong way', () => {
@@ -283,7 +283,7 @@ test('real raids: men who run into each other stay out of each other', () => {
   under('foes', real.bump.foes, 0.95, 0.17);
   const deep = (real.bump.mates!.filter((d) => d > 0.12).length / real.ticks) * 1000;
   assert.ok(deep < 3.6, `mates deep in each other ${deep.toFixed(2)} times in a thousand ticks`);
-  under('deepest between mates after the raid', real.after['deepest between mates'], 0.98, 0.11);
+  under('deepest between mates after the raid', real.after['deepest between mates'], 0.98, 0.1);
 });
 
 test('real raids: limbs stay out of their own body', () => {
