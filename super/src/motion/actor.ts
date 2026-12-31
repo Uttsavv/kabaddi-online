@@ -2821,7 +2821,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const hop = barred[e] ? Math.min(0.07, hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? hypot(vx, vz) / dt : 0;
       const bears = p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
-      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, lerp(0.02, clamp(pace * 0.02, 0.045, 0.1), !bears ? 1 : p.act === 'struggle' && this.planted(e) === 0 ? smooth(pace, 1.5, 3) : 0)) : 0;
+      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, lerp(0.02, clamp(pace * 0.02, 0.045, 0.1), !bears ? 1 : p.act === 'tackle' || p.act === 'struggle' && this.planted(e) === 0 ? smooth(pace, 1.5, 3) : 0)) : 0;
       this.skim[e] += (skim - this.skim[e]) * damp(skim > this.skim[e] ? (p.act === 'move' || p.act === 'tackle' || p.act === 'windup' ? 0.005 : 0.012) : 0.03, dt);
       const wanted = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) - y;
       this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);

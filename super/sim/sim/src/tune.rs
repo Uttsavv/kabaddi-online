@@ -539,7 +539,7 @@ pub const GAME: Tune = Tune {
     court: Court { half_length: 8.0, half_width: 6.2, lobby: 1.0, baulk: 4.6, bonus: 5.8 },
     body: 0.34,
     lean: 0.06,
-    cheer: 0.9,
+    cheer: 1.15,
     elbows: 0.05,
     lean_in: 0.1,
     brush_speed: 1.6,
