@@ -388,8 +388,12 @@ export class Effects {
     this.p.emit(K.halo, c.main, x, y, z, 0.5 + 0.12 * joins, 0.16, 0, 0, 0, 0, 0, 1.4);
     this.light(c.hot, 0.45 + 0.1 * joins, x, y, z);
     this.rip = Math.max(this.rip, 0.35 + 0.1 * joins);
-    this.shock(x, y, z, 0.3, 0.4, 0.4);
-    this.wave(x, z, c.main, 1);
+    this.shock(x, y, z, 0.3, 0.4 + 0.15 * joins, 0.4 + 0.1 * joins);
+    this.wave(x, z, c.main, 1 + 0.25 * joins);
+    if (joins) {
+      this.crack(x, z, 0.8 + 0.3 * joins, 0.5 + 0.2 * joins, c.main, 1 + 0.5 * joins);
+      this.blast(x, z, c.main, 0.3 + 0.08 * joins, 3 + joins, 0.3);
+    }
   }
 
   private rain = 0;
