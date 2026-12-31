@@ -447,7 +447,7 @@ const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
 /** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
-const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.05, armP = new Float64Array(9), armG = new Float64Array(12);
+const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.05, ELBOW_HOLDS = 0.2, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
 /** How deep in the raider's trunk the straight way to the far grip runs, in metres, before a holder takes hold on the near side. */
 const BARS = [0.03, 0.1] as const;
 /** How far a raider's hips go from a diver, in metres, and how far he folds over them, in radians. */
@@ -2083,7 +2083,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
-    if (holding && others[this.holds]) this.reachRound(others[this.holds]!);
+    if (holding && others[this.holds]) this.reachRound(others[this.holds]!, dt);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
     this.legsSlap(dt);
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
@@ -3772,14 +3772,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   private readonly goals = new Float64Array(6);
   private readonly elbow = new Int8Array(2);
+  /** Seconds until he may take the grip with his elbow elsewhere again. */
+  private readonly elbowRests = new Float64Array(2);
 
   /** A grip that his shoulder cannot reach with the elbow where it is, he takes with the elbow somewhere else. */
-  private reachRound(o: Actor) {
+  private reachRound(o: Actor, dt: number) {
     const b = this.body, dx = Math.sin(this.theta), dz = Math.cos(this.theta), { goals } = this;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, off = () => hypot(b.p[h] - goals[e * 3], b.p[h + 1] - goals[e * 3 + 1], b.p[h + 2] - goals[e * 3 + 2]);
-      let best = off() - (this.elbow[e] === 0 ? ELBOW_STAYS : 0), kept = 0;
-      if (best < MISSES) { this.elbow[e] = 0; continue; }
+      const was = this.elbow[e]!, stays = (this.elbowRests[e] = Math.max(0, this.elbowRests[e]! - dt)) > 0 ? ELBOW_HOLDS : ELBOW_STAYS;
+      let best = off() - (was === 0 ? stays : 0), kept = 0;
+      if (best < MISSES && (was === 0 || stays === ELBOW_STAYS)) { if (was !== 0) this.elbowRests[e] = ELBOW_RESTS; this.elbow[e] = 0; continue; }
       armP.set(b.p.subarray(a * 3, h + 3)); armG.set(b.g.subarray(a * 4, a * 4 + 12));
       for (let n = 0; n < POLES.length * 2; n++) {
         if (n === POLES.length) {
@@ -3790,10 +3793,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const [side, up, ahead] = POLES[n % POLES.length]!;
         b.limb(a, goals[e * 3], goals[e * 3 + 1], goals[e * 3 + 2], dz * m * side + dx * ahead, up, -dx * m * side + dz * ahead, 1, 0.99);
         b.human(a, a + 3);
-        const d = off() - (this.elbow[e] === n + 1 ? ELBOW_STAYS : 0);
+        const d = off() - (was === n + 1 ? stays : 0);
         if (d < best) { best = d; kept = n + 1; armP.set(b.p.subarray(a * 3, h + 3)); armG.set(b.g.subarray(a * 4, a * 4 + 12)); }
       }
       b.p.set(armP, a * 3); b.g.set(armG, a * 4);
+      if (kept !== was) this.elbowRests[e] = ELBOW_RESTS;
       this.elbow[e] = kept;
       if (kept && this.role !== 'ankle') this.wrapRound(o, a);
     }
