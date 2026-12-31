@@ -14,6 +14,8 @@ const BEHIND = 0.55;
 const STRIDE = 18;
 /** How far a fire bends back for each metre a second its man runs, and the speed at which it burns as one sheet. */
 const STREAMS = [0.2, 4.5] as const;
+/** Metres to either side of his chest that a man's fire may tower, how fast it thins beyond them if he stands, and how much lower it is there if he lies. */
+const STRAYS = [0.34, 7, 0.7] as const;
 export const SHADES = 8;
 const at = (b: Bone): number => BONES.findIndex(([n]) => n === b) * 3;
 export const JOINT = Object.fromEntries(BONES.map(([n], i) => [n, i * 3])) as Record<Bone, number>;
@@ -109,6 +111,8 @@ export class Shades {
             v += dir * along * ((along > 0.0 ? mix(0.42 - 0.14 * runs, 0.42 / (1.0 + 1.1 * power), low) : 1.4) - 1.0);
             d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : i < ${LEGS} ? 0.12 * low : 0.16 + 0.3 * low));
           }
+          vec2 trunk = texelFetch(tSeg, ivec2(0, vRow), 0).zw;
+          float strays = abs(side - (trunk.x * dir.y - (trunk.y - vMain.w) * dir.x));
           vec3 deep = vDeep.rgb, mainc = vMain.rgb;
           float st = texture2D(tNoise, vec2(side * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;
           float st2 = texture2D(tNoise, vec2(side * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - now * 2.3)).r;
@@ -117,13 +121,14 @@ export class Shades {
           float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, now * 0.3)).g;
           float lit = smoothstep(0.0, 0.5, power), w = 0.05 + 0.33 * lit * mix(held, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
           float spire = texture2D(tNoise, vec2(q.x * 0.62 + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * 1.7 - seed, now * 0.5)).g * 0.3;
-          float reach = (mix(0.3, 0.42, low) + mix(1.6, 1.5, low) * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * (1.0 + ${TOWERS[2].toFixed(2)} * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power)) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / mix(0.56, 0.86, low)), 2.0));
+          float reach = (mix(0.3, 0.42, low) + mix(1.6, 1.5, low) * smoothstep(0.34, 0.66, spire)) * (0.85 + 0.25 * power) * (1.0 + ${TOWERS[2].toFixed(2)} * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power)) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / mix(0.56, 0.86, low)), 2.0)) * (1.0 - ${STRAYS[2].toFixed(2)} * low * smoothstep(${STRAYS[0].toFixed(2)}, ${(STRAYS[0] * 2).toFixed(2)}, strays));
           w *= 1.0 + 0.8 * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power);
           float across = (side + 0.18 * d) * 5.2 + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
           float tall = 0.55 + 0.45 * sin(col * 2.4 + now * (5.0 + mod(col, 3.0)) + seed * 11.0);
           w *= mix(0.3 + 0.35 * runs + 1.75 * mix(0.45, 1.0, tall) * mix(pow(1.0 - off, 1.25), 0.7, 0.55 * roots), 1.0, low);
           d += (1.0 - low) * smoothstep(0.42, 0.25, power) * 0.14 * mix(off, 1.0, 0.5 - 0.5 * tall) * smoothstep(0.5, 1.4, rise);
-          d += (1.0 - low) * smoothstep(0.65, 0.35, power) * 0.5 * max(0.0, p.y - texelFetch(tSeg, ivec2(1, vRow), 0).w - 0.08);
+          d += (1.0 - low * low) * smoothstep(0.95, 0.4, power) * 1.1 * max(0.0, p.y - texelFetch(tSeg, ivec2(1, vRow), 0).w - 0.08);
+          d += (1.0 - low) * ${STRAYS[1].toFixed(2)} * max(0.0, strays - ${STRAYS[0].toFixed(2)}) * smoothstep(0.06, 0.4, body);
           float f = min(mix(1.35, 9.0, low), 1.0 - d / w) - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
           float gap = low * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);

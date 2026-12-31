@@ -61,9 +61,9 @@ export class Particles {
       vertexShader: /* glsl */ `
         attribute vec4 aPos, aVel, aSize, aColor, aForm, aMode, aLook;
         uniform float uTime, uWorld;
-        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed;
+        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed; flat varying vec2 vLens;
         void main() {
-          vSeed = fract(aForm.y * 7.13);
+          vSeed = fract(aForm.y * 7.13); vLens = vec2(0.0);
           float t = mix(uWorld, uTime, aMode.x) - aPos.w;
           float k = t / aVel.w;
           if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -90,6 +90,7 @@ export class Particles {
             mv = viewMatrix * vec4(p + dir * q.x * size * st + side * q.y * size, 1.0);
           } else if (aMode.z < 2.5) {
             q.x *= aSize.z;
+            vec2 lens = cameraPosition.xz - p.xz; vLens = normalize(vec2((lens.x * cos(a) + lens.y * sin(a)) / aSize.z, lens.x * sin(a) - lens.y * cos(a)));
             mv = viewMatrix * vec4(p + vec3(q.x * cos(a) + q.y * sin(a), 0.0, q.x * sin(a) - q.y * cos(a)) * size, 1.0);
             mv.xyz *= 0.998;
           } else {
@@ -114,7 +115,7 @@ export class Particles {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tFx;
-        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed;
+        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed; flat varying vec2 vLens;
         float jag(float i) { return fract(sin(i * 12.9898 + floor(vSeed * 997.0 + 0.5) * 0.0785) * 43758.5453); }
         void main() {
           vec3 t = texture2D(tFx, vUv).rgb;
@@ -146,9 +147,10 @@ export class Particles {
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
             a = smoothstep(soft, -soft, off) * step(0.004, wide); t.b = smoothstep(0.0, -0.3, off + 0.14);
           } else if (vAge.y > 3.5) {
-            float r = length(vAt), way = (atan(vAt.y, vAt.x) / 6.2832 + 0.5) * 9.0, i = floor(way), f = abs(fract(way) - 0.35 - 0.3 * jag(i + 40.0));
+            float laid = dot(vLens, vLens), near = max(0.0, dot(vAt, vLens) / max(1e-3, length(vAt)));
+            float r = length(vAt), way = (atan(vAt.y, vAt.x) / 6.2832 + 0.5) * mix(9.0, 15.0, laid), i = floor(way), f = abs(fract(way) - 0.35 - 0.3 * jag(i + 40.0));
             float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), thin = smoothstep(0.12, 0.85, k), gone = smoothstep(0.35, 1.0, k) * (0.75 + 0.25 * jag(i + 60.0));
-            float edge = mix(min(0.96, tip), 0.24 * (1.0 - thin), pow(min(1.0, f * (2.1 + 7.0 * thin)), 0.55)) * born, soft = fwidth(vAt.x) * 1.5 + 1e-4;
+            float edge = mix(min(0.96, tip), 0.24 * (1.0 - thin), pow(min(1.0, f * (2.1 + 7.0 * thin + 1.6 * laid)), 0.55)) * born * (1.0 - 0.68 * smoothstep(0.1, 0.8, near)), soft = fwidth(vAt.x) * 1.5 + 1e-4;
             a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
             t.b = smoothstep(edge * mix(0.8, 0.5, thin), edge * mix(0.45, 0.15, thin), r);
           } else if (vAge.y > 2.5) {
