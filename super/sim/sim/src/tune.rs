@@ -153,6 +153,10 @@ pub struct Tune {
     /// Seconds after a reach at which he may act again once it landed, run on, and dodge out of a miss.
     pub tap_free: [f32; 3],
     pub hand_reach: f32,
+    /// Within how many metres a hand that is out finds even a man who hops away or was not meant.
+    pub brush_reach: f32,
+    /// How hard he slows as he comes to arm's length with his hand already on its way, in metres a second for each metre left.
+    pub arm_brake: f32,
     pub foot_reach: f32,
     /// Past this gap he stretches a toe instead of a hand.
     pub toe_from: f32,
@@ -582,7 +586,9 @@ pub const GAME: Tune = Tune {
     tap_recover_hit: 0.14,
     tap_recover_miss: 0.3,
     tap_free: [0.08, 0.05, 0.05],
-    hand_reach: 0.98,
+    hand_reach: 1.08,
+    brush_reach: 0.86,
+    arm_brake: 12.0,
     foot_reach: 1.32,
     toe_from: 2.0,
     mark_keep: 0.4,

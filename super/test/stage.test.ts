@@ -409,7 +409,7 @@ test('a pull in a hold nudges the lens, and a catch goes at once to the face of 
   const sim = await kit.loadSim(readFileSync(join(root, 'assets/sim.wasm')));
   const rest = { moveX: 0, moveZ: 0, attack: false, evade: false, awaken: false }, waits: number[] = [];
   let pulls = 0, felt = 0, widest = 0, backs = 0;
-  for (let seed = 300; seed < 325; seed++) {
+  for (let seed = 300; seed < 400; seed++) {
     const raid = new kit.Raid(sim, { seed, difficulty: 'first', raiderSkill: 'basher', humanSide: -1, mode: 'match', raids: 6 }), d = new kit.Director(), v = raid.view;
     let phase = '', grip = 0, since = -1, due = 0;
     while (v.phase !== 'over') {
