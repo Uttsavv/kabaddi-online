@@ -39,6 +39,8 @@ const BUSY: ReadonlySet<string> = new Set(['windup', 'tackle', 'hold', 'whiff'])
 const HELD_DOWN: ReadonlySet<string> = new Set(['struggle', 'pinned', 'down']);
 /** The part of the depth range that a man drawn over everyone gets. */
 const IN_FRONT = 0.02;
+/** From how many holders on a raider's whole shape shows through them. */
+const HEAPED = 3;
 /** Seconds a man stays gone or solid before he may change again. */
 const DWELLS = 0.6;
 /** How far a man who covers the player's man thins out: a whole step of the samples, or he would be drawn in dots. */
@@ -374,6 +376,7 @@ export class Stage {
 
   /** How clearly the raider shows through men in front of him. */
   private shown = 0;
+  private solid = 0;
   private wordless = 0;
   /** The player the camera belongs to while his side defends, or -1 to follow the raider. */
   follow = -1;
@@ -419,8 +422,9 @@ export class Stage {
     if (this.director.cut) p.ghosts.clear();
     p.ghosts.update(this.camera.position, raid.players);
     const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && q.act === 'tackle' && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
-    this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
-    p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
+    const buried = raid.phase === 'raid' && !p.effects.ink && raider?.act === 'struggle' && raid.players.filter((q) => q.act === 'hold').length >= HEAPED;
+    this.shown = damp(this.shown, buried || seen ? 1 : 0, dived && !buried ? 60 : 14, dt);
+    p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown, this.solid = damp(this.solid, raider?.act === 'struggle' ? 1 : 0, 14, dt));
     p.floor.update(raid, poses, dt, this.follow, this.target, this.unseen);
     p.floor.flush();
     this.tell(raid, events, dt);

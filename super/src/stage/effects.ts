@@ -358,9 +358,9 @@ export class Effects {
   }
 
   /** The floor gives way: the cracks glow, then stay as dark marks. */
-  private breaks(x: number, z: number, c: THREE.Color, size: number, glows = 0.9): void {
+  private breaks(x: number, z: number, c: THREE.Color, size: number, glows = 0.9, bright = 2.6): void {
     const turn = this.r(0, 6);
-    this.p.emit(K.crack, c, x, 0.018, z, size, glows, 0, 0, 0, turn, 0, 2.6);
+    this.p.emit(K.crack, c, x, 0.018, z, size, glows, 0, 0, 0, turn, 0, bright);
     this.p.emit(K.scar, INK, x, 0.017, z, size, 3.5, 0, 0, 0, turn);
   }
 
@@ -419,7 +419,7 @@ export class Effects {
     this.wave(x, z, c.main, 1 + 0.25 * joins);
     if (joins) {
       const lies = him ? poses[raid.players.indexOf(him)]?.world : undefined;
-      this.crack(lies?.[JOINT.chest] ?? x, lies?.[JOINT.chest + 2] ?? z, 0.8 + 0.3 * joins, 0.35 + 0.08 * joins, c.main, 1 + 0.5 * joins);
+      this.crack(lies?.[JOINT.chest] ?? x, lies?.[JOINT.chest + 2] ?? z, 0.8 + 0.3 * joins, 0.35 + 0.08 * joins, c.main, 0.6 + 0.08 * joins);
       this.blast(x, z, c.main, 0.3 + 0.08 * joins, 3 + joins, 0.3);
     }
   }
@@ -692,11 +692,11 @@ export class Effects {
           const w = poses[P.indexOf(q)]?.world;
           this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main, LAID.blow);
           this.inkSpan = 7 * FRAME;
-          this.breaks(q.x, q.z, ramp(e.side).main, 2);
+          this.breaks(q.x, q.z, ramp(e.side).main, 2, 0.9, 1.3);
           this.dust(q.x, q.z, 22, 5.5, 0.5);
           this.haze = 0;
           for (const [size, turn] of [[2.6, 0], [1.6, 2]] as const) {
-            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.34, 0, 0, 0, turn, 0, 2.6);
+            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.34, 0, 0, 0, turn, 0, 1.5);
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
