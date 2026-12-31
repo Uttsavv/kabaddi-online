@@ -36,8 +36,8 @@ const SMOTHERS = 0.2;
 const LINGERS = { strokes: 0.36, ring: 0.5, grows: 3, embers: 22, cut: 0.95 } as const;
 /** A clean run home: the star behind him and what each point adds, the second ring's speed and wait, and the cracks underfoot. */
 const FINISHES = { star: 0.72, more: 0.08, grows: 5, after: 0.12, cracks: 1.8 } as const;
-/** Seconds between the heaves of an even struggle, seconds over which they grow to their full strength, and the cracks and sparks of one. */
-const CLASHES = { every: 0.42, grows: 2, cracks: 2.4, sparks: 16 } as const;
+/** Seconds between the heaves of an even struggle at first and at last, the seconds over which they grow and then swell, how far they swell, and the strength that splits the mat, with its cracks and sparks. */
+const CLASHES = { every: [0.42, 0.24], grows: 1.5, swells: [1.7, 2.8], more: 0.55, splits: 0.7, cracks: 2.4, sparks: 16 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
@@ -70,10 +70,12 @@ const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 
 const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
+/** How thick a puff of dust is at most. */
+const HAZES = 0.8;
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.9, opacity: 1 }),
+  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.9, opacity: HAZES }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -306,7 +308,7 @@ export class Effects {
     for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.3, 0.55);
       const o = this.p.emit(K.puff, DUST, x + c * from, wide * 0.8, z + s * from, wide, this.r(0.24, 0.4), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(-0.1, 0.1));
-      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity);
+      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES;
     }
   }
 
@@ -318,7 +320,7 @@ export class Effects {
     this.smoke += n;
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
-      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(2.4, 0.9 + 0.35 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
+      const o = this.p.emit(K.puff, DUST, x + c * 0.1, r * 0.4, z + s * 0.1, r * 0.6, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }
@@ -914,12 +916,13 @@ export class Effects {
   /** While neither side is winning, each heaves in turn: a jolt of its colour through the mat and sparks at the grip, stronger the longer it lasts. */
   private clashes(p: PlayerView, w: Float32Array, real: number): void {
     if (real < this.clashAt && real > this.clashAt - 1) return;
-    this.clashAt = real + CLASHES.every;
+    const late = smooth(CLASHES.swells[0], CLASHES.swells[1], p.actTime);
+    this.clashAt = real + THREE.MathUtils.lerp(CLASHES.every[0], CLASHES.every[1], late);
     this.turns++;
-    const c = ramp((this.turns % 2 ? p.side : 1 - p.side) as Side), x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!, y = Math.max(0.35, w[JOINT.chest + 1]!), k = 0.35 + 0.65 * smooth(0, CLASHES.grows, p.actTime);
+    const c = ramp((this.turns % 2 ? p.side : 1 - p.side) as Side), x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!, y = Math.max(0.35, w[JOINT.chest + 1]!), k = 0.35 + 0.65 * smooth(0, CLASHES.grows, p.actTime) + CLASHES.more * late;
     this.wave(x, z, c.main, 1.5 * k);
     this.ring(x, z, c.main, 0.5, 4 * k, 0.32, 1.6 * k);
-    this.crack(x, z, CLASHES.cracks * k, 0.3, c.main, 1.5 * k);
+    if (k > CLASHES.splits) this.crack(x, z, CLASHES.cracks * k, 0.3, c.main, 1.5 * k);
     this.light(c.hot, 0.45 * k, x, y, z);
     this.shock(x, y, z, 0.24, 0.45 * k, 0.4 * k);
     for (let i = 0; i < CLASHES.sparks * k; i++) {

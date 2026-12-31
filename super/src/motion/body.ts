@@ -165,6 +165,16 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     }
   }
 
+  /** Turns everything above the legs about the line between the hip joints. */
+  tip(q: Float64Array) {
+    const { g, p } = this, a = J.thighL * 3, b = J.thighR * 3, mx = (p[a] + p[b]) / 2, my = (p[a + 1] + p[b + 1]) / 2, mz = (p[a + 2] + p[b + 2]) / 2;
+    for (let i = 0; i < J.thighL; i++) {
+      qmul(g, i * 4, q, 0, g, i * 4);
+      qrot(v0, 0, q, 0, p[i * 3] - mx, p[i * 3 + 1] - my, p[i * 3 + 2] - mz);
+      p[i * 3] = mx + v0[0]; p[i * 3 + 1] = my + v0[1]; p[i * 3 + 2] = mz + v0[2];
+    }
+  }
+
   /** Radians the chest is bent forward over the hips. */
   bow(): number {
     qdiv(q1, 0, this.g, 0, this.g, J.chest * 4);
@@ -174,19 +184,15 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
 
   /** A man on his feet hinges at the hips and holds his back flat: most of what would round his spine tips the pelvis instead. */
   hinge(share: number) {
-    const { g, p } = this;
+    const { g } = this;
     const over = (this.bow() - FLAT) * (1 - ROUNDS) * share * smooth(1 - 2 * (g[0] * g[0] + g[2] * g[2]), 0.3, 0.7);
     if (over < 1e-3) return;
     qrot(v0, 0, g, 0, 1, 0, 0);
-    const x = v0[0], y = v0[1], z = v0[2], a = J.thighL * 3, b = J.thighR * 3, m = [0, 1, 2].map((k) => (p[a + k] + p[b + k]) / 2);
+    const x = v0[0], y = v0[1], z = v0[2];
     qaxis(q0, 0, x, y, z, -over);
     this.swing(J.spine1, J.thighL, q0);
     qaxis(q0, 0, x, y, z, over * TIPS);
-    for (let i = 0; i < J.thighL; i++) {
-      qmul(g, i * 4, q0, 0, g, i * 4);
-      qrot(v0, 0, q0, 0, p[i * 3] - m[0], p[i * 3 + 1] - m[1], p[i * 3 + 2] - m[2]);
-      for (let k = 0; k < 3; k++) p[i * 3 + k] = m[k] + v0[k];
-    }
+    this.tip(q0);
     qaxis(q0, 0, x, y, z, over * (1 - TIPS));
     this.swing(J.head, J.clavL, q0);
   }
