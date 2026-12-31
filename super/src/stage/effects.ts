@@ -131,7 +131,7 @@ const SWIPE = [[0, 0.5, 0.3, 'main'], [0.3, 0.34, 0.24, 'hot'], [-0.28, 0.3, 0.2
 /** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
 const LIES_LOW = 0.5;
 /** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
-const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 4, 'ink'], [0.2, 0.6, 0.3, 'main'], [-0.16, 0.42, 0.22, 'hot'], [-0.34, 0.26, 0.18, 'main']] } as const;
+const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 4, 'ink'], [0.3, 0.17, 0.26, 'main'], [-0.02, 0.24, 0.2, 'hot'], [-0.36, 0.11, 0.16, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
@@ -158,7 +158,7 @@ const CROWNS = [1.5, 0.38, 0.19] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 1.1, 0.4, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
-const CHEERS = [1.5, 0.54, 2.5] as const;
+const CHEERS = [1.5, 0.54, 4.5] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
