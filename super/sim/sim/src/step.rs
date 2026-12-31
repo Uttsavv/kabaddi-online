@@ -392,6 +392,7 @@ impl Sim {
     }
 
     fn shove_apart(&mut self) {
+        let runs = self.hand_free();
         let w = &mut self.w;
         let ri = w.raider as usize;
         let foes = w.defenders();
@@ -427,6 +428,11 @@ impl Sim {
                 continue;
             }
             let closing = w.p[ri].vel.dot((w.p[i].pos - w.p[ri].pos).norm_or(V2::ZERO));
+            let meets = runs && !w.p[i].touched && matches!(w.p[i].act, Act::Move | Act::Stagger | Act::Whiff | Act::Dodge) && !w.braced(i);
+            if meets && closing > T.brush_speed.max(0.8 * w.p[ri].vel.len()) && (w.p[i].pos - w.p[ri].pos).len() < T.hand_reach {
+                brushed = Some(i);
+                continue;
+            }
             let reaching = w.p[ri].act == Act::Strike;
             let leaning = reaching || matches!(w.p[ri].act, Act::Feint | Act::Dodge | Act::Leap) || matches!(w.p[i].act, Act::Windup | Act::Tackle | Act::Whiff);
             if push_apart(&mut w.p, ri, i, 0.35, T.body * 2.0 + if leaning { T.lean_in } else { 0.0 }) && closing > 1.5 {
@@ -447,8 +453,7 @@ impl Sim {
         } else if let Some(i) = brushed
             && self.phase == Phase::Raid
         {
-            let limb = self.limb_for(i);
-            self.tag(i, 0.15, limb);
+            self.brush(i);
         }
     }
 

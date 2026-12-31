@@ -593,8 +593,19 @@ impl Sim {
                 let to = (t - r.pos).yaw();
                 self.rm().yaw = turn(r.yaw, to, 18.0 * dt);
             }
-            // A thumb on the button never plants his feet: he runs on into the touch or the charge.
-            self.raider_run(input, T.press_speed, dt);
+            // A thumb on the button never plants his feet: he runs on into the touch or the charge, but no closer than his arm is long.
+            let mut input = *input;
+            if let Ok(t) = usize::try_from(r.target) {
+                let gap = self.p[t].pos - r.pos;
+                let (way, room) = (gap.norm_or(V2::ZERO), gap.len() - T.hand_reach);
+                let least = (room * T.arm_brake).max(0.0);
+                let r = self.rm();
+                r.vel += way * (least - r.vel.dot(way)).min(0.0);
+                if room < 0.1 {
+                    input.stick += way * -input.stick.dot(way).max(0.0);
+                }
+            }
+            self.raider_run(&input, T.press_speed, dt);
             let r = self.rm();
             if r.act_t >= r.act_hit {
                 if !input.attack {
@@ -738,8 +749,8 @@ impl Sim {
             }
             let gap = d.pos - at.pos;
             let dist = gap.len();
-            let near = dist < reach + 0.08 && gap.norm_or(at.dir).dot(at.dir) > 0.4 && (at.target < 0 || at.target as usize == i || dist < 0.8);
-            let slipped = d.act == Act::Dodge && d.safe_t > 0.0;
+            let near = dist < reach + 0.08 && gap.norm_or(at.dir).dot(at.dir) > 0.4 && (at.target < 0 || at.target as usize == i || dist < T.brush_reach);
+            let slipped = d.act == Act::Dodge && d.safe_t > 0.0 && dist > T.brush_reach;
             // A committed tackle beats a touch.
             let set = d.act == Act::Windup && d.act_span > 0.0 && d.act_t > d.act_span * T.set_late;
             let beaten = d.act == Act::Tackle || set;
@@ -799,6 +810,31 @@ impl Sim {
         let e = Event { kind: EventKind::Tag, actor: r.id as i8, target: i as i8, limb, power, count: self.chain, pos: r.pos.lerp(self.p[i].pos, 0.8), y, dir, ..Event::default() };
         self.emit(e);
         self.rouse(i);
+    }
+
+    /// He is on his feet and his hands are on nobody.
+    pub(crate) fn hand_free(&self) -> bool {
+        let r = self.r();
+        self.phase == Phase::Raid && (matches!(r.act, Act::Move | Act::Feint) || r.act == Act::Strike && r.launched && !r.live && r.hits == 0)
+    }
+
+    /// He runs at a man without a press, and his nearer hand goes out to him.
+    pub(crate) fn brush(&mut self, i: usize) {
+        let limb = self.limb_for(i);
+        if self.hand_free() && !self.p[i].touched {
+            let dir = (self.p[i].pos - self.r().pos).norm_or(self.r().facing());
+            let r = self.rm();
+            r.limb = limb;
+            r.dir = dir;
+            r.target = i as i8;
+            r.hits = 1 << (i % TEAM);
+            r.power = T.tap_power;
+            r.live = false;
+            r.launched = true;
+            r.start(Act::Strike, T.tap_recover_hit, 0.0);
+            self.strike_note();
+        }
+        self.tag(i, 0.15, limb);
     }
 
     pub(crate) fn note(&mut self, kind: EventKind) {

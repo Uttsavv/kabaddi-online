@@ -2067,3 +2067,18 @@ fn a_raider_who_breaks_free_knocks_back_the_men_round_him() {
     }
     assert!(knocked > 20, "{knocked}");
 }
+
+#[test]
+fn a_touch_is_a_reach_and_not_a_bump() {
+    let (mut touches, mut close) = (0, 0);
+    for seed in 0..60 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
+        while s.phase != Phase::Over {
+            for e in run(&mut s, &ROBOTS, 1).iter().filter(|e| e.kind == EventKind::Tag) {
+                touches += 1;
+                close += ((s.p[e.target as usize].pos - s.r().pos).len() < 0.85) as u32;
+            }
+        }
+    }
+    assert!(touches > 500 && close * 5 < touches, "{close} of {touches}");
+}
