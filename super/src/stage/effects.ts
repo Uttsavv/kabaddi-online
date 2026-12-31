@@ -115,6 +115,8 @@ const CLOUDY = 9, SETTLES = 1.6;
 const RAINS = 1.6;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = 1.25;
+/** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
+const SWATHE = { wake: 1.15, strokes: [[0, 0.95, 4, 'ink'], [0.26, 0.6, 0.42, 'main'], [-0.2, 0.46, 0.34, 'hot'], [-0.42, 0.3, 0.26, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
@@ -611,9 +613,11 @@ export class Effects {
           this.eluded = this.shared.time.value + ELUDES;
           this.wave(q.x, q.z, ramp(q.side).main, 0.8);
           this.flash = Math.max(this.flash, 0.2);
+          this.slash(ramp(q.side).main, q.x, 1, q.z, -ax, -az, SWATHE.wake);
           if (Math.hypot(q.x - e.x, q.z - e.z) < GRAZES && this.inkT > RESTS) { this.punch(ramp(actor?.side ?? 0).main, q.x, 0.9, q.z, ramp(q.side).main); this.inkSpan = 2 * FRAME; }
         }
         if (world) this.snap(c, world, ax, az);
+        this.swathe(e.x, e.z, ax, az, c);
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
         break;
       case 'grab':
@@ -923,6 +927,17 @@ export class Effects {
   /** The bright streak a shoe burns into the floor as it bites, running out the way the foot was going. */
   private scorch(x: number, z: number, dx: number, dz: number, c: Ramp, size: number): void {
     for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, x + dx * this.r(0.05, 0.3) - dz * i * size * 0.7, 0.014, z + dz * this.r(0.05, 0.3) + dx * i * size * 0.7, size * (i ? 0.16 : 0.26), this.r(0.1, 0.18), dx * 3.4, 0, dz * 3.4, Math.atan2(dz, dx), 0, 2.4);
+  }
+
+  /** The broad torn mark of a dive that caught nothing: ink with his colour laid beside it, along the way he flew. */
+  private swathe(x: number, z: number, dx: number, dz: number, c: Ramp): void {
+    const l = Math.hypot(dx, dz);
+    if (l < 0.1) return;
+    const ux = dx / l, uz = dz / l, a = Math.atan2(uz, ux);
+    for (const [s, size, life, how] of SWATHE.strokes) {
+      const o = how === 'ink' ? INK : how === 'hot' ? c.hot : c.main;
+      this.p.emit(how === 'ink' ? K.skid : K.gash, o, x + ux * 0.7 - uz * s, how === 'ink' ? 0.012 : 0.018, z + uz * 0.7 + ux * s, size, life, how === 'ink' ? 0 : ux * 2.6, 0, how === 'ink' ? 0 : uz * 2.6, a, 0, how === 'ink' ? 1 : 2.6);
+    }
   }
 
   /** A body meets the mat: dust runs out low, further the way he slides. */
