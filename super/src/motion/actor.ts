@@ -2344,7 +2344,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
-    if (!grounded || lying || act === 'hold') this.surface(this.turnsOver ? ROLLED_ON : SETTLED);
+    if (!grounded || lying || act === 'hold') { if (!this.turnsOver) this.elbowsUp(); this.surface(this.turnsOver ? ROLLED_ON : SETTLED); }
     if (act === 'tackle' || this.dashed >= 0 || this.lungesOn >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
@@ -2592,7 +2592,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), (0.16 + 0.13 * heave) * upright * w);
     b.swing(J.spine1, J.thighL, q0);
   }
-  /** On the mat he throws his hips about under the men who hold him, and they ride it. */
+  /** On the mat he throws his hips about under the men who hold him, and they ride it. The nearer he is to beaten the less he can lift them. */
   private buck(raid: RaidView, p: PlayerView, dt: number) {
     const b = this.body, down = p.raider ? p.act : p.act === 'hold' ? raid.players[this.holds]?.act : undefined;
     this.bucking += ((down === 'struggle' ? smooth(this.low, 0.6, 1) : down === 'pinned' && p.raider ? BEATEN : 0) - this.bucking) * damp(0.08, dt);
@@ -2606,7 +2606,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), give); b.swing(J.spine1, J.thighL, q0);
     }
     if (this.bucking < 0.02) return;
-    const eases = 1 - 0.15 * this.weighed, w = this.bucking * (p.raider ? eases : 0.85), late = p.raider ? 0 : 0.35, roll = Math.sin(this.fight * 7 - late), heave = Math.sin(this.fight * 11 - late);
+    const tires = lerp(SPENDS[0], 1, smooth(raid.struggle, 0, SPENDS[1]));
+    const eases = (1 - 0.15 * this.weighed) * tires, w = this.bucking * (p.raider ? eases : 0.85 * tires), late = p.raider ? 0 : 0.35, roll = Math.sin(this.fight * 7 - late), heave = Math.sin(this.fight * 11 - late);
     b.shift(0, JOINTS, Math.cos(this.theta) * 0.07 * roll * w, Math.max(0, heave) * (p.raider ? 0.18 : 0.11) * w * b.scale, -Math.sin(this.theta) * 0.07 * roll * w);
     qaxis(q0, 0, 0, 1, 0, (p.raider ? 0.52 : 0.4) * roll * w);
     b.swing(J.spine1, J.thighL, q0);
@@ -4254,6 +4255,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   private falls = 0;
 
+  /** An elbow that sinks into the mat comes up by itself, so that it does not lift the whole man. */
+  private elbowsUp() {
+    const b = this.body;
+    for (const [j, r] of SETTLED) {
+      const e = j * 3, s = e - 3, x = b.p[e] - b.p[s], y = b.p[e + 1] - b.p[s + 1], z = b.p[e + 2] - b.p[s + 2], l = hypot(x, y, z), up = clamp((r * b.scale - b.p[s + 1]) / l, -1, 0.3);
+      if (y / l >= up) continue;
+      const flat = hypot(x, z) || 1e-6, k = Math.sqrt(1 - up * up) / flat;
+      qbetween(q0, 0, x / l, y / l, z / l, x * k, up, z * k); b.swing(j - 1, j + 2, q0);
+      b.human(j - 1, j + 1); b.untwist(j - 1);
+    }
+  }
   private palms() {
     const b = this.body;
     for (let e = 0; e < 2; e++) {
@@ -4323,6 +4335,8 @@ const CLEARS_BY = 0.14, HOLDS_BACK = 0.12;
 const TIPS_IN = 0.4;
 /** Turns a second of each hand of a raider who drags himself along, the share of one it is off the mat, where it lands and how far it stretches before it slips, in arm lengths. */
 const GRABS = { each: 1.0, swings: 0.32, ahead: 0.42, aside: 0.3, stretches: 0.94 } as const;
+/** What is left of his thrashing when he is beaten, and how much of the struggle he must still hold to thrash with all of it. */
+const SPENDS = [0.6, 0.35] as const;
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
