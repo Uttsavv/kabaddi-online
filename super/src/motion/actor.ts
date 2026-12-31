@@ -142,8 +142,10 @@ const BACKS = [J.hips, J.spine2, J.chest] as const;
 const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
 const GETS_UP = [1.1, 0.35] as const;
-/** The share of men who come off a finished pile by rolling onto their backs, the seconds the roll takes, and how far it lifts the hips. */
-const ROLLS = { share: 0.4, takes: 0.42, lifts: 0.07 } as const;
+/** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
+const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
+/** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it and when he is thrown, the speed that throws him, and how far it lifts the hips. */
+const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.07 } as const;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
@@ -926,7 +928,13 @@ export class Actor {
         this.vaulted.add(o.id); this.nerve.slam(x / l, z / l, CLIPS[1]);
         this.knockVel[0] += (x / l) * CLIPS[2]; this.knockVel[1] += (z / l) * CLIPS[2];
       }
-      else if (foe && o.act === 'burst' && fresh) this.nerve.hit(dx / d, dz / d, 2.6 * smooth(d, 2.4, 0.8), false);
+      else if (foe && o.act === 'burst' && fresh) {
+        const near = smooth(d, BLOWN_BACK.reach, 0.8);
+        if (near > 0 && !LYING.has(p.act)) {
+          this.nerve.slam(dx / d, dz / d, BLOWN_BACK.slam * near);
+          this.knockVel[0] += (dx / d) * BLOWN_BACK.push * near; this.knockVel[1] += (dz / d) * BLOWN_BACK.push * near;
+        } else this.nerve.hit(dx / d, dz / d, 2.6 * near, false);
+      }
       else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh && !this.felled.has(o.id)) { this.felled.add(o.id); this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle] * (1 - 0.8 * this.low)); }
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
         const close = ((o.vx - p.vx) * dx + (o.vz - p.vz) * dz) / d;
@@ -1037,9 +1045,11 @@ export class Actor {
         this.lie('down', this.supine());
         break;
       case 'rise': {
-        const rolls = !p.raider && raid.phase !== 'raid' && was === 'hold' && !this.supine() && (this.index * 0.618) % 1 < ROLLS.share;
+        const shed = !p.raider && was === 'hold' && !this.supine(), flung = shed && raid.phase === 'raid' && hypot(p.vx, p.vz) > ROLLS.flung && (this.index * 0.382) % 1 < 0.7;
+        const rolls = flung || (shed && raid.phase !== 'raid' && (this.index * 0.618) % 1 < ROLLS.share);
+        this.rolls = flung ? ROLLS.thrown : ROLLS.takes;
+        this.rolling = !rolls ? 0 : flung ? this.rollsWith(p.vx, p.vz) : this.clearSide(others);
         this.lie('rise', rolls || this.supine());
-        this.rolling = rolls ? this.clearSide(others) : 0;
         break;
       }
       case 'pinned':
@@ -1100,12 +1110,18 @@ export class Actor {
 
   /** Which way he rolls onto his back, 0 when he does not. */
   private rolling = 0;
+  private rolls: number = ROLLS.takes;
+  /** The way he rolls when he is thrown along (vx, vz). */
+  private rollsWith(vx: number, vz: number): number {
+    const g = this.body.p, h = J.head * 3;
+    return vx * (g[h + 2] - g[2]) - vz * (g[h] - g[0]) > 0 ? 1 : -1;
+  }
   /** The side of a lying man with more room to roll to: 1 turns him about the line from hips to head, -1 the other way. */
   private clearSide(others: readonly Actor[]): number {
     const g = this.body.p, h = J.head * 3, ax = g[h] - g[0], az = g[h + 2] - g[2], l = hypot(ax, az) || 1;
     let left = 0;
     for (const o of others) if (o !== this) { const dx = o.x - g[0], dz = o.z - g[2], d = hypot(dx, dz); if (d < 1.5) left += (dx * az - dz * ax) / l / (0.2 + d); }
-    return left > 0 ? 1 : -1;
+    return left > 0 ? -1 : 1;
   }
 
   private supine() {
@@ -1454,7 +1470,7 @@ export class Actor {
         }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); if (!p.raider && raid.phase === 'raid' && t < SPINS_OFF[1]) { const u = t / SPINS_OFF[1], k = (this.index * 0.618) % 1 - 0.5; this.facing += SPINS_OFF[0] * (k + 0.5 * Math.sign(k)) * 6 * u * (1 - u) * dt / SPINS_OFF[1]; }
-        if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else { if (this.rolling === 0 || t > ROLLS.takes * 0.8) this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); } this.turnHome(t, p.actSpan, dt); return;
+        if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else { if (this.rolling === 0 || t > this.rolls * 0.8) this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); } this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
         if (t < p.actHit) this.until(t, dt, c.hit + 6, p.actHit, 2.4); else this.until(t, dt, Math.min(c.n - 1, c.hit + 42), p.actSpan, 2);
@@ -1566,8 +1582,8 @@ export class Actor {
     h[1] = this.body.hipHeight(this.act === 'blown' ? Math.min(h[1], lerp(1, 0.74, smooth(this.actTime, 0.02, 0.16))) : this.act === 'burst' ? Math.min(h[1], 1) : h[1]);
     qaxis(q0, 0, 0, 1, 0, this.facing);
     qmul(this.want, 0, q0, 0, this.want, 0);
-    if (this.rolling !== 0 && this.act === 'rise' && this.actTime < ROLLS.takes) {
-      const along = this.facing + (this.mirror ? -this.clip.axis : this.clip.axis), left = 1 - smooth(this.actTime, 0, ROLLS.takes);
+    if (this.rolling !== 0 && this.act === 'rise' && this.actTime < this.rolls) {
+      const along = this.facing + (this.mirror ? -this.clip.axis : this.clip.axis), left = 1 - smooth(this.actTime, 0, this.rolls);
       qaxis(q0, 0, Math.sin(along), 0, Math.cos(along), Math.PI * left * this.rolling);
       qmul(this.want, 0, q0, 0, this.want, 0);
       this.wantHips[1] += ROLLS.lifts * Math.sin(Math.PI * left);
