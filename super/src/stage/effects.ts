@@ -88,6 +88,9 @@ interface Track {
   cutsTill: number;
   /** When he last tore himself out of a hold. */
   freeAt: number;
+  /** When the raider he held was given out, and how high his fire stands for it. */
+  wonAt: number;
+  wins: number;
   /** He is down on the mat, or not yet. */
   fell: boolean;
   /** The hold is going against him. */
@@ -152,6 +155,8 @@ const CRESTS = 0.2;
 const BLAZES = [0.46, 0.95] as const;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
+/** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
+const TRIUMPHS = [1.9, 1.1, 0.4, 0.3] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
@@ -215,7 +220,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, freeAt: -9, beaten: false }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, freeAt: -9, wonAt: -9, wins: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -709,6 +714,12 @@ export class Effects {
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
+          P.forEach((m, i) => {
+            const k = this.tracks[i & 15]!;
+            if (m.side === q.side || k.act !== 'hold') return;
+            k.wonAt = this.shared.time.value + this.inkSpan;
+            k.wins = TRIUMPHS[m.id === this.crest ? 1 : 2] + (e.superTackle ? TRIUMPHS[3] : 0);
+          });
           for (let i = 0; i < 46; i++) {
             const a = this.r(0, 6.283), d = this.r(0.6, 2.4);
             this.p.emit(K.ember, i % 3 ? ramp(e.side).main : ramp(e.side).hot, q.x + Math.cos(a) * d, this.r(0.02, 0.5), q.z + Math.sin(a) * d, this.r(0.014, 0.03), this.r(0.8, 1.7), Math.cos(a) * 0.4, this.r(0.5, 1.7), Math.sin(a) * 0.4, this.r(0, 6), this.r(-4, 4));
@@ -812,9 +823,11 @@ export class Effects {
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.32 + 0.13 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury : 0;
+    const hands = raid.players.filter((q) => q.act === 'hold').length;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.26 + 0.2 * Math.min(5, hands)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies / Math.max(1, hands - 1)) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury : 0;
     const since = real - this.crownedAt, crowned = p.raider && since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : 0;
-    const aura = Math.max(crowned, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
+    const aura = Math.max(crowned, triumphs, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
