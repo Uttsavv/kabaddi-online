@@ -9,13 +9,33 @@ const GRAIN = Math.cos((11 * Math.PI) / 360);
 const BLEND = 0.06;
 const SKIP: ReadonlySet<number> = new Set([J.hips, J.foreArmL, J.foreArmR, J.calfL, J.calfR, J.toeL, J.toeR]);
 
+/** How far under the closest a captured rotation still counts, in powers of e. */
+const FADES = 5;
+/** Numbers kept for a run of rotations, and the cosine of half the angle within which they are one run. */
+const RUN = 8, TOGETHER = Math.cos(0.17);
+function huddle(all: readonly number[]): { set: Float64Array; groups: Float64Array } {
+  const set: number[] = [], groups: number[] = [], left = new Set(Array.from({ length: all.length / 4 }, (_, i) => i));
+  for (const c of left) {
+    const at = (i: number) => Math.abs(all[c * 4] * all[i * 4] + all[c * 4 + 1] * all[i * 4 + 1] + all[c * 4 + 2] * all[i * 4 + 2] + all[c * 4 + 3] * all[i * 4 + 3]);
+    const start = set.length;
+    let least = 1;
+    for (const i of left) { const d = at(i); if (i !== c && d < TOGETHER) continue; left.delete(i); least = Math.min(least, d); set.push(...all.slice(i * 4, i * 4 + 4)); }
+    groups.push(...all.slice(c * 4, c * 4 + 4), least, Math.sqrt(1 - least * least), start, set.length);
+  }
+  return { set: Float64Array.from(set), groups: Float64Array.from(groups) };
+}
+
 /** Every way each joint was turned in the capture, which is every way it may turn in the game. */
 export class Range {
   private readonly sets: readonly Float64Array[];
+  /** For each joint, runs of its rotations that lie together: the middle one, the cosine and sine of how far the others are from it, where the run starts and ends. */
+  private readonly groups: readonly Float64Array[];
+  /** The run each rotation belongs to. */
+  private readonly runs: readonly Uint32Array[];
+  /** The runs of the last search that could hold a rotation that counts. */
+  private readonly open = new Uint32Array(1024);
   /** How close the last rotation measured came to each captured one, as a cosine of half the angle. */
   private readonly near: Float64Array;
-  /** The captured rotation each joint was last close to, which it is usually still close to. */
-  private readonly last = new Uint32Array(JOINTS);
 
   constructor(db: MotionDb, every = 5) {
     const found = Array.from({ length: JOINTS }, () => [] as number[]), R = db.rot;
@@ -30,44 +50,61 @@ export class Range {
       }
     }
     for (let j = 0; j < JOINTS; j++) if (MIRROR[j] < j) found[j] = found[MIRROR[j]].map((v, i) => (i % 4 === 1 || i % 4 === 2 ? -v : v));
-    this.sets = found.map((s) => Float64Array.from(s));
+    const sorted = found.map(huddle);
+    this.sets = sorted.map((s) => s.set);
+    this.groups = sorted.map((s) => s.groups);
+    this.runs = sorted.map(({ set, groups }) => { const of = new Uint32Array(set.length / 4); for (let g = 0; g < groups.length; g += RUN) of.fill(g, groups[g + 6] / 4, groups[g + 7] / 4); return of; });
     this.near = new Float64Array(Math.max(...this.sets.map((s) => s.length / 4)));
   }
 
   size(j: number): number { return this.sets[j].length / 4; }
 
-  /** Radians from the rotation at q[i] to the nearest captured one, or 0 once one is found within `slack`. */
-  distance(j: number, q: Nums, i: number, slack = 0): number {
-    const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = this.last[j], close = slack > 0 ? Math.cos(slack / 2) : Infinity;
+  /** Radians from the rotation at q[i] to the nearest captured one, or 0 once one is found within `slack`. `last` keeps, for one body, the one each joint was last close to, which it is usually still close to. */
+  distance(j: number, q: Nums, i: number, slack = 0, last = new Uint32Array(JOINTS)): number {
+    const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = last[j], close = slack > 0 ? Math.cos(slack / 2) : Infinity;
     if (Math.abs(s[n] * x + s[n + 1] * y + s[n + 2] * z + s[n + 3] * w) > close) return 0;
     let best = 0;
     for (let k = 0; k < s.length; k += 4) {
       const d = Math.abs(s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w);
-      if (d > close) { this.last[j] = k; return 0; }
+      if (d > close) { last[j] = k; return 0; }
       if (d > best) best = d;
     }
     return s.length ? 2 * Math.acos(Math.min(1, best)) : 0;
   }
 
   /** Brings the rotation at q[i] toward the captured ones about it, blended so that a joint sliding past two of them never jumps from one to the other. */
-  hold(j: number, q: Nums, i: number, slack: number, blend = BLEND): boolean {
-    const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = this.last[j];
-    const close = Math.cos(slack / 2);
+  hold(j: number, q: Nums, i: number, slack: number, last: Uint32Array, blend = BLEND): boolean {
+    const s = this.sets[j];
+    if (!s.length) return false;
+    const x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = last[j], close = Math.cos(slack / 2);
     if (Math.abs(s[n] * x + s[n + 1] * y + s[n + 2] * z + s[n + 3] * w) > close) return false;
-    let best = 0;
-    for (let k = 0; k < s.length; k += 4) {
-      const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, d = c < 0 ? -c : c;
-      if (d > close) { this.last[j] = k; return false; }
-      this.near[k >> 2] = c;
-      if (d > best) best = d;
+    const G = this.groups[j], open = this.open, spread = FADES * blend / 2, home = this.runs[j][n >> 2];
+    let best = 0, count = 0;
+    for (let k = G[home + 6]; k < G[home + 7]; k += 4) {
+      const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = c < 0 ? -c : c;
+      if (e > close) { last[j] = k; return false; }
+      if (e > best) { best = e; last[j] = k; }
+    }
+    for (let g = 0; g < G.length; g += RUN) {
+      let d = G[g] * x + G[g + 1] * y + G[g + 2] * z + G[g + 3] * w;
+      if (d < 0) d = -d;
+      const most = d >= G[g + 4] ? 1 : d * G[g + 4] + Math.sqrt(1 - d * d) * G[g + 5];
+      if (most < best - spread * Math.sqrt(1 - best * best) - 1e-9) continue;
+      open[count++] = g;
+      for (let k = G[g + 6]; k < G[g + 7]; k += 4) {
+        const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = c < 0 ? -c : c;
+        if (e > close) { last[j] = k; return false; }
+        this.near[k >> 2] = c;
+        if (e > best) { best = e; last[j] = k; }
+      }
     }
     if (best === 0) return false;
-    const far = 2 * Math.acos(best), sharp = 2 / (Math.sin(far / 2) * blend);
+    const far = 2 * Math.acos(best), sharp = 2 / (Math.sin(far / 2) * blend), least = best - FADES / sharp;
     let ax = 0, ay = 0, az = 0, aw = 0;
-    for (let k = 0; k < s.length; k += 4) {
-      const d = this.near[k >> 2], e = ((d < 0 ? -d : d) - best) * sharp;
-      if (e < -5) continue;
-      const g = d < 0 ? -Math.exp(e) : Math.exp(e);
+    for (let o = 0; o < count; o++) for (let k = G[open[o] + 6]; k < G[open[o] + 7]; k += 4) {
+      const c = this.near[k >> 2], d = c < 0 ? -c : c;
+      if (d < least) continue;
+      const g = c < 0 ? -Math.exp((d - best) * sharp) : Math.exp((d - best) * sharp);
       ax += s[k] * g; ay += s[k + 1] * g; az += s[k + 2] * g; aw += s[k + 3] * g;
     }
     const l = hypot(ax, ay, az, aw), h = Math.acos(Math.min(1 - 1e-9, (ax * x + ay * y + az * z + aw * w) / l)), t = slack / far;
