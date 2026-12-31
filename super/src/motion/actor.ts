@@ -2366,6 +2366,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);
     this.hop(raid, p, others, dt);
     if (p.raider) this.spares(raid, p, others, dt);
+    if (act === 'leap' || act === 'rise') { b.human(J.footL, J.toeL); b.human(J.footR, J.toeR); }
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);
