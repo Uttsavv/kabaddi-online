@@ -156,7 +156,9 @@ const BLAZES = [0.46, 0.95] as const;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
-const TRIUMPHS = [1.9, 1.1, 0.4, 0.3] as const;
+const TRIUMPHS = [0.5, 1.1, 0.4, 0.3] as const;
+/** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
+const CHEERS = [1.5, 0.54, 2.5] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
@@ -293,6 +295,8 @@ export class Effects {
   /** How hard he is running home with points, 0 to 1. */
   private crownedAt = -9;
   private crown = 0;
+  private downedAt = -9;
+  private downedBy: Side = 0;
   homing = 0;
   /** How fresh his break for home is: the picture rushes as he breaks, not all the way. */
   breaking = 0;
@@ -714,6 +718,8 @@ export class Effects {
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
+          this.downedAt = this.shared.time.value;
+          this.downedBy = e.side;
           P.forEach((m, i) => {
             const k = this.tracks[i & 15]!;
             if (m.side === q.side || k.act !== 'hold') return;
@@ -827,7 +833,8 @@ export class Effects {
     const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.26 + 0.2 * Math.min(5, hands)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies / Math.max(1, hands - 1)) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury : 0;
     const since = real - this.crownedAt, crowned = p.raider && since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
-    const aura = Math.max(crowned, triumphs, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
+    const aura = Math.max(crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
