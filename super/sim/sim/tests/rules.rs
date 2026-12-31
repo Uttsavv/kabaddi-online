@@ -2021,7 +2021,7 @@ fn a_man_waiting_for_his_turn_does_not_run_at_the_raiders_shoulder() {
 #[test]
 fn a_man_off_the_ankles_or_out_of_a_pile_gets_up_before_he_runs() {
     let (mut thrown, mut dug_out) = (0, 0);
-    for seed in 0..80 {
+    for seed in 0..120 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         while s.phase != Phase::Over {
             let (was, phase, low) = (s.p, s.phase, s.low);
@@ -2045,4 +2045,25 @@ fn a_man_off_the_ankles_or_out_of_a_pile_gets_up_before_he_runs() {
         }
     }
     assert!(thrown > 8 && dug_out > 20, "{thrown} thrown, {dug_out} dug out");
+}
+
+#[test]
+fn a_raider_who_breaks_free_knocks_back_the_men_round_him() {
+    let mut knocked = 0;
+    for seed in 0..100 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            let was = s.p;
+            let events = run(&mut s, &ROBOTS, 1);
+            if s.phase != Phase::Raid || !has(&events, EventKind::BreakFree) {
+                continue;
+            }
+            for i in s.defenders().filter(|&i| was[i].solid() && was[i].act != Act::Hold && (was[i].pos - s.r().pos).len() < T.jolt[1] - 0.3) {
+                knocked += 1;
+                let out = (was[i].pos - was[s.raider as usize].pos).norm_or(V2::ZERO);
+                assert!(s.p[i].act == Act::Stagger && s.p[i].vel.dot(out) > 1.0, "seed {seed} tick {} man {i}: {:?} at {:?}", s.tick, s.p[i].act, s.p[i].vel);
+            }
+        }
+    }
+    assert!(knocked > 20, "{knocked}");
 }
