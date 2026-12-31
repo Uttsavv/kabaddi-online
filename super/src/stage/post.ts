@@ -184,7 +184,7 @@ export class Post {
       // The lines of an ink frame, and how far a point is from its bare middle.
       vec2 laid(vec2 d, float n, float seed) {
         if (uInkLaid < 0.5) return vec2(rays(d, n, seed), length(d));
-        if (uInkLaid > 1.5 && uInkLaid < 2.5) return vec2(d.y > -0.06 ? lanes(d.x, d.y, seed) : rays(d * vec2(1.0, 2.6), n, seed), min(length(d * vec2(1.5, 0.5)), length((d + vec2(0.0, 0.05)) * vec2(0.5, 2.1))));
+        if (uInkLaid > 1.5 && uInkLaid < 2.5) return vec2(d.y > -0.06 ? lanes(d.x, d.y, seed) : rays(d * vec2(1.0, 2.6), n, seed), length((d + vec2(0.0, 0.03)) * vec2(0.42, 0.95)));
         vec2 way = uInkLaid < 1.5 ? vec2(0.84, 0.54) : vec2(1.0, 0.0), t = vec2(dot(d, way), dot(d, vec2(-way.y, way.x)));
         float torn = texture2D(tNoise, vec2(floor(t.y * 44.0) * 0.137 + seed, seed * 0.7)).a;
         return vec2(lanes(t.y, t.x, seed), length(t * vec2(0.95 - 0.7 * torn, 1.35)));
@@ -307,10 +307,11 @@ export class Post {
           float streak = step(0.32, ln * smoothstep(0.10, 0.55, r) * 1.4);
           float raw = dot(s0.rgb, vec3(0.3, 0.6, 0.1));
           float tone = smoothstep(0.10, 0.16, raw), bright = smoothstep(2.4, 2.8, raw) * (1.0 - fig);
-          float hero = smoothstep(0.74, 0.92, mask);
+          float hero = smoothstep(0.74, 0.92, mask), heap = step(1.5, uInkLaid) * step(uInkLaid, 2.5);
+          tone = mix(tone, mix(tone * 0.22, 0.55 + 0.45 * tone, hero), heap);
           vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);
           float rim = 0.0;
-          if (uInk < 2.5 && fig > 0.5 && hero < 0.5) for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; rim = max(rim, step(0.83, scene(uv + vec2(cos(a), sin(a)) * ${RIM.toFixed(1)} * uTexel / uUv).a)); }
+          if (uInk < 2.5 && fig > 0.5 && hero < 0.5) for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; rim = max(rim, step(0.83, scene(uv + vec2(cos(a), sin(a)) * ${RIM.toFixed(1)} * (1.0 - 0.5 * heap) * uTexel / uUv).a)); }
           if (uInk < 1.5) {
             vec3 bg = mix(paper, ink, streak);
             vec3 man = mix(ink, mix(vec3(0.42, 0.41, 0.44), uInkMan, hero), tone);
