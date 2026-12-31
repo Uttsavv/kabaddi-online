@@ -43,6 +43,8 @@ const THINS = 1;
 const BESIDE = 1.1, LENS = 1.7;
 /** The same while his man is held, when the camera comes in close and must see him. */
 const LOOMS = 4;
+/** The same for a man who has no part in it: beside the raider in the picture, in front of him, and during a hold. */
+const STANDS = [2.2, 3.4, 5] as const;
 /** Square metres the camera moves in one picture only when it cuts. */
 const CUTS = 0.5;
 /** How much wider the space in front of a held man is kept clear: he lies across the picture, and the camera is close. */
@@ -459,7 +461,8 @@ export class Stage {
       b.lead = q.raider || !this.parts!.effects.ink && q.id === raid.players[this.follow]?.id || raid.still && i === this.hit;
       b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
-      const beside = own && raid.phase === 'raid' && (busy || Math.hypot(q.x - own.x, q.z - own.z) < BESIDE) && Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z) > (held ? LOOMS : LENS);
+      const far = Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z);
+      const beside = own && raid.phase === 'raid' && far > (busy || Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? held ? LOOMS : LENS : held ? STANDS[2] : this.covers(i, own) > 0.2 ? STANDS[1] : STANDS[0]);
       if (beside) b.thin = 0;
       const veil = q === own && raid.phase === 'raid' || beside ? 0 : this.director.veil[i]!;
       b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, cuts ? 1e3 : 45, dt), 0, 1);

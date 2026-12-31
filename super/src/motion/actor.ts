@@ -415,6 +415,8 @@ const SHOWS = 0.11;
 const CLAWS = 1.5;
 /** Metres between two hands about to close, and seconds they stay out after closing on nothing. */
 const JAWS = 0.44, SNATCHES = 0.14;
+/** Metres from the raider at which a man who is about to dive already has his hands out for him, in full and at all, and how far. */
+const PAWS = [0.9, 1.5, 1] as const;
 /** Seconds a man who missed on his feet keeps grabbing, when he starts to turn after the raider, and the radians he stays bent over. */
 const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 0.42;
 /** Metres a man in his stride comes down at most to reach the mat. */
@@ -1793,10 +1795,11 @@ export class Actor {
       }
     }
 
-    const seizing = act === 'tackle' || act === 'whiff' && p.actTime < (this.clip.style === 'flat' ? SNATCHES : CLUTCHES) ? 1 : 0;
+    const prey = act === 'windup' ? others[raid.players.findIndex((q) => q.raider)] : undefined;
+    const seizing = prey ? PAWS[2] * smooth(hypot(prey.x - this.x, prey.z - this.z), PAWS[1], PAWS[0]) : act === 'tackle' || act === 'whiff' && p.actTime < (this.clip.style === 'flat' ? SNATCHES : CLUTCHES) ? 1 : 0;
     this.seize += (seizing - this.seize) * (jumped ? 1 : damp(seizing ? 0.05 : 0.09, dt));
     this.gropes(raid, p, others, dt);
-    if (this.seize > 0.02) {
+    if (this.seize > 0.02 && !prey) {
       qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(THROWS[p.tackle] * this.seize, Math.max(0, DIPS - b.pitch(this.theta))));
       b.swing(J.spine1, J.thighL, q0);
     }
