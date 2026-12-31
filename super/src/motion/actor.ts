@@ -1112,7 +1112,7 @@ export class Actor {
       }
       case 'struggle': {
         const c = this.pick('struggle', () => 0);
-        this.play(c, this.rng.range(0, c.n * 0.4), 0.09);
+        this.play(c, this.rng.range(0, c.n * 0.4), this.role === 'waist' || this.role === 'high' ? 0.24 : 0.12);
         break;
       }
       case 'burst': this.play(this.pick('burst', () => 0), 0, lerp(0.04, 0.1, this.low)); this.time = Math.max(0, this.clip.hit - lerp(5, 14, this.low)); break;
@@ -1732,7 +1732,7 @@ export class Actor {
     this.settle(dt);
     if (holder) {
       const style = GRAPPLE[this.role ?? 'waist'], c = this.pick('grapple', (k) => (k.style === style ? 0 : 50));
-      this.play(c, this.rng.range(0, c.n * 0.4), 0.12);
+      this.play(c, this.rng.range(0, c.n * 0.4), this.role === 'waist' || this.role === 'high' ? 0.24 : 0.12);
       return;
     }
     if (this.clip.act !== 'fall') this.play(this.pick('fall', () => 0), 0, 0.18);
@@ -2800,7 +2800,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** As the raider goes down, each man on him pitches after him instead of sinking upright onto his knees. */
   private dragged(holding: boolean, dt: number) {
-    const goal = holding ? DRAGS * smooth(this.low, 0.02, 0.3) * (1 - smooth(this.low, 0.75, 1) * smooth(this.actTime, FLOPS, 2.2 * FLOPS)) : 0;
+    const goal = holding ? DRAGS * smooth(this.low, 0.1, 0.6) * (1 - smooth(this.low, 0.75, 1) * smooth(this.actTime, FLOPS, 2.2 * FLOPS)) : 0;
     this.dragging += (goal - this.dragging) * damp(goal > this.dragging ? this.low > 0.75 ? 0.012 : 0.03 : 0.08, dt);
     const short = Math.min(1, this.dragging / DRAGS * 1.5) * (this.dragging - this.body.pitch(this.theta));
     if (this.dragging < 0.02 || short <= 0) return;
@@ -4040,7 +4040,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.sit += ((!prone && raid.players[this.holds].act === 'pinned' ? 1 : prone ? 0 : 0.5 * (1 - this.low)) - this.sit) * damp(0.11, dt);
     if (this.sit > 0.01) b.shift(0, JOINTS, 0, -Math.min(0.36 * this.sit * b.scale, Math.max(0, b.p[1] - 0.34)), 0);
     const shX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, shY = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2, shZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
-    const gapY = prone ? 0 : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45) * (1 - this.plunged);
+    const gapY = prone ? 0 : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45 * (1 - smooth(this.low, 0.2, 0.7))) * (1 - this.plunged);
     this.stoop += (gapY - this.stoop) * damp(0.04, hand);
     if (!prone && Math.abs(this.stoop) > 0.01) {
       const fx = shX - b.p[0], fy = shY - b.p[1], fz = shZ - b.p[2];

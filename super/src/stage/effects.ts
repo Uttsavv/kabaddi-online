@@ -68,6 +68,9 @@ const VIOLET = 0.26;
 /** From the head joint to just outside each eye, in the head's own axes. */
 const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 0.075, 0.085)] as const;
 const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
+/** Metres above the mat under which the lens looks at the men through whatever lies on it, and the thickness that dust then keeps. */
+const LOW_LENS = 1.9, VEILS = 0.4;
+const DRIFT = new THREE.Vector2();
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
 /** How thick a puff of dust is at most. */
@@ -75,7 +78,7 @@ const HAZES = 0.8;
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.9, opacity: HAZES }),
+  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 1.4, opacity: HAZES }),
   kick: look({ face: FACE.velocity, stretch: 12, add: 0, bright: 1, fade: FADE.stroke, drag: 5, opacity: HAZES }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
@@ -210,7 +213,7 @@ const CLOUDS = 8, WAFTS = 3;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
 const AGAIN = 0.28;
 /** How large the two curved cuts of a second touch are. */
-const CUTS_THROUGH = [1.4, 0.9] as const;
+const CUTS_THROUGH = [0.95, 0.58] as const;
 /** Metres to the side of the raider within which his back hides the burst from the lens, and how far it then moves out and up. */
 const HIDES = 0.4, PEEKS = 0.42;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
@@ -317,8 +320,9 @@ export class Effects {
     this.haze += n;
     for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.5, 0.85);
-      const o = this.p.emit(K.puff, DUST, x + c * from, wide * 0.8, z + s * from, wide, this.r(0.24, 0.4), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(-0.1, 0.1));
-      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES;
+      const to = this.shuns(x, z, c * v + dx, s * v + dz), l = to.length() || 1;
+      const o = this.p.emit(K.puff, DUST, x + (to.x / l) * from, wide * 0.8, z + (to.y / l) * from, wide, this.r(0.24, 0.4), to.x, this.r(0.05, 0.35), to.y, this.r(-0.1, 0.1));
+      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES * this.veils();
     }
   }
 
@@ -331,6 +335,16 @@ export class Effects {
     }
   }
 
+  /** Turns dust that would drift toward a low lens the other way, so that it rolls out behind the men and never over them. */
+  private shuns(x: number, z: number, vx: number, vz: number): THREE.Vector2 {
+    EYE.setFromMatrixPosition(this.lens);
+    const ex = EYE.x - x, ez = EYE.z - z, l = Math.hypot(ex, ez) || 1, near = EYE.y < LOW_LENS ? Math.max(0, (vx * ex + vz * ez) / l) * 2 : 0;
+    return DRIFT.set(vx - (ex / l) * near, vz - (ez / l) * near);
+  }
+
+  /** How much of its thickness dust keeps in front of this lens. */
+  private veils(): number { return EYE.setFromMatrixPosition(this.lens).y < LOW_LENS ? VEILS : 1; }
+
   /** Drawn clouds that roll out low from under a body and are eaten away from above. */
   private puffs(x: number, z: number, n: number, speed: number, size: number, delay = 0, dx = 0, dz = 0): void {
     const from = this.r(0, 6.283);
@@ -339,8 +353,10 @@ export class Effects {
     this.smoke += n;
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
-      const o = this.p.emit(K.puff, DUST, x + c * 0.1, r * 0.6, z + s * 0.1, r * 0.9, this.r(0.28, 0.46), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
+      const to = this.shuns(x, z, c * v * 0.6 + dx * 1.8, s * v * 0.6 + dz * 1.8);
+      const o = this.p.emit(K.puff, DUST, x + to.x * 0.1, r * 0.6, z + to.y * 0.1, r * 0.9, this.r(0.28, 0.46), to.x, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), to.y, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
+      this.p.data[o + SLOT.opacity] = HAZES * this.veils();
     }
   }
 
@@ -383,7 +399,7 @@ export class Effects {
   /** One curved cut of air, bowed the way the hand went. */
   private slash(main: THREE.Color, x: number, y: number, z: number, dx: number, dz: number, size: number): void {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
-    this.p.emit(K.slash, main, x, y, z, size, 0.24, dx * 1.6, 0, dz * 1.6, -Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z));
+    this.p.emit(K.slash, main, x, y, z, size, 0.17, dx * 1.6, 0, dz * 1.6, -Math.atan2(dx * EYE.x + dz * EYE.z, dx * LIFT.x + dz * LIFT.z));
   }
 
   private whoosh(p: PlayerView, i: number, w: Float32Array, c: Ramp): void {
