@@ -149,7 +149,7 @@ const GETS_UP = [1.1, 0.35] as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
 const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it and when he is thrown, the speed that throws him, and how far it lifts the hips. */
-const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.07 } as const;
+const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.05 } as const;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
@@ -1060,6 +1060,7 @@ export class Actor {
         const rolls = flung || (shed && raid.phase !== 'raid' && (this.index * 0.618) % 1 < ROLLS.share);
         this.rolls = flung ? ROLLS.thrown : ROLLS.takes;
         this.rolling = !rolls ? 0 : flung ? this.rollsWith(p.vx, p.vz) : this.clearSide(others);
+        if (rolls) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
         this.lie('rise', rolls || this.supine());
         break;
       }
@@ -1122,6 +1123,9 @@ export class Actor {
   /** Which way he rolls onto his back, 0 when he does not. */
   private rolling = 0;
   private rolls: number = ROLLS.takes;
+  /** How he lay as he began to roll: he turns over as one piece and only then draws up his legs. */
+  private readonly rollFrom = new Float64Array(JOINTS * 4);
+  private rollFromHeight = 0;
   /** The way he rolls when he is thrown along (vx, vz). */
   private rollsWith(vx: number, vz: number): number {
     const g = this.body.p, h = J.head * 3;
@@ -1597,7 +1601,12 @@ export class Actor {
       const along = this.facing + (this.mirror ? -this.clip.axis : this.clip.axis), left = 1 - smooth(this.actTime, 0, this.rolls);
       qaxis(q0, 0, Math.sin(along), 0, Math.cos(along), Math.PI * left * this.rolling);
       qmul(this.want, 0, q0, 0, this.want, 0);
-      this.wantHips[1] += ROLLS.lifts * Math.sin(Math.PI * left);
+      const opens = smooth(this.actTime, 0.45 * this.rolls, this.rolls);
+      qaxis(q0, 0, Math.sin(along), 0, Math.cos(along), Math.PI * (left - 1) * this.rolling);
+      qmul(q1, 0, q0, 0, this.rollFrom, 0);
+      qmix(this.want, 0, q1, 0, this.want, 0, opens);
+      for (let j = 1; j < JOINTS; j++) qmix(this.want, j * 4, this.rollFrom, j * 4, this.want, j * 4, opens);
+      this.wantHips[1] = lerp(this.rollFromHeight, this.wantHips[1], opens) + ROLLS.lifts * Math.sin(Math.PI * left);
     }
   }
 
