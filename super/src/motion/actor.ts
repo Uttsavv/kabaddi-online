@@ -151,7 +151,7 @@ const LOADS = 0.06;
 const THICK = 0.24, MOUNTS = 0.4;
 const BACKS = [J.hips, J.spine2, J.chest] as const;
 /** Metres from a free raider at which a defender's hands are out for him, and at which they start to come up. */
-const HARRY = [1.6, 2.5] as const;
+const HARRY = [1.6, 2.5, 0.8, 1.2] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
 const GETS_UP = [0.85, 0.35] as const;
 /** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
@@ -309,6 +309,8 @@ const THROWS: Record<PlayerView['tackle'], number> = { ankle: 0.1, thigh: 0.35, 
 /** Radians a man bends into a reach at most, or his arm has to go up past his ear. */
 /** Radians a second he can turn with no foot on the mat. */
 const TWISTS = 3;
+/** How much slower the legs of a man lying on a raider turn: he presses with them, he does not kick. */
+const LIES_CALM = 0.12;
 /** The lean past which a tackler's trunk would point into the mat. */
 const DIPS = 1.35;
 /** The lean with which any tackler comes in: a man who straightens up first sits back on nothing. */
@@ -1526,7 +1528,7 @@ export class Actor {
     this.harried += (goal - this.harried) * damp(goal > this.harried ? 0.09 : 0.12, dt);
     const w = this.harried;
     if (w < 0.02) return;
-    const turn = this.clock * (0.8 + 0.5 * this.seed) + this.seed * 23, snatch = smooth(turn % 1, 0.45, 0.6) * (1 - smooth(turn % 1, 0.68, 0.95)), runs = smooth(hypot(p.vx, p.vz), 2, 3.5), lead = fz * Math.sin(this.theta) - fx * Math.cos(this.theta) > 0 ? 1 : 0;
+    const turn = this.clock * (0.8 + 0.5 * this.seed) + this.seed * 23, snatch = smooth(turn % 1, 0.45, 0.6) * (1 - smooth(turn % 1, 0.68, 0.95)), runs = smooth(hypot(p.vx, p.vz), 2, 3.5) * smooth(l, HARRY[2], HARRY[3]), lead = fz * Math.sin(this.theta) - fx * Math.cos(this.theta) > 0 ? 1 : 0;
     qaxis(q0, 0, fz, 0, -fx, (0.1 + 0.22 * snatch) * w);
     b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) {
@@ -2345,7 +2347,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.act === 'rise' && !p.raider && raid.phase === 'raid') this.slipsOff(raid, p, others);
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
-    b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
+    b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : holding ? lerp(1, LIES_CALM, Math.max(smooth(this.low, 0.5, 0.9), raid.players[this.holds]!.act === 'pinned' ? smooth(raid.players[this.holds]!.actTime, 0, 0.3) : 0)) : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') { if (!this.turnsOver) this.elbowsUp(); this.surface(this.turnsOver ? ROLLED_ON : SETTLED); }
     if (act === 'tackle' || this.dashed >= 0 || this.lungesOn >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
