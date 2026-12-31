@@ -163,6 +163,8 @@ const NUDGES = 0.03, RETURNS = 1.5;
 const SHOVABLE = new Set<PlayerView['act']>(['rise', 'down', 'move', 'watch', 'celebrate', 'dejected']);
 /** Metres a man held by one leg covers in a hop on the other, and how high it takes him. */
 const HOPS_EVERY = 1, HOPS_HIGH = 0.07;
+/** Metres a second at which a man held by one thigh steps instead of hopping, and at which he only hops. */
+const HOPS_AT = [1, 0.4] as const;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.85, SCRABBLES = 0.9;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
@@ -2748,7 +2750,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       this.pushSide = (o[J.chest * 3] - b.p[J.chest * 3]) * lx + (o[J.chest * 3 + 2] - b.p[J.chest * 3 + 2]) * lz > 0 ? 0 : 1;
       this.pushTurn = 0.7;
     }
-    const low = grabber >= 0 && others[grabber].role === 'ankle';
+    const low = grabber >= 0 && (others[grabber].role === 'ankle' || raid.players.every((q, i) => q.act !== 'hold' || others[i]?.byLeg));
     this.legged += ((low ? 1 - smooth(this.low, 0.2, 0.6) : 0) - this.legged) * damp(0.08, dt);
     const home = raid.raidingSide === 0 ? 1 : -1;
     const bowed = b.pitch(this.theta), strain = clamp(BENT + 0.3 * this.legged - bowed, 0, STRAINS + 0.3 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
@@ -2785,6 +2787,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private stamping = 0;
+  /** How far he hops, and on which foot. */
+  private skips = 0;
+  private hopsOn: 0 | 1 = 0;
+  /** Whether his grip is on a leg, not on the trunk. */
+  private get byLeg() { return this.role === 'ankle' || this.role === 'thigh'; }
   /** Keeps his feet where they are and his hips no higher than this. */
   private crouches(high: number, w: number) {
     const b = this.body, drop = Math.max(0, b.p[1] - high) * w, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
@@ -2801,14 +2808,16 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** Held by one leg he hops and stamps on the other, dragging the man along. */
   private stamp(p: PlayerView, others: readonly Actor[], dt: number) {
     this.stamping += Math.max(this.real * STAMPS, hypot(p.vx, p.vz) * dt * 2 * Math.PI / HOPS_EVERY);
-    const w = this.legged * this.wrestleWeight;
+    const held = others.filter((o) => o.act === 'hold' && o.byLeg), free = held[0]?.leg === 0 ? 1 : 0, b = this.body;
+    const hops = this.act === 'struggle' && held.length > 0 && held.every((o) => o.leg === held[0]!.leg);
+    if (hops && this.skips < 0.05) this.hopsOn = free;
+    this.skips += ((hops && free === this.hopsOn ? held.some((o) => o.role === 'ankle') ? 1 : smooth(hypot(p.vx, p.vz), HOPS_AT[0], HOPS_AT[1]) : 0) - this.skips) * damp(0.05, dt);
+    const w = this.legged * this.wrestleWeight * this.skips, e = this.hopsOn;
     if (this.act !== 'struggle' || w < 0.05) return;
-    const held = others.find((o) => o.act === 'hold' && o.role === 'ankle'), b = this.body;
-    if (!held) return;
-    const e = held.leg === 0 ? 1 : 0, t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.stamping)), up = beat ** 1.5 * w * (1 + 0.4 * this.surge) * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.stamping)), up = beat ** 1.5 * w * (1 + 0.4 * this.surge) * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
     this.springs(e, HOPS_HIGH * up);
-    b.limb(t, b.p[f] + fx * 0.14 * up, b.p[f + 1] + 0.3 * up, b.p[f + 2] + fz * 0.14 * up, fx, 0.3, fz, 0.3 * w);
+    b.limb(t, b.p[f] + fx * 0.14 * up * up, b.p[f + 1] + 0.3 * up, b.p[f + 2] + fz * 0.14 * up * up, fx, 0.3, fz, 0.3 * w);
     b.human(t, t + 1);
     b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
   }
