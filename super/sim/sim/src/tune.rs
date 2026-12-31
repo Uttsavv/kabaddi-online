@@ -805,7 +805,7 @@ pub const GAME: Tune = Tune {
     down_time: 0.75,
     rise_time: 1.1,
     break_time: 0.3,
-    climb: [0.5, 0.3],
+    climb: [0.5, 0.1],
     stagger_time: 0.5,
     spent_time: 0.4,
     shrug_low: 0.8,
