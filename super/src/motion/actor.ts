@@ -397,8 +397,10 @@ const PALM_UP = 0.08, GETS_DOWN = 0.2;
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
-/** Metres a held raider's hips rise on each heave, and how far his chest comes up with them. */
-const BUCKS = { lifts: 0.15, opens: 0.4 } as const;
+/** Metres a held raider's hips rise on each heave, how far his chest comes up with them, and the leg lengths his hips sink to between heaves when only a leg is held. */
+const BUCKS = { lifts: 0.15, opens: 0.4, legged: 0.76 } as const;
+/** Metres a held raider's foot may be from its place before he steps. */
+const SHIFTS = 0.24;
 /** Metres between two men who press in on a raider side by side. */
 const SHOULDERS = 0.7;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
@@ -2954,8 +2956,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const b = this.body, turn = Math.sin(this.fight * TUGS), w = this.wrestleWeight * (1 - smooth(this.low, 0.02, 0.2)) * (1 - smooth(this.pinners, 1, 4)) * (1 + 0.4 * this.surge);
     if (w < 0.02) { this.opened = 0; return; }
     const up = Math.max(0, turn) ** 2 * w;
-    if (up > 0.02) this.sinks(-Math.min(BUCKS.lifts * up * b.scale, 0.6 * this.headroom()), 0);
-    this.opened = BUCKS.opens * up;
+    const low = this.legged * Math.min(1, w) * (1 - 0.6 * Math.min(1, up)) * Math.max(0, b.p[1] - BUCKS.legged * b.leg), rises = (1 - this.legged) * up;
+    if (low > 0.005) this.sinks(low, 0);
+    if (rises > 0.02) this.sinks(-Math.min(BUCKS.lifts * rises * b.scale, 0.6 * this.headroom()), 0);
+    this.opened = BUCKS.opens * rises;
     qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.opened * smooth(b.pitch(this.theta), 0.3, 0.8)); b.swing(J.spine1, J.thighL, q0);
   }
 
@@ -2978,7 +2982,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const low = grabber >= 0 && (others[grabber].role === 'ankle' || raid.players.every((q, i) => q.act !== 'hold' || others[i]?.byLeg));
     this.legged += ((low ? 1 - smooth(this.low, 0.2, 0.6) : 0) - this.legged) * damp(0.08, dt);
     const home = raid.raidingSide === 0 ? 1 : -1;
-    const bowed = b.pitch(this.theta), strain = clamp(BENT - this.opened + 0.3 * this.legged - bowed, 0, STRAINS + 0.3 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
+    const bowed = b.pitch(this.theta), strain = clamp(BENT - this.opened + 0.45 * this.legged - bowed, 0, STRAINS + 0.45 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
     if (strain > 0.01) { qaxis(q0, 0, lx, 0, lz, strain); b.swing(J.spine1, J.thighL, q0); }
     const wrench = this.wrestleWeight * (1 - smooth(this.low, 0.2, 0.6)) * (1 + 0.5 * this.surge), beat = Math.sin(this.fight * TUGS * 0.6 + this.seed * 6);
     this.wrung = wrench * beat;
@@ -3276,6 +3280,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const sx = Math.sin(this.facing), sz = Math.cos(this.facing), fore = (e: number) => (b.p[(J.toeL + e * 4) * 3] - b.p[0]) * sx + (b.p[(J.toeL + e * 4) * 3 + 2] - b.p[2]) * sz;
     if (!reaches || flung >= 0 && flung < STEPS_UP) this.rests = -1; else if (this.rests < 0) this.rests = fore(0) > fore(1) ? 0 : 1;
     if (flung < 0) this.leads = -1; else if (this.leads < 0 && speed > 1) { const left = ux * Math.cos(this.theta) - uz * Math.sin(this.theta); this.leads = reaches && locked[0] !== locked[1] ? locked[0] ? 1 : 0 : Math.abs(left) > 0.3 ? left > 0 ? 0 : 1 : ahead(0) > ahead(1) ? 0 : 1; }
+    const wrestles = p.act === 'struggle' ? this.wrestleWeight * (1 - smooth(this.low, 0.02, 0.2)) * (1 - smooth(this.pinners, 1, 4)) : 0;
     for (let e = 0; e < 2; e++) {
       const t = J.toeL + e * 4, o = e * 3;
       let x = b.p[t * 3] - this.x, z = b.p[t * 3 + 2] - this.z;
@@ -3307,7 +3312,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (locked[e]) {
         const dx = lock[e * 2] - x, dz = lock[e * 2 + 1] - z, far = hypot(dx - carry[0], dz - carry[1]);
         const hipFar = hypot(lock[e * 2] - carry[0] - b.p[(t - 3) * 3], lock[e * 2 + 1] - carry[1] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle);
-        const limit = catches ? 0.6 : this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? 0.34 : this.squeeze > 0.02 && (p.act === 'celebrate' || p.act === 'dejected') ? 0.05 : 0.17 + speed * 0.02;
+        const limit = catches ? 0.6 : this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? lerp(0.34, SHIFTS, wrestles) : this.squeeze > 0.02 && (p.act === 'celebrate' || p.act === 'dejected') ? 0.05 : 0.17 + speed * 0.02;
         if (!down || far > limit || under > LEAVES || hipFar > b.leg * 1.06 || this.strained[e]) {
           locked[e] = 0;
           if (this.strained[e]) this.tired[e] = 0.3;
