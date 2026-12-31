@@ -23,13 +23,13 @@ interface Slot {
 
 /** Metres the strokes of an afterimage stretch at most, and the share of the way to the man that they go. */
 const CHASES = 1.7, SHORT_OF = 0.95;
-/** How unevenly the strokes trail off behind, and the share of their length over which they come to a point. */
-const TAILS = 0.45, TAPERS = 0.4;
+/** Metres a man must have gone before his strokes begin to show, and show in full, how unevenly they trail off behind, and the share of their length over which they come to a point. */
+const FLIES = [0.4, 0.8] as const, TAILS = 0.7, TAPERS = 0.4;
 interface Spot { readonly x: number; readonly z: number }
 /** Metres to the side of a man at which his afterimage begins to show, and shows in full. */
 const CLEAR = [0.3, 0.65] as const;
 /** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the strokes in a metre of its height that fly after the man one by one. */
-const FILLS = 0.82, INKED = 0.8, STROKES = 9;
+const FILLS = 0.82, INKED = 0.95, STROKES = 9;
 /** How strongly a hidden man shows through those in front of him. */
 const TINT = 0.3, RIM = 5;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
@@ -173,7 +173,8 @@ export class Ghosts {
       (s.mesh.material.uniforms.uGhost!.value as THREE.Vector4).setX(age).setW(this.apart(s, eye, s.goes[0] * far, s.goes[1] * far));
       const man = this.men[s.man], chase = s.mesh.material.uniforms.uChase!.value as THREE.Vector3;
       if (!man || s.goes[0] || s.goes[1]) { chase.setScalar(0); continue; }
-      const dx = (man.x - s.x) * SHORT_OF, dz = (man.z - s.z) * SHORT_OF, near = Math.min(1, CHASES / (Math.hypot(dx, dz) || 1));
+      const dx = (man.x - s.x) * SHORT_OF, dz = (man.z - s.z) * SHORT_OF, long = Math.hypot(dx, dz), near = Math.min(1, CHASES / (long || 1)), seen = s.mesh.material.uniforms.uGhost!.value as THREE.Vector4;
+      seen.w *= THREE.MathUtils.smoothstep(long, ...FLIES);
       chase.set(dx * near, dz * near, age);
     }
   }
