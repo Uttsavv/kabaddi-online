@@ -1624,14 +1624,14 @@ export class Actor {
   private scramble(p: PlayerView, dt: number) {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     if (p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
-    else if (p.act !== 'burst') this.scrambling = p.act === 'move' ? this.scrambling * (1 - damp(0.14, dt)) : 0;
+    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.14, dt)) : 0;
     const w = this.scrambling;
     if (w < 0.02) return;
     this.uprise += dt;
     this.crouches(lerp(GETS_UP[1], 1, smooth(this.uprise, 0.05, GETS_UP[0])) * b.leg, w);
     const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * w;
     qaxis(q0, 0, fz, 0, -fx, stoop); b.swing(J.spine1, J.thighL, q0);
-    const push = w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
+    const push = p.act === 'strike' ? 0 : w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
     for (let e = 0; e < 2 && push > 0.02; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, x = b.p[a * 3] + fx * 0.12 + fz * m * 0.1, z = b.p[a * 3 + 2] + fz * 0.12 - fx * m * 0.1;
       b.limb(a, lerp(b.p[h], x, push), lerp(b.p[h + 1], 0.05, push), lerp(b.p[h + 2], z, push), fz * m, -0.2, -fx * m, 0.6 * push, 0.985);
