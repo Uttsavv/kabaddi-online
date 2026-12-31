@@ -32,6 +32,8 @@ const GROANS = { from: 0.35, every: 0.24, size: 3.7, bright: 1.9 } as const;
 const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.6, puffs: 16, chips: 18 } as const;
 /** How much of the winners' fire shows on a man who still lies on the raider: more would hide the man they caught. */
 const SMOTHERS = 0.2;
+/** Seconds between the heaves of an even struggle, seconds over which they grow to their full strength, and the cracks and sparks of one. */
+const CLASHES = { every: 0.42, grows: 2, cracks: 2.4, sparks: 16 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
@@ -891,7 +893,26 @@ export class Effects {
   }
 
   private groansAt = 0;
+  private clashAt = 0;
+  private turns = 0;
   /** The floor under a pile cracks wider, and sparks jump out from between the bodies, the nearer one side is to winning. */
+  /** While neither side is winning, each heaves in turn: a jolt of its colour through the mat and sparks at the grip, stronger the longer it lasts. */
+  private clashes(p: PlayerView, w: Float32Array, real: number): void {
+    if (real < this.clashAt && real > this.clashAt - 1) return;
+    this.clashAt = real + CLASHES.every;
+    this.turns++;
+    const c = ramp((this.turns % 2 ? p.side : 1 - p.side) as Side), x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!, y = Math.max(0.35, w[JOINT.chest + 1]!), k = 0.35 + 0.65 * smooth(0, CLASHES.grows, p.actTime);
+    this.wave(x, z, c.main, 1.5 * k);
+    this.ring(x, z, c.main, 0.5, 4 * k, 0.32, 1.6 * k);
+    this.crack(x, z, CLASHES.cracks * k, 0.3, c.main, 1.5 * k);
+    this.light(c.hot, 0.45 * k, x, y, z);
+    this.shock(x, y, z, 0.24, 0.45 * k, 0.4 * k);
+    for (let i = 0; i < CLASHES.sparks * k; i++) {
+      const a = this.r(0, 6.283), v = this.r(3, 7) * k, ca = Math.cos(a), sa = Math.sin(a);
+      this.p.emit(K.needle, i % 3 ? c.main : c.hot, x + ca * 0.3, y + this.r(-0.2, 0.2), z + sa * 0.3, this.r(0.025, 0.045), this.r(0.2, 0.4), ca * v, this.r(0.5, 4), sa * v);
+    }
+  }
+
   private groans(w: Float32Array, c: Ramp, k: number, real: number): void {
     if (k < 0.02 || real < this.groansAt && real > this.groansAt - 1) return;
     this.groansAt = real + GROANS.every;
@@ -945,6 +966,7 @@ export class Effects {
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.struggle > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
     if (p.act === 'burst') t.freeAt = now;
+    if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real);
     if (fights > 0 && lies > 0.5) this.groans(w, ramp((raid.struggle > 0.5 ? p.side : 1 - p.side) as Side), smooth(GROANS.from, 0.95, near), real);
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
