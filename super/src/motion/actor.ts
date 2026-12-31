@@ -456,8 +456,8 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
-/** Leg lengths ahead of his hips that a man who drives himself up off the mat puts his foot, and behind them that he leaves it; the hip heights between which he no longer needs to; how long the leg behind him is, how many metres its heel is up, and how far he tips his hips forward. */
-const LUNGES = [0.34, 0.3, 0.7, 0.92, 0.93, 0.13, 0.75] as const;
+/** Leg lengths ahead of his hips that a man who drives himself up off the mat puts his foot, and behind them that he leaves it; the hip heights between which he no longer needs to; how far behind them the other foot pushes, how many metres its heel is up, and how far he tips his hips forward. */
+const LUNGES = [0.34, 0.3, 0.7, 0.92, 0.38, 0.1, 0.75] as const;
 /** Metres within which a fight stirs a man who is out of play. */
 const LOOKS_ON = 4;
 /** The most a man is spun round on the mat as the raider throws him off, in radians, and the seconds it takes. */
@@ -2000,7 +2000,7 @@ export class Actor {
     for (let e = 0; e < 2; e++) {
       const g = this.getsUnder[e] += ((e === this.lungesOn ? 1 : 0) - this.getsUnder[e]) * damp(0.045, dt);
       const t = J.thighL + e * 4, h = t * 3, f = h + 6, k = f + 3, m = (e === 0 ? 0.1 : -0.1) * b.leg, tiptoe = b.ankle + LUNGES[5] * (1 - g);
-      const back = Math.sqrt(Math.max(0, (LUNGES[4] * b.leg) ** 2 - (b.p[h + 1] - tiptoe) ** 2)), y = tiptoe + 0.1 * Math.sin(Math.PI * clamp(g, 0, 1));
+      const back = LUNGES[4] * b.leg, y = tiptoe + 0.1 * Math.sin(Math.PI * clamp(g, 0, 1));
       const x = lerp(b.p[h] - fx * back + fz * m, this.lungeAt[e * 2], g), z = lerp(b.p[h + 2] - fz * back - fx * m, this.lungeAt[e * 2 + 1], g);
       b.limb(t, lerp(b.p[f], x, needs), lerp(b.p[f + 1], y, needs), lerp(b.p[f + 2], z, needs), fx, 0.5, fz, 0.8 * needs);
       const tx = b.p[k] - b.p[f], ty = b.p[k + 1] - b.p[f + 1], tz = b.p[k + 2] - b.p[f + 2], l = hypot(tx, ty, tz) || 1e-6, dip = clamp((b.toe - b.p[f + 1]) / l, -0.9, 0), along = Math.sqrt(1 - dip * dip);
