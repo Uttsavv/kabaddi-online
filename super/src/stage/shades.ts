@@ -173,7 +173,8 @@ export class Shades {
     return best;
   }
 
-  update(camera: THREE.PerspectiveCamera, dt: number): void {
+  /** `hides` tells whether a man is out of the picture, and his fire with him. */
+  update(camera: THREE.PerspectiveCamera, dt: number, hides: (owner: number) => boolean): void {
     const e = camera.matrixWorld.elements;
     this.right.set(e[0]!, e[1]!, e[2]!);
     this.up.set(e[4]!, e[5]!, e[6]!);
@@ -197,7 +198,7 @@ export class Shades {
       }
       const px = w[0]!, py = w[1]! + 0.12, pz = w[2]!;
       const depth = (px - cx) * this.fwd.x + (py - cy) * this.fwd.y + (pz - cz) * this.fwd.z;
-      if (depth < 0.4) continue;
+      if (depth < 0.4 || hides(s.owner)) continue;
       const o = n * STRIDE, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;
       for (let i = 0; i < SEGS; i++) {
