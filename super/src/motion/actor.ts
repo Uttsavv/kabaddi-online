@@ -136,7 +136,11 @@ const KEELS = 0.9;
 /** Radians a second at which a man held by one leg stamps with the other. */
 const STAMPS = 14;
 /** How deep, in metres, a man who cheers sinks at the knees with every beat. */
-const JOYS = 0.08;
+const JOYS = 0.05;
+/** The share of its length to which the leg of a man who cheers is straight between beats. */
+const UPSTANDS = 0.993;
+/** The same lift for one who leaps, who has to bend his knees between leaps. */
+const LEAPERS = 0.5;
 /** Metres a second at which a swinging foot goes round the leg it would run into. */
 const PARTS = 4;
 /** How far a tackler who misses twists after the raider, in radians, the distances in metres at which he does fully and not at all, for how many seconds, and how long into the tackle he begins. */
@@ -2968,9 +2972,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private get byLeg() { return this.role === 'ankle' || this.role === 'thigh'; }
   /** Keeps his feet where they are and his hips no higher than this. */
   private crouches(high: number, w: number) {
-    const b = this.body, drop = Math.max(0, b.p[1] - high) * w, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
-    if (drop < 0.005) return;
-    const at = Float64Array.from(b.p);
+    const drop = Math.max(0, this.body.p[1] - high) * w;
+    if (drop >= 0.005) this.sinks(drop);
+  }
+
+  /** Moves the hips down, or up for less than nothing, over feet that stay. */
+  private sinks(drop: number) {
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), at = Float64Array.from(b.p);
     b.shift(0, JOINTS, 0, -drop, 0);
     for (const t of [J.thighL, J.thighR]) {
       const f = (t + 2) * 3, h = t * 3, down = Math.max(0.05, b.p[h + 1] - at[f + 1]), on = (at[f] - b.p[h]) * fx + (at[f + 2] - b.p[h + 2]) * fz;
@@ -3041,15 +3049,26 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** His eyes, not his chest, are on that tackler. */
   private marking = false;
 
+  /** Metres his hips could rise before the straighter of his legs is as straight as a man stands. */
+  private headroom(): number {
+    const b = this.body, most = UPSTANDS * b.leg;
+    let room = Infinity;
+    for (const t of [J.thighL, J.thighR]) {
+      const h = t * 3, f = h + 6, flat = hypot(b.p[f] - b.p[h], b.p[f + 2] - b.p[h + 2]);
+      room = Math.min(room, Math.sqrt(Math.max(0, most * most - flat * flat)) - (b.p[h + 1] - b.p[f + 1]));
+    }
+    return clamp(room, 0, 0.2 * b.scale);
+  }
+
   private glee = 0;
   private springing = 0;
   /** A man who has won cannot stand still: raised arms beat the air, the chest heaves and turns with them. */
   private pump(p: PlayerView, dt: number) {
     const on = p.act === 'celebrate' && this.clip.act === 'celebrate' && this.clip.style !== 'jump' && this.clip.style !== 'clap';
     this.glee += ((on ? 1 : 0) - this.glee) * damp(0.09, dt);
-    this.springing += ((p.act === 'celebrate' && this.clip.act === 'celebrate' && this.clip.style !== 'jump' && !this.afoot ? 1 : 0) - this.springing) * damp(0.09, dt);
+    this.springing += ((p.act === 'celebrate' && this.clip.act === 'celebrate' && !this.afoot ? 1 : 0) - this.springing) * damp(0.09, dt);
     const b = this.body, t = this.clock * lerp(11, 15, this.seed) + this.seed * 40;
-    if (this.springing > 0.02) this.crouches(b.p[1] - JOYS * (0.5 - 0.5 * Math.cos(t * 0.8)) * this.springing * b.scale, 1);
+    if (this.springing > 0.02) this.sinks(this.clip.style === 'jump' ? -LEAPERS * this.headroom() * this.springing * smooth(Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe, 0.06, 0.01) : (JOYS * (0.5 - 0.5 * Math.cos(t * 0.8)) * b.scale - this.headroom()) * this.springing);
     if (this.glee < 0.02) return;
     const sx = Math.cos(this.theta), sz = -Math.sin(this.theta), slow = Math.sin(t * 0.31);
     qaxis(q0, 0, sx, 0, sz, (0.05 * Math.sin(t) + 0.07 * slow) * this.glee);
