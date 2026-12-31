@@ -34,6 +34,9 @@ export class Range {
   private readonly runs: readonly Uint32Array[];
   /** The runs of the last search that could hold a rotation that counts. */
   private readonly open = new Uint32Array(1024);
+  /** The slack last asked for, and the cosine of half of it. */
+  private slack = NaN;
+  private close = 1;
   /** How close the last rotation measured came to each captured one, as a cosine of half the angle. */
   private readonly near: Float64Array;
 
@@ -76,27 +79,33 @@ export class Range {
   hold(j: number, q: Nums, i: number, slack: number, last: Uint32Array, blend = BLEND): boolean {
     const s = this.sets[j];
     if (!s.length) return false;
-    const x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = last[j], close = Math.cos(slack / 2);
+    const x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = last[j];
+    if (slack !== this.slack) { this.slack = slack; this.close = Math.cos(slack / 2); }
+    const close = this.close;
     if (Math.abs(s[n] * x + s[n + 1] * y + s[n + 2] * z + s[n + 3] * w) > close) return false;
-    const G = this.groups[j], open = this.open, spread = FADES * blend / 2, home = this.runs[j][n >> 2];
+    const G = this.groups[j], { open, near } = this, spread = FADES * blend / 2, home = this.runs[j][n >> 2], groups = G.length;
     let best = 0, count = 0;
-    for (let k = G[home + 6]; k < G[home + 7]; k += 4) {
+    for (let k = G[home + 6], end = G[home + 7]; k < end; k += 4) {
       const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = c < 0 ? -c : c;
       if (e > close) { last[j] = k; return false; }
+      near[k >> 2] = c;
       if (e > best) { best = e; last[j] = k; }
     }
-    for (let g = 0; g < G.length; g += RUN) {
-      let d = G[g] * x + G[g + 1] * y + G[g + 2] * z + G[g + 3] * w;
-      if (d < 0) d = -d;
-      const most = d >= G[g + 4] ? 1 : d * G[g + 4] + Math.sqrt(1 - d * d) * G[g + 5];
-      if (most < best - spread * Math.sqrt(1 - best * best) - 1e-9) continue;
+    // A run is skipped when its middle lies further off than the closest rotation yet, the fade and its own width together.
+    let under = Math.max(0, best - spread * Math.sqrt(1 - best * best) - 1e-9), beside = Math.sqrt(1 - under * under);
+    for (let g = 0; g < groups; g += RUN) {
+      if (g === home) { open[count++] = g; continue; }
+      const m = G[g] * x + G[g + 1] * y + G[g + 2] * z + G[g + 3] * w, d = m < 0 ? -m : m;
+      if (d < under * G[g + 4] - beside * G[g + 5] - 1e-9) continue;
       open[count++] = g;
-      for (let k = G[g + 6]; k < G[g + 7]; k += 4) {
+      const had = best;
+      for (let k = G[g + 6], end = G[g + 7]; k < end; k += 4) {
         const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = c < 0 ? -c : c;
         if (e > close) { last[j] = k; return false; }
-        this.near[k >> 2] = c;
+        near[k >> 2] = c;
         if (e > best) { best = e; last[j] = k; }
       }
+      if (best > had) { under = Math.max(0, best - spread * Math.sqrt(1 - best * best) - 1e-9); beside = Math.sqrt(1 - under * under); }
     }
     if (best === 0) return false;
     const far = 2 * Math.acos(best), sharp = 2 / (Math.sin(far / 2) * blend), least = best - FADES / sharp;

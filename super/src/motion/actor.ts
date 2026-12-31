@@ -12,7 +12,7 @@ import { Rest } from './stances.ts';
 import { Nerve } from './nerve.ts';
 import { STAND, MAT } from './pile.ts';
 import type { Role } from './pile.ts';
-import { TAU, clamp, damp, hypot, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
+import { TAU, clamp, damp, fractions, hypot, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
 
 const FPS = 30;
 /** Metres a second below which a waiting man is standing. */
@@ -535,6 +535,7 @@ const TREADS = 0.14;
 /** Metres from the mat to the bone of a knee that lies on it. */
 const KNEELS = 0.062;
 
+const MADE_OF = [Body, Gait, Nerve, Bearing, Flesh, Steps, Rest];
 export class Actor {
   readonly body: Body;
   readonly index: number;
@@ -693,6 +694,7 @@ export class Actor {
     this.breathing = this.rng.next() * 6;
     this.mirror = this.rng.next() < 0.5 ? 1 : 0;
     this.time = this.rng.next() * 100;
+    fractions(this, ...Object.values(this).filter((v) => MADE_OF.some((part) => v instanceof part)));
   }
 
   private clips(act: string) { return this.db.byAct.get(act) ?? []; }
@@ -2230,7 +2232,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.plunge(raid, p, others, dt);
     this.dragged(holding, dt);
     b.hinge(1 - this.low);
-    b.human(J.spine1, J.clavL);
+    b.human(J.spine1, J.neck);
 
     this.weigh(speed, dt, jumped, grounded && !this.turnsOver);
     this.fallen(p, others);

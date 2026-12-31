@@ -6,7 +6,16 @@ export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const hypot = (x: number, y: number, z = 0, w = 0) => Math.sqrt(x * x + y * y + z * z + w * w);
 export const wrap = (a: number) => a - TAU * Math.round(a / TAU);
-export const damp = (halflife: number, dt: number) => 1 - Math.exp((-0.6931 * dt) / Math.max(1e-5, halflife));
+const asked = new Float64Array(256).fill(-1), answers = new Float64Array(256);
+let tick = -1;
+/** The share of the way covered in `dt`. The same few halflives come again for every man, so their answers are kept while `dt` stays. */
+export const damp = (halflife: number, dt: number) => {
+  if (dt !== tick) { asked.fill(-1); tick = dt; }
+  const at = (halflife * 65536) & 255;
+  if (asked[at] === halflife) return answers[at];
+  asked[at] = halflife;
+  return (answers[at] = 1 - Math.exp((-0.6931 * dt) / Math.max(1e-5, halflife)));
+};
 
 export function qmul(o: Nums, i: number, a: Nums, j: number, b: Nums, k: number) {
   const ax = a[j], ay = a[j + 1], az = a[j + 2], aw = a[j + 3], bx = b[k], by = b[k + 1], bz = b[k + 2], bw = b[k + 3];
@@ -89,4 +98,13 @@ export class Random {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
   range(a: number, b: number) { return a + (b - a) * this.next(); }
+}
+
+/** Lets every number of these objects, and of the lists in them, be a fraction from the start: the first fraction where only whole numbers had been makes the engine throw away all compiled code that reads it, in the middle of play. */
+export function fractions(...all: object[]) {
+  for (const o of all as Record<string, unknown>[]) for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (typeof v === 'number') { o[k] = 0.5; o[k] = v; }
+    if (Array.isArray(v) && v.length && v.every((x) => typeof x === 'number')) fractions(v);
+  }
 }

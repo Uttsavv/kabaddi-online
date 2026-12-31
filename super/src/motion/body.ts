@@ -48,6 +48,11 @@ function thumbed([x, y, z]: readonly [number, number, number], middle: number, t
 }
 const JOINTED = (['L', 'R'] as const).map((s) => ({ thumb: ([1, 2, 3] as const).map((i) => BONE[`thumb${i}${s}`]), fingers: FINGERS.map((f) => ([1, 2, 3] as const).map((i) => BONE[`${f}${i}${s}`])) }));
 
+/** Bones whose turns come out of `close`, which leaves them normal. */
+const DIGITS = Array.from({ length: BONE_COUNT }, (_, b) => JOINTED.some((h) => h.thumb.includes(b) || h.fingers.some((f) => f.includes(b))));
+/** How far a hand may open or close, in radians, before its fingers are worked out again: too little to see. */
+const STILL = 0.003;
+
 export interface Hand { curl: number; spread: number; thumb: number; point?: number }
 
 /** How many times a frame's turn the way round a shoulder's limit may cost before the arm waits where it is. */
@@ -67,6 +72,8 @@ function turned4(from: ArrayLike<number>, o: number, q: ArrayLike<number>, flip:
 
 export class Body {
   readonly off = new Float64Array(JOINTS * 3);
+  /** Metres from each joint's parent to it. */
+  private readonly long = new Float64Array(JOINTS);
   readonly g = new Float64Array(JOINTS * 4);
   readonly p = new Float64Array(JOINTS * 3);
   readonly leg: number;
@@ -116,6 +123,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       const k = len(child) / refLen(child);
       for (let i = 0; i < 3; i++) this.off[child * 3 + i] = ref(child, i) * k;
     }
+    for (let j = 0; j < JOINTS; j++) this.long[j] = len(j);
     this.leg = len(J.calfL) + len(J.footL);
     this.legScale = this.leg / (refLen(J.calfL) + refLen(J.footL));
     this.arm = len(J.foreArmL) + len(J.handL);
@@ -195,8 +203,8 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
 
   /** Two-bone solve from joint `a`, keeping the present bend plane. The end joint keeps its world rotation. */
   limb(a: number, tx: number, ty: number, tz: number, poleX: number, poleY: number, poleZ: number, poleW: number, reach = 0.9985) {
-    const { g, p, off } = this, b = a + 1, c = a + 2;
-    const l1 = hypot(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]), l2 = hypot(off[c * 3], off[c * 3 + 1], off[c * 3 + 2]);
+    const { g, p, long } = this, b = a + 1, c = a + 2;
+    const l1 = long[b], l2 = long[c];
     const ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
     let dx = tx - ax, dy = ty - ay, dz = tz - az;
     const raw = hypot(dx, dy, dz) || 1e-6;
@@ -487,35 +495,45 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   private finger(e: number, f: Hand, n: number) {
     const m = e ? -1 : 1, k = Math.max(0, f.curl / FIST), { turns, ahead, fan } = CLOSE[FINGERS[n]];
     const c = Math.max(0, k + ahead * k * Math.max(0, 1 - k) * (1 - 0.6 * clamp(f.spread, 0, 1))) * (n ? 1 : 1 - (f.point ?? 0));
-    for (let i = 0; i < 3; i++) { const [x, y, z, full] = turns[i]; qaxis(bent, i * 4, x, m * y, m * z, full * c * (i < 2 ? 1 : 0.55 + 0.45 * Math.min(1, c))); }
+    for (let i = 0; i < 3; i++) { const t = turns[i]; qaxis(bent, i * 4, t[0], m * t[1], m * t[2], t[3] * c * (i < 2 ? 1 : 0.55 + 0.45 * Math.min(1, c))); }
     qaxis(fanned, 0, 0, 1, 0, m * fan * (f.spread - 0.35) * Math.max(0, 1 - k));
     qmul(bent, 0, fanned, 0, bent, 0);
   }
 
-  private fingers(e: number, f: Hand) {
+  /** The turns of the thumb and then of each finger of both hands, and the hands they were worked out for: most men hold theirs the same from one picture to the next. */
+  private readonly closed = [new Float64Array(60), new Float64Array(60)] as const;
+  private readonly closedFor = new Float64Array(8).fill(NaN);
+  private close(e: number, f: Hand): Float64Array {
+    const had = this.closedFor, o = e * 4, to = this.closed[e], point = f.point ?? 0;
+    if (Math.abs(had[o] - f.curl) < STILL && Math.abs(had[o + 1] - f.spread) < STILL && Math.abs(had[o + 2] - f.thumb) < STILL && Math.abs(had[o + 3] - point) < STILL) return to;
+    had[o] = f.curl; had[o + 1] = f.spread; had[o + 2] = f.thumb; had[o + 3] = point;
     this.thumb(e, f);
-    for (let i = 0; i < 3; i++) qcopy(this.out, JOINTED[e].thumb[i] * 4, thumbs, i * 4);
-    for (let n = 0; n < FINGERS.length; n++) {
-      this.finger(e, f, n);
-      for (let i = 0; i < 3; i++) qcopy(this.out, JOINTED[e].fingers[n][i] * 4, bent, i * 4);
-    }
+    to.set(thumbs);
+    for (let n = 0; n < FINGERS.length; n++) { this.finger(e, f, n); to.set(bent, 12 + n * 12); }
+    for (let i = 0; i < 60; i += 4) qnorm(to, i);
+    return to;
+  }
+
+  private fingers(e: number, f: Hand) {
+    const from = this.close(e, f), { thumb, fingers } = JOINTED[e];
+    for (let i = 0; i < 3; i++) qcopy(this.out, thumb[i] * 4, from, i * 4);
+    for (let n = 0; n < FINGERS.length; n++) for (let i = 0; i < 3; i++) qcopy(this.out, fingers[n][i] * 4, from, 12 + n * 12 + i * 4);
   }
 
   /** The tip of finger `n` from the wrist, in the hand's own frame, into v1. */
   private fingertip(e: number, f: Hand, n: number) {
-    const { boneOff } = this, [a, b, c] = JOINTED[e].fingers[n];
-    this.finger(e, f, n);
-    for (let k = 0; k < 3; k++) v1[k] = 0.8 * boneOff[c * 3 + k];
-    for (const [i, at] of [[2, c], [1, b], [0, a]] as const) {
-      qrot(v1, 0, bent, i * 4, v1[0], v1[1], v1[2]);
-      for (let k = 0; k < 3; k++) v1[k] += boneOff[at * 3 + k];
+    const { boneOff } = this, bones = JOINTED[e].fingers[n], from = this.close(e, f);
+    for (let k = 0; k < 3; k++) v1[k] = 0.8 * boneOff[bones[2] * 3 + k];
+    for (let i = 2; i >= 0; i--) {
+      qrot(v1, 0, from, 12 + n * 12 + i * 4, v1[0], v1[1], v1[2]);
+      for (let k = 0; k < 3; k++) v1[k] += boneOff[bones[i] * 3 + k];
     }
   }
 
   /** From 0 for a limb with a bend to give to 1 for one with none. */
   private straight(a: number): number {
-    const { p, off } = this, s = a * 3, b = s + 3, h = s + 6;
-    return smooth(hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]) / (hypot(off[b], off[b + 1], off[b + 2]) + hypot(off[h], off[h + 1], off[h + 2])), 0.94, 0.995);
+    const { p } = this, s = a * 3, b = s + 3, h = s + 6;
+    return smooth(hypot(p[h] - p[s], p[h + 1] - p[s + 1], p[h + 2] - p[s + 2]) / (this.long[b / 3] + this.long[h / 3]), 0.94, 0.995);
   }
 
   /** Legs pass each other: the knee gives way first, and the foot of a straight leg goes with it. */
@@ -597,7 +615,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
 
   /** An arm re-hung from a shoulder that has moved a little: the hand and the plane of the elbow stay as near as they can. A straight arm stays straight, because taking up a finger's breadth would throw its elbow far out. */
   private follow(a: number, reach: number) {
-    const { g, p, off } = this, s = a * 3, e = s + 3, h = s + 6, l1 = hypot(off[e], off[e + 1], off[e + 2]), l2 = hypot(off[h], off[h + 1], off[h + 2]);
+    const { g, p, off } = this, s = a * 3, e = s + 3, h = s + 6, l1 = this.long[a + 1], l2 = this.long[a + 2];
     let x = p[h] - p[s], y = p[h + 1] - p[s + 1], z = p[h + 2] - p[s + 2];
     const far = hypot(x, y, z), d = clamp(far + (reach - far) * smooth(reach / (l1 + l2), 0.8, 0.94), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.9995);
     x /= far; y /= far; z /= far;
@@ -670,7 +688,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     pose.hips[0] = p[0]; pose.hips[1] = p[1]; pose.hips[2] = p[2];
     for (let b = 0; b < BONE_COUNT; b++) {
       const o = b * 4, a = BONE_PARENT[b];
-      qnorm(out, o);
+      if (!DIGITS[b]) qnorm(out, o);
       rot[o] = out[o]; rot[o + 1] = out[o + 1]; rot[o + 2] = out[o + 2]; rot[o + 3] = out[o + 3];
       if (a < 0) { world[0] = p[0]; world[1] = p[1]; world[2] = p[2]; qcopy(world4, 0, out, 0); continue; }
       qrot(v0, 0, world4, a * 4, boneOff[b * 3], boneOff[b * 3 + 1], boneOff[b * 3 + 2]);
