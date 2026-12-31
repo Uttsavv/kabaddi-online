@@ -280,9 +280,9 @@ impl Sim {
                 } else {
                     p.start(Act::Stagger, T.stagger_time, 0.0);
                 }
-            } else if burst && self.p[i].active() && away.len() < T.burst_radius {
+            } else if self.p[i].active() && self.p[i].solid() && away.len() < if burst { T.burst_radius } else { T.jolt[1] } {
                 let p = &mut self.p[i];
-                p.vel = away.norm_or(v2(1.0, 0.0)) * 5.0;
+                p.vel = away.norm_or(v2(1.0, 0.0)) * if burst { 5.0 } else { T.jolt[0] };
                 p.live = false;
                 p.start(Act::Stagger, T.stagger_time, 0.0);
             }
