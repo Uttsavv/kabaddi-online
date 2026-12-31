@@ -354,6 +354,8 @@ const SECOND = 0.35, KEEPS = 0.2;
 const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
 /** Metres a man may move in a picture as he takes hold, by how much more than in the picture before, for how many seconds of play, and how far his chest may close in at the same time. */
 const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
+/** The longest a man stays down before he starts to get up, as a share of the time he has for it, so that men thrown off together do not rise as one. */
+const LAZES = 0.4;
 /** How many limbs on the mat a man looks out for, how low they lie, and how near their owner is. */
 const HURDLED = [40, 0.6, 1.8] as const;
 const HURDLE = [[J.hips, J.chest, 0.21], [J.thighL, J.calfL, 0.16], [J.calfL, J.footL, 0.13], [J.thighR, J.calfR, 0.16], [J.calfR, J.footR, 0.13]] as const;
@@ -1353,7 +1355,7 @@ export class Actor {
           if (this.splat < SPLATS || t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS * 0.15); return; }
         }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
-      case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
+      case 'rise': this.settle(dt); if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
         if (t < p.actHit) this.until(t, dt, c.hit + 6, p.actHit, 2.4); else this.until(t, dt, Math.min(c.n - 1, c.hit + 42), p.actSpan, 2);
