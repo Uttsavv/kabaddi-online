@@ -7,6 +7,8 @@ const LYING: ReadonlySet<Act> = new Set<Act>(['down', 'pinned', 'rise']);
 const ASIDE = 0.1;
 /** Ticks of the path averaged to either side, so the lens glides where the men jerk. */
 const GLIDE = 14;
+/** Cosine of the furthest the man may stand from the middle of the picture. */
+const CENTRED = 0.88;
 const BEARINGS = 40, STRIDE = 4;
 
 /** Where everyone was on every tick of a raid that has already been played. */
@@ -117,6 +119,8 @@ export class Film {
       this.place(t, yaw, turn, lens);
       n++;
       const sx = track.x(t, star) - lens.x, sz = track.z(t, star) - lens.z, run = Math.hypot(sx, sz) || 1, ux = sx / run, uz = sz / run;
+      const gx = lens.lx - lens.x, gz = lens.lz - lens.z;
+      cost += 40 * Math.max(0, CENTRED - (ux * gx + uz * gz) / Math.hypot(gx, gz));
       const off = Math.abs(wrap(Math.atan2(-sz, -sx) - track.yaw(t, star)));
       cost += 0.5 * Math.max(0, round[0] - off, off - round[1]);
       cost += 4 * Math.max(0, Math.abs(lens.x) - 9.8, Math.abs(lens.z) - 7.1);

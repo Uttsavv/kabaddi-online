@@ -300,7 +300,7 @@ test('real raids: nobody is ever knocked off his feet', () => {
 });
 
 test('a held man never has his fingers on the line without being home', async () => {
-  const close = await audit([17, 21], ['robot'], 520);
+  const close = await audit([2, 5], ['robot'], 520);
   assert.ok(percentile(close.past.struggle, 1) > -0.5, 'nobody was caught near the line');
   under('fingers past the line', close.past.struggle, 1, -0.05);
 });
