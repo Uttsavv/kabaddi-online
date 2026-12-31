@@ -381,6 +381,8 @@ const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
 const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
 /** The longest a man stays down before he starts to get up, as a share of the time he has for it, so that men thrown off together do not rise as one. */
 const LAZES = 0.4;
+/** By what share of a roll the whole body is straight: a bent trunk, or a limb left out to the side, would prop him up in the air. */
+const STRAIGHTENS = 0.35;
 /** Half-life of straightening up from a finished pile, for the quickest and the slowest man. */
 const UNBENDS = [0.24, 0.36] as const;
 /** Half-life of the change from flat on his back to sitting: the captured men start sitting up already. */
@@ -1139,9 +1141,19 @@ export class Actor {
     const g = this.body.p, h = J.head * 3;
     return vx * (g[h + 2] - g[2]) - vz * (g[h] - g[0]) > 0 ? 1 : -1;
   }
+  /** A man on his side in a roll lies level: a shoulder lower than the hips would be under the mat. */
+  private levels() {
+    if (!this.turnsOver) return;
+    const b = this.body, { p } = b, c = J.chest * 3, x = p[c] - p[0], y = p[c + 1] - p[1], z = p[c + 2] - p[2], l = hypot(x, y, z) || 1, flat = hypot(x, z);
+    const u = this.actTime / this.rolls, tips = -Math.atan2(y, flat) * smooth(u, 0, 0.2) * smooth(u, 1, 0.8);
+    if (tips <= 0 || flat < 0.3 * l) return;
+    qaxis(q0, 0, -z / flat, 0, x / flat, tips);
+    b.swing(0, JOINTS, q0);
+  }
+  private get turnsOver() { return this.rolling !== 0 && this.act === 'rise' && this.actTime < this.rolls; }
   /** A man who rolls over folds his arms on his chest: one left out in front of him would prop him up in the air. */
   private tucks() {
-    if (this.rolling === 0 || this.act !== 'rise' || this.actTime >= this.rolls) return;
+    if (!this.turnsOver) return;
     const b = this.body, { p, g } = b, w = smooth(this.actTime, 0, 0.22 * this.rolls) * smooth(this.actTime, this.rolls, 0.7 * this.rolls), c = J.chest * 3;
     if (w < 0.01) return;
     const ahead = new Float64Array(3), aside = new Float64Array(3);
@@ -1621,7 +1633,7 @@ export class Actor {
     h[1] = this.body.hipHeight(this.act === 'blown' ? Math.min(h[1], lerp(1, 0.74, smooth(this.actTime, 0.02, 0.16))) : this.act === 'burst' ? Math.min(h[1], 1) : h[1]);
     qaxis(q0, 0, 0, 1, 0, this.facing);
     qmul(this.want, 0, q0, 0, this.want, 0);
-    if (this.rolling !== 0 && this.act === 'rise' && this.actTime < this.rolls) {
+    if (this.turnsOver) {
       const along = this.facing + (this.mirror ? -this.clip.axis : this.clip.axis), left = 1 - smooth(this.actTime, 0, this.rolls);
       qaxis(q0, 0, Math.sin(along), 0, Math.cos(along), Math.PI * left * this.rolling);
       qmul(this.want, 0, q0, 0, this.want, 0);
@@ -1629,7 +1641,8 @@ export class Actor {
       qaxis(q0, 0, Math.sin(along), 0, Math.cos(along), Math.PI * (left - 1) * this.rolling);
       qmul(q1, 0, q0, 0, this.rollFrom, 0);
       qmix(this.want, 0, q1, 0, this.want, 0, opens);
-      for (let j = 1; j < JOINTS; j++) qmix(this.want, j * 4, this.rollFrom, j * 4, this.want, j * 4, opens);
+      const closes = smooth(this.actTime, 0, STRAIGHTENS * this.rolls);
+      for (let j = 1; j < JOINTS; j++) qmix(this.want, j * 4, this.rollFrom, j * 4, this.want, j * 4, closes);
       this.wantHips[1] = lerp(this.rollFromHeight, this.wantHips[1], opens) + ROLLS.lifts * Math.sin(Math.PI * left);
     }
   }
@@ -2071,7 +2084,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.hinge(1 - this.low);
     b.human(J.spine1, J.clavL);
 
-    this.weigh(speed, dt, jumped, grounded);
+    this.weigh(speed, dt, jumped, grounded && !this.turnsOver);
     this.fallen(p, others);
     this.feet(p, dt, jumped, grounded);
     this.standOff(mark && !this.strikeFoot ? others[this.strikeOn] : undefined, dt);
@@ -2114,6 +2127,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else this.drawnUp = 0;
     this.breakFall(p, dt);
+    this.levels();
     this.tucks();
     if (!grounded || lying || act === 'hold' || b.p[1] < NEARS_MAT * b.scale) this.floor(); else this.palms();
     this.handsFlat();
@@ -2125,7 +2139,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
-    if (!grounded || lying || act === 'hold') this.surface(SETTLED);
+    if (!grounded || lying || act === 'hold') this.surface(this.turnsOver ? ROLLED_ON : SETTLED);
     if (act === 'tackle') this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
@@ -4021,5 +4035,7 @@ const ECHO: readonly number[] = [J.neck, J.head, J.upperArmL, J.foreArmL, J.hand
 const TOUCHED: readonly (readonly [number, number])[] = [[J.handL, 0.03], [J.handR, 0.03], [J.chest, 0.13], [J.spine2, 0.12], [J.upperArmL, 0.07], [J.upperArmR, 0.07], [J.foreArmL, 0.05], [J.foreArmR, 0.05], [J.hips, 0.13]];
 const KICKED: readonly (readonly [number, number])[] = [[J.calfL, 0.07], [J.calfR, 0.07]];
 const SETTLED: readonly (readonly [number, number])[] = [[J.foreArmL, 0.02], [J.foreArmR, 0.02]];
+/** The arm a man rolls over is flattened under him. */
+const ROLLED_ON: typeof SETTLED = [[J.foreArmL, -0.06], [J.foreArmR, -0.06]];
 const SOLID: readonly (readonly [number, number])[] = [[J.hips, 0.115], [J.spine2, 0.105], [J.chest, 0.115], [J.head, 0.1], [J.upperArmL, 0.06], [J.upperArmR, 0.06], [J.calfL, 0.055], [J.calfR, 0.055]];
 

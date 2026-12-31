@@ -120,7 +120,7 @@ const SWIPE = [[0, 0.5, 0.3, 'main'], [0.3, 0.34, 0.24, 'hot'], [-0.28, 0.3, 0.2
 /** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
 const LIES_LOW = 0.5;
 /** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
-const SWATHE = { wake: 1.15, strokes: [[0, 0.95, 4, 'ink'], [0.26, 0.6, 0.42, 'main'], [-0.2, 0.46, 0.34, 'hot'], [-0.42, 0.3, 0.26, 'main']] } as const;
+const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 4, 'ink'], [0.2, 0.6, 0.3, 'main'], [-0.16, 0.42, 0.22, 'hot'], [-0.34, 0.26, 0.18, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** Seconds the star of a touch stands. */
@@ -621,7 +621,7 @@ export class Effects {
           if (Math.hypot(q.x - e.x, q.z - e.z) < GRAZES && this.inkT > RESTS) { this.punch(ramp(actor?.side ?? 0).main, q.x, 0.9, q.z, ramp(q.side).main); this.inkSpan = 2 * FRAME; }
         }
         if (world) this.snap(c, world, ax, az);
-        this.swathe(e.x, e.z, ax, az, c);
+        { const vx = actor?.vx ?? 0, vz = actor?.vz ?? 0, v = Math.hypot(vx, vz), goes = v > 1; this.swathe(e.x, e.z, goes ? vx : ax, goes ? vz : az, c, SWATHE.strokes, clamp(v / SWATHE.full, 0.35, 0.85)); }
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
         break;
       case 'grab':
@@ -949,14 +949,14 @@ export class Effects {
     const t = this.tracks[p.id & 15]!;
     if (t.slides) {
       t.slides = false;
-      const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
+      const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, slid = speed > 1;
       this.p.emit(K.scar, INK, x, 0.016, z, 0.8, 1.6, 0, 0, 0, this.r(0, 6));
-      this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.26, 0.3, p.vx * 0.7, 0, p.vz * 0.7, Math.atan2(p.vz, p.vx));
+      if (slid) this.p.emit(K.gash, ramp(p.side).main, x - p.vx * 0.06, 0.014, z - p.vz * 0.06, 0.26, 0.3, p.vx * 0.7, 0, p.vz * 0.7, Math.atan2(p.vz, p.vx));
       this.puffs(x, z, 4, 4.6, 0.24, 0, p.vx * 0.6, p.vz * 0.6);
-      for (const s of [-0.34, -0.12, 0.1, 0.3]) this.p.emit(K.gash, s === 0.1 ? WHITE : ramp(p.side).hot, x - (p.vz / (speed || 1)) * s, 0.017, z + (p.vx / (speed || 1)) * s, (0.17 - 0.25 * Math.abs(s)) * this.r(0.8, 1.2), this.r(0.14, 0.26), p.vx * 1.6 - p.vz * s * 0.9, 0, p.vz * 1.6 + p.vx * s * 0.9, Math.atan2(p.vz + p.vx * s * 0.6, p.vx - p.vz * s * 0.6), 0, 2.6);
+      if (slid) for (const s of [-0.34, -0.12, 0.1, 0.3]) this.p.emit(K.gash, s === 0.1 ? WHITE : ramp(p.side).hot, x - (p.vz / (speed || 1)) * s, 0.017, z + (p.vx / (speed || 1)) * s, (0.17 - 0.25 * Math.abs(s)) * this.r(0.8, 1.2), this.r(0.14, 0.26), p.vx * 1.6 - p.vz * s * 0.9, 0, p.vz * 1.6 + p.vx * s * 0.9, Math.atan2(p.vz + p.vx * s * 0.6, p.vx - p.vz * s * 0.6), 0, 2.6);
       for (const s of [-1, 1]) this.puffs(x - p.vz / (speed || 1) * 0.35 * s, z + p.vx / (speed || 1) * 0.35 * s, 4, 1.2, 0.34, 0.05, p.vx * 0.5 - p.vz * 0.35 * s, p.vz * 0.5 + p.vx * 0.35 * s);
       this.light(ramp(p.side).hot, 0.2, x, 0.3, z);
-      for (let i = 0; i < 6; i++) { const s = this.r(-0.7, 0.7), v = this.r(4, 8), ux = p.vx / (speed || 1), uz = p.vz / (speed || 1); this.p.emit(K.dash, i % 3 ? WHITE : ramp(p.side).hot, x - uz * s, this.r(0.03, 0.16), z + ux * s, 0.04, this.r(0.16, 0.3), ux * v - uz * s * 4, this.r(0, 0.8), uz * v + ux * s * 4, 0, 0, 2.2); }
+      if (slid) for (let i = 0; i < 6; i++) { const s = this.r(-0.7, 0.7), v = this.r(4, 8), ux = p.vx / (speed || 1), uz = p.vz / (speed || 1); this.p.emit(K.dash, i % 3 ? WHITE : ramp(p.side).hot, x - uz * s, this.r(0.03, 0.16), z + ux * s, 0.04, this.r(0.16, 0.3), ux * v - uz * s * 4, this.r(0, 0.8), uz * v + ux * s * 4, 0, 0, 2.2); }
       this.rip = Math.max(this.rip, 0.25);
     }
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, ux = p.vx / (speed || 1), uz = p.vz / (speed || 1), k = clamp(speed / 5, 0.4, 1);
