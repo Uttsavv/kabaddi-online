@@ -376,6 +376,8 @@ const STRIDING: ReadonlySet<Act> = new Set(['strike', 'dodge']);
 const TUCKS = [0.12, 0.4] as const;
 /** Balls down a leg in the air: from the foot or the shin, how far along, and how thick. */
 const SPARES = [[0, 1, 0.04], [0, 0, 0.05], [1, 0.5, 0.06], [1, 0, 0.07]] as const;
+/** Radians a holder can turn his chest to what he holds. */
+const FACES = 0.6;
 const VAULTS = 0.25;
 /** Head heights of men he can get over, and of those he can only clip. */
 const CLEARED = [1.25, 1.4] as const;
@@ -2252,6 +2254,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
+    this.facesGrip(holding ? others[this.holds] : undefined, dt);
     if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
     if (holding && others[this.holds]) this.reachRound(others[this.holds]!, dt);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
@@ -3932,6 +3935,23 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       qaxis(q0, 0, 0, 1, 0, TOSSES[0] * this.tossed); b.swing(J.spine1, J.thighL, q0);
       qaxis(q0, 0, dx, 0, dz, TOSSES[1] * this.tossed); b.swing(J.spine1, J.thighL, q0);
     }
+  }
+
+  private faced = 0;
+  /** Bent over a leg, he turns his chest to it, so that both arms can reach. */
+  private facesGrip(o: Actor | undefined, dt: number) {
+    const b = this.body, c = J.chest * 3, n = J.neck * 3;
+    let turn = 0;
+    if (o && this.role === 'thigh') {
+      this.gripPoints(o.body);
+      const ax = b.p[n] - b.p[c], ay = b.p[n + 1] - b.p[c + 1], az = b.p[n + 2] - b.p[c + 2], flat = hypot(ax, az), gx = (grip[0] + grip[3]) / 2 - b.p[c], gz = (grip[2] + grip[5]) / 2 - b.p[c + 2];
+      const off = Math.atan2(gx * az - gz * ax, gx * ax + gz * az);
+      if (Math.abs(off) < 2) turn = clamp(off * 0.8, -FACES, FACES) * smooth(flat / (hypot(ax, ay, az) || 1), 0.4, 0.8) * this.holdWeight[0] * (1 - smooth(this.low, 0.3, 0.7));
+    }
+    this.faced += (turn - this.faced) * damp(o ? 0.035 : 0.5, dt);
+    if (Math.abs(this.faced) < 0.01) return;
+    qaxis(q0, 0, 0, 1, 0, this.faced);
+    b.swing(J.spine1, J.thighL, q0);
   }
 
   private grips(others: readonly Actor[]) {
