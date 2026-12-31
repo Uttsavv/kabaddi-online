@@ -333,16 +333,23 @@ export class Effects {
   }
 
   /** A grip torn open: a hard star behind the man who got out, as the picture starts to move again. */
-  private tear(c: Ramp, x: number, y: number, z: number, delay: number): void {
+  private tear(c: Ramp, x: number, y: number, z: number, delay: number, big = 1): void {
     const way = this.r(0, 6.283), d = this.p.data;
     for (const o of [
-      this.p.emit(K.blotBack, INK, x, y, z, TEARS * 1.25, TORN, 0, 0, 0, way),
-      this.p.emit(K.starBack, c.main, x, y, z, TEARS, TORN, 0, 0, 0, way),
+      this.p.emit(K.blotBack, INK, x, y, z, TEARS * 1.25 * big, TORN * big, 0, 0, 0, way),
+      this.p.emit(K.starBack, c.main, x, y, z, TEARS * big, TORN * big, 0, 0, 0, way),
     ]) d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
   }
 
   private crack(x: number, z: number, size: number, life: number, c: THREE.Color, bright: number): void {
     this.p.emit(K.crack, c, x, 0.018, z, size, life, 0, 0, 0, this.r(0, 6), 0, bright);
+  }
+
+  /** The floor gives way: the cracks glow, then stay as dark marks. */
+  private breaks(x: number, z: number, c: THREE.Color, size: number): void {
+    const turn = this.r(0, 6);
+    this.p.emit(K.crack, c, x, 0.018, z, size, 0.9, 0, 0, 0, turn, 0, 2.6);
+    this.p.emit(K.scar, INK, x, 0.017, z, size, 3.5, 0, 0, 0, turn);
   }
 
   /** A few frames of ink, only for the moments that decide a raid. */
@@ -616,17 +623,18 @@ export class Effects {
       case 'burst':
       case 'breakFree': {
         this.gripped = null;
-        const { x, z } = e, y = world?.[JOINT.chest + 1] ?? 0.9;
+        const { x, z } = e, y = world?.[JOINT.chest + 1] ?? 0.9, more = e.kind === 'breakFree' ? clamp(e.holders - 1, 0, 4) : 0;
         this.punch(c.main, x, y, z, c.main, LAID.slashes);
         this.inkSpan = 6 * FRAME;
         this.slashes(c, x, y, z, 22);
         this.strokes(c, x, y, z, 14, 0.62, 0, 5.8, 0.24, 0.5);
-        this.blast(x, z, c.main, 0.7, 5.5, 0.34, 6 * FRAME);
-        this.tear(c, x, Math.max(y, 0.75), z, 6 * FRAME);
+        this.blast(x, z, c.main, 0.7, 5.5 + 1.2 * more, 0.34 + 0.05 * more, 6 * FRAME);
+        this.tear(c, x, Math.max(y, 0.75), z, 6 * FRAME, 1 + 0.2 * more);
+        if (more) this.breaks(x, z, c.main, 1 + 0.35 * more);
         this.shock(x, y, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
         for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, y, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
-        this.dust(x, z, 20, 5.5, 0.46);
+        this.dust(x, z, 20 + 7 * more, 5.5 + more, 0.46);
         this.light(c.hot, 0.6, x, y, z);
         this.flash = 0.5;
         this.rip = Math.max(this.rip, 0.7);
@@ -670,8 +678,7 @@ export class Effects {
           const w = poses[P.indexOf(q)]?.world;
           this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main, LAID.blow);
           this.inkSpan = 7 * FRAME;
-          this.crack(q.x, q.z, 2, 0.8, ramp(e.side).main, 2.6);
-          this.p.emit(K.scar, INK, q.x, 0.017, q.z, 2, 3.5, 0, 0, 0, this.r(0, 6));
+          this.breaks(q.x, q.z, ramp(e.side).main, 2);
           this.dust(q.x, q.z, 22, 5.5, 0.5);
           this.haze = 0;
           for (const [size, turn] of [[2.6, 0], [1.6, 2]] as const) {
@@ -694,7 +701,9 @@ export class Effects {
           this.slashes(k, q.x, y, q.z, 24);
           this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.24, 0.5);
           this.blast(q.x, q.z, k.main, 0.7, 6, 0.36, 7 * FRAME);
-          this.tear(k, q.x, y, q.z, 7 * FRAME);
+          this.tear(k, q.x, y, q.z, 7 * FRAME, 1.5);
+          this.breaks(q.x, q.z, k.main, 2.2);
+          this.tracks[torn & 15]!.freeAt = this.shared.worldTime.value;
           this.shock(q.x, y, q.z, 0.4, 1.1, 0.4);
           this.dust(q.x, q.z, 22, 5.5, 0.46);
           this.light(k.hot, 0.8, q.x, y, q.z);
@@ -774,7 +783,7 @@ export class Effects {
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
-    const freed = live && p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
+    const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.13 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) : 0;
     const aura = Math.max(fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);

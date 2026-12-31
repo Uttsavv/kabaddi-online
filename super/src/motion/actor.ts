@@ -142,6 +142,8 @@ const BACKS = [J.hips, J.spine2, J.chest] as const;
 const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
 const GETS_UP = [1.1, 0.35] as const;
+/** Metres a lying man's foot may rise over his knee. */
+const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
 const PUSHES_UP = [0.4, 1.5] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
@@ -2027,7 +2029,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.legsSlap(dt);
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
-    if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); } else this.drawnUp = 0;
+    if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else this.drawnUp = 0;
     this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold' || b.p[1] < NEARS_MAT * b.scale) this.floor(); else this.palms();
     this.handsFlat();
@@ -3571,6 +3573,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const x = b.p[k] - b.p[h], y = b.p[k + 1] - b.p[h + 1], z = b.p[k + 2] - b.p[h + 2];
       qbetween(q0, 0, x, y, z, x, y + sunk, z);
       b.swing(t, end, q0);
+    }
+  }
+
+  /** The shin of a man lying down falls back to the mat instead of standing up from his knee. */
+  private shinsLie() {
+    const b = this.body, w = this.laid(0.5, 0.8), most = SHIN_UP * b.scale;
+    for (const [t, end] of LEGS) {
+      const h = t * 3, k = h + 3, f = h + 6, x = b.p[f] - b.p[k], y = b.p[f + 1] - b.p[k + 1], z = b.p[f + 2] - b.p[k + 2], up = y - most;
+      if (up * w < 0.005) continue;
+      const s = hypot(x, y, z) / hypot(b.p[k] - b.p[h], b.p[k + 1] - b.p[h + 1], b.p[k + 2] - b.p[h + 2]), tx = (b.p[k] - b.p[h]) * s, ty = (b.p[k + 1] - b.p[h + 1]) * s, tz = (b.p[k + 2] - b.p[h + 2]) * s, to = (y - up * w) / hypot(x, y, z);
+      let from = 0, till = 1;
+      for (let n = 0; n < 6; n++) { const u = (from + till) / 2, my = lerp(y, ty, u); if (my / hypot(lerp(x, tx, u), my, lerp(z, tz, u)) > to) from = u; else till = u; }
+      qbetween(q0, 0, x, y, z, lerp(x, tx, from), lerp(y, ty, from), lerp(z, tz, from));
+      b.swing(t + 1, end, q0);
     }
   }
 
