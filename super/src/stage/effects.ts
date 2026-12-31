@@ -29,7 +29,7 @@ const FLEES = { lasts: 1.1, every: 0.55 } as const;
 /** How far a pile must have swung to one side before the floor under it gives, seconds between its cracks, and metres and brightness of one at the end of the fight. */
 const GROANS = { from: 0.45, every: 0.3, size: 3.2, bright: 1.2 } as const;
 /** The ring, cracks, dust and chips thrown out where a raider is driven into the mat. */
-const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.6, puffs: 16, chips: 18 } as const;
+const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.1, puffs: 16, chips: 18 } as const;
 /** How much of the winners' fire shows on a man who still lies on the raider: more would hide the man they caught. */
 const SMOTHERS = 0.2;
 /** What the first touch of a raid leaves in the air and on the mat, in seconds, metres a second and embers. */
@@ -521,7 +521,7 @@ export class Effects {
       this.slash(c.main, x, y + 0.1, z, dx / l, dz / l, 1.3);
       this.slash(WHITE, x, y + 0.14, z, dx / l, dz / l, 0.8);
       this.star(c, x, y, z, 0.3, 0.14, dx / l, dz / l);
-    } else this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : hides ? Math.min(y + 0.25, RIBS) : y, z, (heaped ? 0.5 : joins ? 0.62 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
+    } else this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : hides ? Math.min(y + 0.25, RIBS) : y, z, (heaped ? 0.5 : joins ? 0.42 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z, ramp((1 - g.side) as Side).main); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -825,11 +825,11 @@ export class Effects {
           const w = poses[P.indexOf(q)]?.world;
           this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main, LAID.blow);
           this.inkSpan = 7 * FRAME;
-          this.breaks(q.x, q.z, ramp(e.side).main, 2, 0.9, 1.3);
+          this.breaks(q.x, q.z, ramp(e.side).main, 1.7, 0.18, 1.3);
           this.dust(q.x, q.z, 22, 5.5, 0.5);
           this.haze = 0;
           for (const [size, turn] of [[2.6, 0], [1.6, 2]] as const) {
-            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.34, 0, 0, 0, turn, 0, 1.5);
+            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.2, 0, 0, 0, turn, 0, 1.5);
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
@@ -894,7 +894,8 @@ export class Effects {
             this.shock(cx, 0.9, cz, 0.3, 0.8, 0.35);
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
             if (torn < 0) {
-              this.tear(team, cx, home?.[JOINT.chest + 1] ?? 1, cz, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(4, e.points));
+              const runs = P.find((q) => q.raider), on = this.inkSpan + TORN;
+              this.tear(team, cx + (runs?.vx ?? 0) * on, home?.[JOINT.chest + 1] ?? 1, cz + (runs?.vz ?? 0) * on, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(4, e.points));
               this.blast(cx, cz, team.hot, 0.5, FINISHES.grows + e.points, 0.7, this.inkSpan + FINISHES.after);
               this.breaks(cx, cz, team.main, FINISHES.cracks);
             }
@@ -1152,13 +1153,12 @@ export class Effects {
     if (p.raider) { if (this.inkT > RESTS && Math.abs(p.x) > ENDS) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; } this.shades.leap(p.id, 0.9); }
   }
 
-  /** The side that was losing takes the hold over: its fire breaks out from under him. */
   /** They drive him chest first into the mat, and it jumps under him. */
   private driven(p: PlayerView, w: Float32Array): void {
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, c = ramp((1 - p.side) as Side), near = 0.6 + 0.4 * smooth(3, 6.5, EYE.setFromMatrixPosition(this.lens).distanceTo(LIFT.set(x, 0, z)));
     if (this.inkT > RESTS) { this.punch(c.main, x, 0.3, z, ramp(p.side).main, LAID.blow); this.inkSpan = 2 * FRAME; }
     this.blast(x, z, c.main, DRIVEN.ring, DRIVEN.grows, 0.3);
-    this.crack(x, z, DRIVEN.cracks * near, 0.42, c.main, 1.3 * near);
+    this.crack(x, z, DRIVEN.cracks * near, 0.24, c.main, 1.3 * near);
     this.p.emit(K.scar, INK, x, 0.016, z, 1.3, 1.6, 0, 0, 0, this.r(0, 6));
     this.puffs(x, z, DRIVEN.puffs, 6.5, 0.42, 0);
     this.dust(x, z, 16, 5, 0.4);
