@@ -155,6 +155,8 @@ const CRESTS = 0.2;
 const BLAZES = [0.46, 0.95] as const;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
+/** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
+const PILED = 1.4, LOWS = 0.9;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 1.1, 0.4, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -830,7 +832,7 @@ export class Effects {
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const hands = raid.players.filter((q) => q.act === 'hold').length;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.26 + 0.2 * Math.min(5, hands)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies / Math.max(1, hands - 1)) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury : 0;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.26 + 0.2 * Math.min(5, hands)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies / Math.max(1, hands - 1)) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
     const since = real - this.crownedAt, crowned = p.raider && since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
