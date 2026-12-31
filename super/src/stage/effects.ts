@@ -147,7 +147,7 @@ const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 4, 'ink'], [0.3, 0.17,
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** How strongly a raider burns who has just let a dive go past him, and for how many seconds. */
-const FLARES = [0.95, 0.9] as const;
+const FLARES = [0.95, 0.5] as const;
 /** Seconds the star of a touch stands. */
 /** Metres a second at which the player's man begins to trail light from his heels, and trails it in full. */
 const PACES = [2.6, 4.8] as const;
