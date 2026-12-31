@@ -175,6 +175,8 @@ const PILED = 1.4, LOWS = 0.9;
 const TRIUMPHS = [0.5, 1.1, 0.4, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
 const CHEERS = [1.5, 0.54, 4.5] as const;
+/** How high the fire of the man who will roar stands once he is up, and how far it leaps as he does. */
+const ROARS = [0.62, 0.9] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
@@ -879,7 +881,32 @@ export class Effects {
   /** Who leads the cheering: the player's own man once he is up, the first of the others until then. */
   private leadsCheer(raid: RaidView): number {
     const cheering = raid.players.filter((q) => q.act === 'celebrate' && q.side === this.downedBy);
-    return (cheering.find((q) => q.human) ?? cheering[0])?.id ?? -1;
+    return (cheering.find((q) => q.id === this.gathers) ?? cheering.find((q) => q.human) ?? cheering[0])?.id ?? -1;
+  }
+
+  /** Whoever gets up nearest the lens after a win, and until when he has not roared. */
+  private gathers = -1;
+  private roarsTill = 0;
+  /** His fire comes back while he gets up, fed by sparks off the mat, and breaks out as he roars. */
+  private gathering(p: PlayerView, w: Float32Array, c: Ramp, raid: RaidView, real: number): number {
+    if (raid.phase === 'raid') { this.gathers = -1; return 0; }
+    if (p.side !== this.downedBy || real - this.downedAt > CHEERS[2]) return 0;
+    if (this.gathers < 0 && p.act === 'rise') {
+      EYE.setFromMatrixPosition(this.lens);
+      const off = (q: PlayerView) => Math.hypot(q.x - EYE.x, q.z - EYE.z);
+      if (raid.players.some((q) => q !== p && q.side === p.side && q.act === 'rise' && off(q) < off(p))) return 0;
+      this.gathers = p.id; this.roarsTill = real + CHEERS[2];
+    }
+    if (this.gathers !== p.id) return 0;
+    if (p.act === 'celebrate' && real < this.roarsTill) {
+      this.roarsTill = 0;
+      this.shades.leap(p.id, ROARS[1]); this.ring(p.x, p.z, c.main, 0.3, 5, 0.4, 1.4); this.dust(p.x, p.z, 8, 3.4, 0.3);
+      this.slashes(c, p.x, 0.5, p.z, 9);
+    }
+    if (p.act !== 'rise') return 0;
+    const up = smooth(0.35, 1.25, w[JOINT.chest + 1]!), a = this.r(0, 6.283), d = this.r(0.8, 1.5), ca = Math.cos(a), sa = Math.sin(a);
+    if (this.r() < 0.5) this.p.emit(K.ember, c.hot, p.x + ca * d, 0.05, p.z + sa * d, this.r(0.02, 0.04), 0.55, -ca * d * 1.6, this.r(0.8, 2), -sa * d * 1.6);
+    return ROARS[0] * (0.35 + 0.65 * up);
   }
 
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView, limb: Limb): void {
@@ -905,7 +932,7 @@ export class Effects {
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 1.5 : 0.6) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
-    const aura = Math.max(slips, crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
