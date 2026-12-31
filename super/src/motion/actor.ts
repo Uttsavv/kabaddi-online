@@ -405,6 +405,8 @@ const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR
 const PALM_UP = 0.08, GETS_DOWN = 0.2;
 /** Radians a second of a man's beat on a pile, and metres his hips come up, his body goes on and his chest lifts. */
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
+/** Shares of the struggle from which a raider who is winning on his feet can no longer be dragged down, how far down he must be for it to be too late, and how fast he sinks otherwise. */
+const STAYS_UP = [0.78, 0.9, 0.5, 4] as const;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
 /** Metres a held raider's hips rise on each heave, how far his chest comes up with them, and the leg lengths his hips sink to between heaves when only a leg is held. */
@@ -643,7 +645,7 @@ export class Actor {
   /** Where each hand meets a neighbour's, and how firmly. */
   readonly clasp = new Float64Array(8);
   /** How far down on the mat the hold has taken him: 0 on his feet, 1 on hands and knees. */
-  private low = 0;
+  low = 0;
   private actBefore: Act = 'ready';
   private readonly press = new Float64Array(2);
   /** How deep he stood in others last frame. */
@@ -872,7 +874,8 @@ export class Actor {
       this.enter(raid, p, others, was);
     }
     this.actTime = p.actTime;
-    this.low = p.raider || p.act === 'hold' ? raid.low : 0;
+    this.sinking = raid.low < 0.01 ? 0 : this.sinking > STAYS_UP[2] ? raid.low : Math.min(raid.low, this.sinking + dt * STAYS_UP[3] * (1 - smooth(raid.struggle, STAYS_UP[0], STAYS_UP[1])));
+    this.low = p.raider || p.act === 'hold' ? this.sinking : 0;
     this.pinners = 0;
     if (p.raider) for (const q of raid.players) if (q.act === 'hold') this.pinners++;
     this.seenTick = raid.tick;
@@ -1399,7 +1402,7 @@ export class Actor {
 
   /** A defender with no part in the hold throws his arms up once the raider is flat. */
   private urge(raid: RaidView, p: PlayerView, dt: number) {
-    const won = !p.raider && raid.phase === 'raid' && raid.low > FLAT && raid.players.some((q) => q.raider && q.side !== p.side && (q.act === 'struggle' || q.act === 'pinned'));
+    const won = !p.raider && raid.phase === 'raid' && this.sinking > FLAT && raid.players.some((q) => q.raider && q.side !== p.side && (q.act === 'struggle' || q.act === 'pinned'));
     this.roused = won ? this.roused + dt : 0;
     this.hovering = won && this.seed > CRIES;
     if (this.hovering) { this.overlayGoal = 0; return; }
@@ -1981,6 +1984,8 @@ export class Actor {
   private scrambling = 0;
   /** Seconds since he broke out from under them. */
   private uprise = 0;
+  /** How far down the men in a hold are drawn. */
+  private sinking = 0;
   private lastHip = Infinity;
   /** A raider who breaks out from under a pile comes up like a sprinter: hands off the mat, chest low, upright only once he runs. */
   private scramble(p: PlayerView, dt: number) {
@@ -2803,7 +2808,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const lands = p.act === 'hold', shapes = (p.act === 'windup' || p.act === 'tackle') && !p.raider;
     if (!lands) this.rode = shapes ? up : 0;
     const c = J.chest * 3, on = !!o && (lands ? this.rode > 0.38 : shapes) && hypot(o[c] - b.p[0], o[c + 2] - b.p[2]) < COMES + 0.6;
-    const goal = on ? smooth(raid.low, lands ? 0.35 : 0.1, lands ? 0.7 : 0.45) * (lands ? 1 - smooth(p.actTime, ...TRAILS_IN) : 1) : 0;
+    const goal = on ? smooth(this.sinking, lands ? 0.35 : 0.1, lands ? 0.7 : 0.45) * (lands ? 1 - smooth(p.actTime, ...TRAILS_IN) : 1) : 0;
     this.plunged += (goal - this.plunged) * damp(lands ? 0.02 : 0.07, dt);
     if (this.plunged < 0.02) return;
     if (lands) b.shift(0, JOINTS, 0, Math.max(0, this.rode - up) * b.scale * this.plunged, 0);

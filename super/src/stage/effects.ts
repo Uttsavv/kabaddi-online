@@ -76,6 +76,7 @@ const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
   puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.9, opacity: HAZES }),
+  kick: look({ face: FACE.velocity, stretch: 12, add: 0, bright: 1, fade: FADE.stroke, drag: 5, opacity: HAZES }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -199,6 +200,9 @@ const ROARS = [0.62, 0.9] as const;
 const HUSHES = [0.3, 0.32] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
+/** How big the dust is that a pushing foot throws back, and in how many strokes. */
+const FANS = 6;
+const KICKS = { raider: 0.34, defender: 0.24, dive: 0.42 } as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
 const DRAWS = 0.4, BILLOWS = 0.6;
 /** Drawn clouds that may hang over the mat at once, and how fast they are forgotten. */
@@ -312,9 +316,18 @@ export class Effects {
     const from = n > 6 ? 0.38 : 0.12, thin = 1 / (1 + this.haze / CLOUDY);
     this.haze += n;
     for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
-      const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.3, 0.55);
+      const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.5, 0.85);
       const o = this.p.emit(K.puff, DUST, x + c * from, wide * 0.8, z + s * from, wide, this.r(0.24, 0.4), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES;
+    }
+  }
+
+  /** Dust thrown back from a planted foot, as pointed strokes that fan out low from the sole. */
+  private kick(x: number, z: number, dx: number, dz: number, size: number): void {
+    const way = Math.atan2(dz, dx);
+    for (let i = 0; i < FANS; i++) {
+      const a = way + (i / (FANS - 1) - 0.5) * 1.1 + this.r(-0.1, 0.1), c = Math.cos(a), s = Math.sin(a), v = this.r(2.2, 5), wide = size * this.r(0.2, 0.34);
+      this.p.emit(K.kick, DUST, x + c * wide * 2, 0.03 + wide * 0.4, z + s * wide * 2, wide, this.r(0.2, 0.34), c * v, this.r(0.1, 0.7), s * v);
     }
   }
 
@@ -326,7 +339,7 @@ export class Effects {
     this.smoke += n;
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
-      const o = this.p.emit(K.puff, DUST, x + c * 0.1, r * 0.4, z + s * 0.1, r * 0.6, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
+      const o = this.p.emit(K.puff, DUST, x + c * 0.1, r * 0.6, z + s * 0.1, r * 0.9, this.r(0.28, 0.46), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }
@@ -395,7 +408,7 @@ export class Effects {
     if (pushes) {
       t.leftX = p.x; t.leftZ = p.z;
       this.ghosts.spawn(i, c, PLUNGES.stays, PLUNGES.power, true);
-      this.dust(p.x - x * 0.3, p.z - z * 0.3, 8, 1.2, 0.34, -x * 2.2, -z * 2.2, 0.3);
+      for (const f of [JOINT.footL, JOINT.footR]) this.kick(w[f]!, w[f + 2]!, -x, -z, KICKS.dive);
       this.p.emit(K.skid, INK, p.x - x * 0.2, 0.012, p.z - z * 0.2, 0.45, SKIDS.stays, 0, 0, 0, Math.atan2(-z, -x));
       for (let k = 0; k < PLUNGES.streaks; k++) {
         const side = (k / (PLUNGES.streaks - 1) - 0.5) * PLUNGES.wide, back = this.r(0.5, 1.1), v = this.r(5, 9);
@@ -592,8 +605,7 @@ export class Effects {
     const l = Math.hypot(actor?.dirX ?? 1, actor?.dirZ ?? 0) || 1, ax = (actor?.dirX ?? 1) / l, az = (actor?.dirZ ?? 0) / l;
     switch (e.kind) {
       case 'feint':
-        this.puffs(world?.[JOINT.footL] ?? e.x, world?.[JOINT.footL + 2] ?? e.z, 3, 1.2, 0.2, 0, -ax * 1.4, -az * 1.4);
-        this.puffs(world?.[JOINT.footR] ?? e.x, world?.[JOINT.footR + 2] ?? e.z, 3, 1.2, 0.2, 0, -ax * 1.4, -az * 1.4);
+        for (const f of [JOINT.footL, JOINT.footR]) this.kick(world?.[f] ?? e.x, world?.[f + 2] ?? e.z, -ax, -az, KICKS.raider);
         if (actor?.raider && world) {
           const cuts = this.tracks[at & 15]!, sold = this.shared.worldTime.value > cuts.struckTill;
           const plant = actor.limb.endsWith('L') ? JOINT.footL : JOINT.footR;
@@ -1078,7 +1090,7 @@ export class Effects {
         t.scuffAt = now + 0.35;
         if (p.raider) { this.shoves(w[f]!, w[f + 2]!, -x, -z, c, 0.7); t.cutsTill = now + CARVES; this.ghosts.spawn(i, c, 0.26, 0.5); }
         this.scorch(w[f]!, w[f + 2]!, x, z, c, p.raider ? 0.08 : 0.06);
-        if (p.raider) this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 3, 0.9, 0.26, 0, x * 2.6, z * 2.6); else this.puffs(w[f]! - x * 0.2, w[f + 2]! - z * 0.2, 2, 0.7, 0.19, 0, x * 2, z * 2);
+        this.kick(w[f]!, w[f + 2]!, x, z, p.raider ? KICKS.raider : KICKS.defender);
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
     }
