@@ -28,6 +28,8 @@ const SURGES = [1.15, 1.1] as const;
 const FLEES = { lasts: 1.1, every: 0.55 } as const;
 /** How far a pile must have swung to one side before the floor under it gives, seconds between its cracks, and metres and brightness of one at the end of the fight. */
 const GROANS = { from: 0.35, every: 0.24, size: 3.7, bright: 1.9 } as const;
+/** The ring, cracks, dust and chips thrown out where a raider is driven into the mat. */
+const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.6, puffs: 16, chips: 18 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
@@ -1069,6 +1071,25 @@ export class Effects {
   }
 
   /** The side that was losing takes the hold over: its fire breaks out from under him. */
+  /** They drive him chest first into the mat, and it jumps under him. */
+  private driven(p: PlayerView, w: Float32Array): void {
+    const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, c = ramp((1 - p.side) as Side), near = 0.6 + 0.4 * smooth(3, 6.5, EYE.setFromMatrixPosition(this.lens).distanceTo(LIFT.set(x, 0, z)));
+    if (this.inkT > RESTS) { this.punch(c.main, x, 0.3, z, ramp(p.side).main, LAID.blow); this.inkSpan = 2 * FRAME; }
+    this.blast(x, z, c.main, DRIVEN.ring, DRIVEN.grows, 0.3);
+    this.crack(x, z, DRIVEN.cracks * near, 0.42, c.main, 1.3 * near);
+    this.p.emit(K.scar, INK, x, 0.016, z, 1.3, 1.6, 0, 0, 0, this.r(0, 6));
+    this.puffs(x, z, DRIVEN.puffs, 6.5, 0.42, 0);
+    this.dust(x, z, 16, 5, 0.4);
+    for (let i = 0; i < DRIVEN.chips; i++) {
+      const a = (i / DRIVEN.chips) * 6.283 + this.r(-0.15, 0.15), v = this.r(3, 7);
+      this.p.emit(K.dash, i % 3 ? c.hot : WHITE, x + Math.cos(a) * 0.4, 0.08, z + Math.sin(a) * 0.4, 0.05, this.r(0.2, 0.4), Math.cos(a) * v, this.r(1, 3), Math.sin(a) * v, 0, 0, 2.4);
+    }
+    this.light(c.hot, 0.7, x, 0.4, z);
+    this.shock(x, 0.3, z, 0.3, 0.8, 0.7);
+    this.wave(x, z, c.main, 1.6);
+    this.rip = Math.max(this.rip, 0.7);
+  }
+
   private turnover(w: Float32Array, c: Ramp): void {
     const x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!;
     const stands = w[JOINT.chest + 1]! > UPRIGHT;
@@ -1116,6 +1137,7 @@ export class Effects {
   /** A body meets the mat: dust runs out low, further the way he slides. */
   private fall(p: PlayerView, w: Float32Array, speed: number): void {
     const t = this.tracks[p.id & 15]!;
+    if (p.raider && (p.act === 'struggle' || p.act === 'pinned')) { this.driven(p, w); return; }
     if (t.slides) {
       t.slides = false;
       const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, slid = speed > 1;
