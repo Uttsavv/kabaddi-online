@@ -168,7 +168,9 @@ const DRAWS = 0.4, BILLOWS = 0.6;
 /** Drawn clouds that may hang over the mat at once, and how fast they are forgotten. */
 const CLOUDS = 8, WAFTS = 3;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
-const AGAIN = 0.35;
+const AGAIN = 0.28;
+/** How large the two curved cuts of a second touch are. */
+const CUTS_THROUGH = [1.4, 0.9] as const;
 /** Metres to the side of the raider within which his back hides the burst from the lens, and how far it then moves out and up. */
 const HIDES = 0.4, PEEKS = 0.42;
 /** How far past even a struggle must swing before the fire changes sides, and seconds until the new fire is up. */
@@ -574,8 +576,22 @@ export class Effects {
           const hidden = nearer > 0 ? Math.max(0, 1 - Math.abs(aside) / HIDES) : 0;
           if (hidden > 0) { const m = (aside < 0 ? -1 : 1) * PEEKS * hidden; on[0] += EYE.x * m; on[1] += 0.4 * PEEKS * hidden; on[2] += EYE.z * m; }
         }
-        if (!again) p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
-        p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
+        if (!again && e.combo === 2) {
+          this.slash(c.main, on[0] + dx * 0.1, on[1], on[2] + dz * 0.1, dx, dz, CUTS_THROUGH[0]);
+          this.slash(WHITE, on[0], on[1] + 0.05, on[2], dx, dz, CUTS_THROUGH[1]);
+        } else {
+          if (!again) p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
+          p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
+        }
+        if (!again && e.combo === 3) {
+          this.crack(x, z, 0.85, 1.1, c.main, 2);
+          this.blast(x, z, c.main, 0.6, 3.4, 0.36);
+          this.shock(x, 0.9, z, 0.3, 0.7, 0.3);
+        }
+        if (!again && e.combo > 3 && this.inkT > RESTS) {
+          this.punch(c.main, on[0], on[1], on[2], c.main, LAID.rays);
+          this.inkSpan = 3 * FRAME;
+        }
         p.emit(K.halo, c.main, x, y, z, 0.18 + 0.1 * k, 0.16, 0, 0, 0, 0, 0, 1.1);
         this.spray(K.needle, c.hot, x, y, z, dx, dz, Math.round(8 + 12 * e.power), 5 + 4 * e.power, 0.022, 0.3);
         this.spray(K.sweat, SWEAT, x, y, z, dx, dz, 7, 4.5, 0.02, 0.3);
