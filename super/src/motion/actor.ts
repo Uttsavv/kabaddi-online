@@ -375,6 +375,8 @@ const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
 const PALM_UP = 0.08, GETS_DOWN = 0.2;
+/** Radians a second of a man's beat on a pile, and metres his hips come up, his body goes on and his chest lifts. */
+const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
@@ -1489,6 +1491,17 @@ export class Actor {
   }
   private wrenched = 0;
 
+  /** On top of a downed raider a man draws his hips up under him, then lets his chest fall back on: each to his own beat. */
+  private clambers(him: Actor, dt: number) {
+    this.clambered += (this.laid(0.35, 0.7) * smooth(him.low, 0.3, 0.6) * (1 - this.plunged) - this.clambered) * damp(0.12, dt);
+    if (this.clambered < 0.02) return;
+    const { body: b, clambered: w } = this, turn = Math.sin(this.fight * CLAMBERS.beat + this.index * 2.3), up = Math.max(0, turn) ** 2 * w * b.scale, off = Math.max(0, -turn) ** 4 * w * b.scale;
+    const s = J.upperArmL * 3, e = J.upperArmR * 3, fx = (b.p[s]! + b.p[e]!) / 2 - b.p[0]!, fy = (b.p[s + 1]! + b.p[e + 1]!) / 2 - b.p[1]!, fz = (b.p[s + 2]! + b.p[e + 2]!) / 2 - b.p[2]!, l = hypot(fx, fz) || 1, rise = CLAMBERS.hips * up;
+    b.shift(0, JOINTS, (fx / l) * CLAMBERS.on * up, rise, (fz / l) * CLAMBERS.on * up);
+    qbetween(q0, 0, fx, fy, fz, fx, fy - rise + CLAMBERS.chest * off, fz); b.swing(J.spine1, J.thighL, q0);
+  }
+  private clambered = 0;
+
   /** Finds the part of the raider, or of a man lying on him, that this one can best press down on, and says how far his chest is from it. */
   private reachable(others: readonly Actor[], raider: number) {
     const c = J.chest * 3, { p } = this.body;
@@ -2137,8 +2150,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.standOff(mark && !this.strikeFoot ? others[this.strikeOn] : undefined, dt);
     this.poise(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
-    if (!holding) this.wrenched = 0;
-    if (holding) { this.wrenches(others[this.holds]!, dt); this.slump(dt); this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
+    if (!holding) this.wrenched = this.clambered = 0;
+    if (holding) { this.wrenches(others[this.holds]!, dt); this.slump(dt); this.clinch(raid, others, dt); this.clambers(others[this.holds]!, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
     this.stamp(p, others, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
