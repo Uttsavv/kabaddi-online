@@ -154,6 +154,8 @@ const BACKS = [J.hips, J.spine2, J.chest] as const;
 const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
 const GETS_UP = [0.85, 0.35] as const;
+/** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
+const THRUSTS = [1.7, 0.6, 0.72, -0.05, 0.24, 0.55, 7] as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
 const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
 /** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
@@ -879,8 +881,9 @@ export class Actor {
     const face = Math.PI / 2 - p.yaw, speed = hypot(p.vx, p.vz), free = p.act === 'move' || p.act === 'feint';
     const off = speed > 0.3 ? wrap(Math.atan2(p.vx, p.vz) - face) : 0, side = Math.abs(off) > 2.4 && Math.abs(this.twist) > 0.2 ? Math.sign(this.twist) : Math.sign(off);
     const strolls = p.act === 'watch' && Math.abs(off) < 2.4;
-    const goal = free ? side * Math.min(Math.abs(off), 1.7) * smooth(speed, 1.4, 3) : strolls ? side * Math.min(Math.abs(off), 1.4) * smooth(speed, 0.5, 1) : 0;
-    const step = wrap(goal - this.twist) * damp(free ? 0.07 : strolls ? 0.12 : 0.05, dt);
+    const drives = p.raider ? Math.min(1, this.scrambling * 2) : 0;
+    const goal = free ? side * Math.min(Math.abs(off), 1.7) * smooth(speed, lerp(1.4, 0.2, drives), lerp(3, 0.9, drives)) : strolls ? side * Math.min(Math.abs(off), 1.4) * smooth(speed, 0.5, 1) : 0;
+    const step = wrap(goal - this.twist) * damp(free ? lerp(0.07, 0.03, drives) : strolls ? 0.12 : 0.05, dt);
     this.twist += clamp(step, -9 * dt, 9 * dt);
     const way = wrap(face + this.twist);
     const chases = p.act === 'whiff' && this.act === 'whiff' && this.clip.style !== 'flat';
@@ -1968,16 +1971,16 @@ export class Actor {
     const flat = p.act === 'move' && p.actTime < 0.02 && this.lastHip < PUSHES_UP[0] * b.leg;
     this.lastHip = b.p[1];
     if (flat || p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
-    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.35, dt)) : 0;
-    const w = this.scrambling;
+    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.35, dt)) : p.act === 'dodge' && p.raider ? this.scrambling * (1 - damp(0.05, dt)) : 0;
+    const w = this.scrambling, firm = p.raider ? Math.min(1, w * THRUSTS[0]) : w;
     if (w < 0.02) { this.getsUnder.fill(0); this.lungesOn = -1; return; }
     this.uprise += p.raider ? dt : dt * PUSHES_UP[1];
-    this.crouches(lerp(GETS_UP[1], 1, smooth(this.uprise, -0.1, GETS_UP[0])) * b.leg, w);
+    this.crouches(lerp(GETS_UP[1], 1, smooth(this.uprise, -0.1, GETS_UP[0])) * b.leg, firm);
     qrot(v0, 0, b.g, 0, 0, 1, 0);
     qaxis(q0, 0, fz, 0, -fx, clamp(LUNGES[6] - Math.atan2(v0[0] * fx + v0[2] * fz, v0[1]), 0, 0.9) * w * (1 - smooth(b.p[1] / b.leg, LUNGES[2], LUNGES[3]))); b.swing(0, JOINTS, q0);
-    const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * w;
+    const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * firm;
     qaxis(q0, 0, fz, 0, -fx, stoop); b.swing(J.spine1, J.thighL, q0);
-    this.lunges(w, fx, fz, dt);
+    this.lunges(w, fx, fz, dt, p.raider ? 1 - smooth(this.uprise, THRUSTS[1], THRUSTS[2]) : 0);
     const push = p.act === 'strike' ? 0 : w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
     for (let e = 0; e < 2 && push > 0.02; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, x = b.p[a * 3] + fx * 0.12 + fz * m * 0.1, z = b.p[a * 3 + 2] + fz * 0.12 - fx * m * 0.1;
@@ -1989,22 +1992,28 @@ export class Actor {
   private lungesOn = -1;
   private readonly getsUnder = new Float64Array(2);
   private readonly lungeAt = new Float64Array(4);
+  /** Leg lengths behind him each foot was when it left the mat. */
+  private readonly pushedOff = new Float64Array(2);
   /** He gets a foot flat under him and drives up off it, then the other. */
-  private lunges(w: number, fx: number, fz: number, dt: number) {
+  private lunges(w: number, fx: number, fz: number, dt: number, drives: number) {
     const b = this.body, ahead = (x: number, z: number) => ((x - b.p[0]) * fx + (z - b.p[2]) * fz) / b.leg;
+    const pace = drives * smooth(hypot(this.vx, this.vz), 0.5, 2), on = THRUSTS[4] * pace;
     const near = (e: number) => ahead(b.p[(J.calfL + e * 4) * 3], b.p[(J.calfL + e * 4) * 3 + 2]);
-    const left = this.lungesOn >= 0 && ahead(this.lungeAt[this.lungesOn * 2], this.lungeAt[this.lungesOn * 2 + 1]) < -LUNGES[1];
+    const left = this.lungesOn >= 0 && ahead(this.lungeAt[this.lungesOn * 2], this.lungeAt[this.lungesOn * 2 + 1]) < -lerp(LUNGES[1], THRUSTS[3], pace) && this.getsUnder[this.lungesOn] > 0.75 * pace;
     if (this.lungesOn < 0 || left) {
       const e = this.lungesOn < 0 ? (near(0) > near(1) ? 0 : 1) : 1 - this.lungesOn, m = e === 0 ? 0.11 : -0.11;
+      if (this.lungesOn < 0) { this.lungeAt[2 - e * 2] = b.p[0] - fx * 9; this.lungeAt[3 - e * 2] = b.p[2] - fz * 9; }
       this.lungesOn = e;
-      this.lungeAt[e * 2] = b.p[0] + (fx * LUNGES[0] + fz * m) * b.leg; this.lungeAt[e * 2 + 1] = b.p[2] + (fz * LUNGES[0] - fx * m) * b.leg;
+      if (pace > 0.3) this.striding = false;
+      this.lungeAt[e * 2] = b.p[0] + (fx * LUNGES[0] + fz * m) * b.leg + this.vx * on; this.lungeAt[e * 2 + 1] = b.p[2] + (fz * LUNGES[0] - fx * m) * b.leg + this.vz * on;
     }
-    const needs = w * (1 - smooth(b.p[1] / b.leg, LUNGES[2], LUNGES[3])) * smooth(this.uprise, 0, 0.09);
+    const needs = Math.max(w * (1 - smooth(b.p[1] / b.leg, LUNGES[2], LUNGES[3])), Math.min(1, w * THRUSTS[0]) * drives) * smooth(this.uprise, 0, 0.09);
     if (needs < 0.02) return;
     for (let e = 0; e < 2; e++) {
-      const g = this.getsUnder[e] += ((e === this.lungesOn ? 1 : 0) - this.getsUnder[e]) * damp(0.045, dt);
+      const g = this.getsUnder[e] += clamp(((e === this.lungesOn ? 1 : 0) - this.getsUnder[e]) * damp(0.045, dt), -1, lerp(1, THRUSTS[6] * dt, pace));
       const t = J.thighL + e * 4, h = t * 3, f = h + 6, k = f + 3, m = (e === 0 ? 0.1 : -0.1) * b.leg, tiptoe = b.ankle + LUNGES[5] * (1 - g);
-      const back = LUNGES[4] * b.leg, y = tiptoe + 0.1 * Math.sin(Math.PI * clamp(g, 0, 1));
+      if (e !== this.lungesOn) this.pushedOff[e] = clamp(-ahead(this.lungeAt[e * 2], this.lungeAt[e * 2 + 1]), -LUNGES[0], THRUSTS[5]);
+      const back = lerp(LUNGES[4], this.pushedOff[e], pace) * b.leg, y = tiptoe + 0.1 * Math.sin(Math.PI * clamp(g, 0, 1));
       const x = lerp(b.p[h] - fx * back + fz * m, this.lungeAt[e * 2], g), z = lerp(b.p[h + 2] - fz * back - fx * m, this.lungeAt[e * 2 + 1], g);
       b.limb(t, lerp(b.p[f], x, needs), lerp(b.p[f + 1], y, needs), lerp(b.p[f + 2], z, needs), fx, 0.5, fz, 0.8 * needs);
       const tx = b.p[k] - b.p[f], ty = b.p[k + 1] - b.p[f + 1], tz = b.p[k + 2] - b.p[f + 2], l = hypot(tx, ty, tz) || 1e-6, dip = clamp((b.toe - b.p[f + 1]) / l, -0.9, 0), along = Math.sqrt(1 - dip * dip);
