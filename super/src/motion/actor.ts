@@ -393,6 +393,8 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** How far back a man's trunk may lean while he celebrates, in radians. */
+const ROARS_BACK = 0.08;
 /** The lean at which a diving man's front leg starts to follow the rest of him, and at which it has. */
 const DRIVEN_TO = [0.95, 1.35] as const;
 /** How hard a dive that runs into the raider without taking him rocks him. */
@@ -1643,6 +1645,13 @@ export class Actor {
     }
   }
 
+  /** A roaring man throws his chest open, but never so far that his weight is behind his heels. */
+  private unarch() {
+    const b = this.body, back = -ROARS_BACK - b.pitch(this.theta);
+    if (back <= 0) return;
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), 0.85 * back); b.swing(J.spine1, J.thighL, q0);
+  }
+
   private driving = 0;
   private fronts = 0;
   /** A man who throws himself at the raider pushes off one leg and drives the other knee through in front of him. */
@@ -1917,6 +1926,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.clear(act);
     this.kneeDrive(p, dt);
     this.scramble(p, dt);
+    if (p.act === 'celebrate') this.unarch();
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
