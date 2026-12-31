@@ -150,6 +150,8 @@ const GETS_UP = [1.1, 0.35] as const;
 const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
 /** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
+/** How hard a man is thrown back whose grip is torn open. */
+const TORN_OFF = 2.6;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it and when he is thrown, the speed that throws him, and how far it lifts the hips. */
 const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.05 } as const;
 /** Metres a lying man's foot may rise over his knee. */
@@ -1049,7 +1051,7 @@ export class Actor {
         const a = wrap((hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : Math.atan2(p.vx, p.vz)) - this.theta);
         const c = this.pick('stagger', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))));
         this.play(c, Math.max(0, c.hit - 4), was === 'move' ? 0.11 : 0.05);
-        if (was !== 'move') this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
+        if (was === 'hold') this.nerve.slam(p.dirX, p.dirZ, TORN_OFF); else if (was !== 'move') this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
         if (was === 'hold') this.nerve.sting(p.dirX, p.dirZ, this.seed < 0.5 ? 1 : -1);
         break;
       }
