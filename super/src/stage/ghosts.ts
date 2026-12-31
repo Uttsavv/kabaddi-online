@@ -21,11 +21,13 @@ interface Slot {
   man: number; x: number; z: number;
 }
 
+/** Metres the strokes of an afterimage stretch at most, and the share of the way to the man that they go. */
+const CHASES = 1.3, SHORT_OF = 0.8;
 interface Spot { readonly x: number; readonly z: number }
 /** Metres to the side of a man at which his afterimage begins to show, and shows in full. */
 const CLEAR = [0.3, 0.65] as const;
-/** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the bands in a metre of its height that tear off one by one. */
-const FILLS = 0.82, INKED = 0.8, BANDS = 26;
+/** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the strokes in a metre of its height that fly after the man one by one. */
+const FILLS = 0.82, INKED = 0.8, STROKES = 16;
 /** How strongly a hidden man shows through those in front of him. */
 const TINT = 0.3, RIM = 5;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
@@ -46,8 +48,8 @@ export class Ghosts {
     const skinned = shader.uniforms.uBones?.value instanceof THREE.DataTexture;
     const normal = shader.vertexShader.includes('vec3 turn(') ? 'turn(normal)' : 'normal';
     const vertex = (skinned ? shader.vertexShader : PLAIN)
-      .replace('#include <common>', () => '#include <common>\nvarying vec3 vN, vW; varying float vHair;')
-      .replace('#include <project_vertex>', () => `#include <project_vertex>\nmvPosition.xyz *= 1.0 + 0.4 / max(0.6, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;\nvN = normalize(${normal}); vW = transformed; vHair = ${skinned ? 'step(3.5, aKind.x)' : '0.0'};`);
+      .replace('#include <common>', () => '#include <common>\nvarying vec3 vN, vW; varying float vHair; uniform vec3 uChase;')
+      .replace('#include <project_vertex>', () => `float stroke = fract(sin(floor(transformed.y * ${STROKES.toFixed(1)}) * 12.9898) * 43758.5453);\ntransformed.xz += uChase.xy * smoothstep(0.5 * stroke, 0.5 + 0.5 * stroke, uChase.z);\n#include <project_vertex>\nmvPosition.xyz *= 1.0 + 0.4 / max(0.6, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;\nvN = normalize(${normal}); vW = transformed; vHair = ${skinned ? 'step(3.5, aKind.x)' : '0.0'};`);
     const frozen = new Map<string, unknown>();
     for (const k in shader.uniforms) if (k.startsWith('uMorph')) frozen.set(k, shader.uniforms[k]!.value);
     this.sources.push({ geometry: mesh.isMesh ? mesh.geometry : new THREE.BufferGeometry(), uniforms: skinned ? shader.uniforms : {}, frozen, vertex });
@@ -60,7 +62,7 @@ export class Ghosts {
   }
 
   private slot(from: Source): Slot {
-    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uGhost: uniform(new THREE.Vector4()) };
+    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uGhost: uniform(new THREE.Vector4()), uChase: uniform(new THREE.Vector3()) };
     for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
     const bones = this.held((from.uniforms.uBones!.value as THREE.DataTexture).image);
     uniforms.uBones = uniform(bones);
@@ -73,9 +75,8 @@ export class Ghosts {
         varying vec3 vN, vW; varying float vHair;
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.2, 1.0, age));
-          float band = floor(vW.y * ${BANDS.toFixed(1)}), torn = fract(sin(band * 12.9898) * 43758.5453);
-          if (keep < 0.01 || torn < smoothstep(0.45, 1.0, age)) discard;
+          float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.35, 0.9, age));
+          if (keep < 0.01) discard;
           float rim = smoothstep(0.55, 0.9, edge) * (1.0 - step(0.01, vHair)), most = max(uMain.r, max(uMain.g, uMain.b));
           vec3 deep = mix(uMain, uMain * uMain / max(most, 0.001), 0.35) * ${INKED.toFixed(2)};
           gl_FragColor = vec4(mix(deep, mix(uMain, vec3(1.0), 0.65) * 1.5, rim), 1.0) * min(1.0, keep) * mix(${FILLS.toFixed(2)}, 0.8, rim);
@@ -167,6 +168,10 @@ export class Ghosts {
       const far = 1 - (1 - age) ** 3;
       for (const m of [s.mask, s.mesh]) { m.matrix.setPosition(s.goes[0] * far, 0, s.goes[1] * far); m.matrixWorldNeedsUpdate = true; }
       (s.mesh.material.uniforms.uGhost!.value as THREE.Vector4).setX(age).setW(this.apart(s, eye, s.goes[0] * far, s.goes[1] * far));
+      const man = this.men[s.man], chase = s.mesh.material.uniforms.uChase!.value as THREE.Vector3;
+      if (!man || s.goes[0] || s.goes[1]) { chase.setScalar(0); continue; }
+      const dx = (man.x - s.x) * SHORT_OF, dz = (man.z - s.z) * SHORT_OF, near = Math.min(1, CHASES / (Math.hypot(dx, dz) || 1));
+      chase.set(dx * near, dz * near, age);
     }
   }
 
