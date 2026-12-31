@@ -45,7 +45,7 @@ const BESIDE = 1.1, LENS = 1.7;
 const LOOMS = 4;
 /** The same for a man who has no part in it: beside the raider in the picture, in front of him, and during a hold. */
 const STANDS = [2.2, 3.4, 5] as const;
-/** A man this close to a raider who is being held, in metres, belongs to the pile, and stays unless he is this close to the camera. */
+/** While the player defends, a man this close to the raider, in metres, is part of the fight, and stays unless he is this close to the camera. */
 const PILED = [1.8, 1.2] as const;
 /** Height of the raider's hips under which the pile hides him, and how strongly he then shows through it. */
 const BURIED = [0.55, 0.6] as const;
@@ -351,7 +351,7 @@ export class Stage {
             float tell = ${edge};
             gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15))), gl_FragColor.rgb, 0.7) * 0.4, uTell.x * (1.0 - uTell.w));
             gl_FragColor.rgb += vec3(1.0, 0.82, 0.6) * tell * tell * 1.8 * uTell.y;
-            gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * (tell * 3.2 + 0.07) * uTell.w;
+            gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * (tell * 1.9 + 0.05) * uTell.w;
           }`);
       };
     }
@@ -459,7 +459,7 @@ export class Stage {
     const { athletes, order, camera } = this, n = Math.min(athletes.length, raid.players.length, MAX_ATHLETES);
     const held = own?.act === 'struggle' || own?.act === 'pinned', cuts = this.stoodAt.distanceToSquared(camera.position) > CUTS;
     this.stoodAt.copy(camera.position);
-    const caught = held ? undefined : athletes[raid.players.findIndex((q) => q.act === 'struggle')]?.sphere.center;
+    const caught = own?.raider ? undefined : athletes[raid.players.findIndex((q) => q.raider)]?.sphere.center;
     const slips = this.shared.phantom.value > 0.3 ? raid.players.find((q) => q.raider) : undefined;
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');

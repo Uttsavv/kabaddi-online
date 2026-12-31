@@ -352,6 +352,8 @@ const COMES = 1.7, ARRIVES = 0.47, STEPS_IN = 1.1, SQUATS = 0.18, HUNCHES = 0.35
 const SECOND = 0.35, KEEPS = 0.2;
 /** What of a team mate in the pile a man puts his hands on: his back, not his legs. */
 const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
+/** Metres a man may move in a picture as he takes hold, by how much more than in the picture before, for how many seconds of play, and how far his chest may close in at the same time. */
+const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
 /** How many limbs on the mat a man looks out for, how low they lie, and how near their owner is. */
 const HURDLED = [40, 0.6, 1.8] as const;
 const HURDLE = [[J.hips, J.chest, 0.21], [J.thighL, J.calfL, 0.16], [J.calfL, J.footL, 0.13], [J.thighR, J.calfR, 0.16], [J.calfR, J.footR, 0.13]] as const;
@@ -790,6 +792,8 @@ export class Actor {
   private readonly knock = new Float64Array(2);
   private readonly knockVel = new Float64Array(2);
   private landed = 0;
+  /** Metres he moved in the last picture. */
+  private gone = 0;
 
   /** Where the body stands: the simulated root, plus what the pile or a planted limb asks for. */
   private settleRoot(p: PlayerView, others: readonly Actor[], dt: number) {
@@ -812,6 +816,10 @@ export class Actor {
       if (dt > 1e-4) { const f = damp(0.03, dt); this.strayX += ((this.driftX - fromX) / dt - this.strayX) * f; this.strayZ += ((this.driftZ - fromZ) / dt - this.strayZ) * f; }
     }
     for (let k = 0; k < 2; k++) spring(this.knock, this.knockVel, k, p.raider ? 0.13 : 0.18, this.flinch(p, dt));
+    const toX = p.x + this.driftX + this.knock[0] - this.x, toZ = p.z + this.driftZ + this.knock[1] - this.z, far = hypot(toX, toZ);
+    const most = r && this.act === 'hold' && p.actTime < ENTERS[2] ? Math.max(ENTERS[0], this.gone + ENTERS[1]) * this.real * 60 : far;
+    if (far > most) { this.driftX -= toX * (1 - most / far); this.driftZ -= toZ * (1 - most / far); }
+    this.gone = Math.min(far, most);
     this.x = p.x + this.driftX + this.knock[0]; this.z = p.z + this.driftZ + this.knock[1];
     this.haul(p, dt);
   }
@@ -3492,7 +3500,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const far = hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
     const h = damp(0.025, hand);
-    this.closing[0] += (ox * w - this.closing[0]) * h; this.closing[1] += (oz * w - this.closing[1]) * h;
+    const nearX = (ox * w - this.closing[0]) * h, nearZ = (oz * w - this.closing[1]) * h, slow = raid.players[this.index].actTime < ENTERS[2] ? Math.min(1, (ENTERS[3] * this.real * 60) / (hypot(nearX, nearZ) || 1)) : 1;
+    this.closing[0] += nearX * slow; this.closing[1] += nearZ * slow;
     b.shift(0, JOINTS, this.closing[0], 0, this.closing[1]);
     if (!prone) {
       const t = J.chest * 3, e = J.head * 3, ax = o.p[t] - b.p[0], az = o.p[t + 2] - b.p[2], l = hypot(ax, az) || 1;
