@@ -393,6 +393,8 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** How far behind his hip the foot of a man's drawn-up leg lies, least and most, and how far beside it, in leg lengths, and how much his knee turns out. */
+const DRAWS = [0.55, 0.78, 0.16, 0.25] as const;
 /** Seconds from which a shaken-off man's hand slides, and by which it is off, and how far from his shoulder he still reaches the ankle. */
 const SLIPS = [0.15, 0.5, 1] as const;
 /** Seconds in which a man who takes hold on his feet goes down with his grip. */
@@ -1213,7 +1215,7 @@ export class Actor {
     }
     this.overlayTime += dt * FPS;
   }
-  /** Seconds he has watched his own raider fight a hold. */
+  /** Seconds he has watched the raider fight a hold. */
   private rooting = 0;
   /** Seconds since he saw the raider flat. */
   private roused = 0;
@@ -1411,7 +1413,7 @@ export class Actor {
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       case 'bench': {
-        const cheers = raid.players.some((q) => q.side === p.side && (q.act === 'celebrate' || raid.phase === 'raid' && q.raider && q.act === 'struggle'));
+        const cheers = raid.players.some((q) => q.side === p.side && q.act === 'celebrate' || raid.phase === 'raid' && q.raider && q.act === 'struggle');
         this.rooting = cheers ? this.rooting + dt : 0;
         if (this.rooting > ROOTS[1] * this.seed) this.hollers(dt); else { this.overlayGoal = 0; this.restless(p, IDLES); }
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
@@ -1951,7 +1953,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.legsSlap(dt);
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
-    if (holding && this.low > 0.5) this.thighsLie();
+    if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); } else this.drawnUp = 0;
     this.breakFall(p, dt);
     if (!grounded || lying || act === 'hold' || b.p[1] < NEARS_MAT * b.scale) this.floor(); else this.palms();
     this.handsFlat();
@@ -3473,6 +3475,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** Thighs turn up at the hip rather than prop a lying man on his knees. */
+  private drawnUp = 0;
+  /** Men on a pile do not lie out straight: each draws one knee up beside him to press from, further or less far than the next man. */
+  private drawsUp(dt: number) {
+    const b = this.body, w = smooth(this.low, 0.5, 0.9) * smooth(b.p[1], 0.45 * b.scale, 0.3 * b.scale), e = (this.index + (this.index >> 1)) % 2, t = J.thighL + e * 4, h = t * 3, f = (t + 2) * 3;
+    const x = b.p[0] - b.p[J.chest * 3], z = b.p[2] - b.p[J.chest * 3 + 2], l = hypot(x, z);
+    if (l < 0.1) return;
+    const ux = x / l, uz = z / l, k = Math.sign((b.p[h] - b.p[0]) * -uz + (b.p[h + 2] - b.p[2]) * ux) || 1, sx = -uz * k, sz = ux * k;
+    this.drawnUp += (w * smooth(hypot(b.p[f] - b.p[h], b.p[f + 1] - b.p[h + 1], b.p[f + 2] - b.p[h + 2]), 0.7 * b.leg, 0.9 * b.leg) - this.drawnUp) * damp(0.15, dt);
+    const on = this.drawnUp;
+    const back = b.leg * lerp(DRAWS[0], DRAWS[1], (this.index * 0.382) % 1), out = b.leg * DRAWS[2];
+    b.limb(t, lerp(b.p[f], b.p[h] + ux * back + sx * out, on), lerp(b.p[f + 1], 0.08, on), lerp(b.p[f + 2], b.p[h + 2] + uz * back + sz * out, on), sx - ux * 0.2, 0.15, sz - uz * 0.2, DRAWS[3] * on, 0.985);
+    b.human(t, t + 3);
+  }
+
   private thighsLie() {
     const b = this.body;
     for (const [t, end] of LEGS) {
