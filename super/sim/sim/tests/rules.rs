@@ -2082,3 +2082,26 @@ fn a_touch_is_a_reach_and_not_a_bump() {
     }
     assert!(touches > 500 && close * 5 < touches, "{close} of {touches}");
 }
+
+#[test]
+fn a_raider_who_breaks_free_on_the_mat_gets_up_before_he_sprints() {
+    let mut seen = 0;
+    for seed in 0..100 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        let (mut low, mut loose) = (0.0, None);
+        while s.phase != Phase::Over {
+            let events = run(&mut s, &ROBOTS, 1);
+            if s.phase != Phase::Raid || !matches!(s.r().act, Act::Burst | Act::Move) {
+                loose = None;
+            } else if has(&events, EventKind::BreakFree) && low > 0.5 {
+                loose = Some(s.time);
+                seen += 1;
+            }
+            if loose.is_some_and(|t| s.time - t < 0.4) {
+                assert!(s.r().vel.len() < 3.0, "seed {seed} tick {}: {:?}", s.tick, s.r().vel);
+            }
+            low = s.low;
+        }
+    }
+    assert!(seen > 4, "{seen}");
+}

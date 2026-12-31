@@ -371,7 +371,8 @@ impl Sim {
 
     fn raider_run(&mut self, input: &Input, power: f32, dt: f32) {
         // He feels his way in, and only runs once he has something to run home with.
-        let power = power * (1.0 - 0.65 * self.low);
+        let power = power * (1.0 - 0.65 * self.low) * lerp(1.0, T.climb[1], sat(self.climb / T.climb[0]));
+        self.climb = (self.climb - dt).max(0.0);
         let wary = self.tags == 0 && self.r().pos.x > 0.0 && input.stick.x > -0.4;
         let stick = input.stick * if wary { power * T.wary } else { power };
         let face = self.raider_face(stick);
