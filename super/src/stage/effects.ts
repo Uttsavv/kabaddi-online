@@ -391,7 +391,8 @@ export class Effects {
     this.shock(x, y, z, 0.3, 0.4 + 0.15 * joins, 0.4 + 0.1 * joins);
     this.wave(x, z, c.main, 1 + 0.25 * joins);
     if (joins) {
-      this.crack(x, z, 0.8 + 0.3 * joins, 0.5 + 0.2 * joins, c.main, 1 + 0.5 * joins);
+      const lies = him ? poses[raid.players.indexOf(him)]?.world : undefined;
+      this.crack(lies?.[JOINT.chest] ?? x, lies?.[JOINT.chest + 2] ?? z, 0.8 + 0.3 * joins, 0.35 + 0.08 * joins, c.main, 1 + 0.5 * joins);
       this.blast(x, z, c.main, 0.3 + 0.08 * joins, 3 + joins, 0.3);
     }
   }
@@ -708,6 +709,15 @@ export class Effects {
             this.inkSpan = (e.points > 2 ? 7 : e.points > 1 ? 5 : 4) * FRAME;
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
           }
+          if (e.result === 'breathless') {
+            const i = P.findIndex((q) => q.raider), w = poses[i]?.world, x = w?.[JOINT.chest] ?? cx, y = w?.[JOINT.chest + 1] ?? 1, z = w?.[JOINT.chest + 2] ?? cz;
+            this.punch(team.main, x, y, z, P[i] ? ramp(P[i].side).main : team.main);
+            this.inkSpan = 6 * FRAME;
+            this.crack(cx, cz, 1.6, 1.8, team.main, 2.4);
+            this.blast(cx, cz, team.main, 0.8, 5, 0.5, this.inkSpan);
+            this.shock(x, y, z, 0.4, 1, 0.4);
+            this.rip = Math.max(this.rip, 0.7);
+          }
           for (let i = 0; i < 70 + 40 * Math.min(4, e.points); i++) {
             const s = i % 2 ? 1 : -1, tint = i % 5 === 0 ? WHITE : i % 3 ? team.main : team.hot;
             this.paper.throw(tint, cx + s * this.r(1.6, 2.2), this.r(0.4, 0.9), cz + s * this.r(-1.2, 1.2), -s * this.r(0.5, 6), this.r(5, 11), this.r(-3, 3), this.r(2.4, 3.4), CARD + this.r(0, 0.12));
@@ -743,7 +753,7 @@ export class Effects {
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = live && p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches);
-    const grips = live && p.act === 'hold' && raid.struggle < 0.5 && raid.players.find((q) => q.act === 'hold') === p ? 0.35 + 0.75 * near : 0;
+    const grips = live && p.act === 'hold' && raid.players.find((q) => q.act === 'hold') === p ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : 0.32 + 0.06 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) : 0;
     const aura = Math.max(fights, leaps, freed, hot, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
 

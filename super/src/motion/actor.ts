@@ -134,7 +134,7 @@ const BACKS = [J.hips, J.spine2, J.chest] as const;
 /** Metres from a free raider at which a defender's hands are out for him, and at which they start to come up. */
 const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
-const GETS_UP = [0.85, 0.35] as const;
+const GETS_UP = [1.1, 0.35] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
 const NUDGES = 0.03, RETURNS = 1.5;
 const SHOVABLE = new Set<PlayerView['act']>(['rise', 'down', 'move', 'watch', 'celebrate', 'dejected']);
@@ -393,6 +393,10 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** Metres within which a fight stirs a man who is out of play. */
+const LOOKS_ON = 4;
+/** The most a man is spun round on the mat as the raider throws him off, in radians, and the seconds it takes. */
+const SPINS_OFF = [1.3, 0.4] as const;
 /** How far behind his hip the foot of a man's drawn-up leg lies, least and most, and how far beside it, in leg lengths, and how much his knee turns out. */
 const DRAWS = [0.55, 0.78, 0.16, 0.25] as const;
 /** Seconds from which a shaken-off man's hand slides, and by which it is off, and how far from his shoulder he still reaches the ankle. */
@@ -1370,7 +1374,8 @@ export class Actor {
           if (this.splat < SPLATS || t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS * 0.15); return; }
         }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
-      case 'rise': this.settle(dt); if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
+      case 'rise': this.settle(dt); if (!p.raider && raid.phase === 'raid' && t < SPINS_OFF[1]) { const u = t / SPINS_OFF[1], k = (this.index * 0.618) % 1 - 0.5; this.facing += SPINS_OFF[0] * (k + 0.5 * Math.sign(k)) * 6 * u * (1 - u) * dt / SPINS_OFF[1]; }
+        if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
         if (t < p.actHit) this.until(t, dt, c.hit + 6, p.actHit, 2.4); else this.until(t, dt, Math.min(c.n - 1, c.hit + 42), p.actSpan, 2);
@@ -1413,7 +1418,7 @@ export class Actor {
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       case 'bench': {
-        const cheers = raid.players.some((q) => q.side === p.side && q.act === 'celebrate' || raid.phase === 'raid' && q.raider && q.act === 'struggle');
+        const cheers = raid.players.some((q) => q.side === p.side && q.act === 'celebrate' || raid.phase === 'raid' && q.raider && (q.act === 'struggle' || hypot(q.x - p.x, q.z - p.z) < LOOKS_ON));
         this.rooting = cheers ? this.rooting + dt : 0;
         if (this.rooting > ROOTS[1] * this.seed) this.hollers(dt); else { this.overlayGoal = 0; this.restless(p, IDLES); }
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
@@ -1639,7 +1644,7 @@ export class Actor {
   private scramble(p: PlayerView, dt: number) {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     if (p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
-    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.14, dt)) : 0;
+    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.35, dt)) : 0;
     const w = this.scrambling;
     if (w < 0.02) return;
     this.uprise += dt;
