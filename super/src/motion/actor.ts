@@ -379,6 +379,8 @@ const PALM_UP = 0.08, GETS_DOWN = 0.2;
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
+/** Metres between two men who press in on a raider side by side. */
+const SHOULDERS = 0.7;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
 const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
@@ -1404,6 +1406,16 @@ export class Actor {
   private dart = 0;
   private shut = 0;
 
+  /** Men who step in on the same raider each find a place of their own beside the others on their feet. */
+  private makesRoom(raid: RaidView, others: readonly Actor[], dt: number) {
+    for (const o of others) {
+      const q = raid.players[o.index]!, x = this.x - o.x, z = this.z - o.z, d = hypot(x, z) || 1, lacks = SHOULDERS - d;
+      if (o === this || lacks <= 0 || q.side !== raid.players[this.index]!.side || !q.onMat || q.act === 'hold' || LYING.has(q.act)) continue;
+      const k = (lacks / d) * damp(0.05, dt);
+      this.goes[0] += x * k; this.goes[1] += z * k;
+    }
+  }
+
   /** Leans over the men on the mat with both hands out for him, beating time as he shouts them on. */
   private looms(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const i = raid.players.findIndex((q) => q.raider), him = others[i], r = raid.players[i];
@@ -1419,6 +1431,7 @@ export class Actor {
     if (joins) {
       const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.2, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
       this.goes[0] += x * step - p.vx * stays; this.goes[1] += z * step - p.vz * stays;
+      this.makesRoom(raid, others, dt);
       const far = hypot(this.goes[0], this.goes[1]);
       if (far > STEPS_IN) { this.goes[0] *= STEPS_IN / far; this.goes[1] *= STEPS_IN / far; }
     } else { const k = 1 - damp(0.12, dt); this.goes[0] *= k; this.goes[1] *= k; }
