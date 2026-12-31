@@ -1,7 +1,7 @@
 use crate::kinds::*;
 use crate::math::*;
 use crate::step::{drive, locomote, slide_to_rest};
-use crate::tune::T;
+use crate::tune::{Gait, T};
 use crate::world::*;
 
 impl World {
@@ -119,7 +119,7 @@ impl Sim {
                 } else if p.pos.x > T.court.half_length - T.edge {
                     stick.x *= 0.1;
                 }
-                locomote(p, stick, (rpos - p.pos).yaw(), &T.defender, if stand { T.stand_speed } else { 1.0 }, dt);
+                locomote(p, stick, (rpos - p.pos).yaw(), gait(p.human), if stand { T.stand_speed } else { 1.0 }, dt);
                 p.pos += p.vel * dt;
                 if raid && p.human {
                     let over = if p.pos.z.abs() > line - 0.12 { input.stick.z * p.pos.z.signum() } else { 0.0 };
@@ -150,7 +150,7 @@ impl Sim {
                 } else {
                     rpos - p.pos
                 };
-                locomote(p, aim.norm_or(V2::ZERO) * 0.3, aim.yaw(), &T.defender, 1.0, dt);
+                locomote(p, aim.norm_or(V2::ZERO) * 0.3, aim.yaw(), gait(p.human), 1.0, dt);
                 p.pos += p.vel * dt;
                 if p.act_t >= p.act_span {
                     self.commit(i, aim);
@@ -237,7 +237,7 @@ impl Sim {
         let p = &mut self.p[i];
         p.charge = sat((p.act_t - T.coil_from) / T.coil_time);
         let gap = r.pos - p.pos;
-        locomote(p, input.stick * T.coil_speed, gap.yaw(), &T.defender, 1.0, dt);
+        locomote(p, input.stick * T.coil_speed, gap.yaw(), gait(p.human), 1.0, dt);
         p.pos += p.vel * dt;
         if p.act_t < T.quick_windup || input.attack && p.act_t < T.coil_limit {
             return;
@@ -446,4 +446,8 @@ pub(crate) fn hop(p: &mut Player, from: V2) {
     p.live = false;
     p.charge = 0.0;
     p.start(Act::Dodge, 0.3, 0.0);
+}
+
+fn gait(led: bool) -> &'static Gait {
+    if led { &T.led } else { &T.defender }
 }
