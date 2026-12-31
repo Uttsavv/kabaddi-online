@@ -66,6 +66,10 @@ const QUICK: ReadonlySet<Act> = new Set(['strike', 'blown', 'burst', 'tackle', '
 const FELT = 0.07;
 /** Seconds in which a touch snaps him back in real time; from its peak on he hangs with the rest of the picture. */
 const FLINCHES = 0.1;
+/** How hard a touch throws the trunk of a man who totters from it as well. */
+const REELED = 1.4;
+/** Seconds a touched man totters before he moves again. */
+const TOTTERS = 0.36;
 /** Seconds after a touch between which a man gets his balance back. */
 const REELS = [0.2, 0.55] as const;
 /** Metres his weight may be off one foot before a touched man throws the other out past it, how far for each metre more, and how far at most. */
@@ -741,12 +745,19 @@ export class Actor {
     }
     return foe ? { ...p, act: 'move', yaw: Math.atan2(foe.z - p.z, foe.x - p.x) } : p;
   }
+  /** A defender who is touched on his feet staggers from it before he does anything else. */
+  private reels(raid: RaidView, p: PlayerView): PlayerView {
+    const since = this.felt - FELT;
+    if (!p.touched || p.raider || p.act !== 'move' || raid.phase !== 'raid' || since < 0 || since >= TOTTERS) return p;
+    const by = raid.players.find((q) => q.raider), dx = by ? p.x - by.x : 0, dz = by ? p.z - by.z : 0, d = hypot(dx, dz) || 1;
+    return { ...p, act: 'stagger', actTime: since, actSpan: TOTTERS, dirX: dx / d, dirZ: dz / d };
+  }
   private regained = false;
   /** Seconds since his dive missed, for one who was in it when the raid was decided. */
   private finishing = -1;
 
   update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
-    const p = this.regain(raid, seen);
+    const p = this.reels(raid, this.regain(raid, seen));
     const gone = p.actTime - this.actTime, own = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
     this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
     this.caught = p.act === 'struggle' ? this.caught + this.real : 0;
@@ -915,7 +926,7 @@ export class Actor {
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = hypot(dx, dz) || 1;
       if (d > 2.4) continue;
-      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, p.act === 'dodge' ? 0.9 : 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); this.knockVel[0] += (dx / d) * KNOCKS; this.knockVel[1] += (dz / d) * KNOCKS; }
+      if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, p.act === 'dodge' ? 0.9 : p.act === 'move' ? REELED : 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); const k = p.act === 'move' ? KNOCKS * 0.4 : KNOCKS; this.knockVel[0] += (dx / d) * k; this.knockVel[1] += (dz / d) * k; }
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (2.4 + o.charge) * smooth(d, 2.4, 0.9), true);
       else if (foe && o.act === 'whiff' && fresh && p.act !== 'struggle') {
@@ -1035,8 +1046,8 @@ export class Actor {
       case 'stagger': {
         const a = wrap((hypot(p.dirX, p.dirZ) > 0.1 ? this.bearing(p) : Math.atan2(p.vx, p.vz)) - this.theta);
         const c = this.pick('stagger', (k, m) => Math.abs(wrap(a - (m ? -k.dir : k.dir))));
-        this.play(c, Math.max(0, c.hit - 4), 0.05);
-        this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
+        this.play(c, Math.max(0, c.hit - 4), was === 'move' ? 0.11 : 0.05);
+        if (was !== 'move') this.nerve.hit(p.dirX, p.dirZ, 1.4, false);
         if (was === 'hold') this.nerve.sting(p.dirX, p.dirZ, this.seed < 0.5 ? 1 : -1);
         break;
       }
