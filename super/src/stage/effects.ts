@@ -150,6 +150,8 @@ const BUILDS = 0.32;
 const CRESTS = 0.2;
 /** How much fire each point he carries gives a raider on his run home, and the most it can be. */
 const BLAZES = [0.46, 0.95] as const;
+/** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
+const CROWNS = [1.5, 0.38, 0.19] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
@@ -284,6 +286,8 @@ export class Effects {
 
   /** Puffs raised lately: the more there are, the thinner each new one is, so a pile of men never sinks into fog. */
   /** How hard he is running home with points, 0 to 1. */
+  private crownedAt = -9;
+  private crown = 0;
   homing = 0;
   /** How fresh his break for home is: the picture rushes as he breaks, not all the way. */
   breaking = 0;
@@ -747,6 +751,10 @@ export class Effects {
             const home = poses[P.findIndex((q) => q.raider)]?.world;
             this.punch(team.main, home?.[JOINT.chest] ?? cx, home?.[JOINT.chest + 1] ?? 1, home?.[JOINT.chest + 2] ?? cz, team.main, torn >= 0 ? LAID.slashes : LAID.streaks);
             this.inkSpan = (e.points > 2 ? 7 : e.points > 1 ? 5 : 4) * FRAME;
+            this.crownedAt = this.shared.time.value + this.inkSpan;
+            this.crown = CROWNS[1] + CROWNS[2] * Math.min(4, e.points);
+            this.crack(cx, cz, 0.7 + 0.2 * Math.min(3, e.points), 0.9, team.main, 2);
+            this.shock(cx, 0.9, cz, 0.3, 0.8, 0.35);
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
           }
           if (e.result === 'breathless') {
@@ -805,7 +813,8 @@ export class Effects {
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const grips = live && p.act === 'hold' && this.crest === p.id ? (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.32 + 0.13 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury : 0;
-    const aura = Math.max(fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const since = real - this.crownedAt, crowned = p.raider && since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : 0;
+    const aura = Math.max(crowned, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
