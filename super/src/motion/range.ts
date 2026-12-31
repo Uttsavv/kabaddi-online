@@ -12,7 +12,7 @@ const SKIP: ReadonlySet<number> = new Set([J.hips, J.foreArmL, J.foreArmR, J.cal
 /** How far under the closest a captured rotation still counts, in powers of e. */
 const FADES = 5;
 /** Numbers kept for a run of rotations, and the cosine of half the angle within which they are one run. */
-const RUN = 8, TOGETHER = Math.cos(0.17);
+const RUN = 8, TOGETHER = Math.cos(0.22);
 function huddle(all: readonly number[]): { set: Float64Array; groups: Float64Array } {
   const set: number[] = [], groups: number[] = [], left = new Set(Array.from({ length: all.length / 4 }, (_, i) => i));
   for (const c of left) {
@@ -34,6 +34,8 @@ export class Range {
   private readonly runs: readonly Uint32Array[];
   /** The runs of the last search that could hold a rotation that counts. */
   private readonly open = new Uint32Array(1024);
+  /** The closest that a rotation in each of them came. */
+  private readonly peak = new Float64Array(1024);
   /** The slack last asked for, and the cosine of half of it. */
   private slack = NaN;
   private close = 1;
@@ -66,11 +68,17 @@ export class Range {
   distance(j: number, q: Nums, i: number, slack = 0, last = new Uint32Array(JOINTS)): number {
     const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = last[j], close = slack > 0 ? Math.cos(slack / 2) : Infinity;
     if (Math.abs(s[n] * x + s[n + 1] * y + s[n + 2] * z + s[n + 3] * w) > close) return 0;
-    let best = 0;
-    for (let k = 0; k < s.length; k += 4) {
-      const d = Math.abs(s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w);
-      if (d > close) { last[j] = k; return 0; }
-      if (d > best) best = d;
+    const G = this.groups[j];
+    let best = Math.abs(s[n] * x + s[n + 1] * y + s[n + 2] * z + s[n + 3] * w), beside = Math.sqrt(Math.max(0, 1 - best * best));
+    for (let g = 0; g < G.length; g += RUN) {
+      if (Math.abs(G[g] * x + G[g + 1] * y + G[g + 2] * z + G[g + 3] * w) < best * G[g + 4] - beside * G[g + 5] - 1e-9) continue;
+      const had = best;
+      for (let k = G[g + 6], end = G[g + 7]; k < end; k += 4) {
+        const d = Math.abs(s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w);
+        if (d > close) { last[j] = k; return 0; }
+        if (d > best) best = d;
+      }
+      if (best > had) beside = Math.sqrt(Math.max(0, 1 - best * best));
     }
     return s.length ? 2 * Math.acos(Math.min(1, best)) : 0;
   }
@@ -83,7 +91,7 @@ export class Range {
     if (slack !== this.slack) { this.slack = slack; this.close = Math.cos(slack / 2); }
     const close = this.close;
     if (Math.abs(s[n] * x + s[n + 1] * y + s[n + 2] * z + s[n + 3] * w) > close) return false;
-    const G = this.groups[j], { open, near } = this, spread = FADES * blend / 2, home = this.runs[j][n >> 2], groups = G.length;
+    const G = this.groups[j], { open, near, peak } = this, spread = FADES * blend / 2, home = this.runs[j][n >> 2], groups = G.length;
     let best = 0, count = 0;
     for (let k = G[home + 6], end = G[home + 7]; k < end; k += 4) {
       const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = c < 0 ? -c : c;
@@ -91,30 +99,35 @@ export class Range {
       near[k >> 2] = c;
       if (e > best) { best = e; last[j] = k; }
     }
+    const nearest = best;
     // A run is skipped when its middle lies further off than the closest rotation yet, the fade and its own width together.
     let under = Math.max(0, best - spread * Math.sqrt(1 - best * best) - 1e-9), beside = Math.sqrt(1 - under * under);
     for (let g = 0; g < groups; g += RUN) {
-      if (g === home) { open[count++] = g; continue; }
+      if (g === home) { peak[count] = nearest; open[count++] = g; continue; }
       const m = G[g] * x + G[g + 1] * y + G[g + 2] * z + G[g + 3] * w, d = m < 0 ? -m : m;
       if (d < under * G[g + 4] - beside * G[g + 5] - 1e-9) continue;
-      open[count++] = g;
       const had = best;
+      let top = 0;
       for (let k = G[g + 6], end = G[g + 7]; k < end; k += 4) {
         const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = c < 0 ? -c : c;
         if (e > close) { last[j] = k; return false; }
         near[k >> 2] = c;
-        if (e > best) { best = e; last[j] = k; }
+        if (e > top) { top = e; if (e > best) { best = e; last[j] = k; } }
       }
+      peak[count] = top; open[count++] = g;
       if (best > had) { under = Math.max(0, best - spread * Math.sqrt(1 - best * best) - 1e-9); beside = Math.sqrt(1 - under * under); }
     }
     if (best === 0) return false;
     const far = 2 * Math.acos(best), sharp = 2 / (Math.sin(far / 2) * blend), least = best - FADES / sharp;
     let ax = 0, ay = 0, az = 0, aw = 0;
-    for (let o = 0; o < count; o++) for (let k = G[open[o] + 6]; k < G[open[o] + 7]; k += 4) {
-      const c = this.near[k >> 2], d = c < 0 ? -c : c;
-      if (d < least) continue;
-      const g = c < 0 ? -Math.exp((d - best) * sharp) : Math.exp((d - best) * sharp);
-      ax += s[k] * g; ay += s[k + 1] * g; az += s[k + 2] * g; aw += s[k + 3] * g;
+    for (let o = 0; o < count; o++) {
+      if (peak[o] < least) continue;
+      for (let k = G[open[o] + 6], end = G[open[o] + 7]; k < end; k += 4) {
+        const c = near[k >> 2], d = c < 0 ? -c : c;
+        if (d < least) continue;
+        const g = c < 0 ? -Math.exp((d - best) * sharp) : Math.exp((d - best) * sharp);
+        ax += s[k] * g; ay += s[k + 1] * g; az += s[k + 2] * g; aw += s[k + 3] * g;
+      }
     }
     const l = hypot(ax, ay, az, aw), h = Math.acos(Math.min(1 - 1e-9, (ax * x + ay * y + az * z + aw * w) / l)), t = slack / far;
     const a = Math.sin((1 - t) * h) / (Math.sin(h) * l), b = Math.sin(t * h) / Math.sin(h);
