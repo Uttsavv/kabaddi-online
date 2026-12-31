@@ -328,7 +328,7 @@ const DASHES = 4;
 /** Seconds after a hand lands from which he walks out of the reach. */
 const WALKS_OUT = 0.12;
 /** Metres in front of his hips that a man who reaches keeps one foot at least. */
-const RESTS = 0.08;
+const RESTS = 0.22;
 /** The heights of his hips between which a held man comes to stand, and how much of his weight he then brings back over his feet. */
 const STANDS_UP = [0.48, 0.62] as const, HAULS_UP = 0.4;
 /** Metres behind that at which the foot steps up, in real time, so that a stopped picture never leaves him on his knees. */
@@ -379,6 +379,8 @@ const PALM_UP = 0.08, GETS_DOWN = 0.2;
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
+/** Metres between two men who press in on a raider side by side. */
+const SHOULDERS = 0.7;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
 const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
@@ -1404,6 +1406,16 @@ export class Actor {
   private dart = 0;
   private shut = 0;
 
+  /** Men who step in on the same raider each find a place of their own beside the others on their feet. */
+  private makesRoom(raid: RaidView, others: readonly Actor[], dt: number) {
+    for (const o of others) {
+      const q = raid.players[o.index]!, x = this.x - o.x, z = this.z - o.z, d = hypot(x, z) || 1, lacks = SHOULDERS - d;
+      if (o === this || lacks <= 0 || q.side !== raid.players[this.index]!.side || !q.onMat || q.act === 'hold' || LYING.has(q.act)) continue;
+      const k = (lacks / d) * damp(0.05, dt);
+      this.goes[0] += x * k; this.goes[1] += z * k;
+    }
+  }
+
   /** Leans over the men on the mat with both hands out for him, beating time as he shouts them on. */
   private looms(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const i = raid.players.findIndex((q) => q.raider), him = others[i], r = raid.players[i];
@@ -1419,6 +1431,7 @@ export class Actor {
     if (joins) {
       const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.2, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
       this.goes[0] += x * step - p.vx * stays; this.goes[1] += z * step - p.vz * stays;
+      this.makesRoom(raid, others, dt);
       const far = hypot(this.goes[0], this.goes[1]);
       if (far > STEPS_IN) { this.goes[0] *= STEPS_IN / far; this.goes[1] *= STEPS_IN / far; }
     } else { const k = 1 - damp(0.12, dt); this.goes[0] *= k; this.goes[1] *= k; }
@@ -2036,7 +2049,7 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(this.stretched > 0.08 && (act === 'tackle' || act === 'whiff' || act === 'hold')) && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
+    const coilGoal = act === 'strike' && !this.strikeFoot ? 1.1 : act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : act === 'watch' || act === 'struggle' ? 0.12 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
@@ -3122,7 +3135,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       warp(x, z, e);
       x = warped[0] + this.x; z = warped[1] + this.z;
       const short = e === this.leads ? lands * Math.max(0, STRIDES * b.scale - (x - b.p[0]) * wx - (z - b.p[2]) * wz) : follows * Math.max(0, CATCHES_UP * b.scale - (x - b.p[0]) * wx - (z - b.p[2]) * wz);
-      const under = e === this.rests ? Math.max(0, RESTS * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : 0;
+      const under = e === this.rests ? Math.max(0, RESTS * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : this.rests >= 0 ? Math.min(0, -0.2 * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : 0;
       x += wx * short + sx * under; z += wz * short + sz * under;
       if (walked) { slip[o] = clamp(footBefore[o] - x, -BEHINDS, BEHINDS); slip[o + 2] = clamp(footBefore[o + 2] - z, -BEHINDS, BEHINDS); slipVel[o] = slipVel[o + 2] = 0; }
       const low = this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && hypot(p.vx, p.vz) < 0.8;
