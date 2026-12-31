@@ -1644,6 +1644,18 @@ export class Actor {
     b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
   }
 
+  /** A foot that is not planted in a dive passes over the mat, never through it. */
+  private clearMat() {
+    const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    for (let e = 0; e < 2; e++) {
+      const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, up = b.toe + SKIMS - b.p[k + 1];
+      if (this.locked[e] || up <= 0) continue;
+      const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
+      b.limb(t, b.p[f], b.p[f + 1] + up, b.p[f + 2], fx, 0.6, fz, 0.3);
+      b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+    }
+  }
+
   private hover = 0;
   /** Metres both feet of a held man would be off the mat. */
   private dangling = 0;
@@ -1906,6 +1918,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(SETTLED);
+    if (act === 'tackle') this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
     if (holding) this.dig(smooth(p.actTime, 0, 0.1));
