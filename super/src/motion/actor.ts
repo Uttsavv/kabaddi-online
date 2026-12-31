@@ -153,7 +153,7 @@ const BACKS = [J.hips, J.spine2, J.chest] as const;
 /** Metres from a free raider at which a defender's hands are out for him, and at which they start to come up. */
 const HARRY = [1.6, 2.5] as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
-const GETS_UP = [1.1, 0.35] as const;
+const GETS_UP = [0.85, 0.35] as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
 const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
 /** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
@@ -456,6 +456,8 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** Leg lengths ahead of his hips that a man who drives himself up off the mat puts his foot, and behind them that he leaves it; the hip heights between which he no longer needs to; how long the leg behind him is, how many metres its heel is up, and how far he tips his hips forward. */
+const LUNGES = [0.34, 0.3, 0.7, 0.92, 0.93, 0.13, 0.75] as const;
 /** Metres within which a fight stirs a man who is out of play. */
 const LOOKS_ON = 4;
 /** The most a man is spun round on the mat as the raider throws him off, in radians, and the seconds it takes. */
@@ -1964,15 +1966,47 @@ export class Actor {
     if (flat || p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
     else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.35, dt)) : 0;
     const w = this.scrambling;
-    if (w < 0.02) return;
+    if (w < 0.02) { this.getsUnder.fill(0); this.lungesOn = -1; return; }
     this.uprise += p.raider ? dt : dt * PUSHES_UP[1];
-    this.crouches(lerp(GETS_UP[1], 1, smooth(this.uprise, 0.05, GETS_UP[0])) * b.leg, w);
+    this.crouches(lerp(GETS_UP[1], 1, smooth(this.uprise, -0.1, GETS_UP[0])) * b.leg, w);
+    qrot(v0, 0, b.g, 0, 0, 1, 0);
+    qaxis(q0, 0, fz, 0, -fx, clamp(LUNGES[6] - Math.atan2(v0[0] * fx + v0[2] * fz, v0[1]), 0, 0.9) * w * (1 - smooth(b.p[1] / b.leg, LUNGES[2], LUNGES[3]))); b.swing(0, JOINTS, q0);
     const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * w;
     qaxis(q0, 0, fz, 0, -fx, stoop); b.swing(J.spine1, J.thighL, q0);
+    this.lunges(w, fx, fz, dt);
     const push = p.act === 'strike' ? 0 : w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
     for (let e = 0; e < 2 && push > 0.02; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, x = b.p[a * 3] + fx * 0.12 + fz * m * 0.1, z = b.p[a * 3 + 2] + fz * 0.12 - fx * m * 0.1;
       b.limb(a, lerp(b.p[h], x, push), lerp(b.p[h + 1], 0.05, push), lerp(b.p[h + 2], z, push), fz * m, -0.2, -fx * m, 0.6 * push, 0.985);
+    }
+  }
+
+  /** The leg he drives off, how far each has come to its place, and where on the mat that is. */
+  private lungesOn = -1;
+  private readonly getsUnder = new Float64Array(2);
+  private readonly lungeAt = new Float64Array(4);
+  /** He gets a foot flat under him and drives up off it, then the other. */
+  private lunges(w: number, fx: number, fz: number, dt: number) {
+    const b = this.body, ahead = (x: number, z: number) => ((x - b.p[0]) * fx + (z - b.p[2]) * fz) / b.leg;
+    const near = (e: number) => ahead(b.p[(J.calfL + e * 4) * 3], b.p[(J.calfL + e * 4) * 3 + 2]);
+    const left = this.lungesOn >= 0 && ahead(this.lungeAt[this.lungesOn * 2], this.lungeAt[this.lungesOn * 2 + 1]) < -LUNGES[1];
+    if (this.lungesOn < 0 || left) {
+      const e = this.lungesOn < 0 ? (near(0) > near(1) ? 0 : 1) : 1 - this.lungesOn, m = e === 0 ? 0.11 : -0.11;
+      this.lungesOn = e;
+      this.lungeAt[e * 2] = b.p[0] + (fx * LUNGES[0] + fz * m) * b.leg; this.lungeAt[e * 2 + 1] = b.p[2] + (fz * LUNGES[0] - fx * m) * b.leg;
+    }
+    const needs = w * (1 - smooth(b.p[1] / b.leg, LUNGES[2], LUNGES[3])) * smooth(this.uprise, 0, 0.09);
+    if (needs < 0.02) return;
+    for (let e = 0; e < 2; e++) {
+      const g = this.getsUnder[e] += ((e === this.lungesOn ? 1 : 0) - this.getsUnder[e]) * damp(0.045, dt);
+      const t = J.thighL + e * 4, h = t * 3, f = h + 6, k = f + 3, m = (e === 0 ? 0.1 : -0.1) * b.leg, tiptoe = b.ankle + LUNGES[5] * (1 - g);
+      const back = Math.sqrt(Math.max(0, (LUNGES[4] * b.leg) ** 2 - (b.p[h + 1] - tiptoe) ** 2)), y = tiptoe + 0.1 * Math.sin(Math.PI * clamp(g, 0, 1));
+      const x = lerp(b.p[h] - fx * back + fz * m, this.lungeAt[e * 2], g), z = lerp(b.p[h + 2] - fz * back - fx * m, this.lungeAt[e * 2 + 1], g);
+      b.limb(t, lerp(b.p[f], x, needs), lerp(b.p[f + 1], y, needs), lerp(b.p[f + 2], z, needs), fx, 0.5, fz, 0.8 * needs);
+      const tx = b.p[k] - b.p[f], ty = b.p[k + 1] - b.p[f + 1], tz = b.p[k + 2] - b.p[f + 2], l = hypot(tx, ty, tz) || 1e-6, dip = clamp((b.toe - b.p[f + 1]) / l, -0.9, 0), along = Math.sqrt(1 - dip * dip);
+      const ux = lerp(tx / l, fx * along, needs), uy = lerp(ty / l, dip, needs), uz = lerp(tz / l, fz * along, needs), ul = hypot(ux, uy, uz) || 1e-6;
+      qbetween(q0, 0, tx / l, ty / l, tz / l, ux / ul, uy / ul, uz / ul); b.swing(J.footL + e * 4, J.toeL + e * 4 + 1, q0);
+      b.human(t, t + 1);
     }
   }
 
@@ -2298,7 +2332,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
     if (!grounded || lying || act === 'hold') this.surface(this.turnsOver ? ROLLED_ON : SETTLED);
-    if (act === 'tackle' || this.dashed >= 0) this.clearMat();
+    if (act === 'tackle' || this.dashed >= 0 || this.lungesOn >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
     if (holding) { this.dig(smooth(p.actTime, 0, 0.1)); if (this.low > 0.5) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); } }
