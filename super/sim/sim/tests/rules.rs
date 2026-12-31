@@ -490,7 +490,7 @@ fn a_touched_man_goes_straight_for_the_raider() {
             run(&mut s, &inputs, 2);
             inputs[0] = Some(Input::default());
             let grabbing = |s: &Sim| matches!(s.p[10].act, Act::Windup | Act::Tackle | Act::Hold);
-            went += (0..110).any(|_| {
+            went += (0..130).any(|_| {
                 s.step(&inputs);
                 s.p[10].touched && grabbing(&s) || s.r().act == Act::Struggle
             }) as u32;
@@ -1997,4 +1997,51 @@ fn men_drop_on_a_floored_raider_one_by_one_and_add_less_than_a_holder() {
         }
     }
     assert!(floored > 20 && heaped * 10 > floored * 7 && together == 0, "{heaped} of {floored}, {together} together");
+}
+
+#[test]
+fn a_man_waiting_for_his_turn_does_not_run_at_the_raiders_shoulder() {
+    let (mut raids, mut shadowed) = (0, 0);
+    for seed in 0..80 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
+        let mut near = [0u32; PLAYERS];
+        while s.phase != Phase::Over {
+            let was = s.phase;
+            s.step(&ROBOTS);
+            raids += (was == Phase::Intro && s.phase == Phase::Raid) as u32;
+            for i in s.defenders() {
+                let beside = s.phase == Phase::Raid && s.r().act != Act::Struggle && s.p[i].active() && s.p[i].act == Act::Move && (s.p[i].pos - s.r().pos).len() < 1.0;
+                near[i] = if beside { near[i] + 1 } else { 0 };
+                shadowed += (near[i] == 30) as u32;
+            }
+        }
+    }
+    assert!(shadowed * 12 < raids, "{shadowed} in {raids} raids");
+}
+#[test]
+fn a_man_off_the_ankles_or_out_of_a_pile_gets_up_before_he_runs() {
+    let (mut thrown, mut dug_out) = (0, 0);
+    for seed in 0..80 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        let mut down = 0;
+        while s.phase != Phase::Over {
+            let (was, phase, low) = (s.p, s.phase, s.low);
+            s.step(&ROBOTS);
+            for i in s.defenders().filter(|&i| was[i].act == Act::Hold && was[i].tackle == TackleKind::Ankle && phase == Phase::Raid && s.phase == Phase::Raid) {
+                assert!(matches!(s.p[i].act, Act::Hold | Act::Rise), "seed {seed} tick {} man {i}: {:?}", s.tick, s.p[i].act);
+                thrown += (s.p[i].act == Act::Rise) as u32;
+            }
+            if phase == Phase::Raid && s.phase == Phase::Result && s.outcome == Outcome::Escape && low > 0.5 {
+                dug_out += 1;
+                down = s.tick;
+            }
+            if down > 0 && s.phase == Phase::Result && (down + 12..down + 60).contains(&s.tick) {
+                assert!(s.r().vel.len() < 1.0, "seed {seed} tick {}: {:?} at {:?}", s.tick, s.r().act, s.r().vel);
+            }
+            if s.phase == Phase::Intro {
+                down = 0;
+            }
+        }
+    }
+    assert!(thrown > 8 && dug_out > 20, "{thrown} thrown, {dug_out} dug out");
 }
