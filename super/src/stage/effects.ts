@@ -45,7 +45,7 @@ const DWINDLES = 0.8;
 /** Seconds into a struggle at which its fire starts to mount and stands highest, and how much that adds for the raider, for his holders, and for them once they are winning. */
 const MOUNTS = [0.5, 3.5, 0.55, 0.3, 0.9] as const;
 /** How much higher his fire stands in the first moments after he tears free. */
-const FREED = 0.65;
+const FREED = 0.1;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -192,7 +192,7 @@ const BLAZES = [0.46, 0.95] as const;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
-const PILED = 1.4, LOWS = 0.9;
+const PILED = 1.05, LOWS = 0.75;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 1.1, 0.4, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -381,11 +381,12 @@ export class Effects {
   get slipped(): boolean { return this.shared.time.value < this.eluded; }
 
   /** Short bold strokes standing out from a point as in a comic, fanned round `way` (radians from straight up). */
-  private strokes(c: Ramp, x: number, y: number, z: number, n: number, size: number, way: number, fan: number, life: number, rough = 0): void {
+  private strokes(c: Ramp, x: number, y: number, z: number, n: number, size: number, way: number, fan: number, life: number, rough = 0, delay = 0): void {
     EYE.setFromMatrixColumn(this.lens, 0); LIFT.setFromMatrixColumn(this.lens, 1);
     for (let i = 0; i < n; i++) {
       const a = way + (n > 1 ? (i + rough * this.r(-0.7, 0.7)) / (n - 1) - 0.5 : 0) * fan, s = Math.sin(a), u = Math.cos(a), k = size * (rough ? this.r(1 - rough, 1 + rough) : n % 2 && i === (n - 1) / 2 ? 1.35 : 1), d = rough ? size * 0.9 + k * 0.8 : k * 1.5;
-      this.p.emit(rough ? K.quill : K.mark, c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * (rough ? 0.075 : 0.26), life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
+      const o = this.p.emit(rough ? K.quill : K.mark, c.main, x + EYE.x * s * d + LIFT.x * u * d, y + EYE.y * s * d + LIFT.y * u * d, z + EYE.z * s * d + LIFT.z * u * d, k * (rough ? 0.075 : 0.26), life, (EYE.x * s + LIFT.x * u) * k * 4, (EYE.y * s + LIFT.y * u) * k * 4, (EYE.z * s + LIFT.z * u) * k * 4, Math.PI / 2 - a);
+      this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }
 
@@ -437,10 +438,11 @@ export class Effects {
     for (const limb of FEET) this.strikeTrail(p, limb, w, c, 0.13, now, 0.3, 2.2, 0.24);
   }
 
-  private slashes(c: Ramp, x: number, y: number, z: number, n: number): void {
+  private slashes(c: Ramp, x: number, y: number, z: number, n: number, delay = 0): void {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + this.r(-0.3, 0.3), v = this.r(8, 13);
-      this.p.emit(K.dash, i % 3 ? c.main : c.hot, x, y + this.r(-0.1, 0.3), z, this.r(0.025, 0.045), 0.2, Math.cos(a) * v, this.r(-1, 5), Math.sin(a) * v);
+      const o = this.p.emit(K.dash, i % 3 ? c.main : c.hot, x, y + this.r(-0.1, 0.3), z, this.r(0.025, 0.045), 0.2, Math.cos(a) * v, this.r(-1, 5), Math.sin(a) * v);
+      this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }
 
@@ -577,7 +579,6 @@ export class Effects {
     if (!shoved) return;
     const owner = gained > 0 ? r.id : this.crest;
     this.shades.leap(owner, 0.35 + 0.4 * near);
-    this.ring(r.x, r.z, c.main, 0.5, 1.8 + 0.5 * near, 0.26, 1);
     this.dust(r.x, r.z, 3 + Math.round(3 * near), 2.6 + 1.5 * near, 0.24, 0, 0, 0.16);
     this.wave(r.x, r.z, c.main, 0.4 + 0.5 * near);
     this.light(c.hot, 0.25 + 0.4 * near, r.x, 0.6, r.z);
@@ -772,10 +773,10 @@ export class Effects {
         const { x, z } = e, y = world?.[JOINT.chest + 1] ?? 0.9, more = e.kind === 'breakFree' ? clamp(e.holders - 1, 0, 4) : 0;
         this.punch(c.main, x, y, z, c.main, LAID.slashes);
         this.inkSpan = 6 * FRAME;
-        this.slashes(c, x, y, z, 22);
-        this.strokes(c, x, y, z, 14, 0.62, 0, 5.8, 0.24, 0.5);
+        this.slashes(c, x, y, z, 22, 6 * FRAME);
+        this.strokes(c, x, y, z, 12, 1.05, 0, 5.8, 0.3, 0.5, 6 * FRAME);
         this.blast(x, z, c.main, 0.7, 5.5 + 1.2 * more, 0.34 + 0.05 * more, 6 * FRAME);
-        this.tear(c, x, Math.max(y, 0.75), z, 6 * FRAME, 1 + 0.2 * more);
+        this.tear(c, x, Math.max(y, 1), z, 6 * FRAME, 1.35 + 0.15 * more);
         if (more) this.breaks(x, z, c.main, 1 + 0.35 * more, 0.3);
         this.shock(x, y, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
@@ -957,8 +958,8 @@ export class Effects {
     const c = ramp((this.turns % 2 ? p.side : 1 - p.side) as Side), x = w[JOINT.hips]!, z = w[JOINT.hips + 2]!, y = Math.max(0.35, w[JOINT.chest + 1]!), leads = (this.turns % 2 === 1) === ahead, k = (0.35 + 0.65 * smooth(0, CLASHES.grows, p.actTime) + CLASHES.more * late) * (leads ? 1 : CLASHES.yields);
     if (leads) {
       this.wave(x, z, c.main, 1.5 * k);
-      this.ring(x, z, c.main, 0.5, 4 * k, 0.32, 1.6 * k);
     }
+    if (leads && k > CLASHES.splits) this.ring(x, z, c.main, 0.5, 2.8 * k, 0.24, 1.6 * k);
     if (leads && k > CLASHES.splits) this.crack(x, z, CLASHES.cracks * k, 0.3, c.main, 1.5 * k);
     this.light(c.hot, 0.45 * k, x, y, z);
     this.shock(x, y, z, 0.24, 0.45 * k, 0.4 * k);
@@ -1024,7 +1025,7 @@ export class Effects {
     if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real, raid.struggle > 0.5);
     if (fights > 0 && lies > 0.5) this.groans(w, ramp((raid.struggle > 0.5 ? p.side : 1 - p.side) as Side), smooth(GROANS.from, 0.95, near), real);
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
-    const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
+    const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
