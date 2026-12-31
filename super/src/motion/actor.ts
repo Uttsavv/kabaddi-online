@@ -393,6 +393,8 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** The most a man is spun round on the mat as the raider throws him off, in radians, and the seconds it takes. */
+const SPINS_OFF = [1.3, 0.4] as const;
 /** How far behind his hip the foot of a man's drawn-up leg lies, least and most, and how far beside it, in leg lengths, and how much his knee turns out. */
 const DRAWS = [0.55, 0.78, 0.16, 0.25] as const;
 /** Seconds from which a shaken-off man's hand slides, and by which it is off, and how far from his shoulder he still reaches the ankle. */
@@ -1370,7 +1372,8 @@ export class Actor {
           if (this.splat < SPLATS || t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS * 0.15); return; }
         }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
-      case 'rise': this.settle(dt); if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
+      case 'rise': this.settle(dt); if (!p.raider && raid.phase === 'raid' && t < SPINS_OFF[1]) { const u = t / SPINS_OFF[1], k = (this.index * 0.618) % 1 - 0.5; this.facing += SPINS_OFF[0] * (k + 0.5 * Math.sign(k)) * 6 * u * (1 - u) * dt / SPINS_OFF[1]; }
+        if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
         if (t < p.actHit) this.until(t, dt, c.hit + 6, p.actHit, 2.4); else this.until(t, dt, Math.min(c.n - 1, c.hit + 42), p.actSpan, 2);
