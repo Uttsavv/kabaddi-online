@@ -299,8 +299,10 @@ impl Sim {
             r.start(Act::Burst, 0.24, 0.0);
             self.note(EventKind::Burst);
         } else if floored {
+            r.vel = r.wish;
             r.safe_t = T.break_time + 0.1;
             r.start(Act::Burst, T.break_time, 0.0);
+            self.climb = T.climb[0];
         } else {
             r.go(Act::Move);
         }

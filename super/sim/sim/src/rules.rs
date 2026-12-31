@@ -62,6 +62,7 @@ impl Sim {
         w.bonus = false;
         w.lobbies = false;
         w.dug_out = false;
+        w.climb = 0.0;
         w.crossed = false;
         w.tags = 0;
         w.feints = 0;
