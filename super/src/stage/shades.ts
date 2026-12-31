@@ -107,7 +107,7 @@ export class Shades {
             body = min(body, length(v) - rad);
             float along = dot(v, dir);
             v += dir * along * ((along > 0.0 ? mix(0.42 - 0.14 * runs, 0.42 / (1.0 + 1.1 * power), low) : 1.4) - 1.0);
-            d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : i < ${LEGS} ? 0.12 * low : 0.16));
+            d = min(d, length(v) - rad * 0.8 + (i < 2 ? 0.0 : i < ${LEGS} ? 0.12 * low : 0.16 + 0.3 * low));
           }
           vec3 deep = vDeep.rgb, mainc = vMain.rgb;
           float st = texture2D(tNoise, vec2(side * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;

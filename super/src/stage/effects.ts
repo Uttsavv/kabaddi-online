@@ -736,6 +736,11 @@ export class Effects {
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
+          this.tear({ ...ramp(e.side), main: ramp(e.side).main.clone().lerp(ramp(e.side).hot, 0.5) }, q.x, 0.6, q.z, 7 * FRAME, e.superTackle ? 1.7 : 1.35);
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * 6.283;
+            this.dust(q.x + Math.cos(a), q.z + Math.sin(a), 1, 1, 0.42, Math.cos(a) * 7, Math.sin(a) * 7, 0.09);
+          }
           this.downedAt = this.shared.time.value;
           this.downedBy = e.side;
           P.forEach((m, i) => {
@@ -849,7 +854,7 @@ export class Effects {
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const hands = raid.players.filter((q) => q.act === 'hold').length;
     const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (0.26 + 0.2 * Math.min(5, hands)) * (1 - DWINDLES * near)) * (1 - LIES_LOW * lies / Math.max(1, hands - 1)) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
-    const since = real - this.crownedAt, crowned = p.raider && since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : 0;
+    const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
     const aura = Math.max(crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
