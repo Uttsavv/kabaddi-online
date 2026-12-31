@@ -22,6 +22,10 @@ const WHITE = new THREE.Color(1, 0.97, 0.92);
 const DUST = new THREE.Color(0.46, 0.52, 0.72);
 /** How much of his fire is left to a man who is losing the fight against a hold. */
 const SMOULDERS = 0.5;
+/** How much a raider's fire grows as he tears a hold open, by the square of his lead, and once more just before it gives. */
+const SURGES = [1.15, 1.1] as const;
+/** Seconds a raider who has torn free leaves shapes behind him, and the metres between them. */
+const FLEES = { lasts: 0.8, every: 0.7 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
@@ -43,6 +47,8 @@ const SHEDS = 1.3;
 const OUTGROWS = 1.6;
 /** Height of a held man's chest below which the men on him hide him. */
 const SLUMPS = 0.95;
+/** Metres up to which a grab is a low one, at the shin or ankle. */
+const SHINS = 0.45;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
 const RIBS = 1;
 /** Seconds the world stays violet after a clean dodge at most. */
@@ -126,6 +132,8 @@ const MISSES = 0.015, LATE = 0.08, CLOSED = 0.24;
 const CLOUDY = 9, SETTLES = 1.6;
 /** Seconds that paper falls on a raider who brings points home. */
 const RAINS = 1.6;
+/** A dive: metres between the shapes it leaves, their seconds and strength, and how many streaks run beside it over how many metres. */
+const PLUNGES = { every: 0.7, stays: 0.22, power: 1, streaks: 7, wide: 1.1 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
@@ -138,6 +146,8 @@ const ALONE = 0.8;
 const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 4, 'ink'], [0.3, 0.17, 0.26, 'main'], [-0.02, 0.24, 0.2, 'hot'], [-0.36, 0.11, 0.16, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
+/** How strongly a raider burns who has just let a dive go past him, and for how many seconds. */
+const FLARES = [0.95, 0.9] as const;
 /** Seconds the star of a touch stands. */
 /** Metres a second at which the player's man begins to trail light from his heels, and trails it in full. */
 const PACES = [2.6, 4.8] as const;
@@ -357,6 +367,25 @@ export class Effects {
   }
 
   /** Short blades of light thrown out all round from one point. */
+  /** A diver kicks the mat away behind him, tears the air along his flight and leaves his own shape hanging where he was. */
+  private plunges(p: PlayerView, i: number, t: Track, w: Float32Array, c: Ramp, now: number, pushes: boolean): void {
+    const l = Math.hypot(p.dirX, p.dirZ) || 1, x = p.dirX / l, z = p.dirZ / l;
+    if (pushes) {
+      t.leftX = p.x; t.leftZ = p.z;
+      this.ghosts.spawn(i, c, PLUNGES.stays, PLUNGES.power, true);
+      this.dust(p.x - x * 0.3, p.z - z * 0.3, 8, 1.2, 0.34, -x * 2.2, -z * 2.2, 0.3);
+      this.p.emit(K.skid, INK, p.x - x * 0.2, 0.012, p.z - z * 0.2, 0.45, 5, 0, 0, 0, Math.atan2(-z, -x));
+      for (let k = 0; k < PLUNGES.streaks; k++) {
+        const side = (k / (PLUNGES.streaks - 1) - 0.5) * PLUNGES.wide, back = this.r(0.5, 1.1), v = this.r(5, 9);
+        this.p.emit(K.dash, k % 2 ? c.hot : WHITE, p.x - x * back - z * side, this.r(0.25, 1), p.z - z * back + x * side, this.r(0.025, 0.04), 0.24, x * v, 0, z * v);
+      }
+    } else if (Math.hypot(p.x - t.leftX, p.z - t.leftZ) > PLUNGES.every) {
+      t.leftX = p.x; t.leftZ = p.z;
+      this.ghosts.spawn(i, c, PLUNGES.stays, PLUNGES.power, true);
+    }
+    for (const limb of FEET) this.strikeTrail(p, limb, w, c, 0.13, now, 0.3, 2.2, 0.24);
+  }
+
   private slashes(c: Ramp, x: number, y: number, z: number, n: number): void {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + this.r(-0.3, 0.3), v = this.r(8, 13);
@@ -433,7 +462,13 @@ export class Effects {
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
     const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
-    this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : hides ? Math.min(y + 0.25, RIBS) : y, z, (heaped ? 0.5 : joins ? 0.62 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
+    if (by && y < SHINS && !heaped) {
+      const dx = x - by[JOINT.hips]!, dz = z - by[JOINT.hips + 2]!, l = Math.hypot(dx, dz) || 1;
+      this.tear(c, x + (dx / l) * 0.2, 0.022, z + (dz / l) * 0.2, 0, 0.6, true);
+      this.slash(c.main, x, y + 0.1, z, dx / l, dz / l, 1.3);
+      this.slash(WHITE, x, y + 0.14, z, dx / l, dz / l, 0.8);
+      this.star(c, x, y, z, 0.3, 0.14, dx / l, dz / l);
+    } else this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : hides ? Math.min(y + 0.25, RIBS) : y, z, (heaped ? 0.5 : joins ? 0.62 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z, ramp((1 - g.side) as Side).main); this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -841,18 +876,26 @@ export class Effects {
     this.crest = top < 0 ? -1 : raid.players[best]!.id;
   }
 
+  /** Who leads the cheering: the player's own man once he is up, the first of the others until then. */
+  private leadsCheer(raid: RaidView): number {
+    const cheering = raid.players.filter((q) => q.act === 'celebrate' && q.side === this.downedBy);
+    return (cheering.find((q) => q.human) ?? cheering[0])?.id ?? -1;
+  }
+
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView, limb: Limb): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = -9;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
     const drawn = t.swings && t.act === 'strike' && p.act === 'feint';
     if (t.act === 'struggle' && p.act !== 'struggle' && p.act !== 'pinned' && raid.phase === 'raid') t.freeAt = now;
+    const pushes = p.act === 'tackle' && t.act !== 'tackle';
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
+    if (live && p.act === 'tackle') this.plunges(p, i, t, w, c, now, pushes);
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + 0.48 * near + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
+    const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.struggle > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
@@ -860,8 +903,9 @@ export class Effects {
     const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near)) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
-    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
-    const aura = Math.max(crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 1.5 : 0.6) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
+    const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
+    const aura = Math.max(slips, crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
@@ -901,6 +945,15 @@ export class Effects {
       }
     } else if (p.awake && speed > 2 && raid.zone === 0) {
       for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.04 : 0.03, now, 0.15, 1.4, 0.26);
+    }
+    if (live && p.raider && t.freeAt >= 0 && now >= t.freeAt && now - t.freeAt < FLEES.lasts && speed > 1) {
+      const b = this.ribbons.take(p.id, 'core'), j = JOINT.chest;
+      b.ramp = c; b.width = 0.26; b.ink = 0.3; b.bright = 3; b.span = 0.42; b.life = 1;
+      b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
+      if (Math.hypot(p.x - t.leftX, p.z - t.leftZ) > FLEES.every) {
+        t.leftX = p.x; t.leftZ = p.z;
+        this.ghosts.spawn(i, c, 0.3, 1, true);
+      }
     }
     if (live && !p.awake && p.act === 'move' && (p.raider || p.human)) {
       const run = smooth(PACES[0], PACES[1], speed);

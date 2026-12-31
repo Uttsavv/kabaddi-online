@@ -12,7 +12,7 @@ import { Rest } from './stances.ts';
 import { Nerve } from './nerve.ts';
 import { STAND, MAT } from './pile.ts';
 import type { Role } from './pile.ts';
-import { TAU, clamp, damp, hypot, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
+import { TAU, clamp, damp, fractions, hypot, lerp, qaxis, qbetween, qdiv, qexp, qlog, qmix, qmul, qnorm, qrot, qset, Random, smooth, wrap } from './math.ts';
 
 const FPS = 30;
 /** Metres a second below which a waiting man is standing. */
@@ -409,6 +409,8 @@ const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
 const LAZES = 0.4;
 /** By what share of a roll the whole body is straight: a bent trunk, or a limb left out to the side, would prop him up in the air. */
 const STRAIGHTENS = 0.35;
+/** Where the feet of a man who rolls over go: how far from his hips the upper and the lower one is drawn, and how high each may be. */
+const KNEES_IN = { drawn: [0.55, 0.62], high: [0.16, 0.1] } as const;
 /** Half-life of straightening up from a finished pile, for the quickest and the slowest man. */
 const UNBENDS = [0.24, 0.36] as const;
 /** Half-life of the change from flat on his back to sitting: the captured men start sitting up already. */
@@ -533,6 +535,7 @@ const TREADS = 0.14;
 /** Metres from the mat to the bone of a knee that lies on it. */
 const KNEELS = 0.062;
 
+const MADE_OF = [Body, Gait, Nerve, Bearing, Flesh, Steps, Rest];
 export class Actor {
   readonly body: Body;
   readonly index: number;
@@ -691,6 +694,7 @@ export class Actor {
     this.breathing = this.rng.next() * 6;
     this.mirror = this.rng.next() < 0.5 ? 1 : 0;
     this.time = this.rng.next() * 100;
+    fractions(this, ...Object.values(this).filter((v) => MADE_OF.some((part) => v instanceof part)));
   }
 
   private clips(act: string) { return this.db.byAct.get(act) ?? []; }
@@ -1200,6 +1204,19 @@ export class Actor {
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, at = (k: number) => lerp(p[h + k], p[c + k] + (ahead[k] * ARMS_IN[0] + aside[k] * m * ARMS_IN[1] + down[k]! * ARMS_IN[2]) * b.scale, w), to = (k: number) => down[k]! + aside[k] * m * 0.6;
       b.limb(a, at(0), Math.max(0.06, at(1)), at(2), to(0), to(1) + 0.8 * w, to(2), w, 0.99);
+      b.human(a, a + 3);
+    }
+  }
+  /** A man who rolls over draws his knees in and keeps his feet by the mat: straight legs would swing up through the air. */
+  private foldsKnees() {
+    if (!this.turnsOver) return;
+    const b = this.body, { p, g } = b, w = smooth(this.actTime, 0, 0.25 * this.rolls) * smooth(this.actTime, this.rolls, 0.75 * this.rolls), c = J.chest * 3;
+    if (w < 0.01) return;
+    const x = p[0] - p[c], z = p[2] - p[c + 2], l = hypot(x, z) || 1, ahead = new Float64Array(3);
+    qrot(ahead, 0, g, 0, 0, 0, 1);
+    for (const a of [J.thighL, J.thighR]) {
+      const f = (a + 2) * 3, k = (a === J.thighL) === this.rolling < 0 ? 0 : 1, far = KNEES_IN.drawn[k] * b.scale, high = KNEES_IN.high[k] * b.scale;
+      b.limb(a, lerp(p[f], p[a * 3] + x / l * far, w), Math.min(p[f + 1], lerp(p[f + 1], high, w)), lerp(p[f + 2], p[a * 3 + 2] + z / l * far, w), ahead[0] + (p[a * 3] - p[0]) * 2, Math.max(0.15, ahead[1]), ahead[2] + (p[a * 3 + 2] - p[2]) * 2, w, 0.99);
       b.human(a, a + 3);
     }
   }
@@ -2215,7 +2232,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.plunge(raid, p, others, dt);
     this.dragged(holding, dt);
     b.hinge(1 - this.low);
-    b.human(J.spine1, J.clavL);
+    b.human(J.spine1, J.neck);
 
     this.weigh(speed, dt, jumped, grounded && !this.turnsOver);
     this.fallen(p, others);
@@ -2265,6 +2282,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.breakFall(p, dt);
     this.levels();
     this.tucks();
+    this.foldsKnees();
     if (!grounded || lying || act === 'hold' || b.p[1] < NEARS_MAT * b.scale) this.floor(); else this.palms();
     this.handsFlat();
     this.clear(act);
@@ -2279,7 +2297,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (act === 'tackle' || this.dashed >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
-    if (holding) this.dig(smooth(p.actTime, 0, 0.1));
+    if (holding) { this.dig(smooth(p.actTime, 0, 0.1)); if (this.low > 0.5) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); } }
     const hung = act === 'struggle' ? Math.max(0, Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe - SKIMS) * (1 - smooth(this.low, 0.1, 0.4)) : 0;
     this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);

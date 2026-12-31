@@ -35,13 +35,15 @@ export class Flesh {
 
   wrap(b: Body) {
     const { p, g } = b;
+    const { ends, ball } = this;
     for (let i = 0; i < COUNT; i++) {
-      const [a, c, ahead] = PARTS[i], o = i * 6;
-      v.fill(0);
+      const part = PARTS[i], a = part[0] * 3, c = part[1] * 3, ahead = part[2], o = i * 6, m = i * 4;
+      v[0] = v[1] = v[2] = 0;
       if (ahead) qrot(v, 0, g, (i === 0 ? J.hips : i === 3 ? J.head : i === 1 ? J.spine1 : J.chest) * 4, 0, 0, ahead * this.scale);
-      for (let k = 0; k < 3; k++) { this.ends[o + k] = p[a * 3 + k] + v[k]; this.ends[o + 3 + k] = p[c * 3 + k] + v[k]; this.ball[i * 4 + k] = (this.ends[o + k] + this.ends[o + 3 + k]) / 2; }
-      const { ends } = this;
-      this.ball[i * 4 + 3] = Math.sqrt((ends[o + 3] - ends[o]) ** 2 + (ends[o + 4] - ends[o + 1]) ** 2 + (ends[o + 5] - ends[o + 2]) ** 2) / 2 + PARTS[i][3] * this.scale;
+      const ax = p[a] + v[0], ay = p[a + 1] + v[1], az = p[a + 2] + v[2], cx = p[c] + v[0], cy = p[c + 1] + v[1], cz = p[c + 2] + v[2], x = cx - ax, y = cy - ay, z = cz - az;
+      ends[o] = ax; ends[o + 1] = ay; ends[o + 2] = az; ends[o + 3] = cx; ends[o + 4] = cy; ends[o + 5] = cz;
+      ball[m] = (ax + cx) / 2; ball[m + 1] = (ay + cy) / 2; ball[m + 2] = (az + cz) / 2;
+      ball[m + 3] = Math.sqrt(x * x + y * y + z * z) / 2 + part[3] * this.scale;
     }
   }
 
