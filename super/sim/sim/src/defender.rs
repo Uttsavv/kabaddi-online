@@ -194,9 +194,10 @@ impl Sim {
         let playing = self.phase != Phase::Result;
         let p = &mut self.p[i];
         if playing && p.active() && p.act != Act::Hold {
-            // A holder dragged over the midline walks back; he is not snapped home.
+            // A holder dragged over a line walks back; he is not snapped home.
             let room = if p.human { 0.1 } else { T.footing };
-            p.keep_in(v2((p.pos.x + T.back_over * dt).min(0.22), room - line), v2(T.court.half_length - 0.05, line - room));
+            let wide = (line - room).max(p.pos.z.abs() - T.back_over * dt);
+            p.keep_in(v2((p.pos.x + T.back_over * dt).min(0.22), -wide), v2(T.court.half_length - 0.05, wide));
         }
     }
 

@@ -2094,14 +2094,48 @@ fn a_raider_who_breaks_free_on_the_mat_gets_up_before_he_sprints() {
             if s.phase != Phase::Raid || !matches!(s.r().act, Act::Burst | Act::Move) {
                 loose = None;
             } else if has(&events, EventKind::BreakFree) && low > 0.5 {
-                loose = Some(s.time);
+                loose = Some(s.tick);
                 seen += 1;
             }
-            if loose.is_some_and(|t| s.time - t < 0.4) {
-                assert!(s.r().vel.len() < 3.0, "seed {seed} tick {}: {:?}", s.tick, s.r().vel);
+            if loose.is_some_and(|t| s.tick - t < 32) {
+                assert!(s.r().vel.len() < 2.6, "seed {seed} tick {}: {:?}", s.tick, s.r().vel);
             }
             low = s.low;
         }
     }
     assert!(seen > 4, "{seen}");
+}
+
+#[test]
+fn a_hold_brings_the_next_man_at_once_and_from_a_free_side() {
+    let (mut waits, mut dives, mut over) = (vec![], 0, 0);
+    for seed in 700..760 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
+        let mut held = None;
+        let mut was = s.p.map(|p| p.act);
+        while s.phase != Phase::Over {
+            run(&mut s, &ROBOTS, 1);
+            if s.r().act != Act::Struggle {
+                held = None;
+            } else if held.is_none() {
+                held = Some((s.tick, s.holders() > 1));
+            }
+            if let Some((since, false)) = held
+                && s.holders() > 1
+            {
+                waits.push(s.tick - since);
+                held = Some((since, true));
+            }
+            for i in s.defenders().filter(|&i| held.is_some() && s.p[i].act == Act::Tackle && was[i] != Act::Tackle && !s.p[i].heaped) {
+                let bearing = |i: usize| (s.p[i].pos - s.r().pos).norm_or(V2::ZERO);
+                dives += 1;
+                over += s.defenders().any(|j| j != i && s.p[j].act == Act::Hold && bearing(j).dot(bearing(i)) > 0.75) as u32;
+            }
+            was = s.p.map(|p| p.act);
+        }
+    }
+    waits.sort_unstable();
+    let late = waits[waits.len() * 3 / 4];
+    assert!(late < 90, "three in four second men should be on him within {late} ticks");
+    assert!(over * 100 < dives * 19, "{over} of {dives} went in over a team mate");
 }

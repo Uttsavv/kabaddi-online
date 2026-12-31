@@ -163,7 +163,7 @@ impl Sim {
         if let Some(lead) = led {
             self.follow(lead, &g, level);
         }
-        self.squad.join_t = level.join_delay;
+        self.squad.join_t = level.join_delay.min(T.first_join);
         self.hotheads(&g, dt);
         self.punish_the_feint(&g, level);
         self.punish_the_sprint(&g, level);
@@ -376,6 +376,12 @@ impl Sim {
         }
     }
 
+    /// Where a man who already holds him stands, if it is on the way in from this side.
+    fn in_the_way(&self, way: V2) -> Option<V2> {
+        let bearing = |j: usize| (self.p[j].pos - self.r().pos).norm_or(V2::ZERO);
+        self.defenders().filter(|&j| self.p[j].act == Act::Hold).map(bearing).find(|b| b.dot(way) > T.over_mate[1])
+    }
+
     fn pile_in(&mut self, level: &Level, dt: f32) {
         self.heap_up(dt);
         self.squad.join_t = (self.squad.join_t - dt).min(level.join_delay * self.urgency());
@@ -390,7 +396,10 @@ impl Sim {
         let next = self.defenders().filter(|&i| self.robots_ready(i)).min_by(|&a, &b| {
             let d = |i: usize| {
                 let gap = self.p[i].pos - at;
-                gap.len() + if self.low > 0.0 && gap.norm_or(V2::ZERO).dot(self.r().facing()) > T.round_from { T.round_cost } else { 0.0 }
+                let way = gap.norm_or(V2::ZERO);
+                let taken = self.in_the_way(way).is_some();
+                let head = self.low > 0.0 && way.dot(self.r().facing()) > T.round_from;
+                gap.len() + if head { T.round_cost } else { 0.0 } + if taken { T.over_mate[0] } else { 0.0 }
             };
             d(a).total_cmp(&d(b))
         });
@@ -737,6 +746,15 @@ impl Sim {
         if self.low > 0.5 && dist < T.round && straight.dot(ahead) < -T.round_from {
             let across = v2(-straight.z, straight.x);
             let way = if across.dot(ahead) > 0.0 { -across } else { across };
+            return Input { stick: (way + straight * (dist - T.round * 0.75)).norm_or(way), ..Input::default() };
+        }
+        if held
+            && me.brain.plan_t < T.go_round
+            && (T.crowd..T.round).contains(&self.off_body(me.pos).len())
+            && let Some(mate) = self.in_the_way(-straight)
+        {
+            let across = v2(-straight.z, straight.x);
+            let way = if across.dot(mate) > 0.0 { -across } else { across };
             return Input { stick: (way + straight * (dist - T.round * 0.75)).norm_or(way), ..Input::default() };
         }
         Input { stick: straight, attack: ready && !me.was_attack, ..Input::default() }
