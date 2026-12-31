@@ -614,7 +614,7 @@ export class Stage {
       L.lineAt.value.set(clamp(q.x, 0.2, 0.8), clamp(q.y, 0.3, 0.75));
       L.lineColor.value.copy(ramp(r.side).main);
     }
-    const dim = this.hush > 0 ? 0.85 : still && (!d.staged || d.staged === 'clinch' || d.staged === 'film') ? (r?.act === 'struggle' ? 0.6 : 1) : 0;
+    const dim = this.hush > 0 ? 0.85 : still && (!d.staged || d.staged === 'clinch' || d.staged === 'film') ? (r?.act === 'struggle' ? 0.6 + 0.3 * e.fury : 1) : 0.75 * e.fury;
     L.still.value = damp(L.still.value, dim, dim > L.still.value ? 18 : 15, dt);
     if (r && s.phantom.value > 0.01 && pose) {
       MASKED.forEach(([a, b], i) => {
