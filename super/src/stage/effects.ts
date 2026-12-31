@@ -518,7 +518,7 @@ export class Effects {
           EYE.setFromMatrixColumn(this.lens, 0);
           const aside = (on[0] - world[JOINT.chest]!) * EYE.x + (on[2] - world[JOINT.chest + 2]!) * EYE.z, nearer = (on[0] - world[JOINT.chest]!) * EYE.z - (on[2] - world[JOINT.chest + 2]!) * EYE.x;
           const hidden = nearer > 0 ? Math.max(0, 1 - Math.abs(aside) / HIDES) : 0;
-          if (hidden > 0) { const m = (aside < 0 ? -1 : 1) * PEEKS * hidden; on[0] += EYE.x * m; on[1] += PEEKS * hidden; on[2] += EYE.z * m; }
+          if (hidden > 0) { const m = (aside < 0 ? -1 : 1) * PEEKS * hidden; on[0] += EYE.x * m; on[1] += 0.4 * PEEKS * hidden; on[2] += EYE.z * m; }
         }
         if (!again) p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
         p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);

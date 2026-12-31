@@ -395,6 +395,8 @@ const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 const SCRAMBLES = 1.2;
 /** The lean at which a diving man's front leg starts to follow the rest of him, and at which it has. */
 const DRIVEN_TO = [0.95, 1.35] as const;
+/** How hard a dive that runs into the raider without taking him rocks him. */
+const BRUSHED = 2.2;
 /** A leap that passes within so many metres of a man clips him, how hard, and how fast it throws him aside. */
 const CLIPS = [0.65, 1.3, 5] as const;
 /** Stamina under which a dodge covers too little ground to turn right round in. */
@@ -865,6 +867,8 @@ export class Actor {
   /** Share of himself a man can put into his next tackle: one who has just been hit has to find his feet first. */
   private gathers(p: PlayerView) { return p.touched ? smooth(this.felt, REELS[0], REELS[1]) : 1; }
 
+  /** Men whose dive has already run into him. */
+  private readonly brushedBy = new Set<number>();
   /** Men whose leap has already clipped him. */
   private readonly vaulted = new Set<number>();
 
@@ -875,6 +879,7 @@ export class Actor {
     if (dt <= 0 || !p.onMat || raid.phase !== 'raid') return;
     for (const o of raid.players) {
       if (o.act !== 'hold') this.felled.delete(o.id);
+      if (o.act !== 'whiff') this.brushedBy.delete(o.id);
       if (o.act !== 'leap' && o.y <= 0) this.vaulted.delete(o.id);
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = hypot(dx, dz) || 1;
@@ -2084,6 +2089,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const x = out2[0], z = out2[1];
       const deep = this.flesh.press(others[i].flesh, out2, 0.03);
       if (deep <= 0 || (LYING.has(p.act) || LYING.has(o.act)) && !(p.act === 'rise' && p.side === o.side)) continue;
+      if (p.raider && o.side !== p.side && o.act === 'whiff' && !this.brushedBy.has(o.id)) {
+        const v = hypot(o.vx, o.vz) || 1;
+        this.brushedBy.add(o.id); if (p.act !== 'dodge') this.nerve.hit(o.vx / v, o.vz / v, BRUSHED, false, 0.3 * Math.sign(o.vx * Math.cos(this.theta) - o.vz * Math.sin(this.theta)));
+      }
       const mates = p.side === o.side, ax = mates ? p.x - o.x : this.x - others[i].x, az = mates ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
       if (mates) { out2[0] = x + (ax / l) * deep; out2[1] = z + (az / l) * deep; continue; }
       const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
