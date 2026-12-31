@@ -80,6 +80,8 @@ const FLAT = 0.5, ROARS = 0.3;
 const ROOTS = [0.6, 0.8] as const;
 /** Seconds a man draws breath between one shout and the next, the shortest and the longest. */
 const BREATHES = [0.35, 1.5] as const;
+/** What the men of a waiting team do with their arms to urge their raider on, and the shortest and longest they keep it up, in seconds. */
+const URGES = ['shout', 'cups', 'points', 'head'] as const, URGED = [0.9, 2] as const;
 /** Share of real time at which men in a hold wrestle on at least, however slowly the game runs. */
 const FIGHTS_ON = 0.7;
 /** Metres from the middle of a floored man's trunk that a wrist on him keeps. */
@@ -1231,6 +1233,11 @@ export class Actor {
   private hollers(dt: number) {
     this.breath -= dt;
     if (this.breath > 0) { this.overlayGoal = 0; return; }
+    if (this.act === 'watch' && this.urgesBy !== 'shout') {
+      this.overlayGoal = 0; this.urging += dt;
+      if (this.urging > lerp(URGED[0], URGED[1], this.seed)) { this.urging = 0; this.breath = lerp(BREATHES[0], BREATHES[1], (this.seed * 7) % 1); }
+      return;
+    }
     if (this.overlayGoal === 0 || this.overlay.act !== 'celebrate' || this.overlayTime >= this.overlay.n - CHEERS[this.overlay.style][1]) {
       if (this.overlayGoal > 0 && this.overlay.act === 'celebrate') { this.breath = lerp(BREATHES[0], BREATHES[1], (this.seed * 7) % 1); this.overlayGoal = 0; return; }
       this.overlay = this.pick('celebrate', (k) => (k.style === 'jump' ? 50 : k.style === 'clap' ? 1.5 : 0));
@@ -1241,6 +1248,32 @@ export class Actor {
     this.overlayTime += dt * FPS;
   }
   private breath = 0;
+  /** Seconds into calling to his raider with his hands. */
+  private urging = 0;
+  private urged = 0;
+  private get urgesBy(): (typeof URGES)[number] { return URGES[this.index % URGES.length]; }
+  /** Hands cupped round his mouth, an arm thrown out toward his raider, or both hands to his head: neighbours never do the same. */
+  private calls(raid: RaidView, others: readonly Actor[], dt: number) {
+    const b = this.body, on = this.act === 'watch' && this.urging > 0 && this.breath <= 0 && raid.phase === 'raid', r = others[raid.players.findIndex((q) => q.raider)]?.body;
+    if (!on) this.urging = 0;
+    this.urged += ((on ? 1 : 0) - this.urged) * damp(0.08, dt);
+    const w = this.urged, how = this.urgesBy, head = J.head * 3;
+    if (w < 0.02 || !r || how === 'shout') return;
+    const beat = Math.sin(this.clock * 11 + this.seed * 6), lead = this.index % 2;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1;
+      if (how === 'points') {
+        if (e !== lead) continue;
+        const dx = r.p[0] - b.p[s], dz = r.p[2] - b.p[s + 2], l = hypot(dx, dz) || 1, far = b.arm * (0.86 + 0.08 * beat);
+        b.limb(a, lerp(b.p[h], b.p[s] + (dx / l) * far, w), lerp(b.p[h + 1], b.p[s + 1] + (0.02 + 0.05 * beat) * b.scale, w), lerp(b.p[h + 2], b.p[s + 2] + (dz / l) * far, w), 0, -1, 0, 0.5 * w, 0.97);
+      } else {
+        const cups = how === 'cups';
+        qrot(v1, 0, b.g, J.head * 4, m * (cups ? 0.075 : 0.12) * b.scale, (cups ? 0.02 : 0.17 + 0.01 * beat) * b.scale, (cups ? 0.17 : 0.03) * b.scale);
+        b.limb(a, lerp(b.p[h], b.p[head] + v1[0], w), lerp(b.p[h + 1], b.p[head + 1] + v1[1], w), lerp(b.p[h + 2], b.p[head + 2] + v1[2], w), Math.cos(this.theta) * m, cups ? -0.8 : -0.1, -Math.sin(this.theta) * m, 0.6 * w, 0.97);
+      }
+    }
+    b.human(J.clavL, J.thighL);
+  }
   /** Seconds he has watched the raider fight a hold. */
   private rooting = 0;
   /** Seconds since he saw the raider flat. */
@@ -1845,7 +1878,7 @@ export class Actor {
     const reel = act === 'blown' && this.clip.style === 'stumble';
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(this.stretched > 0.08 && (act === 'tackle' || act === 'whiff' || act === 'hold')) && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
-    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.6, 1.4, this.seed) : act === 'struggle' ? this.digs() : 0;
+    const coilGoal = act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : act === 'watch' || act === 'struggle' ? 0.12 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
@@ -1982,6 +2015,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.accents(p, dt);
     this.looms(raid, p, others, dt);
     this.harries(raid, p, others, dt);
+    this.calls(raid, others, dt);
     this.echo(dt, jumped);
     const most = NECKS[act] ?? FIGHTS, soon = jumped ? 1 : damp(0.08, dt);
     for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
