@@ -2295,7 +2295,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (act === 'tackle' || this.dashed >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
-    if (holding) this.dig(smooth(p.actTime, 0, 0.1));
+    if (holding) { this.dig(smooth(p.actTime, 0, 0.1)); if (this.low > 0.5) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); } }
     const hung = act === 'struggle' ? Math.max(0, Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe - SKIMS) * (1 - smooth(this.low, 0.1, 0.4)) : 0;
     this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);

@@ -252,7 +252,7 @@ test('real raids: no joint turns faster than a smear frame can carry', () => {
 });
 
 test('real raids: every joint bends the way it did in the capture', () => {
-  for (const joint of ['spine', 'neck', 'shoulder', 'wrist', 'hip', 'ankle']) under(`${joint} degrees`, real.bent[joint], joint === 'hip' ? 0.995 : 0.999, joint === 'hip' ? 25.5 : 25);
+  for (const joint of ['spine', 'neck', 'shoulder', 'wrist', 'hip', 'ankle']) under(`${joint} degrees`, real.bent[joint], joint === 'hip' ? 0.995 : 0.999, 25);
 });
 
 test('real raids: no arm or leg ever bends the wrong way', () => {
