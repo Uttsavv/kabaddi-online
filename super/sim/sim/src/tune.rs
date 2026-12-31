@@ -324,6 +324,12 @@ pub struct Tune {
     pub round: f32,
     pub round_from: f32,
     pub round_cost: f32,
+    /// Seconds before the nearest man goes in on a fresh hold.
+    pub first_join: f32,
+    /// What a man costs who would have to come over one who already holds, in metres, and from which cosine between the two.
+    pub over_mate: [f32; 2],
+    /// How long, in seconds, he will look for a free side before he goes in anyway.
+    pub go_round: f32,
     pub rally: f32,
     /// How much closer, in metres, the others stand while a person is up against the raider, and over which distances that sets in.
     pub net: f32,
@@ -733,6 +739,9 @@ pub const GAME: Tune = Tune {
     round: 2.4,
     round_from: 0.2,
     round_cost: 1.2,
+    first_join: 0.1,
+    over_mate: [1.2, 0.75],
+    go_round: 0.9,
     rally: 0.05,
     net: 0.9,
     net_from: [3.4, 2.2],
