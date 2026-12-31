@@ -941,7 +941,7 @@ export class Actor {
       }
       else if (foe && o.act === 'burst' && fresh) {
         const near = smooth(d, BLOWN_BACK.reach, 0.8);
-        if (near > 0 && !LYING.has(p.act)) {
+        if (near > 0 && p.act !== 'stagger' && !LYING.has(p.act)) {
           this.nerve.slam(dx / d, dz / d, BLOWN_BACK.slam * near);
           this.knockVel[0] += (dx / d) * BLOWN_BACK.push * near; this.knockVel[1] += (dz / d) * BLOWN_BACK.push * near;
         } else this.nerve.hit(dx / d, dz / d, 2.6 * near, false);

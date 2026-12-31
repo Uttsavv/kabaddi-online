@@ -115,6 +115,8 @@ const CLOUDY = 9, SETTLES = 1.6;
 const RAINS = 1.6;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = 1.25;
+/** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
+const SWIPE = [[0, 0.5, 0.3, 'main'], [0.3, 0.34, 0.24, 'hot'], [-0.28, 0.3, 0.26, 'main']] as const;
 /** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
 const LIES_LOW = 0.5;
 /** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
@@ -556,7 +558,7 @@ export class Effects {
         this.light(c.hot, 0.35 * k, x, y, z);
         if (!again) {
           this.wave(x, z, c.main, 0.6 + 0.6 * k + 0.2 * (e.combo - 1));
-          this.blast(x, z, c.main, 0.45 + 0.12 * Math.min(3, e.combo), 4, 0.42);
+          this.swathe(x, z, dx, dz, c, SWIPE, (raid.warning ? 0.75 : 1) * (0.85 + 0.12 * Math.min(3, e.combo)));
         }
         if (e.combo > 1 && !again) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, 0.26 + 0.06 * e.combo, 0, 5.8, 0.26, 0.5);
         for (const q of P) this.ribbons.drop(q.id);
@@ -932,13 +934,13 @@ export class Effects {
   }
 
   /** The broad torn mark of a dive that caught nothing: ink with his colour laid beside it, along the way he flew. */
-  private swathe(x: number, z: number, dx: number, dz: number, c: Ramp): void {
+  private swathe(x: number, z: number, dx: number, dz: number, c: Ramp, strokes: typeof SWATHE.strokes | typeof SWIPE = SWATHE.strokes, big = 1): void {
     const l = Math.hypot(dx, dz);
     if (l < 0.1) return;
     const ux = dx / l, uz = dz / l, a = Math.atan2(uz, ux);
-    for (const [s, size, life, how] of SWATHE.strokes) {
+    for (const [s, size, life, how] of strokes) {
       const o = how === 'ink' ? INK : how === 'hot' ? c.hot : c.main;
-      this.p.emit(how === 'ink' ? K.skid : K.gash, o, x + ux * 0.7 - uz * s, how === 'ink' ? 0.012 : 0.018, z + uz * 0.7 + ux * s, size, life, how === 'ink' ? 0 : ux * 2.6, 0, how === 'ink' ? 0 : uz * 2.6, a, 0, how === 'ink' ? 1 : 2.6);
+      this.p.emit(how === 'ink' ? K.skid : K.gash, o, x + ux * 0.7 - uz * s, how === 'ink' ? 0.012 : 0.018, z + uz * 0.7 + ux * s, size * big, life, how === 'ink' ? 0 : ux * 2.6, 0, how === 'ink' ? 0 : uz * 2.6, a, 0, how === 'ink' ? 1 : 2.6);
     }
   }
 
