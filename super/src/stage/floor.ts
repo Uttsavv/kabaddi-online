@@ -23,6 +23,9 @@ const SPENT = 0.28;
 const HANDS_OVER = 0.2;
 
 /** Everything painted on the mat, in one draw: contact shadows, the reach arc, footprints that glow as a defender coils, the dash lane and the way home. */
+/** How much of the ring under the player's man is left while he holds a raider or a dive is on its way. */
+const HUSHED = 0.4;
+
 export class Floor {
   readonly mesh: THREE.Mesh;
   count = 0;
@@ -179,9 +182,9 @@ export class Floor {
     this.ring = damp(this.ring, live && !held && Math.max(0, r.y) < 0.2 ? 1 : 0, 8, dt);
     const own = P[follow], mine = own === r;
     this.pass(own, poses[follow]?.world);
-    if (mine) this.wind(r, attack, this.ring);
+    if (mine) this.wind(r, attack, this.ring * (HUSHED + (1 - HUSHED) * loud));
     else this.mark(KIND.ring, r.x, r.z, 0, 0.62, 0.62, 0.03, this.ring * 0.9, team.hot, 1.2);
-    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, -attack, 1);
+    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, -attack, this.grip = damp(this.grip, own.act === 'hold' ? HUSHED : 1, 8, dt));
     this.warn(raid, own);
     this.dodge(raid, own, dt);
     const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
@@ -213,6 +216,7 @@ export class Floor {
   private readonly at = { x: 0, z: 0 };
   private readonly from = { x: 0, z: 0 };
   private since = -1;
+  private grip = 1;
   private owned = -1;
   private pass(own: PlayerView | undefined, w: Float32Array | undefined): void {
     if (!own) { this.owned = -1; return; }
