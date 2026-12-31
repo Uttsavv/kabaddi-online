@@ -70,10 +70,12 @@ const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 
 const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
+/** How thick a puff of dust is at most. */
+const HAZES = 0.8;
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.9, opacity: 1 }),
+  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 0.9, opacity: HAZES }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -306,7 +308,7 @@ export class Effects {
     for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.3, 0.55);
       const o = this.p.emit(K.puff, DUST, x + c * from, wide * 0.8, z + s * from, wide, this.r(0.24, 0.4), c * v + dx, this.r(0.05, 0.35), s * v + dz, this.r(-0.1, 0.1));
-      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity);
+      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES;
     }
   }
 
@@ -318,7 +320,7 @@ export class Effects {
     this.smoke += n;
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
-      const o = this.p.emit(K.puff, DUST, x + c * 0.25, r * 0.45, z + s * 0.25, r * 0.5, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(2.4, 0.9 + 0.35 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
+      const o = this.p.emit(K.puff, DUST, x + c * 0.1, r * 0.4, z + s * 0.1, r * 0.6, this.r(0.24, 0.42), c * v * 0.6 + dx * 1.8, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), s * v * 0.6 + dz * 1.8, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
     }
   }

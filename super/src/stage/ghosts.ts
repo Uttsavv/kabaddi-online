@@ -24,8 +24,8 @@ interface Slot {
 interface Spot { readonly x: number; readonly z: number }
 /** Metres to the side of a man at which his afterimage begins to show, and shows in full. */
 const CLEAR = [0.3, 0.65] as const;
-/** How solid an afterimage is inside its outline. */
-const FILLS = 0.6;
+/** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the bands in a metre of its height that tear off one by one. */
+const FILLS = 0.82, INKED = 0.8, BANDS = 26;
 /** How strongly a hidden man shows through those in front of him. */
 const TINT = 0.3, RIM = 5;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
@@ -74,9 +74,11 @@ export class Ghosts {
         void main() {
           float age = uGhost.x, edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
           float keep = smoothstep(0.04, 0.14, age) * uGhost.y * uGhost.w * (1.0 - smoothstep(0.2, 1.0, age));
-          if (keep < 0.01) discard;
-          float rim = smoothstep(0.55, 0.9, edge) * (1.0 - step(0.01, vHair));
-          gl_FragColor = vec4(mix(uMain * 0.9, mix(uMain, vec3(1.0), 0.65) * 1.5, rim), 1.0) * min(1.0, keep) * mix(${FILLS.toFixed(2)}, 0.8, rim);
+          float band = floor(vW.y * ${BANDS.toFixed(1)}), torn = fract(sin(band * 12.9898) * 43758.5453);
+          if (keep < 0.01 || torn < smoothstep(0.45, 1.0, age)) discard;
+          float rim = smoothstep(0.55, 0.9, edge) * (1.0 - step(0.01, vHair)), most = max(uMain.r, max(uMain.g, uMain.b));
+          vec3 deep = mix(uMain, uMain * uMain / max(most, 0.001), 0.35) * ${INKED.toFixed(2)};
+          gl_FragColor = vec4(mix(deep, mix(uMain, vec3(1.0), 0.65) * 1.5, rim), 1.0) * min(1.0, keep) * mix(${FILLS.toFixed(2)}, 0.8, rim);
         }`,
     }));
     const mask = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({ ...OVERLAY, uniforms, vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader, colorWrite: false, depthWrite: true }));

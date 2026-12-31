@@ -414,6 +414,7 @@ export class Stage {
     for (let i = 0; i < raid.players.length; i++) if (raid.players[i]!.raider) { raider = raid.players[i]; pose = poses[i]; }
     this.lights(raid, raider, dt);
 
+    this.sort(raid, poses, dt);
     p.ribbons.update(s.worldTime.value, dt);
     p.shades.update(this.camera, dt, (id) => (this.unseen[raid.players.findIndex((q) => q.id === id)] ?? 0) > 0.5);
     if (this.director.cut) p.ghosts.clear();
@@ -424,7 +425,6 @@ export class Stage {
     p.floor.update(raid, poses, dt, this.follow, this.target, this.unseen);
     p.floor.flush();
     this.tell(raid, events, dt);
-    this.sort(raid, poses, dt);
     p.particles.flush();
     this.screen(raid, raider, pose, dt);
   }
