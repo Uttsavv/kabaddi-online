@@ -381,6 +381,8 @@ const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
 const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
 /** The longest a man stays down before he starts to get up, as a share of the time he has for it, so that men thrown off together do not rise as one. */
 const LAZES = 0.4;
+/** Half-life of straightening up from a finished pile, for the quickest and the slowest man. */
+const UNBENDS = [0.24, 0.36] as const;
 /** Half-life of the change from flat on his back to sitting: the captured men start sitting up already. */
 const SITS_UP = 0.17;
 /** How many limbs on the mat a man looks out for, how low they lie, and how near their owner is. */
@@ -1373,10 +1375,11 @@ export class Actor {
     this.ringing = !!r && r.act === 'struggle' && r.side !== p.side && p.act === 'move' && hypot(r.x - p.x, r.z - p.z) < RINGS;
     const on = (this.hovering || this.ringing || !!r && r.act === 'pinned' && r.side !== p.side && hypot(r.x - p.x, r.z - p.z) < RINGS) && p.act === 'move', turn = this.clock * (0.55 + 0.3 * this.seed) + this.seed * 17, snatch = this.ringing ? smooth(turn % 1, 0.5, 0.68) * (1 - smooth(turn % 1, 0.76, 1)) : 0;
     const roams = 1 - this.piling; this.dart = 0.42 * snatch * roams; this.shut = this.ringing ? 0.2 * Math.sin(turn * 2.3) * (1 - snatch) * roams : 0;
-    this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : 0.08, dt);
+    const leaves = raid.phase === 'result' && this.piling > 0.02 ? lerp(UNBENDS[0], UNBENDS[1], (this.index * 0.618) % 1) : 0.12;
+    this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : leaves > 0.12 ? leaves : 0.08, dt);
     const heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && him.low > 0.35 && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < COMES, { under } = this;
-    this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : 0.12, dt);
-    this.stooping += ((joins ? smooth(near, KNEELS_AT[0], KNEELS_AT[1]) : 0) - this.stooping) * damp(0.12, dt);
+    this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : leaves, dt);
+    this.stooping += ((joins ? smooth(near, KNEELS_AT[0], KNEELS_AT[1]) : 0) - this.stooping) * damp(joins ? 0.12 : leaves, dt);
     if (joins) {
       const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.2, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
       this.goes[0] += x * step - p.vx * stays; this.goes[1] += z * step - p.vz * stays;
@@ -1386,6 +1389,7 @@ export class Actor {
     if (!joins) this.lacks -= this.lacks * damp(0.1, dt);
     if (this.loom < 0.02 || !him) return;
     let lack = -1;
+    const grips = raid.phase === 'result' ? smooth(this.loom, 0.5, 0.95) : 1;
     const b = this.body, w = this.loom, o = him.body.p, c = J.chest * 3, dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
     const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), fell = smooth(him.low, 0.3, 0.8), bend = clamp(lerp(0.62, 0.95, fell) + HUNCHES * this.manner.folds * this.piling * (1 - 0.5 * this.lacks / GETS_DOWN) - bowed, 0, (LEANS + HUNCHES * this.manner.folds * this.piling * (1 - 0.5 * this.lacks / GETS_DOWN) + 0.05 * beat) * lerp(this.ringing ? 0.45 + 0.6 * this.seed + 0.5 * snatch : 1, 1.6, fell)) * w * smooth(l, 4.5, 2.2);
     qaxis(q0, 0, fz, 0, -fx, bend);
@@ -1394,11 +1398,11 @@ export class Actor {
     qaxis(q0, 0, fz, 0, -fx, -bend * 0.7);
     b.swing(J.neck, J.clavL, q0);
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, goes = snatch * ((Math.floor(turn) + e) % 2 ? 1 : 0.2), r = b.arm * Math.min(0.96, 0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6) + 0.24 * goes), shut = this.ringing ? fell * (1 - goes) : 0, k = 0.85 * w, wide = lerp(this.ringing ? lerp(0.14 + 0.6 * (this.seed * 3.7 % 1), 0.1, goes) : 0.14, 0.34, shut), out = Math.sqrt(0.725 - wide * wide);
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, lx = fz * m, lz = -fx * m, goes = snatch * ((Math.floor(turn) + e) % 2 ? 1 : 0.2), r = b.arm * Math.min(0.96, 0.72 + 0.1 * beat * (e === 0 ? 1 : 0.6) + 0.24 * goes), shut = this.ringing ? fell * (1 - goes) : 0, k = 0.85 * w * grips, wide = lerp(this.ringing ? lerp(0.14 + 0.6 * (this.seed * 3.7 % 1), 0.1, goes) : 0.14, 0.34, shut), out = Math.sqrt(0.725 - wide * wide);
       const x = b.p[a * 3] + (fx * out + lx * wide) * r, y = b.p[a * 3 + 1] - (0.5 + 0.12 * beat + 0.2 * shut) * r, z = b.p[a * 3 + 2] + (fz * out + lz * wide) * r;
       b.limb(a, lerp(b.p[h], x, k), lerp(b.p[h + 1], y, k), lerp(b.p[h + 2], z, k), lx - fx * 0.4, -0.5, lz - fz * 0.4, 0.6 * k, 0.97);
       if (this.piling > 0.02) {
-        const w = this.piling * (e === this.index % 2 ? 1 : this.manner.second), wide = 0.13 * b.scale, s = a * 3;
+        const w = this.piling * grips * (e === this.index % 2 ? 1 : this.manner.second), wide = 0.13 * b.scale, s = a * 3;
         lack = Math.max(lack, hypot(under[0] + lx * wide - b.p[s], under[1] + PALM_UP * b.scale - b.p[s + 1], under[2] + lz * wide - b.p[s + 2]) - 0.93 * b.arm);
         b.limb(a, lerp(b.p[h], under[0] + lx * wide, w), lerp(b.p[h + 1], under[1] + PALM_UP * b.scale, w), lerp(b.p[h + 2], under[2] + lz * wide, w), lx - fx * 0.3, 0.2, lz - fz * 0.3, 0.5 * w, 0.97);
       }
