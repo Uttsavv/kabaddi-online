@@ -183,6 +183,8 @@ const HAULED = 0.85, SCRABBLES = 0.9;
 const TOWS = 0.25;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
 const BENT = 0.75, STRAINS = 0.35;
+/** Metres a second at which a held man can pick up a foot. */
+const LIFTS_AT = 1.5;
 /** Acts in which a man gives way to a body he runs into. */
 const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'watch', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
 /** Metres a second he gives for each metre of overlap. */
@@ -3370,6 +3372,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const high = Math.max(b.toe, y + this.raise[e]) + this.lift, stuck = footBefore[o] - x, stick = footBefore[o + 2] - z;
       if (!locked[e] && !jumped && grounded && !LYING.has(p.act) && high < b.toe + PEEL && footBefore[o + 1] < b.toe + PEEL && hypot(stuck, stick) < 0.3) { slip[o] = stuck; slip[o + 2] = stick; }
       foot[o] = x + slip[o]; foot[o + 1] = Math.max(b.toe, y + this.raise[e]) + this.lift * (p.act === 'leap' ? 1.32 : 1); foot[o + 2] = z + slip[o + 2];
+      if (p.act === 'struggle' && !jumped && p.actTime > dt) foot[o + 1] = Math.min(foot[o + 1], footBefore[o + 1] + LIFTS_AT * dt);
     }
     this.reseat = false;
     carry.fill(0);
