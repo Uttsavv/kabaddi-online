@@ -393,6 +393,8 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** Seconds from which a shaken-off man's hand slides, and by which it is off, and how far from his shoulder he still reaches the ankle. */
+const SLIPS = [0.15, 0.5, 1] as const;
 /** Seconds in which a man who takes hold on his feet goes down with his grip. */
 const SINKS_IN = 0.2;
 /** How fast a man goes down with his grip against how fast he was filmed, and the seconds over which that limit is lifted. */
@@ -1322,7 +1324,7 @@ export class Actor {
         this.urge(raid, p, dt);
         this.locomotion(p, dt, 'guard'); return;
       case 'watch': {
-        this.rooting = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.side === p.side && q.act === 'struggle') ? this.rooting + dt : 0;
+        this.rooting = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.act === 'struggle') ? this.rooting + dt : 0;
         const shouts = this.rooting > ROOTS[1] * this.seed && this.seed < ROOTS[0];
         if (speed > (this.afoot ? STROLL * 0.6 : STROLL)) { if (shouts) this.hollers(dt); else { if (this.overlay.act === 'celebrate') this.overlayGoal = 0; this.strollArms(dt); } this.locomotion(p, dt, 'walk'); return; }
         if (shouts) this.hollers(dt); else this.overlayGoal = 0;
@@ -1656,6 +1658,20 @@ export class Actor {
     qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), 0.85 * back); b.swing(J.spine1, J.thighL, q0);
   }
 
+  /** A man shaken off still clutches at the nearest ankle of the raider, and his hand slides off as the raider goes. */
+  private slipsOff(raid: RaidView, p: PlayerView, others: readonly Actor[]) {
+    const b = this.body, r = others[raid.players.findIndex((q) => q.raider)]?.body, on = 1 - smooth(p.actTime, SLIPS[0], SLIPS[1]);
+    if (!r || on < 0.02) return;
+    let best: number = SLIPS[2], hand = -1, foot: number = -1;
+    for (let e = 0; e < 2; e++) for (const f of [J.footL, J.footR]) {
+      const s = (J.upperArmL + e * 4) * 3, d = hypot(r.p[f * 3] - b.p[s], r.p[f * 3 + 1] - b.p[s + 1], r.p[f * 3 + 2] - b.p[s + 2]);
+      if (d < best) { best = d; hand = e; foot = f; }
+    }
+    if (hand < 0) return;
+    const a = J.upperArmL + hand * 4, h = (a + 2) * 3, w = on * smooth(best, SLIPS[2], 0.6 * SLIPS[2]), m = hand === 0 ? 1 : -1;
+    b.limb(a, lerp(b.p[h], r.p[foot * 3], w), lerp(b.p[h + 1], Math.max(0.07, r.p[foot * 3 + 1] + 0.06), w), lerp(b.p[h + 2], r.p[foot * 3 + 2], w), Math.cos(this.theta) * m, -0.1, -Math.sin(this.theta) * m, 0.5 * w, 0.985);
+  }
+
   private driving = 0;
   private fronts = 0;
   /** A man who throws himself at the raider pushes off one leg and drives the other knee through in front of him. */
@@ -1943,6 +1959,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.kneeDrive(p, dt);
     this.scramble(p, dt);
     if (p.act === 'celebrate') this.unarch();
+    if (p.act === 'rise' && !p.raider && raid.phase === 'raid') this.slipsOff(raid, p, others);
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
