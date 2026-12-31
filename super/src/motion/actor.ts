@@ -341,7 +341,7 @@ const PEELED = 0.07;
 const WHIPS = 12;
 const STRIDES = 0.38, FLINGS = 0.09;
 /** How far a floored man's shins fly up as a weight lands on him, and as he kicks; and his face. */
-const KICKS = [0.95, 0.5] as const, FACE_UP = 0.85, FLUNG = 0.5, FOLDED = 1.9, HEAVES_AT = 8;
+const KICKS = [0.95, 0.5] as const, FACE_UP = 0.85, FLUNG = 0.5, FOLDED = 1.9;
 /** Seconds in which a man who joins a pile leads with his chest. */
 const FLOPS = 0.22;
 /** Metres a man's hips go in behind the hand he reaches with. */
@@ -2661,6 +2661,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
   private jolted = 0;
   private clawing = 0;
+  /** Where on the mat each hand of a raider who fights on his chest has hold, how firmly, and how far through its turn it was. */
+  private readonly grasp = new Float64Array(4);
+  private readonly digging: [number, number] = [0, 0];
+  private readonly swung: [number, number] = [0, 0];
   /** A weight that lands on him throws his heels and his face up off the mat, and he kicks on under it. */
   private jolt(others: readonly Actor[]) {
     const b = this.body, lies = smooth(this.low, 0.6, 0.9), held = this.act === 'struggle' || this.act === 'pinned';
@@ -2686,6 +2690,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     let men = 0;
     for (const o of others) if (o.act === 'hold' && o.holds === this.index) men++;
     const goal = this.act === 'pinned' ? 1 : this.act === 'struggle' ? smooth(this.low, 0.55, 0.85) * Math.min(1, men / FLATTENS) : 0;
+    this.digging.fill(0);
     this.squashed += (goal - this.squashed) * damp(goal > this.squashed ? 0.06 : 0.12, dt);
     const w = this.squashed;
     if (w < 0.02) return;
@@ -2697,8 +2702,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.clawing += ((this.act === 'struggle' ? 1 : 0) - this.clawing) * damp(0.1, dt);
     const fights = this.clawing;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, [rests, wide] = ARMS_OUT[e === first ? 0 : 1]!, turn = this.fight * HEAVES_AT + (e === first ? 0 : Math.PI), ahead = lerp(rests, 0.5 + 0.4 * Math.sin(turn), fights), aside = lerp(wide, 0.36 - 0.14 * Math.sin(turn), fights), up = 0.13 * Math.max(0, Math.cos(turn)) * fights;
-      const tx = b.p[s] + (fx * ahead + fz * m * aside) * b.arm, tz = b.p[s + 2] + (fz * ahead - fx * m * aside) * b.arm;
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, [rests, wide] = ARMS_OUT[e === first ? 0 : 1]!, u = (this.fight * GRABS.each + (e === first ? 0 : 0.5)) % 1, step = u - this.swung[e]!, swings = u < GRABS.swings;
+      const { grasp } = this, spot = (n: number, ahead: number, aside: number) => b.p[s + n] + (n ? fz * ahead - fx * m * aside : fx * ahead + fz * m * aside) * b.arm;
+      if (fights < 0.05) { grasp[e * 2] = b.p[h]!; grasp[e * 2 + 1] = b.p[h + 2]!; }
+      else if (swings) for (const n of [0, 2]) grasp[e * 2 + n / 2] += (spot(n, GRABS.ahead, GRABS.aside) - grasp[e * 2 + n / 2]!) * clamp(step / (GRABS.swings - u + step), 0, 1);
+      this.swung[e] = u; this.digging[e] = swings ? 0 : fights * w;
+      const up = swings ? 0.13 * Math.sin((Math.PI * u) / GRABS.swings) * fights : 0, tx = lerp(spot(0, rests, wide), grasp[e * 2]!, fights), tz = lerp(spot(2, rests, wide), grasp[e * 2 + 1]!, fights);
       b.limb(a, lerp(b.p[h], tx, w), lerp(b.p[h + 1], 0.045 + up + FLUNG * b.arm * this.jolted, w), lerp(b.p[h + 2], tz, w), fz * m, -0.15, -fx * m, 0.9 * w, 0.97);
       qrot(v0, 0, b.g, (a + 2) * 4, m, 0, 0);
       qbetween(q0, 0, v0[0], v0[1], v0[2], lerp(v0[0], fx + fz * m * 0.2, w), lerp(v0[1], 0, w), lerp(v0[2], fz - fx * m * 0.2, w));
@@ -4058,7 +4067,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
       if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 1.2; spread = 0.1; thumb = 0.6; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
-      curl = lerp(curl, 0.04, this.laidFlat[e]); spread = lerp(spread, 0.6, this.laidFlat[e]);
+      curl = lerp(curl, 0.04 + 0.5 * this.digging[e]!, this.laidFlat[e]); spread = lerp(spread, 0.6, this.laidFlat[e]);
       h.curl += (curl - h.curl) * k; h.spread += (spread - h.spread) * k; h.thumb += (thumb - h.thumb) * k; h.point += (point - h.point) * k;
     }
   }
@@ -4079,6 +4088,8 @@ const ROUNDS = 3, ALONG = [0, 0.35, 0.7, 1] as const, ELBOWS_OUT = 0.25;
 const CLEARS_BY = 0.14, HOLDS_BACK = 0.12;
 /** Radians his trunk tips at least toward the man he reaches for. */
 const TIPS_IN = 0.4;
+/** Turns a second of each hand of a raider who drags himself along, the share of one it is off the mat, and where it lands, in arm lengths. */
+const GRABS = { each: 1.0, swings: 0.32, ahead: 0.42, aside: 0.3 } as const;
 const FLATTENS = 3, PRESSED_AT = 0.17, ARMS_OUT = [[0.78, 0.22], [0.42, 0.52]] as const;
 /** How far a thigh can trail behind the hips, as the sine of the angle. */
 const HANGS_BACK = -0.47;
