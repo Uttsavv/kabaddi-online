@@ -37,7 +37,7 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     a.holds = held;
     if (men.length < want.length) men.push(a);
   }
-  const behind = r.yaw + Math.PI, down = raid.low > 0.1;
+  const behind = r.yaw + Math.PI, low = actors[held].low, down = low > 0.1;
   const legged = men.some((m) => m.role === 'ankle' || m.role === 'thigh');
   for (const a of men) {
     const p = raid.players[a.index], from = Math.atan2(p.z - r.z, p.x - r.x);
@@ -50,15 +50,15 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     const legs = a.role === 'ankle' || a.role === 'thigh', off = wrap(from - behind);
     const side = legs ? off * 0.25 : (off < 0 ? -1 : 1) * clamp(Math.abs(off), legged ? FLANK : TRAIL, legged ? OPEN : TRAIL);
     const up = clamp(off, -ASIDE, ASIDE);
-    want[men.indexOf(a)] = behind + wrap(up + (side - up) * raid.low);
+    want[men.indexOf(a)] = behind + wrap(up + (side - up) * low);
   }
-  const n = men.length, room = (n < 2 ? 0 : n === 2 ? 1.9 : n === 3 ? 1.65 : (Math.PI * 1.9) / n) * (1 - (n > 3 ? 0.08 : 0.3) * raid.low);
+  const n = men.length, room = (n < 2 ? 0 : n === 2 ? 1.9 : n === 3 ? 1.65 : (Math.PI * 1.9) / n) * (1 - (n > 3 ? 0.08 : 0.3) * low);
   for (let k = 0; k < 6; k++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const d = wrap(want[j] - want[i]), short = room - Math.abs(d);
     if (short > 0) { const s = (d >= 0 ? 1 : -1) * short * 0.5; want[i] -= s; want[j] += s; }
   }
   for (let i = 0; i < n; i++) {
-    const goes = (raid.low > 0.1 && raid.low < 0.9 ? 5 : lerp(10, raid.low > 0.1 ? 0.8 : 1.8, smooth(raid.players[men[i].index].actTime, 0.25, 0.5))) * dt;
+    const goes = (low > 0.1 && low < 0.9 ? 5 : lerp(10, low > 0.1 ? 0.8 : 1.8, smooth(raid.players[men[i].index].actTime, 0.25, 0.5))) * dt;
     men[i].ring += clamp(wrap(want[i] - men[i].ring) * damp(raid.players[men[i].index].actTime < 0.3 ? 0.04 : 0.07, dt), -goes, goes);
   }
 }
