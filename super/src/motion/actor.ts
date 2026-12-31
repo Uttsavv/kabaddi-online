@@ -118,7 +118,7 @@ const BESIDE = 0.24;
 /** Reaches for the line in a second while he is held down. */
 /** How hard a man held by the trunk throws himself forward, against one held by the leg. */
 const SURGES = 0.8;
-const CLAW = 1.45, SHOVES = 2.1, TUGS = 5.4;
+const CLAW = 1.45, SHOVES = 2.1, TUGS = 8.5;
 /** What that does to a man who hangs on to him: radians he is turned and tipped. */
 const TOSSES = [0.4, 0.12] as const;
 /** Radians a standing held man twists his shoulders, and leans away from whoever has the best hold of him. */
@@ -375,6 +375,8 @@ const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
 const PALM_UP = 0.08, GETS_DOWN = 0.2;
+/** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
+const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
 const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
@@ -462,6 +464,8 @@ const SOFT = 0.12;
 const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
+/** Hands locked round a trunk: metres each is off the middle, how much one follows when the other cannot reach, metres one is over the other. */
+const LOCKED = { off: 0.045, follows: 0.8, over: 0.03 } as const;
 /** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
 const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.1, ELBOW_HOLDS = 0.3, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
 /** How deep in the raider's trunk the straight way to the far grip runs, in metres, before a holder takes hold on the near side. */
@@ -1473,6 +1477,18 @@ export class Actor {
     }
   }
 
+  /** Each time the raider surges, the man who has him round the trunk sinks and hauls him back, then drives in again. */
+  private wrenches(him: Actor, dt: number) {
+    const goal = this.role === 'waist' || this.role === 'high' ? 1 - smooth(him.low, 0.05, 0.3) : 0;
+    this.wrenched += (goal - this.wrenched) * damp(0.08, dt);
+    if (this.wrenched < 0.02) return;
+    const dx = him.body.p[0]! - this.body.p[0]!, dz = him.body.p[2]! - this.body.p[2]!, l = hypot(dx, dz) || 1, turn = Math.sin(this.fight * TUGS - WRENCH.late), hauls = Math.max(0, turn) ** 2, drives = Math.max(0, -turn) ** 2;
+    const { body: b, wrenched: w } = this, by = (WRENCH.drives * drives - WRENCH.hauls * hauls) * w * b.scale;
+    b.shift(0, JOINTS, (dx / l) * by, -WRENCH.sinks * hauls * w * b.scale, (dz / l) * by);
+    qaxis(q0, 0, dz / l, 0, -dx / l, WRENCH.bends * (drives - hauls) * w); b.swing(J.spine1, J.thighL, q0);
+  }
+  private wrenched = 0;
+
   /** Finds the part of the raider, or of a man lying on him, that this one can best press down on, and says how far his chest is from it. */
   private reachable(others: readonly Actor[], raider: number) {
     const c = J.chest * 3, { p } = this.body;
@@ -2121,7 +2137,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.standOff(mark && !this.strikeFoot ? others[this.strikeOn] : undefined, dt);
     this.poise(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
-    if (holding) { this.slump(dt); this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
+    if (!holding) this.wrenched = 0;
+    if (holding) { this.wrenches(others[this.holds]!, dt); this.slump(dt); this.clinch(raid, others, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
     this.stamp(p, others, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
@@ -3646,9 +3663,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       put(0, lerp(g[a], g[k], 0.55) + sx * LOCKS[0] + dx * LOCKS[1], lerp(g[a + 1], g[k + 1], 0.55), lerp(g[a + 2], g[k + 2], 0.55) + sz * LOCKS[0] + dz * LOCKS[1]);
       put(1, lerp(g[a], g[k], 0.66) - sx * LOCKS[0] + dx * LOCKS[1], lerp(g[a + 1], g[k + 1], 0.66), lerp(g[a + 2], g[k + 2], 0.66) - sz * LOCKS[0] + dz * LOCKS[1]);
     } else {
-      const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, r = this.role === 'waist' ? 0.17 : 0.18, off = this.holdSide * -0.04;
-      put(0, g[j] + sx * (r * 0.72 + off) + dx * 0.17, g[j + 1] - 0.03, g[j + 2] + sz * (r * 0.72 + off) + dz * 0.17);
-      put(1, g[j] - sx * (r * 0.72 - off) + dx * 0.17, g[j + 1] + 0.04, g[j + 2] - sz * (r * 0.72 - off) + dz * 0.17);
+      const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, off = this.holdSide * -0.04;
+      put(0, g[j] + sx * (LOCKED.off + off) + dx * 0.17, g[j + 1] - 0.03, g[j + 2] + sz * (LOCKED.off + off) + dz * 0.17);
+      put(1, g[j] - sx * (LOCKED.off - off) + dx * 0.17, g[j + 1] + 0.04, g[j + 2] - sz * (LOCKED.off - off) + dz * 0.17);
     }
   }
 
@@ -3840,8 +3857,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (Math.abs(apart) > (this.holdWeight[0] < 0.1 ? 0 : REGRIP)) this.crossed = apart < 0;
     const cross = this.crossed;
     const over = this.role === 'waist' || this.role === 'high' ? smooth(this.low, 0.3, 0.7) : 0;
+    const trunk = this.role === 'waist' || this.role === 'high', { aims, strays } = this;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = a + 2, i = (cross ? 1 - e : e) * 3, w = this.holdWeight[e], m = e === 0 ? 1 : -1;
+      const a = J.upperArmL + e * 4, i = (cross ? 1 - e : e) * 3;
       let x = grip[i], y = grip[i + 1], z = grip[i + 2];
       const back = 0.07 * b.scale;
       x -= dx * back; z -= dz * back;
@@ -3849,15 +3867,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const s = a * 3, behind = Math.max(0, FRONT * b.arm - (x - b.p[s]) * v0[0] - (y - b.p[s + 1]) * v0[1] - (z - b.p[s + 2]) * v0[2]);
       x += v0[0] * behind; y += v0[1] * behind; z += v0[2] * behind;
       let short = smooth(hypot(x - b.p[s], y - b.p[s + 1], z - b.p[s + 2]) - b.arm, -0.03, 0.17);
-      if (this.role === 'waist' || this.role === 'high') {
+      if (trunk) {
         let deep = 0;
         target.flesh.wrap(target.body);
         for (const t of ALONG) if (t < 1) deep = Math.max(deep, target.flesh.sink(lerp(b.p[s], x, t), lerp(b.p[s + 1], y, t), lerp(b.p[s + 2], z, t), 0, v0));
         short = Math.max(short, smooth(deep / b.scale, BARS[0], BARS[1]) * (1 - over));
       }
-      if (short > 0 && (this.role === 'waist' || this.role === 'high')) {
-        const t = target.body.p, j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, ox = b.p[s] - t[j], oz = b.p[s + 2] - t[j + 2], out = NEAR_SIDE * target.body.scale / (hypot(ox, oz) || 1);
-        x = lerp(x, t[j] + ox * out, short); y = lerp(y, t[j + 1], short); z = lerp(z, t[j + 2] + oz * out, short);
+      aims[e * 3] = x; aims[e * 3 + 1] = y; aims[e * 3 + 2] = z; strays[e] = short;
+    }
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, h = a + 2, w = this.holdWeight[e], m = e === 0 ? 1 : -1, short = Math.max(strays[e]!, strays[1 - e]! * LOCKED.follows);
+      let x = aims[e * 3]!, y = aims[e * 3 + 1]!, z = aims[e * 3 + 2]!;
+      if (trunk && short > 0) {
+        const t = target.body.p, j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, c = J.chest * 3, ox = b.p[c] - t[j], oz = b.p[c + 2] - t[j + 2], out = NEAR_SIDE * target.body.scale / (hypot(ox, oz) || 1), side = (cross ? -m : m) * LOCKED.off;
+        x = lerp(x, t[j] + ox * out + lx * side, short); y = lerp(y, t[j + 1] + m * LOCKED.over, short); z = lerp(z, t[j + 2] + oz * out + lz * side, short);
       }
       if (over > 0) {
         const t = target.body.p, n = J.neck * 3, ux = t[n] - t[0], uy = t[n + 1] - t[1], uz = t[n + 2] - t[2], along = clamp(((x - t[0]) * ux + (y - t[1]) * uy + (z - t[2]) * uz) / (ux * ux + uy * uy + uz * uz || 1), 0, 1);
@@ -3876,6 +3899,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private readonly goals = new Float64Array(6);
+  /** Where each hand would go on its own, and how far short of it he is (0 to 1). */
+  private readonly aims = new Float64Array(6);
+  private readonly strays = new Float64Array(2);
   private readonly elbow = new Int8Array(2);
   /** Seconds until he may take the grip with his elbow elsewhere again. */
   private readonly elbowRests = new Float64Array(2);
