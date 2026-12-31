@@ -100,6 +100,8 @@ pub struct Tune {
     pub lean: f32,
     /// More room again for a man who throws his arms about.
     pub cheer: f32,
+    /// And the room two men on their feet leave for their elbows.
+    pub elbows: f32,
     /// The same between the raider and a man either of whom leans in at the other.
     pub lean_in: f32,
     pub brush_speed: f32,
@@ -411,6 +413,10 @@ pub struct Tune {
     /// Up off the mat once he is loose.
     pub break_time: f32,
     pub stagger_time: f32,
+    /// How long a raider who reached the line from under a pile lies there before he gets up.
+    pub spent_time: f32,
+    /// Share of a shrug that moves a man who lies at the raider's ankles.
+    pub shrug_low: f32,
     pub intro: f32,
     pub result: f32,
     pub result_empty: f32,
@@ -452,6 +458,8 @@ pub struct Tune {
     pub turn_accel: f32,
     /// How fast the robot raider moves his stick, whole lengths a second.
     pub thumb: f32,
+    /// How far a man who waits for his turn keeps from the raider, from giving no ground to giving all he can.
+    pub give_way: [f32; 2],
     /// Share of his pace a man uses while he keeps his place, so that he can still go either way.
     pub stalk_pace: f32,
     pub stalk_shift: f32,
@@ -531,7 +539,8 @@ pub const GAME: Tune = Tune {
     court: Court { half_length: 8.0, half_width: 6.2, lobby: 1.0, baulk: 4.6, bonus: 5.8 },
     body: 0.34,
     lean: 0.06,
-    cheer: 0.55,
+    cheer: 1.15,
+    elbows: 0.05,
     lean_in: 0.1,
     brush_speed: 1.6,
     poise_cost: 0.012,
@@ -787,6 +796,8 @@ pub const GAME: Tune = Tune {
     rise_time: 1.1,
     break_time: 0.3,
     stagger_time: 0.5,
+    spent_time: 0.4,
+    shrug_low: 0.4,
     intro: 0.6,
     result: 1.5,
     result_empty: 0.8,
@@ -816,6 +827,7 @@ pub const GAME: Tune = Tune {
     turn_ease: 14.0,
     turn_accel: 130.0,
     thumb: 9.0,
+    give_way: [1.35, 1.0],
     stalk_pace: 0.5,
     stalk_shift: 2.2,
     chase_shift: 5.0,

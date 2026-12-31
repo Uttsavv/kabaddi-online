@@ -114,8 +114,11 @@ impl Sim {
     pub(crate) fn pile_step(&mut self, dt: f32) {
         let ri = self.raider as usize;
         if self.p[ri].act != Act::Struggle {
-            let up = if self.p[ri].act == Act::Pinned { T.fall_time } else { -T.get_up };
-            self.low = sat(self.low + dt / up);
+            self.low = match self.p[ri].act {
+                Act::Pinned => sat(self.low + dt / T.fall_time),
+                Act::Down => self.low,
+                _ => sat(self.low - dt / T.get_up),
+            };
             if self.p[ri].act == Act::Pinned {
                 let drag = (T.pin_clear - self.p[ri].pos.x).clamp(0.0, T.pin_haul * dt);
                 for i in 0..PLAYERS {
@@ -270,8 +273,9 @@ impl Sim {
             if self.p[i].act == Act::Hold {
                 let away = away.norm_or(v2(1.0, 0.0));
                 let p = &mut self.p[i];
-                p.vel = away * T.shrug * if burst { 1.8 } else { 1.0 };
-                if floored {
+                let flat = floored || p.tackle == TackleKind::Ankle;
+                p.vel = away * T.shrug * if burst { 1.8 } else { 1.0 } * if flat { T.shrug_low } else { 1.0 };
+                if flat {
                     p.start(Act::Rise, T.rise_time, 0.0);
                 } else {
                     p.start(Act::Stagger, T.stagger_time, 0.0);

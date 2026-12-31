@@ -61,6 +61,7 @@ impl Sim {
         w.deepest = 0.0;
         w.bonus = false;
         w.lobbies = false;
+        w.dug_out = false;
         w.crossed = false;
         w.tags = 0;
         w.feints = 0;
@@ -206,7 +207,7 @@ impl Sim {
     fn applause(&self) -> f32 {
         match self.outcome {
             Outcome::Empty => T.result_empty,
-            _ if self.brought_down() => T.result_caught,
+            _ if self.brought_down() || self.dug_out => T.result_caught,
             _ if self.points >= 3 => T.result_super,
             _ => T.result,
         }
@@ -372,6 +373,7 @@ impl Sim {
         w.score[raid] = w.score[raid].saturating_add(raid_points);
         w.score[defend] = w.score[defend].saturating_add(defend_points);
         w.outcome = outcome;
+        w.dug_out = outcome == Outcome::Escape && w.low > 0.5;
         let won = matches!(outcome, Outcome::Escape | Outcome::Empty);
         w.points = if won { raid_points } else { defend_points };
         let side = if won { raid } else { defend } as u8;
@@ -400,6 +402,7 @@ impl Sim {
                 p.go(match outcome {
                     Outcome::Caught => Act::Pinned,
                     Outcome::Out if p.act == Act::Struggle => Act::Pinned,
+                    Outcome::Escape if w.dug_out => Act::Down,
                     Outcome::Escape => Act::Move,
                     _ => mood,
                 });
