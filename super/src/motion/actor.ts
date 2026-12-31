@@ -159,7 +159,7 @@ const TORN_OFF = 2.6;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
 const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it and when he is thrown, the speed that throws him, and how far it lifts the hips. */
-const ROLLS = { share: 0.4, takes: 0.56, thrown: 0.36, flung: 0.8, lifts: 0.05 } as const;
+const ROLLS = { share: 0.4, takes: 0.56, thrown: [0.42, 0.12], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
@@ -1096,9 +1096,9 @@ export class Actor {
         this.lie('down', this.supine());
         break;
       case 'rise': {
-        const shed = !p.raider && was === 'hold' && !this.supine(), flung = shed && raid.phase === 'raid' && hypot(p.vx, p.vz) > ROLLS.flung && (this.index * 0.382) % 1 < 0.7;
+        const shed = !p.raider && was === 'hold' && !this.supine(), flung = shed && raid.phase === 'raid' && hypot(p.vx, p.vz) > ROLLS.flung && (this.index * 0.382) % 1 < ROLLS.flips;
         const rolls = flung || (shed && raid.phase !== 'raid' && (this.index * 0.618) % 1 < ROLLS.share);
-        this.rolls = flung ? ROLLS.thrown : ROLLS.takes;
+        this.rolls = flung ? ROLLS.thrown[0] + ROLLS.thrown[1] * ((this.index * 0.618) % 1) : ROLLS.takes;
         this.rolling = !rolls ? 0 : flung ? this.rollsWith(p.vx, p.vz) : this.clearSide(others);
         if (rolls) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
         this.lie(rolls ? 'down' : 'rise', rolls || this.supine());
