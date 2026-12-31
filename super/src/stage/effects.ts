@@ -129,7 +129,9 @@ const ENDS = 2;
 /** Metres his ghost runs on the way a feint sells. */
 const SOLD = 1.2;
 /** How much bigger the star of each further touch in one raid is. */
-const BUILDS = 0.2;
+const BUILDS = 0.32;
+/** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
+const KINDLES = [2, 0.16, 0.12] as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
 const DRAWS = 0.4, BILLOWS = 0.6;
 /** Drawn clouds that may hang over the mat at once, and how fast they are forgotten. */
@@ -518,7 +520,7 @@ export class Effects {
           EYE.setFromMatrixColumn(this.lens, 0);
           const aside = (on[0] - world[JOINT.chest]!) * EYE.x + (on[2] - world[JOINT.chest + 2]!) * EYE.z, nearer = (on[0] - world[JOINT.chest]!) * EYE.z - (on[2] - world[JOINT.chest + 2]!) * EYE.x;
           const hidden = nearer > 0 ? Math.max(0, 1 - Math.abs(aside) / HIDES) : 0;
-          if (hidden > 0) { const m = (aside < 0 ? -1 : 1) * PEEKS * hidden; on[0] += EYE.x * m; on[1] += PEEKS * hidden; on[2] += EYE.z * m; }
+          if (hidden > 0) { const m = (aside < 0 ? -1 : 1) * PEEKS * hidden; on[0] += EYE.x * m; on[1] += 0.4 * PEEKS * hidden; on[2] += EYE.z * m; }
         }
         if (!again) p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
         p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
@@ -664,7 +666,7 @@ export class Effects {
             const a = this.r(0, 6.283), d = this.r(0.6, 2.4);
             this.p.emit(K.ember, i % 3 ? ramp(e.side).main : ramp(e.side).hot, q.x + Math.cos(a) * d, this.r(0.02, 0.5), q.z + Math.sin(a) * d, this.r(0.014, 0.03), this.r(0.8, 1.7), Math.cos(a) * 0.4, this.r(0.5, 1.7), Math.sin(a) * 0.4, this.r(0, 6), this.r(-4, 4));
           }
-          this.p.emit(K.halo, ramp(e.side).main, q.x, 0.3, q.z, 1.6, 0.9, 0, 0, 0, 0, 0, 0.8);
+          this.p.emit(K.halo, ramp(e.side).main, q.x, 0.05, q.z, 1.6, 0.9, 0, 0, 0, 0, 0, 0.16);
         }
         if (e.superTackle) this.rip = 0.8;
         const torn = won ? P.findIndex((q, i) => q.raider && this.tracks[i & 15]!.act === 'struggle') : -1;
@@ -736,7 +738,9 @@ export class Effects {
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.42 * lies + 0.24 * near + 0.02 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1)) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = live && p.raider && now >= t.freeAt ? 0.75 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) : 0;
-    const aura = Math.max(fights, leaps, freed, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches);
+    const grips = live && p.act === 'hold' && raid.struggle < 0.5 && raid.players.find((q) => q.act === 'hold') === p ? 0.3 + 0.5 * near : 0;
+    const aura = Math.max(fights, leaps, freed, hot, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {

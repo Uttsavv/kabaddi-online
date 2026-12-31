@@ -354,6 +354,8 @@ const SECOND = 0.35, KEEPS = 0.2;
 const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
 /** Metres a man may move in a picture as he takes hold, by how much more than in the picture before, for how many seconds of play, and how far his chest may close in at the same time. */
 const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
+/** The longest a man stays down before he starts to get up, as a share of the time he has for it, so that men thrown off together do not rise as one. */
+const LAZES = 0.4;
 /** How many limbs on the mat a man looks out for, how low they lie, and how near their owner is. */
 const HURDLED = [40, 0.6, 1.8] as const;
 const HURDLE = [[J.hips, J.chest, 0.21], [J.thighL, J.calfL, 0.16], [J.calfL, J.footL, 0.13], [J.thighR, J.calfR, 0.16], [J.calfR, J.footR, 0.13]] as const;
@@ -391,8 +393,12 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** How far back a man's trunk may lean while he celebrates, in radians. */
+const ROARS_BACK = 0.08;
 /** The lean at which a diving man's front leg starts to follow the rest of him, and at which it has. */
 const DRIVEN_TO = [0.95, 1.35] as const;
+/** How hard a dive that runs into the raider without taking him rocks him. */
+const BRUSHED = 2.2;
 /** A leap that passes within so many metres of a man clips him, how hard, and how fast it throws him aside. */
 const CLIPS = [0.65, 1.3, 5] as const;
 /** Stamina under which a dodge covers too little ground to turn right round in. */
@@ -863,6 +869,8 @@ export class Actor {
   /** Share of himself a man can put into his next tackle: one who has just been hit has to find his feet first. */
   private gathers(p: PlayerView) { return p.touched ? smooth(this.felt, REELS[0], REELS[1]) : 1; }
 
+  /** Men whose dive has already run into him. */
+  private readonly brushedBy = new Set<number>();
   /** Men whose leap has already clipped him. */
   private readonly vaulted = new Set<number>();
 
@@ -873,6 +881,7 @@ export class Actor {
     if (dt <= 0 || !p.onMat || raid.phase !== 'raid') return;
     for (const o of raid.players) {
       if (o.act !== 'hold') this.felled.delete(o.id);
+      if (o.act !== 'whiff') this.brushedBy.delete(o.id);
       if (o.act !== 'leap' && o.y <= 0) this.vaulted.delete(o.id);
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = hypot(dx, dz) || 1;
@@ -1353,7 +1362,7 @@ export class Actor {
           if (this.splat < SPLATS || t < SKIDS) { this.time = Math.min(c.hit + 6, this.time + dt * FPS * 0.15); return; }
         }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
-      case 'rise': this.settle(dt); this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
+      case 'rise': this.settle(dt); if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
         if (t < p.actHit) this.until(t, dt, c.hit + 6, p.actHit, 2.4); else this.until(t, dt, Math.min(c.n - 1, c.hit + 42), p.actSpan, 2);
@@ -1622,18 +1631,25 @@ export class Actor {
   private scramble(p: PlayerView, dt: number) {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     if (p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
-    else if (p.act !== 'burst') this.scrambling = p.act === 'move' ? this.scrambling * (1 - damp(0.14, dt)) : 0;
+    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.14, dt)) : 0;
     const w = this.scrambling;
     if (w < 0.02) return;
     this.uprise += dt;
     this.crouches(lerp(GETS_UP[1], 1, smooth(this.uprise, 0.05, GETS_UP[0])) * b.leg, w);
     const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * w;
     qaxis(q0, 0, fz, 0, -fx, stoop); b.swing(J.spine1, J.thighL, q0);
-    const push = w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
+    const push = p.act === 'strike' ? 0 : w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
     for (let e = 0; e < 2 && push > 0.02; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, x = b.p[a * 3] + fx * 0.12 + fz * m * 0.1, z = b.p[a * 3 + 2] + fz * 0.12 - fx * m * 0.1;
       b.limb(a, lerp(b.p[h], x, push), lerp(b.p[h + 1], 0.05, push), lerp(b.p[h + 2], z, push), fz * m, -0.2, -fx * m, 0.6 * push, 0.985);
     }
+  }
+
+  /** A roaring man throws his chest open, but never so far that his weight is behind his heels. */
+  private unarch() {
+    const b = this.body, back = -ROARS_BACK - b.pitch(this.theta);
+    if (back <= 0) return;
+    qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), 0.85 * back); b.swing(J.spine1, J.thighL, q0);
   }
 
   private driving = 0;
@@ -1922,6 +1938,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.clear(act);
     this.kneeDrive(p, dt);
     this.scramble(p, dt);
+    if (p.act === 'celebrate') this.unarch();
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
@@ -2095,6 +2112,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const x = out2[0], z = out2[1];
       const deep = this.flesh.press(others[i].flesh, out2, 0.03);
       if (deep <= 0 || (LYING.has(p.act) || LYING.has(o.act)) && !(p.act === 'rise' && p.side === o.side)) continue;
+      if (p.raider && o.side !== p.side && o.act === 'whiff' && !this.brushedBy.has(o.id)) {
+        const v = hypot(o.vx, o.vz) || 1;
+        this.brushedBy.add(o.id); if (p.act !== 'dodge') this.nerve.hit(o.vx / v, o.vz / v, BRUSHED, false, 0.3 * Math.sign(o.vx * Math.cos(this.theta) - o.vz * Math.sin(this.theta)));
+      }
       const mates = p.side === o.side, ax = mates ? p.x - o.x : this.x - others[i].x, az = mates ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
       if (mates) { out2[0] = x + (ax / l) * deep; out2[1] = z + (az / l) * deep; continue; }
       const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
