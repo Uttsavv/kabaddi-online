@@ -157,7 +157,7 @@ const GETS_UP = [0.85, 0.35] as const;
 /** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
 const THRUSTS = [1.7, 0.6, 0.72, -0.05, 0.24, 0.55, 7] as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
-const BLOWN_BACK = { reach: 2.6, slam: 1.5, push: 3.4 } as const;
+const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4 } as const;
 /** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** How hard a man is thrown back whose grip is torn open. */
@@ -1012,7 +1012,7 @@ export class Actor {
       if (o.act !== 'leap' && o.y <= 0) this.vaulted.delete(o.id);
       if (o.id === p.id || !o.onMat) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = hypot(dx, dz) || 1;
-      if (d > 2.4) continue;
+      if (d > (o.act === 'burst' ? BLOWN_BACK.reach : 2.4)) continue;
       if (struck && o.raider) { this.nerve.hit(dx / d, dz / d, p.act === 'dodge' ? 0.9 : p.act === 'move' ? REELED : 2, false); if (STEPPING.has(p.act) || p.act === 'dodge') this.nerve.sting(dx / d, dz / d, o.limb.endsWith('R') ? 1 : -1); const k = p.act === 'move' ? KNOCKS * 0.4 : KNOCKS; this.knockVel[0] += (dx / d) * k; this.knockVel[1] += (dz / d) * k; }
       const fresh = o.actTime < dt * 1.5, foe = o.side !== p.side;
       if (foe && o.act === 'strike' && o.actTime >= Math.max(0.06, o.actHit) && o.actTime - dt < Math.max(0.06, o.actHit) && p.act === 'move') this.nerve.hit(dx / d, dz / d, (2.4 + o.charge) * smooth(d, 2.4, 0.9), true);
