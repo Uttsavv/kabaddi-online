@@ -736,6 +736,11 @@ export class Effects {
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
+          this.tear({ ...ramp(e.side), main: ramp(e.side).main.clone().lerp(ramp(e.side).hot, 0.5) }, q.x, 0.6, q.z, 7 * FRAME, e.superTackle ? 1.7 : 1.35);
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * 6.283;
+            this.dust(q.x + Math.cos(a), q.z + Math.sin(a), 1, 1, 0.42, Math.cos(a) * 7, Math.sin(a) * 7, 0.09);
+          }
           this.downedAt = this.shared.time.value;
           this.downedBy = e.side;
           P.forEach((m, i) => {
