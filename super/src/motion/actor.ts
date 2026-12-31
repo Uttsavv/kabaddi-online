@@ -456,6 +456,10 @@ const MARKS = 0.5, STARTLES = 0.45;
 const NEARLY = 0.85, FAR_OFF = 1.6;
 const FOLLOWS = 2.8, BOWS = 0.08;
 /** Radians a man on guard bows at most, and a held man on his feet bends to the line at least. */
+/** The deepest a raider bows as he jumps out of reach: his eyes stay on the men he left. */
+const LOOKS_UP = 0.65;
+/** The share of a reach's bow that a raider puts into a fake. */
+const FAKES = 0.15;
 const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 /** Metres that a feint plants the near foot out towards the man it is shown to. */
 const JABS = 0.42;
@@ -2187,7 +2191,7 @@ export class Actor {
     const out = act === 'strike' && !this.strikeFoot ? smooth(p.actTime, 0, Math.max(0.05, p.actHit)) * (1 - smooth(p.actTime, p.actHit + 0.08, Math.max(p.actHit + 0.2, p.actSpan))) * lerp(0.35, 1, room) : 0;
     const near = p.raider && (act === 'move' || act === 'feint') && !this.landed ? this.probes(raid, p) : 0;
     this.stretch += (Math.max(out, near) - this.stretch) * damp(out > near ? 0.013 : near > PROBES && near > this.stretch ? 0.035 : 0.09, dt);
-    const bow = this.stretch * (mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), NEARLY, FAR_OFF) : 1);
+    const bow = this.stretch * (mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), NEARLY, FAR_OFF) : act === 'feint' ? FAKES : 1);
     this.bow += (bow - this.bow) * damp(bow > this.bow ? BOWS : 0.03, dt);
     this.driven += ((act === 'strike' ? this.bow : 0) - this.driven) * damp(0.03, act === 'strike' ? dt : Math.max(dt, this.real));
     if (act === 'strike' && p.actTime < p.actHit) this.reachYaw = mark ? Math.atan2(mark.x - p.x, mark.z - p.z) : this.theta;
@@ -2265,7 +2269,7 @@ export class Actor {
     this.guarding += ((act === 'move' && !holding ? smooth(0.97 * b.scale - b.p[1], 0, 0.1) : 0) - this.guarding) * damp(0.1, dt);
     const short = this.guarding * (OVER - b.pitch(this.theta));
     if (short > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), short); b.swing(J.spine1, J.thighL, q0); }
-    const pitch = b.pitch(this.theta), excess = act === 'move' ? Math.max(smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push), this.halt * Math.max(0, pitch - HALTS)) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'whiff' && this.clip.style !== 'flat' ? Math.min(0, pitch - STAYS_LOW - OVERSHOOTS * smooth(p.actTime, 0.02, 0.16) * (1 - smooth(p.actTime, 0.3, 0.55))) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) : 0;
+    const pitch = b.pitch(this.theta), excess = act === 'move' ? Math.max(smooth(speed, 3, 5) * Math.max(0, pitch - PITCHED - DRIVES * push), this.halt * Math.max(0, pitch - HALTS)) : act === 'windup' || act === 'feint' || act === 'dodge' && !p.raider ? Math.max(0, pitch - STOOPS) : act === 'struggle' ? Math.min(0, pitch - DRIVEN / Math.max(1, this.pinners)) * (1 - this.low) : act === 'whiff' && this.clip.style !== 'flat' ? Math.min(0, pitch - STAYS_LOW - OVERSHOOTS * smooth(p.actTime, 0.02, 0.16) * (1 - smooth(p.actTime, 0.3, 0.55))) : act === 'dodge' && this.clip.style !== 'spin' ? Math.min(0, pitch + ARCHES) + Math.max(0, pitch - LOOKS_UP) : 0;
     const drives = act === 'move' ? Math.min(0, pitch - TEARS[0] * (1 - smooth(this.tore, TEARS[1], TEARS[2])) * smooth(speed, 2, 4)) : 0;
     this.rears += ((this.tore < TEARS[2] && drives < 0 ? drives : excess) - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
@@ -3171,15 +3175,16 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private wardSide = 0;
   /** With a tackler coming he bends over his knees with his hands up, and as he slips him one arm folds across and the other flies out for balance. */
   private wards(raid: RaidView, p: PlayerView, dt: number) {
-    const b = this.body, slips = p.act === 'dodge';
+    const b = this.body, spins = p.act === 'dodge' && this.clip.style === 'spin', slips = p.act === 'dodge';
     const near = p.act === 'move' && raid.players.some((q) => q.side !== p.side && (q.act === 'windup' || q.act === 'tackle') && hypot(q.x - p.x, q.z - p.z) < WARDS_AT);
     const goal = slips ? 1 - smooth(p.actTime / (p.actSpan || 1), 0.7, 1) : near ? 0.6 : 0;
     this.warding += (goal - this.warding) * damp(goal > this.warding ? 0.05 : 0.12, dt);
     const w = this.warding;
     if (w < 0.02) return;
-    const fx = Math.sin(this.theta), fz = Math.cos(this.theta), aside = slips ? Math.sign(p.dirX * fz - p.dirZ * fx) : 0;
+    const l = J.upperArmL * 3, r = J.upperArmR * 3, faces = spins ? Math.atan2(b.p[r + 2]! - b.p[l + 2]!, b.p[l]! - b.p[r]!) : this.theta;
+    const fx = Math.sin(faces), fz = Math.cos(faces), aside = slips && !spins ? Math.sign(p.dirX * fz - p.dirZ * fx) : 0;
     this.wardSide += (aside - this.wardSide) * damp(0.06, dt);
-    qaxis(q0, 0, fz, 0, -fx, Math.max(0, WARDS_BENT - b.pitch(this.theta)) * w);
+    qaxis(q0, 0, fz, 0, -fx, Math.max(0, WARDS_BENT - b.pitch(faces)) * w);
     b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, open = smooth(-m * this.wardSide, -0.2, 0.9), k = w * 0.85;
