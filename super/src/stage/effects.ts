@@ -146,6 +146,8 @@ const ALONE = 0.8;
 const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 4, 'ink'], [0.3, 0.17, 0.26, 'main'], [-0.02, 0.24, 0.2, 'hot'], [-0.36, 0.11, 0.16, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
+/** How strongly a raider burns who has just let a dive go past him, and for how many seconds. */
+const FLARES = [0.95, 0.9] as const;
 /** Seconds the star of a touch stands. */
 /** Metres a second at which the player's man begins to trail light from his heels, and trails it in full. */
 const PACES = [2.6, 4.8] as const;
@@ -874,6 +876,12 @@ export class Effects {
     this.crest = top < 0 ? -1 : raid.players[best]!.id;
   }
 
+  /** Who leads the cheering: the player's own man once he is up, the first of the others until then. */
+  private leadsCheer(raid: RaidView): number {
+    const cheering = raid.players.filter((q) => q.act === 'celebrate' && q.side === this.downedBy);
+    return (cheering.find((q) => q.human) ?? cheering[0])?.id ?? -1;
+  }
+
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView, limb: Limb): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = -9;
@@ -895,8 +903,9 @@ export class Effects {
     const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near)) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
-    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
-    const aura = Math.max(crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 1.5 : 0.6) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
+    const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
+    const aura = Math.max(slips, crowned, triumphs, cheers, fights, leaps, freed, hot, blazes, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, w, c, fights > 0 && t.beaten ? aura * SMOULDERS * (1 - DWINDLES * near) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
