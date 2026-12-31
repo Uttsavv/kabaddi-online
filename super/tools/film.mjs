@@ -1,9 +1,9 @@
 // node super/tools/film.mjs <out> [--shape phone|upright|desktop] [--seed n] [--quality q] [--scale 1] [--auto] [--page] [--dist dir] [--script file.js] from-to/step ...
-import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { extname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { serve } from './serve.mjs';
 
 const { values: o, positionals: [out = 'film', ...spans] } = parseArgs({
   allowPositionals: true,
@@ -14,12 +14,7 @@ const { values: o, positionals: [out = 'film', ...spans] } = parseArgs({
 });
 const SHAPES = { phone: [844, 390], upright: [390, 844], desktop: [1280, 720] };
 const root = o.dist ? resolve(o.dist) : resolve(import.meta.dirname, '../dist');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.json': 'application/json', '.mp3': 'audio/mpeg' };
-const server = createServer(async (q, r) => {
-  const path = new URL(q.url, 'http://x').pathname;
-  try { const body = await readFile(join(root, path === '/' ? 'index.html' : path)); r.setHeader('content-type', TYPES[extname(path === '/' ? 'x.html' : path)] ?? 'application/octet-stream').end(body); } catch { r.writeHead(404).end(); }
-}).listen(0, '127.0.0.1');
-await new Promise((ok) => server.once('listening', ok));
+const site = await serve(root);
 const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const [width, height] = SHAPES[o.shape];
@@ -30,7 +25,7 @@ try {
   const tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(o.scale), hasTouch: touch, isMobile: touch });
   tab.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 1500)); });
   tab.on('pageerror', (e) => console.log(e.stack));
-  await tab.goto(`http://127.0.0.1:${server.address().port}/?step&seed=${o.seed}&quality=${o.quality}${o.auto ? '&auto' : ''}`);
+  await tab.goto(`${site.url}/?step&seed=${o.seed}&quality=${o.quality}${o.auto ? '&auto' : ''}`);
   await tab.waitForFunction(() => 'ready' in document.body.dataset, null, { timeout: 120_000 });
   await tab.evaluate((code) => {
     const g = window.game;
@@ -62,5 +57,5 @@ try {
   console.log(JSON.stringify(await tab.evaluate(() => window.game.stage.stats)));
 } finally {
   await browser.close();
-  server.close();
+  site.close();
 }
