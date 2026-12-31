@@ -393,6 +393,8 @@ const OVERTAKES = 0.08;
 const OVERTAKERS: ReadonlySet<Act> = new Set(['move', 'strike']);
 /** The lean at which a raider scrambles out of a pile. */
 const SCRAMBLES = 1.2;
+/** Metres within which a fight stirs a man who is out of play. */
+const LOOKS_ON = 4;
 /** The most a man is spun round on the mat as the raider throws him off, in radians, and the seconds it takes. */
 const SPINS_OFF = [1.3, 0.4] as const;
 /** How far behind his hip the foot of a man's drawn-up leg lies, least and most, and how far beside it, in leg lengths, and how much his knee turns out. */
@@ -1416,7 +1418,7 @@ export class Actor {
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       case 'bench': {
-        const cheers = raid.players.some((q) => q.side === p.side && q.act === 'celebrate' || raid.phase === 'raid' && q.raider && q.act === 'struggle');
+        const cheers = raid.players.some((q) => q.side === p.side && q.act === 'celebrate' || raid.phase === 'raid' && q.raider && (q.act === 'struggle' || hypot(q.x - p.x, q.z - p.z) < LOOKS_ON));
         this.rooting = cheers ? this.rooting + dt : 0;
         if (this.rooting > ROOTS[1] * this.seed) this.hollers(dt); else { this.overlayGoal = 0; this.restless(p, IDLES); }
         this.settle(dt); this.cycle(dt); this.facing = this.theta;

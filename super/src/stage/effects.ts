@@ -391,7 +391,8 @@ export class Effects {
     this.shock(x, y, z, 0.3, 0.4 + 0.15 * joins, 0.4 + 0.1 * joins);
     this.wave(x, z, c.main, 1 + 0.25 * joins);
     if (joins) {
-      this.crack(x, z, 0.8 + 0.3 * joins, 0.5 + 0.2 * joins, c.main, 1 + 0.5 * joins);
+      const lies = him ? poses[raid.players.indexOf(him)]?.world : undefined;
+      this.crack(lies?.[JOINT.chest] ?? x, lies?.[JOINT.chest + 2] ?? z, 0.8 + 0.3 * joins, 0.35 + 0.08 * joins, c.main, 1 + 0.5 * joins);
       this.blast(x, z, c.main, 0.3 + 0.08 * joins, 3 + joins, 0.3);
     }
   }
