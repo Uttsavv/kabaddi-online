@@ -381,6 +381,8 @@ const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
 const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
 /** The longest a man stays down before he starts to get up, as a share of the time he has for it, so that men thrown off together do not rise as one. */
 const LAZES = 0.4;
+/** Half-life of the change from flat on his back to sitting: the captured men start sitting up already. */
+const SITS_UP = 0.17;
 /** How many limbs on the mat a man looks out for, how low they lie, and how near their owner is. */
 const HURDLED = [40, 0.6, 1.8] as const;
 const HURDLE = [[J.hips, J.chest, 0.21], [J.thighL, J.calfL, 0.16], [J.calfL, J.footL, 0.13], [J.thighR, J.calfR, 0.16], [J.calfR, J.footR, 0.13]] as const;
@@ -1065,7 +1067,7 @@ export class Actor {
         this.rolls = flung ? ROLLS.thrown : ROLLS.takes;
         this.rolling = !rolls ? 0 : flung ? this.rollsWith(p.vx, p.vz) : this.clearSide(others);
         if (rolls) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
-        this.lie('rise', rolls || this.supine());
+        this.lie(rolls ? 'down' : 'rise', rolls || this.supine());
         break;
       }
       case 'pinned':
@@ -1163,13 +1165,13 @@ export class Actor {
   }
 
   /** Starts a floor clip along the line the body already lies on. */
-  private lie(act: string, supine: boolean) {
+  private lie(act: string, supine: boolean, longest = Infinity) {
     const g = this.body.p;
     const along = Math.atan2(g[J.head * 3] - g[0], g[J.head * 3 + 2] - g[2]);
-    const c = this.pick(act, (k) => (k.lie === (supine ? 'supine' : 'prone') ? 0 : 20));
+    const c = this.pick(act, (k) => (k.lie === (supine ? 'supine' : 'prone') ? 0 : 20) + (k.n > longest ? 10 : 0));
     this.facing = along - (this.mirror ? -c.axis : c.axis);
     this.facingFree = 1;
-    this.play(c, 0, act === 'rise' ? 0.1 : 0.14);
+    this.play(c, 0, act !== 'rise' ? 0.14 : supine ? SITS_UP : 0.1);
   }
 
   /** Which way he waits: at his ease while nothing happens, on his toes or clapping when it does, and not like the man beside him. */
@@ -1503,7 +1505,7 @@ export class Actor {
         }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); if (!p.raider && raid.phase === 'raid' && t < SPINS_OFF[1]) { const u = t / SPINS_OFF[1], k = (this.index * 0.618) % 1 - 0.5; this.facing += SPINS_OFF[0] * (k + 0.5 * Math.sign(k)) * 6 * u * (1 - u) * dt / SPINS_OFF[1]; }
-        if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1)) this.time += dt * FPS * 0.15; else { if (this.rolling === 0 || t > this.rolls * 0.8) this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); } this.turnHome(t, p.actSpan, dt); return;
+        if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1) || c.act === 'down' && t < this.rolls) this.time += dt * FPS * 0.15; else if (c.act === 'down') this.lie('rise', true, (p.actSpan - t) * FPS * 2); else this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
         if (t < p.actHit) this.until(t, dt, c.hit + 6, p.actHit, 2.4); else this.until(t, dt, Math.min(c.n - 1, c.hit + 42), p.actSpan, 2);
