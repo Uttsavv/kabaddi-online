@@ -460,6 +460,8 @@ const FOLLOWS = 2.8, BOWS = 0.08;
 const LOOKS_UP = 0.65;
 /** The share of a reach's bow that a raider puts into a fake. */
 const FAKES = 0.15;
+/** Metres a defender keeps between his feet as he shuffles sideways, and the speeds from which he starts to cross them and does so freely. */
+const SIDESTEPS = [0.34, 3.5, 5] as const;
 const HALTS = 0.14, STOOPS = 1, LEVEL = 1.5, DRIVEN = 0.3, ARCHES = 0.12;
 /** Metres that a feint plants the near foot out towards the man it is shown to. */
 const JABS = 0.42;
@@ -3454,6 +3456,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         if (apart < 0.05) { ox = e === 0 ? cos : -cos; oz = e === 0 ? -sin : sin; apart = 1; }
         const more = (base - Math.min(apart, base)) / apart;
         out.x += ox * more; out.z += oz * more;
+      }
+      if (!p.raider && p.act === 'move' && speed > 0.05) {
+        const m = e === 0 ? 1 : -1, across = Math.abs(p.vx * cos - p.vz * sin) / speed, wide = ((out.x - steps.at[o]) * cos - (out.z - steps.at[o + 2]) * sin) * m;
+        const more = Math.max(0, SIDESTEPS[0] * b.scale - wide) * smooth(across, 0.35, 0.7) * (1 - smooth(speed, SIDESTEPS[1], SIDESTEPS[2])) * m;
+        out.x += cos * more; out.z -= sin * more;
       }
       if (this.hurdling) this.beyond(out);
     });
