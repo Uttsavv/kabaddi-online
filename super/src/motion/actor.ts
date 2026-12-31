@@ -406,7 +406,9 @@ const PALM_UP = 0.08, GETS_DOWN = 0.2;
 /** Radians a second of a man's beat on a pile, and metres his hips come up, his body goes on and his chest lifts. */
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Shares of the struggle from which a raider who is winning on his feet can no longer be dragged down, how far down he must be for it to be too late, and how fast he sinks otherwise. */
-const STAYS_UP = [0.78, 0.9, 0.5, 4] as const;
+const STAYS_UP = [0.78, 0.9, 0.5, 4, 0.55, 1.2] as const;
+/** How far down a flat raider still is when he has worked himself up onto his knees. */
+const KNEES_UP = 0.8;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
 /** Metres a held raider's hips rise on each heave, how far his chest comes up with them, and the leg lengths his hips sink to between heaves when only a leg is held. */
@@ -874,7 +876,7 @@ export class Actor {
       this.enter(raid, p, others, was);
     }
     this.actTime = p.actTime;
-    this.sinking = raid.low < 0.01 ? 0 : this.sinking > STAYS_UP[2] ? raid.low : Math.min(raid.low, this.sinking + dt * STAYS_UP[3] * (1 - smooth(raid.struggle, STAYS_UP[0], STAYS_UP[1])));
+    this.sinking = raid.low < 0.01 ? 0 : this.sinking > STAYS_UP[2] ? this.sinking + clamp(raid.low * lerp(1, STAYS_UP[4], smooth(raid.struggle, STAYS_UP[0], STAYS_UP[1])) - this.sinking, -STAYS_UP[5] * dt, STAYS_UP[3] * dt) : Math.min(raid.low, this.sinking + dt * STAYS_UP[3] * (1 - smooth(raid.struggle, STAYS_UP[0], STAYS_UP[1])));
     this.low = p.raider || p.act === 'hold' ? this.sinking : 0;
     this.pinners = 0;
     if (p.raider) for (const q of raid.players) if (q.act === 'hold') this.pinners++;
@@ -936,7 +938,7 @@ export class Actor {
       const w = this.nerve.weight, side = this.nerve.aside * w + this.shut, on = this.nerve.ahead * w + this.dart, s = Math.sin(this.theta), c = Math.cos(this.theta);
       const stay = p.act === 'rise' || p.act === 'down' ? 1 : 0, dx = this.press[0] + this.goes[0] + c * side + s * on - this.driftX * (1 - stay), dz = this.press[1] + this.goes[1] - s * side + c * on - this.driftZ * (1 - stay), l = hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
       if (l > 1e-6 && (p.act === 'rise' || settling(p) || !(LYING.has(p.act) && this.prop >= 0))) {
-        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * pace + l + (this.ringing || this.piling > 0.1 ? DARTS : 0) + GIVE * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
+        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * pace + l + (this.ringing || this.piling > 0.1 ? DARTS : 0) + GIVE * (stay ? 3 : 1) * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
         this.driftX += dx * k; this.driftZ += dz * k;
         if (settling(p)) { this.anchor[0] += dx * k; this.anchor[1] += dz * k; }
       }
@@ -1696,6 +1698,7 @@ export class Actor {
         this.facing = this.theta;
         if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall' || c.act === 'grapple' && c.style !== GRAPPLE[this.role ?? 'waist'])) { this.sink(p.act === 'hold', dt); return; }
         if (p.act === 'struggle' && this.low >= 1 && this.pinners > 1 && c.style !== 'flat') this.play(this.pick('crawl', (k) => (k.style === 'flat' ? 0 : 50)), 0, 0.06);
+        else if (p.act === 'struggle' && this.low > 0 && this.low < KNEES_UP && c.act === 'crawl' && c.style === 'flat') this.play(this.pick('crawl', (k) => (k.style === 'knees' ? 0 : 50)), 0, 0.3);
         if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
         const still = p.act === 'hold' ? 1 - smooth(v, 0.05, 0.4) : 0;
         this.stride += (lerp(clamp(v / 0.8, 0.7, 1.4), 0.4, still) - this.stride) * damp(0.05, dt); this.rate = 1; this.skew -= this.skew * damp(0.05, dt);
@@ -2555,7 +2558,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const x = out2[0] / this.squeeze, z = out2[1] / this.squeeze;
       this.nerve.hit(x, z, JOSTLES[1] * clamp(0.5 + 0.2 * hypot(p.vx, p.vz), 0.5, 1.3), false, 0.4 * Math.sign(x * Math.cos(this.theta) - z * Math.sin(this.theta)));
     }
-    const l = hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : 0.6;
+    const l = hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : p.act === 'rise' && !p.raider ? 0.95 : 0.6;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }
 
