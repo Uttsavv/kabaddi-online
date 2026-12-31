@@ -374,8 +374,10 @@ const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
-/** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
 const PALM_UP = 0.08, GETS_DOWN = 0.2;
+/** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
+const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
+/** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
 const COMES = 1.7, ARRIVES = 0.47, STEPS_IN = 1.1, SQUATS = 0.18, HUNCHES = 0.35;
 /** Metres further he would go for the raider than for a man lying on him, and before he changes what he presses on. */
 const SECOND = 0.35, KEEPS = 0.2;
@@ -1388,6 +1390,8 @@ export class Actor {
   /** Metres his hands still lack to the man he presses on, which his hips make up by going down. */
   private lacks = 0;
   private presses = -1;
+  /** How far he has his shoulder in a scrum round a raider who still stands. */
+  private scrummed = 0;
   /** Men side by side over a pile are not alike: one squats deep, one stands and folds over it, one kneels in with a single hand. */
   private get manner() { return HEAPS[this.index % HEAPS.length]!; }
   /** Metres he has gone in for a snatch at the raider, and across to shut the way out. */
@@ -1402,9 +1406,10 @@ export class Actor {
     const roams = 1 - this.piling; this.dart = 0.42 * snatch * roams; this.shut = this.ringing ? 0.2 * Math.sin(turn * 2.3) * (1 - snatch) * roams : 0;
     const leaves = raid.phase === 'result' && this.piling > 0.02 ? lerp(UNBENDS[0], UNBENDS[1], (this.index * 0.618) % 1) : 0.12;
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : leaves > 0.12 ? leaves : 0.08, dt);
-    const heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && him.low > 0.35 && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < COMES, { under } = this;
+    const downed = !!him && him.low > 0.35, scrum = !downed && !!him && him.pinners > 1, heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && (downed || scrum) && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < (scrum ? SCRUMS.near : COMES), { under } = this;
+    this.scrummed += ((joins && scrum ? 1 : 0) - this.scrummed) * damp(0.1, dt);
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : leaves, dt);
-    this.stooping += ((joins ? smooth(near, KNEELS_AT[0], KNEELS_AT[1]) : 0) - this.stooping) * damp(joins ? 0.12 : leaves, dt);
+    this.stooping += ((joins && downed ? smooth(near, KNEELS_AT[0], KNEELS_AT[1]) : 0) - this.stooping) * damp(joins ? 0.12 : leaves, dt);
     if (joins) {
       const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.2, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
       this.goes[0] += x * step - p.vx * stays; this.goes[1] += z * step - p.vz * stays;
@@ -1419,6 +1424,7 @@ export class Actor {
     const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), fell = smooth(him.low, 0.3, 0.8), bend = clamp(lerp(0.62, 0.95, fell) + HUNCHES * this.manner.folds * this.piling * (1 - 0.5 * this.lacks / GETS_DOWN) - bowed, 0, (LEANS + HUNCHES * this.manner.folds * this.piling * (1 - 0.5 * this.lacks / GETS_DOWN) + 0.05 * beat) * lerp(this.ringing ? 0.45 + 0.6 * this.seed + 0.5 * snatch : 1, 1.6, fell)) * w * smooth(l, 4.5, 2.2);
     qaxis(q0, 0, fz, 0, -fx, bend);
     b.swing(J.spine1, J.thighL, q0);
+    if (this.scrummed > 0.02) this.heavesIn(fx, fz, this.scrummed * w);
     b.hinge(w);
     qaxis(q0, 0, fz, 0, -fx, -bend * 0.7);
     b.swing(J.neck, J.clavL, q0);
@@ -1452,6 +1458,18 @@ export class Actor {
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, first = e === lead, k = w * (first ? 0.9 : 0.8 * (1 - runs)), far = b.arm * (first ? 0.68 + 0.27 * snatch : 0.6 + 0.08 * snatch) * Math.min(1, Math.max(0.5, l - 0.25)), wide = 0.2 * m * (1 - snatch);
       b.limb(a, lerp(b.p[h], b.p[a * 3] + (fx + fz * wide) * far, k), lerp(b.p[h + 1], b.p[a * 3 + 1] - (0.35 + 0.15 * snatch) * far, k), lerp(b.p[h + 2], b.p[a * 3 + 2] + (fz - fx * wide) * far, k), fz * m, -0.7, -fx * m, 0.6 * k, 0.97);
+    }
+  }
+
+  /** Off feet that stay where they are he throws his weight forward and down into the scrum. */
+  private heavesIn(fx: number, fz: number, w: number) {
+    const b = this.body, at = Float64Array.from(b.p), by = (SCRUMS.leans + 0.04 * Math.sin(this.clock * 5 + this.seed * 9)) * w * b.scale;
+    b.shift(0, JOINTS, fx * by, -SCRUMS.sinks * w * b.scale, fz * by);
+    qaxis(q0, 0, fz, 0, -fx, SCRUMS.bends * w); b.swing(J.spine1, J.thighL, q0);
+    for (const t of [J.thighL, J.thighR]) {
+      const f = (t + 2) * 3;
+      b.limb(t, at[f], at[f + 1], at[f + 2], fx, 0.2, fz, 0.6 * w);
+      b.p[f + 3] = b.p[f] + at[f + 3] - at[f]; b.p[f + 4] = b.p[f + 1] + at[f + 4] - at[f + 1]; b.p[f + 5] = b.p[f + 2] + at[f + 5] - at[f + 2];
     }
   }
 
