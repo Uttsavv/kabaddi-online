@@ -423,6 +423,8 @@ const SHIFTS = 0.24;
 const SHOULDERS = 0.7;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
 const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
+/** Metres under the small of the raider's back at which a man locks his arms about his waist. */
+const BELT = 0.14;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
 const COMES = 1.7, ARRIVES = 0.47, STEPS_IN = 1.1, SQUATS = 0.18, HUNCHES = 0.35;
 /** Metres further he would go for the raider than for a man lying on him, and before he changes what he presses on. */
@@ -3896,9 +3898,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       put(0, lerp(g[a], g[k], 0.55) + sx * LOCKS[0] + dx * LOCKS[1], lerp(g[a + 1], g[k + 1], 0.55), lerp(g[a + 2], g[k + 2], 0.55) + sz * LOCKS[0] + dz * LOCKS[1]);
       put(1, lerp(g[a], g[k], 0.66) - sx * LOCKS[0] + dx * LOCKS[1], lerp(g[a + 1], g[k + 1], 0.66), lerp(g[a + 2], g[k + 2], 0.66) - sz * LOCKS[0] + dz * LOCKS[1]);
     } else {
-      const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, off = this.holdSide * -0.04;
-      put(0, g[j] + sx * (LOCKED.off + off) + dx * 0.17, g[j + 1] - 0.03, g[j + 2] + sz * (LOCKED.off + off) + dz * 0.17);
-      put(1, g[j] - sx * (LOCKED.off - off) + dx * 0.17, g[j + 1] + 0.04, g[j + 2] - sz * (LOCKED.off - off) + dz * 0.17);
+      const j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, off = this.holdSide * -0.04, belt = this.role === 'waist' ? BELT * (1 - smooth(this.low, 0, 0.3)) * o.scale : 0;
+      put(0, g[j] + sx * (LOCKED.off + off) + dx * 0.17, g[j + 1] - 0.03 - belt, g[j + 2] + sz * (LOCKED.off + off) + dz * 0.17);
+      put(1, g[j] - sx * (LOCKED.off - off) + dx * 0.17, g[j + 1] + 0.04 - belt, g[j + 2] - sz * (LOCKED.off - off) + dz * 0.17);
     }
   }
 
@@ -4107,7 +4109,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (Math.abs(apart) > (this.holdWeight[0] < 0.1 ? 0 : REGRIP)) this.crossed = apart < 0;
     const cross = this.crossed;
     const over = this.role === 'waist' || this.role === 'high' ? smooth(this.low, 0.3, 0.7) : 0;
-    const trunk = this.role === 'waist' || this.role === 'high', { aims, strays } = this;
+    const trunk = this.role === 'waist' || this.role === 'high', tucks = trunk ? lerp(0.45, 1, over) : 1, { aims, strays } = this;
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, i = (cross ? 1 - e : e) * 3;
       let x = grip[i], y = grip[i + 1], z = grip[i + 2];
@@ -4130,7 +4132,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       let x = aims[e * 3]!, y = aims[e * 3 + 1]!, z = aims[e * 3 + 2]!;
       if (trunk && short > 0) {
         const t = target.body.p, j = (this.role === 'waist' ? J.spine1 : J.spine2) * 3, c = J.chest * 3, ox = b.p[c] - t[j], oz = b.p[c + 2] - t[j + 2], out = NEAR_SIDE * target.body.scale / (hypot(ox, oz) || 1), side = (cross ? -m : m) * LOCKED.off;
-        x = lerp(x, t[j] + ox * out + lx * side, short); y = lerp(y, t[j + 1] + m * LOCKED.over, short); z = lerp(z, t[j + 2] + oz * out + lz * side, short);
+        x = lerp(x, t[j] + ox * out + lx * side, short); y = lerp(y, t[j + 1] + m * LOCKED.over - (this.role === 'waist' ? BELT * (1 - over) * target.body.scale : 0), short); z = lerp(z, t[j + 2] + oz * out + lz * side, short);
       }
       if (over > 0) {
         const t = target.body.p, n = J.neck * 3, ux = t[n] - t[0], uy = t[n + 1] - t[1], uz = t[n + 2] - t[2], along = clamp(((x - t[0]) * ux + (y - t[1]) * uy + (z - t[2]) * uz) / (ux * ux + uy * uy + uz * uz || 1), 0, 1);
@@ -4138,7 +4140,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         y += Math.max(0, Math.sqrt(Math.max(0, (GIRTH * target.body.scale) ** 2 - ox * ox - oz * oz)) - oy) * over;
       }
       this.goals[e * 3] = lerp(b.p[h * 3], x, w); this.goals[e * 3 + 1] = lerp(b.p[h * 3 + 1], y, w); this.goals[e * 3 + 2] = lerp(b.p[h * 3 + 2], z, w);
-      b.limb(a, this.goals[e * 3], this.goals[e * 3 + 1], this.goals[e * 3 + 2], lx * m, lerp(-0.5, 1.2, over), lz * m, lerp(0.45, 0.8, over), 0.99);
+      b.limb(a, this.goals[e * 3], this.goals[e * 3 + 1], this.goals[e * 3 + 2], lx * m * tucks, lerp(trunk ? -1 : -0.5, 1.2, over), lz * m * tucks, lerp(0.45, 0.8, over), 0.99);
       qrot(v0, 0, b.g, h * 4, m, 0, 0);
       qbetween(q0, 0, v0[0], v0[1], v0[2], dx - lx * m * 0.7, this.role === 'ankle' ? -0.1 : 0, dz - lz * m * 0.7);
       qlog(v0, 0, q0, 0);
