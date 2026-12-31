@@ -164,8 +164,8 @@ const ARMS_IN = [0.17, 0.05, 0.1] as const;
 const TORN_OFF = 2.6;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
 const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
-/** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it and when he is thrown, the speed that throws him, and how far it lifts the hips. */
-const ROLLS = { share: 0.4, takes: 0.56, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
+/** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it, when a held raider bursts home and when he is thrown, the speed that throws him, and how far it lifts the hips. */
+const ROLLS = { share: 0.4, takes: 0.56, spills: 0.5, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
@@ -1132,7 +1132,10 @@ export class Actor {
       }
       case 'down':
         if (was === 'blown') { this.facingFree = 1; break; }
-        this.lie('down', this.supine());
+        this.rolls = ROLLS.spills;
+        this.rolling = !p.raider && was === 'hold' && !this.supine() && (this.index * 0.618) % 1 < ROLLS.share ? this.clearSide(others) : 0;
+        if (this.rolling) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
+        this.lie('down', this.rolling !== 0 || this.supine());
         break;
       case 'rise': {
         const shed = !p.raider && was === 'hold' && !this.supine(), flung = shed && raid.phase === 'raid' && hypot(p.vx, p.vz) > ROLLS.flung && (this.index * 0.382) % 1 < ROLLS.flips;
@@ -1219,7 +1222,7 @@ export class Actor {
     qaxis(q0, 0, -z / flat, 0, x / flat, tips);
     b.swing(0, JOINTS, q0);
   }
-  private get turnsOver() { return this.rolling !== 0 && this.act === 'rise' && this.actTime < this.rolls; }
+  private get turnsOver() { return this.rolling !== 0 && (this.act === 'rise' || this.act === 'down') && this.actTime < this.rolls; }
   /** A man who rolls over folds his arms on his chest: one left out in front of him would prop him up in the air. */
   private tucks() {
     if (!this.turnsOver) return;
