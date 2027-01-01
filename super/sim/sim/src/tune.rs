@@ -462,6 +462,12 @@ pub struct Tune {
     /// How far into his own half a raider who got home runs before he celebrates, and the longest he takes over it.
     pub run_on: f32,
     pub run_on_time: f32,
+    /// How hard he brakes once he is home, in m/s², and the longest he takes over it, in seconds.
+    pub ease_up: f32,
+    pub ease_time: f32,
+    /// How far apart he and the team-mate who greets him stand, and the furthest that man comes from.
+    pub greet: f32,
+    pub greet_from: f32,
     pub raids: u8,
 
     pub near_radius: f32,
@@ -844,6 +850,10 @@ pub const GAME: Tune = Tune {
     welcome_lead: 0.35,
     run_on: 1.6,
     run_on_time: 1.1,
+    ease_up: 6.5,
+    ease_time: 0.9,
+    greet: 0.86,
+    greet_from: 3.5,
     raids: 30,
 
     near_radius: 3.35,

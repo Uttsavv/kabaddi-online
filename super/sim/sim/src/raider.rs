@@ -2,8 +2,8 @@ use crate::defender::{hop, hop_way};
 use crate::kinds::*;
 use crate::math::*;
 use crate::sense::in_sight;
-use crate::step::{drive, locomote, slide_to_rest};
-use crate::tune::{Evade, T, TICK, shared};
+use crate::step::{drive, locomote, slide_to_rest, swing_round};
+use crate::tune::{Evade, Gait, T, TICK, shared};
 use crate::world::*;
 
 /// How close to a line his own feet will take him.
@@ -333,18 +333,17 @@ impl Sim {
 
     fn settle(&mut self, dt: f32) {
         if self.outcome == Outcome::Escape && self.r().act == Act::Move {
-            let clear = self.r().pos.x < -T.run_on || self.r().act_t > T.run_on_time;
-            let upright = 1.0 - 0.7 * self.low;
-            let r = self.rm();
-            if clear {
-                r.go(Act::Celebrate);
-            } else {
-                let way = v2(-1.0, -r.pos.z * 0.1).norm_or(V2::ZERO);
-                locomote(r, way * (0.8 * upright), way.yaw(), &T.raider, 1.0, dt);
+            let (left, t) = ((self.rest - self.r().pos).len(), self.r().act_t);
+            if left < 0.3 || t > T.run_on_time {
+                self.rm().go(Act::Celebrate);
             }
         }
-        let running = self.r().act == Act::Move;
         let home = self.outcome == Outcome::Escape;
+        let running = home && matches!(self.r().act, Act::Move | Act::Celebrate);
+        if running {
+            let (to, mate) = (self.rest, self.greeter().map(|i| self.p[i].pos));
+            self.arrive(self.raider as usize, to, mate, &T.raider, dt);
+        }
         let r = self.rm();
         if matches!(r.act, Act::Pinned) {
             return;
@@ -368,6 +367,21 @@ impl Sim {
         r.pos += r.vel * dt;
         r.pos.x = r.pos.x.max(0.3 - T.court.half_length);
         r.pos.z = r.pos.z.clamp(0.3 - T.court.half_width, T.court.half_width - 0.3);
+    }
+
+    /// Runs man `i` up to `to`, easing off in time, and turns him to `mate` as he gets there.
+    pub(crate) fn arrive(&mut self, i: usize, to: V2, mate: Option<V2>, gait: &Gait, dt: f32) {
+        let (upright, ease) = (1.0 - 0.7 * self.low, self.ease);
+        let p = &mut self.p[i];
+        let way = to - p.pos;
+        let pace = libm::sqrtf(2.0 * ease * (way.len() - 0.05).max(0.0)).min((0.8 * upright * gait.forward).max(p.vel.len()));
+        let face = match mate {
+            Some(at) if pace < 3.0 || p.vel.len() < 3.0 => (at - p.pos).yaw(),
+            _ if pace > 1.0 => way.yaw(),
+            _ => p.yaw,
+        };
+        swing_round(p, face, gait, dt);
+        p.vel += (way.norm_or(V2::ZERO) * pace - p.vel).clamp_len(1.2 * ease * dt);
     }
 
     fn raider_run(&mut self, input: &Input, power: f32, dt: f32) {

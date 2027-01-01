@@ -3,13 +3,17 @@ use crate::math::*;
 use crate::tune::{Gait, T, TICK};
 use crate::world::*;
 
-pub(crate) fn locomote(p: &mut Player, stick: V2, face: f32, gait: &Gait, boost: f32, dt: f32) {
-    let stick = stick.clamp_len(1.0);
-    let speed = p.vel.len();
-    let most = lerp(gait.turn_still, gait.turn_run, sat(speed / gait.forward));
+pub(crate) fn swing_round(p: &mut Player, face: f32, gait: &Gait, dt: f32) {
+    let most = lerp(gait.turn_still, gait.turn_run, sat(p.vel.len() / gait.forward));
     let spin = (wrap(face - p.yaw) * T.turn_ease).clamp(-most, most);
     p.spin = toward(p.spin, spin, T.turn_accel * dt);
     p.yaw = wrap(p.yaw + p.spin * dt);
+}
+
+pub(crate) fn locomote(p: &mut Player, stick: V2, face: f32, gait: &Gait, boost: f32, dt: f32) {
+    let stick = stick.clamp_len(1.0);
+    let speed = p.vel.len();
+    swing_round(p, face, gait, dt);
     let way = stick.norm_or(V2::ZERO);
     let c = way.dot(p.facing());
     let top = if c >= 0.0 { lerp(gait.side, gait.forward, c * c) } else { lerp(gait.side, gait.back, c * c) };
@@ -375,15 +379,18 @@ impl Sim {
         }
         let ri = self.raider as usize;
         let (at, ahead) = (self.r().pos, self.r().vel * T.welcome_lead);
+        let host = self.greeter().map_or(at, |i| self.p[i].pos);
         let mates = self.raiding as usize * TEAM;
         for i in (mates..mates + TEAM).filter(|&i| i != ri) {
             let p = &mut self.w.p[i];
             if !p.on_mat {
                 continue;
             }
-            for spot in [at, at + ahead] {
+            let greets = i as i8 == self.w.greets;
+            let spots = if greets { [(at, T.greet - 0.02); 3] } else { [(at, T.welcome), (at + ahead, T.welcome), (host, T.greet)] };
+            for (spot, room) in spots {
                 let gap = p.pos - spot;
-                let short = T.welcome - gap.len();
+                let short = room - gap.len();
                 if short > 0.0 {
                     p.pos += gap.norm_or(v2(0.0, 1.0)) * short.min(T.step_aside * TICK);
                 }
