@@ -612,6 +612,9 @@ const ROARS_BACK = 0.08;
 const DRIVEN_TO = [0.95, 1.35] as const;
 /** How hard a dive that runs into the raider without taking him rocks him. */
 const BRUSHED = 2.2;
+/** What a man does as the raider flies over: metres at which he ducks, and at which he snatches at him, how far he sinks and folds, and seconds he takes to see it at least and at most. */
+const OVERHEAD = { ducks: [1.6, 1.15], snatches: [3.2, 2.2], sinks: 0.2, folds: 0.4, sees: [0.03, 0.13] } as const;
+const SEES_LEAPS: ReadonlySet<Act> = new Set(['move', 'feint', 'stagger', 'rise', 'dejected']);
 /** A leap that passes within so many metres of a man clips him, how hard, and how fast it throws him aside. */
 const CLIPS = [0.65, 1.3, 5] as const;
 /** Stamina under which a dodge covers too little ground to turn right round in. */
@@ -1677,6 +1680,33 @@ export class Actor {
     }
     b.human(J.clavL, J.thighL);
   }
+  private cowering = 0;
+  private snatches = 0;
+  /** The nearest the raider has come in this flight. */
+  private flownBy = 9;
+  /** As the raider flies over, a man close under him ducks behind his forearm, and one a step away snatches at his legs. */
+  private cowers(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, i = raid.players.findIndex((q) => q.raider), r = raid.players[i], him = others[i];
+    const flies = !!r && !!him && r.side !== p.side && p.onMat && SEES_LEAPS.has(p.act) && (r.act === 'leap' ? r.actTime > lerp(OVERHEAD.sees[0], OVERHEAD.sees[1], this.seed) : him.height > 0.25);
+    const d = this.flownBy = flies ? Math.min(this.flownBy, hypot(him.body.p[0]! - b.p[0]!, him.body.p[2]! - b.p[2]!)) : 9, stands = p.act === 'move' || p.act === 'feint' ? 1 : 0;
+    const ducks = stands * smooth(d, OVERHEAD.ducks[0], OVERHEAD.ducks[1]), snatches = (1 - ducks) * smooth(d, OVERHEAD.snatches[0], OVERHEAD.snatches[1]);
+    this.cowering += (ducks - this.cowering) * damp(ducks > this.cowering ? 0.045 : 0.13, dt);
+    this.snatches += (snatches - this.snatches) * damp(snatches > this.snatches ? 0.035 : 0.1, dt);
+    const low = this.cowering, out = this.snatches;
+    if (!him || low + out < 0.02) return;
+    if (low > 0.02) {
+      this.crouches(b.p[1]! - OVERHEAD.sinks * b.scale, low);
+      qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(OVERHEAD.folds, Math.max(0, BENDS - b.pitch(this.theta))) * low);
+      b.swing(J.spine1, J.thighL, q0);
+    }
+    const q = him.body.p, c = J.chest * 3, e = (q[0]! - b.p[c]!) * Math.cos(this.theta) - (q[2]! - b.p[c + 2]!) * Math.sin(this.theta) > 0 ? 0 : 1, a = J.upperArmL + e * 4, s = a * 3, h = s + 6, head = J.head * 3, f = (q[J.footL * 3 + 1]! < q[J.footR * 3 + 1]! ? J.footL : J.footR) * 3;
+    const ax = q[0]! - b.p[head]!, az = q[2]! - b.p[head + 2]!, al = hypot(ax, az) || 1;
+    const x = q[f]! - b.p[s]!, y = q[f + 1]! - b.p[s + 1]!, z = q[f + 2]! - b.p[s + 2]!, k = Math.min(1, (0.95 * b.arm) / (hypot(x, y, z) || 1)), w = low + out, u = low / w;
+    const tx = lerp(b.p[s]! + x * k, b.p[head]! + (ax / al) * 0.14 * b.scale, u), ty = lerp(b.p[s + 1]! + y * k, b.p[head + 1]! + 0.17 * b.scale, u), tz = lerp(b.p[s + 2]! + z * k, b.p[head + 2]! + (az / al) * 0.14 * b.scale, u), on = Math.min(1, w);
+    b.limb(a, lerp(b.p[h]!, tx, on), lerp(b.p[h + 1]!, ty, on), lerp(b.p[h + 2]!, tz, on), Math.cos(this.theta) * (e ? -1 : 1), -0.3, -Math.sin(this.theta) * (e ? -1 : 1), 0.6 * on, 0.97);
+    b.human(J.clavL, J.thighL);
+  }
+
   /** The man he meets after a won raid, or -1. */
   private meeting(raid: RaidView, p: PlayerView): number {
     const { greets = -1 } = raid;
@@ -2796,6 +2826,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.harries(raid, p, others, dt);
     this.calls(raid, others, dt);
     this.meets(raid, p, others, dt);
+    this.cowers(raid, p, others, dt);
     this.echo(dt, jumped);
     this.clasps(others, p, dt, jumped);
     this.comesDown(raid, p, others, dt, jumped, shared, lying, grounded);
