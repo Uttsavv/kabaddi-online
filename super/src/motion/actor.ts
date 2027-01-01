@@ -615,6 +615,8 @@ const KNEELS_AT = [1, 0.5] as const;
 const HEAPS = [{ squats: 0, folds: 0.7, second: 1, kneels: 1 }, { squats: 0.1, folds: 1.4, second: 1, kneels: 0 }, { squats: 0, folds: 0.9, second: 1, kneels: 1 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
 const WARDS_AT = 2.8, WARDS_BENT = 0.45;
+/** When the raid is decided a man who is low comes up no faster than this, in metres a second, for these seconds at least; and the hips' height he may have at once. */
+const CLIMBS = { least: 0.1, speed: 1.7, from: 0.35 } as const;
 /** Seconds in which half of a full lunge is gone once a man straightens out of it. */
 const UNWINDS = 0.26, UNWINDING: ReadonlySet<Act> = new Set(['move', 'celebrate', 'dejected', 'watch']);
 /** Height of a knee that a man kneels on. */
@@ -687,6 +689,8 @@ export class Actor {
   private halflife = 0.1;
   /** The least half-life of the blend out of a lunge, by how far over he was. */
   private unwinds = 0;
+  /** Is he still on his way up from where the end of the raid found him? */
+  private climbing = true;
 
   private readonly locked = new Uint8Array(2);
   private readonly barred = new Uint8Array(2);
@@ -1145,7 +1149,7 @@ export class Actor {
   private enter(raid: RaidView, p: PlayerView, others: readonly Actor[], was: Act) {
     this.overlayGoal = 0;
     this.strikePart = -1;
-    this.unwinds = (was === 'tackle' || was === 'whiff') && UNWINDING.has(p.act) ? UNWINDS * smooth(this.body.pitch(this.theta), 0.35, 1) : 0;
+    this.unwinds = UNWINDS * Math.max((was === 'tackle' || was === 'whiff') && UNWINDING.has(p.act) ? smooth(this.body.pitch(this.theta), 0.35, 1) : 0, p.act === 'celebrate' || p.act === 'dejected' ? smooth(this.body.p[1] / this.body.scale, 0.75, 0.55) : 0);
     this.strikeFrozen = 0;
     const speed = hypot(p.vx, p.vz);
     const target = p.target >= 0 && p.target < others.length ? p.target : -1;
@@ -2413,6 +2417,7 @@ export class Actor {
   }
 
   private solve(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, shared: number) {
+    const stood = this.body.p[1]!;
     const b = this.body, act = p.act, lying = LYING.has(act), speed = hypot(p.vx, p.vz);
     b.roll = jumped ? 9 : 0.06 + dt * 24;
     if (jumped) this.afresh();
@@ -2559,6 +2564,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.wrung = 0;
     if (this.wrestleWeight > 0.02) { this.bucks(); this.wrestle(raid, others, dt); }
     this.saves(p, dt);
+    if (jumped || act !== 'celebrate' && act !== 'dejected') this.climbing = true;
+    else if (this.climbing) {
+      const most = Math.max(stood, CLIMBS.from * b.scale) + CLIMBS.speed * dt;
+      this.climbing = p.actTime < CLIMBS.least || b.p[1]! > most;
+      this.crouches(most, 1);
+    }
     this.post(dt);
     this.squash(others, dt);
     if (p.raider) { this.topples(p, others, dt); this.jolt(others); }
