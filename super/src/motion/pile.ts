@@ -14,6 +14,8 @@ export const MAT: Record<Role, number> = { ankle: 1.22, thigh: 1.0, waist: 0.66,
 const FLANK = 1.5;
 /** The same while nobody has the legs. */
 const TRAIL = 1.0;
+/** The furthest from dead behind him that a man lies on his legs. */
+const CALVES = 0.78;
 /** The furthest round to his front, so his head and reaching arms stay clear. */
 const OPEN = 1.6;
 /** The same while he still stands. */
@@ -40,15 +42,15 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
   const behind = r.yaw + Math.PI, low = actors[held].low, down = low > 0.1;
   const legged = men.some((m) => m.role === 'ankle' || m.role === 'thigh');
   for (const a of men) {
-    const p = raid.players[a.index], from = Math.atan2(p.z - r.z, p.x - r.x);
-    const round = wrap((a.role === null ? from : a.ring) - behind), crowded = down && men.some((m) => { const his = wrap(m.ring - behind); return m !== a && (m.role === 'waist' || m.role === 'high') && his * round > 0 && (a.role === null || Math.abs(his) >= Math.abs(round)); });
+    const p = raid.players[a.index], from = a.role === null ? Math.atan2(p.z - r.z, p.x - r.x) : a.ring;
+    const round = wrap(from - behind), crowded = down && men.some((m) => { const his = wrap(m.ring - behind); return m !== a && (m.role === 'waist' || m.role === 'high') && his * round > 0 && (a.role === null || Math.abs(his) >= Math.abs(round)); });
     if (a.role === null || crowded && (a.role === 'waist' || a.role === 'high')) {
       if (a.role === null) a.ring = from;
       const free = (c: Role) => men.every((m) => m === a || m.role !== c);
       a.role = (down ? crowded ? LEGS : Math.abs(wrap(from - behind)) > AHEAD ? [...TRUNK, ...LEGS] : [...LEGS, ...CHOICE[p.tackle]] : a.diving ? CHOICE.ankle : CHOICE[p.tackle]).find(free) ?? a.role ?? 'thigh';
     }
     const legs = a.role === 'ankle' || a.role === 'thigh', off = wrap(from - behind);
-    const side = legs ? off * 0.25 : (off < 0 ? -1 : 1) * clamp(Math.abs(off), legged ? FLANK : TRAIL, legged ? OPEN : TRAIL);
+    const side = legs ? clamp(off, -CALVES, CALVES) : (off < 0 ? -1 : 1) * clamp(Math.abs(off), legged ? FLANK : TRAIL, legged ? OPEN : TRAIL);
     const up = clamp(off, -ASIDE, ASIDE);
     want[men.indexOf(a)] = behind + wrap(up + (side - up) * low);
   }
@@ -58,7 +60,7 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     if (short > 0) { const s = (d >= 0 ? 1 : -1) * short * 0.5; want[i] -= s; want[j] += s; }
   }
   for (let i = 0; i < n; i++) {
-    const goes = (low > 0.1 && low < 0.9 ? 5 : lerp(10, low > 0.1 ? 0.8 : 1.8, smooth(raid.players[men[i].index].actTime, 0.25, 0.5))) * dt;
+    const goes = lerp(10, low > 0.1 ? low < 0.9 ? 1.6 : 0.8 : 1, smooth(raid.players[men[i].index].actTime, 0.25, 0.5)) * dt;
     men[i].ring += clamp(wrap(want[i] - men[i].ring) * damp(raid.players[men[i].index].actTime < 0.3 ? 0.04 : 0.07, dt), -goes, goes);
   }
 }

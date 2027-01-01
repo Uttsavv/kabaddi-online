@@ -468,6 +468,10 @@ const CLEARED = [1.25, 1.4] as const;
 const out3 = new Float64Array(3);
 /** Height of his hips over the feet he leaps off, which from there on fly one arc however his legs fold. */
 const HIPS_UP = 0.82;
+/** The shares of a leap over which the pushing leg lets go of the mat and the landing leg reaches for it, seconds in which that leg then gives, and shares of a leg. */
+const BOUNDING = { leaves: [0.17, 0.36], reaches: [0.6, 0.88], gives: 0.05, heel: 0.11, long: 0.975, ahead: 0.24 } as const;
+/** Seconds on his feet before a man can hop over a team-mate. */
+const FINDS_FEET = 0.4;
 const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
@@ -615,7 +619,7 @@ const HAULED_BY = 0.08;
 /** Hands locked round a trunk: metres each is off the middle, how much one follows when the other cannot reach, metres one is over the other. */
 const LOCKED = { off: 0.045, follows: 0.8, over: 0.03 } as const;
 /** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
-const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.1, ELBOW_HOLDS = 0.3, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
+const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.22, ELBOW_HOLDS = 0.3, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
 /** How deep in the raider's trunk the straight way to the far grip runs, in metres, before a holder takes hold on the near side. */
 const BARS = [0.03, 0.1] as const;
 /** How far a raider's hips go from a diver, in metres, and how far he folds over them, in radians. */
@@ -2194,11 +2198,14 @@ export class Actor {
     return aside < 0.42 && along > -0.3 && along < 0.25 + v * 0.07;
   }
 
+  /** Seconds since he was last down, off balance or holding on. */
+  private upFor = Infinity;
   /** Jumps, knees up, over a man who dives at his legs and misses. */
   private hop(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    this.upFor = LYING.has(p.act) || p.act === 'stagger' || p.act === 'hold' ? 0 : this.upFor + dt;
     const b = this.body, free = (p.raider ? HOPS : HOPS_MATES).has(p.act), heaped = raid.players.some((q) => q.act === 'hold');
     this.frog(p, dt);
-    if ((p.raider || p.onMat && raid.players.some((q) => q.raider && q.side !== p.side)) && free && this.hopT < 0 && raid.phase === 'raid' && raid.players.some((q, i) => i < others.length && i !== this.index && !(p.raider && q.side === p.side) && this.undercut(p, q, others[i].body, heaped))) this.hopT = 0;
+    if ((p.raider || p.onMat && raid.players.some((q) => q.raider && q.side !== p.side)) && free && this.hopT < 0 && (p.raider || this.upFor > FINDS_FEET) && raid.phase === 'raid' && raid.players.some((q, i) => i < others.length && i !== this.index && !(p.raider && q.side === p.side) && this.undercut(p, q, others[i].body, heaped))) this.hopT = 0;
     if (this.hopT < 0) { this.hopping = 0; return; }
     this.hopT += dt;
     const u = this.hopT / HOP;
@@ -2249,6 +2256,44 @@ export class Actor {
       b.human(t, t + 1);
       b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
     }
+  }
+
+  private bounding = false;
+  private kicks = 0;
+  private alights = 0;
+  private readonly kickedOff = [0, 0];
+  /** A leap leaves the mat off one straight leg, and comes down on the other, which reaches for it before it gives. */
+  private vault(p: PlayerView, dt: number) {
+    const b = this.body, hops = p.act !== 'leap' && this.hopT >= 0, leaps = p.act === 'leap' || hops, share = hops ? lerp(CROUCHES, 1, Math.min(1, this.hopT / HOP)) : leaps && p.actSpan > 0 ? p.actTime / p.actSpan : 1;
+    if (leaps && !this.bounding) {
+      this.pushSide = b.p[J.toeL * 3 + 1] <= b.p[J.toeR * 3 + 1] ? 0 : 1;
+      const f = (J.footL + this.pushSide * 4) * 3;
+      this.kickedOff[0] = b.p[f]; this.kickedOff[1] = b.p[f + 2];
+    }
+    this.bounding = leaps;
+    this.kicks = leaps ? smooth(share, 0, 0.05) * (1 - smooth(share, BOUNDING.leaves[0], BOUNDING.leaves[1])) : 0;
+    this.alights = leaps ? smooth(share, BOUNDING.reaches[0], BOUNDING.reaches[1]) : this.alights * (1 - damp(BOUNDING.gives, dt));
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    if (this.kicks > 0.01) {
+      const t = J.thighL + this.pushSide * 4, h = t * 3, heel = b.ankle + BOUNDING.heel * b.scale * smooth(share, 0.07, 0.17);
+      const x = this.kickedOff[0] - b.p[h], y = heel - b.p[h + 1], z = this.kickedOff[1] - b.p[h + 2], k = Math.min(1, (BOUNDING.long * b.leg) / (hypot(x, y, z) || 1));
+      this.extend(t, x * k, y * k, z * k, this.kicks, smooth(share, 0.07, 0.2));
+    }
+    if (this.alights > 0.01) {
+      const t = J.thighL + (1 - this.pushSide) * 4, y = Math.max(b.ankle + 0.02 - b.p[t * 3 + 1], -Math.sqrt(BOUNDING.long ** 2 - BOUNDING.ahead ** 2) * b.leg);
+      this.extend(t, fx * BOUNDING.ahead * b.leg, y, fz * BOUNDING.ahead * b.leg, this.alights, 0);
+    }
+  }
+  /** Brings the ankle of a leg to a place measured from its hip, with the toes along his way or, as `points` goes to 1, at the mat. */
+  private extend(t: number, x: number, y: number, z: number, w: number, points: number) {
+    const b = this.body, h = t * 3, a = t + 2, f = a * 3, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const dx = b.p[f + 3] - b.p[f], dy = b.p[f + 4] - b.p[f + 1], dz = b.p[f + 5] - b.p[f + 2], l = hypot(dx, dy, dz);
+    b.limb(t, lerp(b.p[f], b.p[h] + x, w), lerp(b.p[f + 1], b.p[h + 1] + y, w), lerp(b.p[f + 2], b.p[h + 2] + z, w), fx, 0.3, fz, w);
+    b.p[f + 3] = b.p[f] + dx; b.p[f + 4] = b.p[f + 1] + dy; b.p[f + 5] = b.p[f + 2] + dz;
+    const drops = clamp(b.p[f + 1] - b.toe, 0, l * lerp(0.34, 0.89, points)), flat = Math.sqrt(l * l - drops * drops);
+    qbetween(q0, 0, dx, dy, dz, lerp(dx, fx * flat, w), lerp(dy, -drops, w), lerp(dz, fz * flat, w));
+    b.swing(a, a + 2, q0);
+    b.human(t, a);
   }
 
   private tucked = 0;
@@ -2735,10 +2780,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.spares(raid, p, others, dt);
     if (act === 'blown') this.thighsLie();
     if (!grounded || lying || holding) this.soles(jumped ? 1 : damp(0.05, dt)); else this.soleUp.fill(0);
+    this.vault(p, dt);
     if (act === 'leap' || act === 'rise') { b.human(J.footL, J.toeL); b.human(J.footR, J.toeR); }
     for (let k = 0; k < 3; k++) this.leftAt[k] = b.p[k];
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
+    b.human(J.handL, J.handL + 1); b.human(J.handR, J.handR + 1);
     this.fingers(p, dt);
 
     const panting = p.raider && raid.phase === 'raid' ? 0.04 + 0.03 * Math.sin(this.clock * 7) : 0;

@@ -75,6 +75,8 @@ const ALL_BUT = 0.2;
 const SHINS = 0.45;
 /** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
 const FORWARD = 0.45;
+/** Seconds after one grab in which the next man's star is drawn small. */
+const ECHOES = 0.5;
 /** Men other than the two in a grab who stand this near it, in metres, and how many of them count: the star grows and rises by this much for each, so that it shows past them. */
 const THRONGS = { near: 1.3, most: 3, more: 0.24, up: 0.1 } as const;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
@@ -178,7 +180,7 @@ const RAINS = 1.6;
 /** How many streaks run beside a dive, over how many metres, and the seconds his feet tear the air. */
 const PLUNGES = { streaks: 7, wide: 1.1, tears: 0.12 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
-const NEAR_MISS = 2.2, GRAZES = 1.25;
+const NEAR_MISS = 2.2, GRAZES = 0.8;
 /** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
 const SKIDS = { apart: 0.45, stays: 1.4 };
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
@@ -211,10 +213,10 @@ const SOLD = 1.2;
 const BUILDS = 0.32;
 /** Metres higher another holder must be to take the pile's fire over. */
 const CRESTS = 0.2;
-/** How much fire each point he carries gives a raider on his run home, and the most it can be. */
-const BLAZES = [0.46, 0.95] as const;
+/** How much fire each point he carries gives a raider on his run home, the most that can be, what the last metres to the line add, and how many those are. */
+const BLAZES = [0.46, 0.95, 0.75, 4] as const;
 /** The share of his fire that goes down while a tackler comes at him. */
-const HEEDS = 0.55;
+const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
@@ -581,7 +583,7 @@ export class Effects {
     }
     else {
       const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
-      this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? 0.4 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
+      this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? (this.shared.time.value - this.struckAt < ECHOES ? 0.2 : 0.34) * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
     }
     if (joins > 2 && !heaped && raid.chance < WINNING && raid.chance > ALL_BUT && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
@@ -1125,6 +1127,7 @@ export class Effects {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = -9;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
+    if (t.act === 'leap' && p.act !== 'leap' && raid.phase === 'raid') this.touchesDown(w, p, c);
     const drawn = t.swings && t.act === 'strike' && p.act === 'feint';
     if (t.act === 'struggle' && p.act !== 'struggle' && p.act !== 'pinned' && raid.phase === 'raid') t.freeAt = now;
     const pushes = p.act === 'tackle' && t.act !== 'tackle';
@@ -1142,7 +1145,7 @@ export class Effects {
     const caught = live && p.act === 'struggle' ? CAUGHT[0] * smooth(CAUGHT[2], CAUGHT[1], p.actTime) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
-    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
+    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * (Math.min(BLAZES[1], BLAZES[0] * raid.tags) + BLAZES[2] * smooth(BLAZES[3], 0.3, Math.abs(p.x))) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
     const sunk = hands > 1 && this.raiderAt ? Math.max(lies, smooth(0.85, 0.5, this.raiderAt[JOINT.chest + 1]!)) : lies;
@@ -1237,7 +1240,7 @@ export class Effects {
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
     }
-    const home = p.raider && live && raid.tags > 0 && p.act === 'move' ? smooth(3, 4.6, -p.vx * Math.sign(p.x)) * smooth(HOMING[0], HOMING[1], Math.abs(p.x)) : 0;
+    const home = p.raider && live && raid.tags > 0 && p.act === 'move' ? smooth(2, 4, -p.vx * Math.sign(p.x)) * smooth(HOMING[0], HOMING[1], Math.abs(p.x)) : 0;
     if (p.raider) {
       this.heeded = damp(this.heeded, raid.warning ? 1 : 0, raid.warning ? 14 : 4, 1 / 60);
       this.homing = damp(this.homing, home, home > this.homing ? 9 : 1.6, 1 / 60);
@@ -1274,6 +1277,16 @@ export class Effects {
     this.wave(x, z, c.main, 0.9);
     this.rip = Math.max(this.rip, 0.3);
     if (p.raider) { if (this.inkT > RESTS && Math.abs(p.x) > ENDS) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; } this.shades.leap(p.id, 0.9); }
+  }
+
+  /** He comes down: the mat rings under the foot that takes him, and his fire flares once more. */
+  private touchesDown(w: Float32Array, p: PlayerView, c: Ramp): void {
+    const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR, x = w[f]!, z = w[f + 2]!, k = p.raider ? 1 : 0.6;
+    this.crack(x, z, 0.9 * k, 0.16, c.main, 1.8);
+    this.blast(x, z, c.main, 0.3, 2.4 * k, 0.18);
+    this.dust(x, z, Math.round(9 * k), 3, 0.3);
+    for (let i = 0; i < 10 * k; i++) { const a = this.r(0, 6.283), v = this.r(3, 6.5); this.p.emit(K.dash, i % 3 ? c.main : WHITE, x, 0.04, z, 0.04, this.r(0.12, 0.2), Math.cos(a) * v, this.r(0.3, 1.6), Math.sin(a) * v, 0, 0, 1.6); }
+    if (p.raider) { this.shades.leap(p.id, 0.55); this.rip = Math.max(this.rip, 0.2); }
   }
 
   /** Where the chest of a man who is going down meets the mat. */
