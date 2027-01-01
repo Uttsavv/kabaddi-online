@@ -45,6 +45,8 @@ const DWELLS = 0.6;
 const THINS = 1;
 /** A man this close to the player's man, in metres, is part of the action and stays, unless he is this close to the camera. */
 const BESIDE = 1.1, LENS = 1.7;
+/** The share of a held raider that a man right beside him may hide before he thins out. */
+const CROWDS = 0.85;
 /** The same while his man is held, when the camera comes in close and must see him. */
 const LOOMS = 4;
 /** The same for a man who has no part in it: beside the raider in the picture, in front of him, and during a hold. */
@@ -475,7 +477,7 @@ export class Stage {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');
       b.lead = q.raider || !this.parts!.effects.ink && (q.id === raid.players[this.follow]?.id || raid.still && i === this.hit);
       b.foremost = q.raider && this.parts!.effects.ink > 0 && !HELD_DOWN.has(q.act);
-      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : held && Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? CROWDS : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       const far = Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z);
       const beside = own && raid.phase === 'raid' && far > (caught && Math.hypot(b.sphere.center.x - caught.x, b.sphere.center.z - caught.z) < PILED[0] ? PILED[1] : busy || Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? held ? LOOMS : LENS : held ? STANDS[2] : this.covers(i, own) > 0.2 ? STANDS[1] : STANDS[0]);
