@@ -196,8 +196,8 @@ const BLAZES = [0.46, 0.95] as const;
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 1.05, LOWS = 1.5;
-/** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, the share of the pile's height it stands on, and the metres it is off the mat at least. */
-const HEAPS = { down: [0.8, 0.5], spreads: 1.35, lifts: 1.15, least: 0.35 } as const;
+/** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
+const HEAPS = { down: [0.8, 0.5], spreads: 1.35, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.35 } as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -1026,12 +1026,15 @@ export class Effects {
 
   private readonly heap = new Float32Array(BONES.length * 3);
   private raiderAt: Float32Array | undefined;
+  private readonly leaning = [0, 0, 0];
   /** Once the raider is down, the fire of those who hold him spreads over all of the pile. */
   private bonfire(w: Float32Array, raid: RaidView): Float32Array {
     const r = this.raiderAt, { heap } = this, k = JOINT.chest + 1;
     if (!r || !raid.players.some((q) => q.raider)) return w;
-    const down = smooth(HEAPS.down[0], HEAPS.down[1], r[k]!), up = Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!));
-    for (let j = 0; j < heap.length; j++) heap[j] = THREE.MathUtils.lerp(w[j]!, j % 3 === 1 ? r[j]! + up : r[j % 3]! + (r[j]! - r[j % 3]!) * HEAPS.spreads, down);
+    const down = smooth(HEAPS.down[0], HEAPS.down[1], r[k]!), { leaning } = this;
+    const goal = [(w[0]! - r[0]!) * HEAPS.leans, Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), (w[2]! - r[2]!) * HEAPS.leans];
+    for (let a = 0; a < 3; a++) leaning[a] = down > 0 ? THREE.MathUtils.lerp(leaning[a]!, goal[a]!, HEAPS.follows) : goal[a]!;
+    for (let j = 0; j < heap.length; j++) { const a = j % 3; heap[j] = THREE.MathUtils.lerp(w[j]!, r[j]! + leaning[a]! + (a === 1 ? 0 : (r[j]! - r[a]!) * (HEAPS.spreads - 1)), down); }
     return heap;
   }
 
