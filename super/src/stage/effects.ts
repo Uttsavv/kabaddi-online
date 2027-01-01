@@ -36,6 +36,8 @@ const SMOTHERS = 0.2;
 const LINGERS = { strokes: 0.36, ring: 0.5, grows: 3, embers: 22, cut: 0.95 } as const;
 /** A clean run home: the star behind him and what each point adds, the second ring's speed and wait, and the cracks underfoot. */
 const FINISHES = { star: 0.72, more: 0.08, grows: 5, after: 0.12, cracks: 1.8 } as const;
+/** Seconds for which a gain in the hold counts, and the least that does. */
+const TIDES = { lasts: 0.5, least: 0.03 } as const;
 /** Seconds between the heaves of an even struggle at first and at last, the seconds over which they grow and then swell, how far they swell, and the strength that splits the mat, with its cracks and sparks. */
 const CLASHES = { every: [0.42, 0.24], grows: 1.5, swells: [1.7, 2.8], more: 0.55, splits: 0.7, cracks: 2.4, sparks: 16, yields: 0.45 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
@@ -987,6 +989,12 @@ export class Effects {
   private clashAt = 0;
   private turns = 0;
   /** The floor under a pile cracks wider, and sparks jump out from between the bodies, the nearer one side is to winning. */
+  private gains = 0;
+  /** Whether the hold goes the raider's way: by what was gained of late, or by who is ahead when it stands still. */
+  private surging(raid: RaidView): boolean {
+    return Math.abs(this.gains) > TIDES.least ? this.gains > 0 : raid.struggle > 0.5;
+  }
+
   /** While neither side is winning, each heaves in turn: a jolt of its colour through the mat and sparks at the grip, stronger the longer it lasts. */
   private clashes(p: PlayerView, w: Float32Array, real: number, ahead: boolean): void {
     if (real < this.clashAt && real > this.clashAt - 1) return;
@@ -1075,8 +1083,8 @@ export class Effects {
     const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.struggle > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
     if (p.act === 'struggle' && t.freeAt >= 0) this.ribbons.drop(p.id);
     if (p.act === 'burst') t.freeAt = now; else if (p.act === 'struggle' || p.act === 'pinned' || p.act === 'down') t.freeAt = -9;
-    if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real, raid.struggle > 0.5);
-    if (fights > 0 && lies > 0.5) this.groans(w, ramp((raid.struggle > 0.5 ? p.side : 1 - p.side) as Side), smooth(GROANS.from, 0.95, near), real);
+    if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real, this.surging(raid));
+    if (fights > 0 && lies > 0.5) this.groans(w, ramp((this.surging(raid) ? p.side : 1 - p.side) as Side), smooth(GROANS.from, 0.95, near), real);
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
@@ -1348,6 +1356,7 @@ export class Effects {
     for (const e of events) this.event(e, raid, poses);
     this.clamp(raid, poses, dt);
     this.raiderAt = poses[raid.players.findIndex((q) => q.raider)]?.world;
+    this.gains = this.gains * Math.exp(-dt / TIDES.lasts) + (this.pull > 0 && raid.struggle > 0 ? raid.struggle - this.pull : 0);
     this.heave(raid, poses);
     this.fought = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.act === 'struggle') ? this.fought + dt : 0;
     this.haze *= Math.exp(-dt * SETTLES);
