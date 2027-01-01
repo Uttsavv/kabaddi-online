@@ -75,6 +75,8 @@ const ALL_BUT = 0.2;
 const SHINS = 0.45;
 /** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
 const FORWARD = 0.45;
+/** Seconds after one grab in which the next man's star is drawn small. */
+const ECHOES = 0.5;
 /** Men other than the two in a grab who stand this near it, in metres, and how many of them count: the star grows and rises by this much for each, so that it shows past them. */
 const THRONGS = { near: 1.3, most: 3, more: 0.24, up: 0.1 } as const;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
@@ -581,7 +583,7 @@ export class Effects {
     }
     else {
       const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
-      this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? 0.4 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
+      this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? (this.shared.time.value - this.struckAt < ECHOES ? 0.2 : 0.34) * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
     }
     if (joins > 2 && !heaped && raid.chance < WINNING && raid.chance > ALL_BUT && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));

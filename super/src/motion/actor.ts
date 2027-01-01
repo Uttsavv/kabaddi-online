@@ -619,7 +619,7 @@ const HAULED_BY = 0.08;
 /** Hands locked round a trunk: metres each is off the middle, how much one follows when the other cannot reach, metres one is over the other. */
 const LOCKED = { off: 0.045, follows: 0.8, over: 0.03 } as const;
 /** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
-const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.1, ELBOW_HOLDS = 0.3, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
+const POLES = [[0, -1, 0], [1, 0.6, 0], [1, 0, -1], [0, 1, 0], [1, -0.5, 1], [-0.6, -1, 0]] as const, MISSES = 0.08, ELBOW_STAYS = 0.22, ELBOW_HOLDS = 0.3, ELBOW_RESTS = 0.35, armP = new Float64Array(9), armG = new Float64Array(12);
 /** How deep in the raider's trunk the straight way to the far grip runs, in metres, before a holder takes hold on the near side. */
 const BARS = [0.03, 0.1] as const;
 /** How far a raider's hips go from a diver, in metres, and how far he folds over them, in radians. */
@@ -2785,6 +2785,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     for (let k = 0; k < 3; k++) this.leftAt[k] = b.p[k];
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
+    b.human(J.handL, J.handL + 1); b.human(J.handR, J.handR + 1);
     this.fingers(p, dt);
 
     const panting = p.raider && raid.phase === 'raid' ? 0.04 + 0.03 * Math.sin(this.clock * 7) : 0;
