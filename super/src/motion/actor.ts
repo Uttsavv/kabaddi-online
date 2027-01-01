@@ -179,6 +179,10 @@ const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4 } as const;
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** How hard a man is thrown back whose grip is torn open. */
 const TORN_OFF = 2.6;
+/** A jump on the spot, which is no way out of a hold. */
+const JUMPS_UP = '75_09';
+/** How high the hips of a raider may be, in leg lengths, as he tears free, how hard he leans into it, and for how many seconds. */
+const DRIVES_OUT = { hips: 0.74, coil: 1.9, lasts: 0.35 } as const;
 /** How high the hips of a man may be, in leg lengths, as he loads to join a hold: low for a leg, higher for the trunk. */
 const JOINS = { leg: 0.66, trunk: 0.74 } as const;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
@@ -1249,7 +1253,7 @@ export class Actor {
         this.play(c, this.rng.range(0, c.n * 0.4), this.role === 'waist' || this.role === 'high' ? 0.24 : 0.12);
         break;
       }
-      case 'burst': this.play(this.pick('burst', () => 0), 0, lerp(0.04, 0.1, this.low)); this.time = Math.max(0, this.clip.hit - lerp(5, 14, this.low)); break;
+      case 'burst': this.play(this.pick('burst', (k) => (k.take === JUMPS_UP ? 50 : 0)), 0, lerp(0.04, 0.1, this.low)); this.time = Math.max(0, this.clip.hit - lerp(5, 14, this.low)); break;
       case 'awaken': this.play(this.pick('awaken', () => 0), 0, 0.07); this.time = this.clip.hit - 12; break;
       case 'blown': {
         const power = clamp((p.actSpan - 0.4) / 0.6, 0, 1), like = BLOWN[power > 0.45 ? 1 : 0];
@@ -2512,7 +2516,8 @@ export class Actor {
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(this.stretched > 0.08 && (act === 'tackle' || act === 'whiff' || act === 'hold')) && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
     const tenses = this.readies(raid, p, dt);
-    const coilGoal = act === 'strike' && !this.strikeFoot ? 1.1 : act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, tenses, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
+    const breaks = act === 'burst' || act === 'move' && this.tore < DRIVES_OUT.lasts ? 1 : 0;
+    const coilGoal = act === 'move' && breaks ? DRIVES_OUT.coil : act === 'strike' && !this.strikeFoot ? 1.1 : act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, tenses, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : act === 'watch' || act === 'struggle' ? 0.12 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
@@ -2656,6 +2661,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       this.climbing = p.actTime < CLIMBS.least || b.p[1]! > most;
       this.crouches(most, 1);
     }
+    this.drivesOut += (breaks - this.drivesOut) * damp(breaks ? 0.03 : 0.14, dt);
+    if (this.drivesOut > 0.02 && grounded) this.crouches(DRIVES_OUT.hips * b.leg, this.drivesOut);
     const joins = act === 'windup' && raid.players.some((q) => q.raider && q.act === 'struggle') ? smooth(p.actTime / p.actSpan, 0, 0.6) : 0;
     this.joining += (joins - this.joining) * damp(holding ? 0.14 : 0.03, dt);
     if (act === 'windup') this.joinsAt = p.tackle === 'ankle' || p.tackle === 'thigh' ? JOINS.leg : JOINS.trunk;
@@ -3426,6 +3433,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private hopsOn: 0 | 1 = 0;
   /** Whether his grip is on a leg, not on the trunk. */
   private get byLeg() { return this.role === 'ankle' || this.role === 'thigh'; }
+  private drivesOut = 0;
   private joining = 0;
   private joinsAt = 1;
 
