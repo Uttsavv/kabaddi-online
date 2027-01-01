@@ -102,6 +102,8 @@ export interface RaidView {
   tags: number;
   chain: number;
   struggle: number;
+  /** How a held raider stands by his grip, his breath and the line, whichever is nearest to ending it: 1 free, 0 lost. */
+  chance: number;
   /** How much of the Zone is left, 1 as it opens and 0 outside it. */
   zone: number;
   /** The dark before the Zone: 1 as it falls, 0 once the hall is back. */
