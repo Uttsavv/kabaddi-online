@@ -587,7 +587,7 @@ export class Effects {
     const way = this.r(0, 6.283);
     this.p.emit(K.blotBack, INK, x, y, z, size * 1.3, 0.28, 0, 0, 0, way);
     this.p.emit(K.starBack, c.main, x, y, z, size * 1.05, 0.28, 0, 0, 0, way);
-    this.star(c, x, y, z, size * 0.28, 0.14, Math.cos(way), Math.sin(way));
+    this.star(c, x, y, z, size * 0.15, 0.1, Math.cos(way), Math.sin(way));
     this.strokes(c, x, y, z, 6, size * 0.6, way, 5.2, 0.2, 0.5);
   }
 

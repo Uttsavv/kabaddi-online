@@ -355,7 +355,7 @@ export class Stage {
             float tell = ${edge};
             gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15))), gl_FragColor.rgb, 0.7) * 0.4, uTell.x * (1.0 - uTell.w));
             gl_FragColor.rgb += vec3(1.0, 0.82, 0.6) * tell * tell * 1.8 * uTell.y;
-            gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * 2.2 * smoothstep(0.22, 0.6, tell) * uTell.w;
+            gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * 2.2 * smoothstep(0.5, 0.85, tell) * uTell.w;
           }`);
       };
     }

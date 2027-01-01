@@ -230,6 +230,8 @@ const STRADDLES = 0.2;
 const DIGS = { one: 0.7, three: 1.9, rocks: 0.35, beat: 1.3 } as const;
 /** Metres in front of his hips at which his other foot comes down after the first has caught him. */
 const CATCHES_UP = 0;
+/** Leg lengths a raider keeps between his feet, front to back, as he pulls out of a touch, how far behind his hips the rear one is, and the seconds after the touch in which it goes there. */
+const BASES = { apart: 0.6, behind: 0.25, from: 0, by: 0.06 } as const;
 const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
 /** The share of a lean away from where he faces that he allows himself while he brakes. */
 const TIPS = 0.8;
@@ -838,7 +840,7 @@ export class Actor {
       return { ...p, act: 'stagger', actTime: thrown.actTime + p.actTime, actSpan: thrown.actSpan, dirX: thrown.dirX, dirZ: thrown.dirZ };
     }
     const since = this.felt - FELT;
-    if (!p.touched || p.raider || p.act !== 'move' || raid.phase !== 'raid' || since < 0 || since >= TOTTERS) return p;
+    if (!p.touched || p.raider || p.act !== 'move' || raid.phase !== 'raid' || since < 0 || since >= TOTTERS || this.scrambling > 0.02 || this.body.p[1] < PUSHES_UP[0] * this.body.leg) return p;
     const by = raid.players.find((q) => q.raider), dx = by ? p.x - by.x : 0, dz = by ? p.z - by.z : 0, d = hypot(dx, dz) || 1;
     return { ...p, act: 'stagger', actTime: since, actSpan: TOTTERS, dirX: dx / d, dirZ: dz / d };
   }
@@ -1598,6 +1600,13 @@ export class Actor {
   }
   private wrenched = 0;
 
+  /** He catches himself from a touch on the front foot with the other well behind him, ready to drive back off. */
+  private bases(p: PlayerView, dt: number) {
+    const on = p.raider && p.act === 'strike' && !this.strikeFoot, goal = on ? smooth(p.actTime - p.actHit, BASES.from, BASES.by) : 0;
+    this.based += (goal - this.based) * damp(on ? 0.03 : 0.08, dt);
+  }
+  private based = 0;
+
   /** A downed raider who still fights heaves the men on him up and back, and each drops his weight on again just after. */
   private rocks(him: Actor, raid: RaidView, dt: number) {
     const goal = him.act === 'struggle' ? smooth(him.low, 0.3, 0.55) * lerp(0.6, 1, raid.struggle) : 0;
@@ -2343,6 +2352,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
     this.weigh(speed, dt, jumped, grounded && !this.turnsOver);
     this.fallen(p, others);
+    this.bases(p, dt);
     this.feet(p, dt, jumped, grounded);
     this.standOff(mark && !this.strikeFoot ? others[this.strikeOn] : undefined, dt);
     this.poise(p, dt, jumped, grounded);
@@ -3378,7 +3388,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       x = warped[0] + this.x; z = warped[1] + this.z;
       const short = e === this.leads ? lands * Math.max(0, STRIDES * b.scale - (x - b.p[0]) * wx - (z - b.p[2]) * wz) : follows * Math.max(0, CATCHES_UP * b.scale - (x - b.p[0]) * wx - (z - b.p[2]) * wz);
       const under = e === this.rests ? Math.max(0, RESTS * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : this.rests >= 0 ? Math.min(0, -0.2 * b.scale - (x - b.p[0]) * sx - (z - b.p[2]) * sz) : 0;
-      x += wx * short + sx * under; z += wz * short + sz * under;
+      const trails = reaches && this.leads >= 0 && e !== this.leads ? this.based * Math.min(0, -BASES.behind * b.leg - (x - b.p[0]) * wx - (z - b.p[2]) * wz) : 0;
+      x += wx * (short + trails) + sx * under; z += wz * (short + trails) + sz * under;
       if (walked) { slip[o] = clamp(footBefore[o] - x, -BEHINDS, BEHINDS); slip[o + 2] = clamp(footBefore[o + 2] - z, -BEHINDS, BEHINDS); slipVel[o] = slipVel[o + 2] = 0; }
       const low = this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && hypot(p.vx, p.vz) < 0.8;
       if (!locked[e] && !jumped && (reaches || p.act === 'dodge')) {
@@ -3491,6 +3502,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       while (f < clip.n - 1 && f - now < 16 && !((db.contact[clip.at + f] >> bit) & 1)) f++;
       a.air = f > now; a.down = (f - now) / pace;
       }
+      if (p.act === 'strike' && this.based > 0.5) { a.x = steps.at[e * 3]; a.z = steps.at[e * 3 + 2]; a.air = false; }
       a.taut = hypot(steps.at[e * 3] - b.p[(t - 3) * 3], steps.at[e * 3 + 2] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle) / b.leg + (this.strained[e] ? 0.1 : 0);
     }
     const brakes = Math.min(0, this.ax * p.vx + this.az * p.vz) / Math.max(0.25, speed * speed);
@@ -3519,7 +3531,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const rx = out.x - b.p[h] - gx, rz = out.z - b.p[h + 2] - gz, within = Math.min(1, most / (hypot(rx, rz) || 1));
         out.x = b.p[h] + gx + rx * within; out.z = b.p[h + 2] + gz + rz * within;
       }
-      const o = (1 - e) * 3, still = steps.done[1 - e] >= ON ? 1 - smooth(speed, 2, 3.6) : 0, base = SQUARE * b.scale * still;
+      const o = (1 - e) * 3, still = steps.done[1 - e] >= ON ? 1 - smooth(speed, 2, 3.6) : 0, base = lerp(SQUARE * b.scale, BASES.apart * b.leg, this.based) * still;
       let ox = out.x - steps.at[o], oz = out.z - steps.at[o + 2], apart = hypot(ox, oz);
       if (apart < base) {
         if (apart < 0.05) { ox = e === 0 ? cos : -cos; oz = e === 0 ? -sin : sin; apart = 1; }
@@ -3530,6 +3542,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const m = e === 0 ? 1 : -1, across = Math.abs(p.vx * cos - p.vz * sin) / speed, wide = ((out.x - steps.at[o]) * cos - (out.z - steps.at[o + 2]) * sin) * m;
         const more = Math.max(0, SIDESTEPS[0] * b.scale - wide) * smooth(across, 0.35, 0.7) * (1 - smooth(speed, SIDESTEPS[1], SIDESTEPS[2])) * m;
         out.x += cos * more; out.z -= sin * more;
+      }
+      if (p.act === 'strike' && this.leads >= 0 && e !== this.leads) {
+        const behind = this.based * Math.max(0, BASES.behind * b.leg + (out.x - b.p[0]) * this.way[0] + (out.z - b.p[2]) * this.way[1]);
+        out.x -= this.way[0] * behind; out.z -= this.way[1] * behind;
       }
       if (this.hurdling) this.beyond(out);
     });
