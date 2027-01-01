@@ -435,6 +435,8 @@ const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
 const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
 /** The longest a man stays down before he starts to get up, as a share of the time he has for it, so that men thrown off together do not rise as one. */
 const LAZES = 0.4;
+const STILL_UP = 0.6;
+const KNEELT = { rot: new Float64Array(JOINTS * 4), hips: new Float64Array(3) } as const;
 /** By what share of a roll the whole body is straight: a bent trunk, or a limb left out to the side, would prop him up in the air. */
 const STRAIGHTENS = 0.35;
 /** Where the feet of a man who rolls over go: how far from his hips the upper and the lower one is drawn, and how high each may be. */
@@ -1149,12 +1151,13 @@ export class Actor {
         this.lie('down', this.rolling !== 0 || this.supine());
         break;
       case 'rise': {
-        const shed = !p.raider && was === 'hold' && !this.supine(), flung = shed && raid.phase === 'raid' && hypot(p.vx, p.vz) > ROLLS.flung && (this.index * 0.382) % 1 < ROLLS.flips;
+        const kneels = this.body.p[J.chest * 3 + 1] > STILL_UP * this.body.scale, shed = !p.raider && was === 'hold' && !kneels && !this.supine(), flung = shed && raid.phase === 'raid' && hypot(p.vx, p.vz) > ROLLS.flung && (this.index * 0.382) % 1 < ROLLS.flips;
         const rolls = flung || (shed && raid.phase !== 'raid' && (this.index * 0.618) % 1 < ROLLS.share);
         this.rolls = flung ? ROLLS.thrown[0] + ROLLS.thrown[1] * ((this.index * 0.618) % 1) : ROLLS.takes;
         this.rolling = !rolls ? 0 : flung ? this.rollsWith(p.vx, p.vz) : this.clearSide(others);
         if (rolls) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
-        this.lie(rolls ? 'down' : 'rise', rolls || this.supine());
+        this.lie(rolls ? 'down' : 'rise', !kneels && (rolls || this.supine()));
+        if (kneels) this.time = this.upFrom(this.nowHips[1]);
         break;
       }
       case 'pinned':
@@ -1272,6 +1275,12 @@ export class Actor {
   private supine() {
     qrot(v0, 0, this.body.g, J.chest * 4, 0, 0, 1);
     return v0[1] > 0;
+  }
+
+  /** Where in a get-up a man is who never went all the way down. */
+  private upFrom(hips: number) {
+    for (let k = 0; k < this.clip.n - 1; k++) { this.db.sample(this.clip, k, this.mirror, KNEELT.rot, KNEELT.hips); if (KNEELT.hips[1]! >= hips) return k; }
+    return 0;
   }
 
   /** Starts a floor clip along the line the body already lies on. */

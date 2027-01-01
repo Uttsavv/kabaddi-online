@@ -194,7 +194,7 @@ const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 1.05, LOWS = 0.75;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
-const TRIUMPHS = [0.5, 1.1, 0.4, 0.3] as const;
+const TRIUMPHS = [0.5, 1.1, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
 const CHEERS = [1.5, 0.54, 4.5] as const;
 /** How high the fire of the man who will roar stands once he is up, and how far it leaps as he does. */
@@ -453,11 +453,11 @@ export class Effects {
   }
 
   /** A grip torn open: a hard star behind the man who got out, as the picture starts to move again. */
-  private tear(c: Ramp, x: number, y: number, z: number, delay: number, big = 1, flat = false): void {
+  private tear(c: Ramp, x: number, y: number, z: number, delay: number, big = 1, flat = false, lasts = TORN * (flat ? 1 : big)): void {
     const way = this.r(0, 6.283), d = this.p.data;
     for (const o of [
-      this.p.emit(flat ? K.blotFlat : K.blotBack, INK, x, y, z, TEARS * 1.25 * big, TORN * (flat ? 1 : big), 0, 0, 0, way),
-      this.p.emit(flat ? K.starFlat : K.starBack, c.main, x, flat ? y + 0.004 : y, z, TEARS * big, TORN * (flat ? 1 : big), 0, 0, 0, way),
+      this.p.emit(flat ? K.blotFlat : K.blotBack, INK, x, y, z, TEARS * 1.25 * big, lasts, 0, 0, 0, way),
+      this.p.emit(flat ? K.starFlat : K.starBack, c.main, x, flat ? y + 0.004 : y, z, TEARS * big, lasts, 0, 0, 0, way),
     ]) d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
   }
 
@@ -861,7 +861,8 @@ export class Effects {
           this.slashes(k, q.x, y, q.z, 24);
           this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.24, 0.5);
           this.blast(q.x, q.z, k.main, 0.7, 6, 0.36, 7 * FRAME);
-          this.tear(k, q.x, y, q.z, 7 * FRAME, 1.5);
+          const holders = P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length;
+          this.tear(k, q.x + q.vx * 7 * FRAME, Math.max(y, 0.8), q.z + q.vz * 7 * FRAME, 7 * FRAME, 1.05 + 0.2 * Math.min(4, holders), false, TORN * 0.8);
           this.breaks(q.x, q.z, k.main, 2.2);
           this.tracks[torn & 15]!.freeAt = this.shared.worldTime.value;
           this.shock(q.x, y, q.z, 0.4, 1.1, 0.4);
@@ -1033,7 +1034,7 @@ export class Effects {
     const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near)) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
-    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 1.5 : 0.6) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
+    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(0.3, 0.75, w[JOINT.chest + 1]!);
     const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot * hush, blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
