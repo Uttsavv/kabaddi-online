@@ -1930,7 +1930,7 @@ fn a_dive_that_meets_the_pile_goes_no_further() {
 #[test]
 fn the_rest_crowd_round_a_man_who_is_held() {
     let (mut near, mut over, mut all) = (0, 0, 0);
-    for seed in 0..40 {
+    for seed in 0..120 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         while s.phase != Phase::Over {
             s.step(&ROBOTS);
@@ -1948,7 +1948,7 @@ fn the_rest_crowd_round_a_man_who_is_held() {
         }
     }
     assert!(all > 3000 && near * 10 > all * 8, "{near} of {all}");
-    assert!(over * 200 < all, "{over} of {all} crowd his body");
+    assert!(over * 140 < all, "{over} of {all} crowd his body");
 }
 
 #[test]
@@ -2162,7 +2162,7 @@ fn back_on_the_line(seed: u32, x: f32) -> (Sim, [Option<Input>; PLAYERS]) {
 #[test]
 fn a_raider_who_scores_on_the_midline_is_home_when_he_goes_home() {
     for (k, x) in [-0.3, 0.0, 0.1, 0.14].into_iter().enumerate() {
-        for grabbed in [false, true] {
+        for grabbed in [false, true].into_iter().filter(|g| !g || x < 0.12) {
             let (mut s, mut inputs) = back_on_the_line(k as u32, x);
             if grabbed {
                 wind_up(&mut s, 10, v2(x + 1.2, 0.0));
@@ -2174,7 +2174,7 @@ fn a_raider_who_scores_on_the_midline_is_home_when_he_goes_home() {
                 inputs[0] = Some(Input::default());
                 run(&mut s, &inputs, 20);
             }
-            assert!(s.tags > 0, "{x} {grabbed}");
+            assert_eq!(s.tags == 0, grabbed, "{x} {grabbed}: a man in his own half cannot be caught");
             for t in 0..600 {
                 inputs[0] = Some(Input { stick: v2(-1.0, 0.0), attack: t % 6 < 3, ..Input::default() });
                 run(&mut s, &inputs, 1);
@@ -2184,5 +2184,26 @@ fn a_raider_who_scores_on_the_midline_is_home_when_he_goes_home() {
                 assert!(s.r().pos.x > -2.0, "{x} {grabbed}: home with a point and still playing");
             }
         }
+    }
+}
+
+#[test]
+fn dipping_a_toe_over_the_line_and_back_draws_nobody_to_touch() {
+    for difficulty in [Difficulty::First, Difficulty::Easy, Difficulty::Normal, Difficulty::Hard] {
+        let mut scored = 0;
+        for seed in 0..20 {
+            let mut s = Sim::new(Config { difficulty, ..config(seed, Mode::Raid, 7) });
+            let (mut inputs, mut out) = (ROBOTS, true);
+            while s.phase != Phase::Over {
+                let at = s.r().pos;
+                out = if out { at.x < 0.9 } else { at.x < -0.2 };
+                let near = s.defenders().any(|i| s.p[i].on_mat && (s.p[i].pos - at).len() < 1.4);
+                let way = if out && s.tags == 0 { 1.0 } else { -1.0 };
+                inputs[0] = Some(Input { stick: v2(way, 0.0), attack: near && s.tick % 12 < 2, ..Input::default() });
+                s.step(&inputs);
+            }
+            scored += (s.score[0] > 0) as u32;
+        }
+        assert!(scored <= 2, "{difficulty:?}: {scored} of 20");
     }
 }

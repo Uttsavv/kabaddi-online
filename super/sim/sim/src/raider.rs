@@ -229,7 +229,8 @@ impl World {
 
     pub(crate) fn immune(&self, kind: TackleKind) -> bool {
         let r = self.r();
-        if r.safe_t > 0.0 || r.act == Act::Awaken || r.act == Act::Burst {
+        let at_home = !self.crossed && r.pos.x <= HOME_LINE;
+        if at_home || r.safe_t > 0.0 || r.act == Act::Awaken || r.act == Act::Burst {
             return true;
         }
         let t = r.act_t / r.act_span.max(0.01);
