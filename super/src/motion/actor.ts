@@ -174,7 +174,7 @@ const GETS_UP = [0.85, 0.35] as const;
 /** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
 const THRUSTS = [1.7, 0.6, 0.72, -0.05, 0.24, 0.55, 7] as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
-const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4 } as const;
+const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4, slide: 4, dies: 0.08 } as const;
 /** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** How hard a man is thrown back whose grip is torn open. */
@@ -1073,6 +1073,7 @@ export class Actor {
   private caught = 0;
   private readonly knock = new Float64Array(2);
   private readonly knockVel = new Float64Array(2);
+  private readonly flung = new Float64Array(2);
   private landed = 0;
   /** Metres he moved in the last picture. */
   private gone = 0;
@@ -1097,6 +1098,8 @@ export class Actor {
       }
       if (dt > 1e-4) { const f = damp(0.03, dt); this.strayX += ((this.driftX - fromX) / dt - this.strayX) * f; this.strayZ += ((this.driftZ - fromZ) / dt - this.strayZ) * f; }
     }
+    this.driftX += this.flung[0] * dt; this.driftZ += this.flung[1] * dt;
+    for (let k = 0; k < 2; k++) this.flung[k] *= p.act === 'rise' ? 1 - damp(BLOWN_BACK.dies, dt) : 0;
     for (let k = 0; k < 2; k++) spring(this.knock, this.knockVel, k, p.raider ? 0.13 : 0.18, this.flinch(p, dt));
     const toX = p.x + this.driftX + this.knock[0] - this.x, toZ = p.z + this.driftZ + this.knock[1] - this.z, far = hypot(toX, toZ);
     const most = r && this.act === 'hold' && p.actTime < ENTERS[2] ? Math.max(ENTERS[0], this.gone + ENTERS[1]) * this.real * 60 : far;
@@ -1180,7 +1183,10 @@ export class Actor {
         if (near > 0 && p.act !== 'stagger' && !LYING.has(p.act)) {
           this.nerve.slam(dx / d, dz / d, BLOWN_BACK.slam * near);
           this.knockVel[0] += (dx / d) * BLOWN_BACK.push * near; this.knockVel[1] += (dz / d) * BLOWN_BACK.push * near;
-        } else this.nerve.hit(dx / d, dz / d, 2.6 * near, false);
+        } else {
+          this.nerve.hit(dx / d, dz / d, 2.6 * near, false);
+          if (p.act === 'rise') { const ax = this.x - o.x, az = this.z - o.z, l = hypot(ax, az) || 1; this.flung[0] = (ax / l) * BLOWN_BACK.slide * near; this.flung[1] = (az / l) * BLOWN_BACK.slide * near; }
+        }
       }
       else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh && !this.felled.has(o.id)) { this.felled.add(o.id); this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle] * (1 - 0.8 * this.low)); }
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
