@@ -24,6 +24,8 @@ const WEARS = [5, 1.2, 0.9] as const;
 const HUSHES = 0.6;
 /** The same for the marks on the floor after a touch. */
 const HUSHED_FLOOR = 0.2;
+/** How bright the edges of a raider glow in his own colour while men pile on him. */
+const OUTLINED = 1.6;
 /** How far everybody else is dimmed while the raider is held, so that the eye finds him. */
 const SHADED = 0.5;
 /** Seconds the boards stay wordless after the last defender in reach. */
@@ -81,6 +83,8 @@ interface Body {
   since: number;
   /** How far his colour drains once he is touched, the flash of the touch itself, how far he steps back out of the light, and red while he comes for the player. */
   tell: THREE.IUniform<THREE.Vector4>;
+  /** The light on his edges. */
+  glow: THREE.IUniform<THREE.Color>;
   lead: boolean;
   /** Drawn over everyone, as in a comic panel. */
   foremost: boolean;
@@ -317,7 +321,7 @@ export class Stage {
 
   /** Athletes go in the same order as `raid.players`. */
   addAthlete(object: THREE.Object3D, team: Side): void {
-    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), lead: false, foremost: false, mark: ALPHA.body, thin: 0, gone: false, since: 1, away: 0 };
+    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), glow: uniform(new THREE.Color(0, 0, 0)), lead: false, foremost: false, mark: ALPHA.body, thin: 0, gone: false, since: 1, away: 0 };
     object.userData.team = team;
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -352,9 +356,11 @@ export class Stage {
         build.call(m, s, r);
         s.uniforms.uVeil = body.veil;
         s.uniforms.uTell = body.tell;
+        s.uniforms.uGlow = body.glow;
         const shaped = s.fragmentShader.includes('#include <normal_pars_fragment>');
         s.fragmentShader = s.fragmentShader.replace('void main() {', () => `uniform float uVeil;
           uniform vec4 uTell;
+          uniform vec3 uGlow;
           void main() {
             float shows = 1.0;
             if (uVeil > 0.004) {
@@ -370,6 +376,7 @@ export class Stage {
             gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15))), gl_FragColor.rgb, 0.7) * 0.4, uTell.x * (1.0 - uTell.w));
             gl_FragColor.rgb += vec3(1.0, 0.82, 0.6) * tell * tell * 1.8 * uTell.y;
             gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * 2.2 * smoothstep(0.5, 0.85, tell) * uTell.w;
+            gl_FragColor.rgb += uGlow * smoothstep(0.12, 0.6, tell);
           }`);
       };
     }
@@ -461,7 +468,7 @@ export class Stage {
   private tell(raid: RaidView, events: readonly GameEvent[], dt: number): void {
     this.hush = Math.max(0, this.hush - dt);
     if (events.some((e) => e.kind === 'raidEnd' && e.result === 'caught')) this.hush = HUSHES;
-    const live = raid.phase === 'raid', caught = raid.players.some((q) => q.raider && q.act === 'struggle');
+    const live = raid.phase === 'raid', caught = raid.players.some((q) => q.raider && q.act === 'struggle'), crowd = raid.players.filter((q) => q.act === 'hold').length;
     for (const e of events) if (e.kind === 'tag') { this.parts?.floor.hush(HUSHED_FLOOR); this.hit = e.target; const b = this.athletes[e.target]; if (b) b.tell.value.y = 1; }
     if (!raid.still || caught) this.hit = -1;
     for (let i = 0; i < this.athletes.length && i < raid.players.length; i++) {
@@ -472,6 +479,8 @@ export class Stage {
       t.z = damp(t.z, apart, apart > t.z ? 22 : 4, dt);
       const comes = live && !caught && !q.touched && raid.warning?.by === i && raid.warning.eta < CLOSING[1] ? 1 : 0;
       t.w = damp(t.w, comes, comes ? 25 : q.touched ? 60 : 8, dt);
+      const { value: glow } = this.athletes[i]!.glow, lit = live && q.raider && caught && crowd > 1 ? OUTLINED : 0, { main } = ramp(q.side);
+      glow.setRGB(damp(glow.r, main.r * lit, 8, dt), damp(glow.g, main.g * lit, 8, dt), damp(glow.b, main.b * lit, 8, dt));
     }
   }
 
