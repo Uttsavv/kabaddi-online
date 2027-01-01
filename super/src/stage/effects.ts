@@ -245,6 +245,9 @@ const SNAPS = 0.6;
 const CLEARS = 0.22;
 const GRIPPED = [JOINT.hips, JOINT.chest, JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
 const TRUNK = [JOINT.hips, JOINT.chest];
+/** Hands this low have an ankle, whatever the man went for. */
+const LOW_HANDS = 0.5;
+const ANKLES = [JOINT.footL, JOINT.footR];
 /** Height of a grab from which it is his trunk that is held, and no leg. */
 const GRABS_HIGH = 0.75;
 const TOUCHED = [...GRIPPED, JOINT.spine2, JOINT.upperArmL, JOINT.upperArmR];
@@ -533,9 +536,7 @@ export class Effects {
     if (by && y < SHINS && !heaped) {
       const dx = x - by[JOINT.hips]!, dz = z - by[JOINT.hips + 2]!, l = Math.hypot(dx, dz) || 1;
       this.tear(c, x + (dx / l) * 0.2, 0.022, z + (dz / l) * 0.2, 0, 0.6, true);
-      this.slash(c.main, x, y + 0.1, z, dx / l, dz / l, 1.3);
-      this.slash(WHITE, x, y + 0.14, z, dx / l, dz / l, 0.8);
-      this.star(c, x, y, z, 0.3, 0.14, dx / l, dz / l);
+      this.bite(c, x, y, z, 0.6);
     } else if (by && heaped) this.bite(c, (x + by[JOINT.chest]!) / 2, (y + by[JOINT.chest + 1]!) / 2 + 0.15, (z + by[JOINT.chest + 2]!) / 2, 0.5);
     else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
@@ -623,7 +624,7 @@ export class Effects {
   private held(by: Float32Array | undefined, him: Float32Array | undefined, aims: number): readonly [number, number, number, number] | null {
     if (!by || !him) return null;
     let best = Infinity, at = 0;
-    for (const j of aims > GRABS_HIGH ? TRUNK : GRIPPED) for (const h of [TIP.handL, TIP.handR]) {
+    for (const j of Math.max(by[TIP.handL + 1]!, by[TIP.handR + 1]!) < LOW_HANDS ? ANKLES : aims > GRABS_HIGH ? TRUNK : GRIPPED) for (const h of [TIP.handL, TIP.handR]) {
       const d = Math.hypot(him[j]! - by[h]!, him[j + 1]! - by[h + 1]!, him[j + 2]! - by[h + 2]!);
       if (d < best) { best = d; at = j; }
     }
