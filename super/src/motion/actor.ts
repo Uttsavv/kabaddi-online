@@ -117,6 +117,8 @@ const CLAMPS = 0.6;
 const REGRIPS = 3;
 /** How far a raider's weight may hang outside his feet when he is not speeding up or braking, and how much further each m/s² of that takes it. */
 const HANGS = [0.08, 0.03, 0.12] as const;
+/** Radians his back is round at most when he brings his weight over his feet with his trunk. */
+const CURLS_IN = 0.2;
 /** Radians a man who leans back out over nothing brings his trunk forward to. */
 const TILTS_IN = 0.3;
 const POISED: ReadonlySet<Act> = new Set<Act>(['strike', 'feint', 'move', 'dodge']);
@@ -195,6 +197,8 @@ const HAULED = 0.85, SCRABBLES = 0.9;
 /** Radians a held man tips forward from the hips against the men he drags behind him. */
 const TOWS = 0.25;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
+/** Metres the hips are up at least for a foot to take his weight. */
+const BEARS_UP = 0.6;
 const BENT = 0.75, STRAINS = 0.35;
 /** Over a man who has his thigh: radians he bends further, metres over the spine his hands land, and the share of his arm that reaches. */
 const BEARS_ON = { bends: 0.3, over: 0.1, reach: 0.96 };
@@ -3695,8 +3699,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       this.bare[e * 2] = x; this.bare[e * 2 + 1] = z;
       const hop = barred[e] ? Math.min(0.07 + 0.05 * towed, hypot(slip[o], slip[o + 2]) * (0.5 + 0.5 * towed)) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? hypot(vx, vz) / dt : 0;
-      const flies = reaches && pace > DASHES, bears = !flies && p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
-      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, lerp(0.02, clamp(pace * 0.02, 0.045, 0.1), !bears ? 1 : p.act === 'tackle' || p.act === 'struggle' && this.planted(e) === 0 ? smooth(pace, 1.5, 3) : 0)) : 0;
+      const flies = reaches && pace > DASHES, drags = flies && this.leads >= 0 && e !== this.leads, bears = !flies && p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
+      const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, lerp(0.02, clamp(pace * 0.02, 0.045, 0.1), drags ? 0 : !bears ? 1 : p.act === 'tackle' || p.act === 'struggle' && this.planted(e) === 0 ? smooth(pace, 1.5, 3) : 0)) : 0;
       this.skim[e] += (skim - this.skim[e]) * damp(flies ? 0.001 : skim > this.skim[e] ? (p.act === 'move' || p.act === 'tackle' || p.act === 'windup' ? 0.005 : 0.012) : 0.03, dt);
       const wanted = (locked[e] ? lerp(y, b.toe, 0.8) : y) + hop + Math.max(0, this.skim[e] - Math.max(0, y - b.toe) * 0.5) - y;
       this.raise[e] = jumped ? wanted : this.raise[e] + (wanted - this.raise[e]) * damp(flies ? 0.001 : STEPPING.has(p.act) ? 0.02 : wanted > this.raise[e] ? 0.001 : 0.012, dt);
@@ -3753,7 +3757,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const { body: b, foot, steps, asks, clip, db } = this, k = b.legScale, sin = Math.sin(this.facing), cos = Math.cos(this.facing), pace = FPS * this.rate;
     if (!this.stepping || jumped) {
       if (jumped) for (let e = 0; e < 2; e++) { const t = (J.toeL + e * 4) * 3; foot[e * 3] = b.p[t]; foot[e * 3 + 1] = b.toe; foot[e * 3 + 2] = b.p[t + 2]; }
-      steps.adopt(foot, b.toe);
+      steps.adopt(foot, b.toe, p.act !== 'dodge' && b.p[1]! > BEARS_UP * b.scale);
     } else for (let e = 0; e < 2; e++) if (steps.done[e] < 1) { steps.at[e * 3] = foot[e * 3]; steps.at[e * 3 + 2] = foot[e * 3 + 2]; }
     this.stepping = true; this.pace = speed;
     const now = Math.min(clip.n - 1, Math.round(this.time));
@@ -4097,8 +4101,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     tilted[0] += (gx - tilted[0]) * h; tilted[1] += (gz - tilted[1]) * h;
     const far = hypot(tilted[0], tilted[1]);
     if (far < 0.004) return;
+    const bent = b.bow();
     qaxis(q0, 0, tilted[1] / far, 0, -tilted[0] / far, Math.min(tilted[0] * Math.sin(this.theta) + tilted[1] * Math.cos(this.theta) > 0 ? clamp(TILTS_IN - b.pitch(this.theta), 0.04, 0.5) : 0.35, far * 1.6));
     b.swing(J.spine1, J.thighL, q0);
+    b.uncurl(Math.max(CURLS_IN, bent));
     b.shift(0, JOINTS, tilted[0] * 0.8, 0, tilted[1] * 0.8);
   }
 
