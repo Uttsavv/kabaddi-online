@@ -201,6 +201,8 @@ const SHIN_UP = 0.1;
 const KNEE_DOWN = 0.22;
 /** The height of a holder's hips, in metres, from which, and by which, his shins are down on the mat. */
 const SHINS_DOWN = [0.55, 0.42] as const;
+/** How high, in metres, a rising raider lifts the hips of a man who lies on him as that man's knees start to sag to the mat and once they have, and how high his knees then are and his ankles over them. */
+const HEFTED = [0.16, 0.26, 0.07, 0.03] as const;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
 const PUSHES_UP = [0.4, 0.8, 0.8] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
@@ -2809,7 +2811,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (act === 'tackle' || this.dashed >= 0 || this.lungesOn >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
-    if (holding) { this.dig(smooth(p.actTime, 0, 0.1)); if (this.low > 0.5) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); } }
+    if (holding) { if (this.grapples === 'lie') { const sag = smooth(b.p[1] / b.scale, HEFTED[0], HEFTED[1]) * smooth(this.low, 0.3, 0.5) * (1 - this.drawnUp); this.kneesLie(sag, HEFTED[2]); this.shinsLie(sag, HEFTED[3]); } this.dig(smooth(p.actTime, 0, 0.1)); if (this.low > 0.5) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); } }
     const hung = act === 'struggle' ? Math.max(0, Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe - SKIMS) * (1 - smooth(this.low, 0.1, 0.4)) : 0;
     this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);
@@ -4575,10 +4577,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
-  private kneesLie(w: number) {
+  private kneesLie(w: number, rest = KNEE_DOWN) {
     const b = this.body;
     for (const [t, end] of LEGS) {
-      const h = t * 3, k = h + 3, over = (b.p[k + 1] - KNEE_DOWN * b.scale) * w;
+      const h = t * 3, k = h + 3, over = (b.p[k + 1] - rest * b.scale) * w;
       if (over <= 0.005) continue;
       const x = b.p[k] - b.p[h], y = b.p[k + 1] - b.p[h + 1], z = b.p[k + 2] - b.p[h + 2];
       qbetween(q0, 0, x, y, z, x, y - over, z);
@@ -4612,8 +4614,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** The shin of a man lying down falls back to the mat instead of standing up from his knee. */
-  private shinsLie(w = this.laid(0.5, 0.8)) {
-    const b = this.body, most = SHIN_UP * b.scale;
+  private shinsLie(w = this.laid(0.5, 0.8), rise = SHIN_UP) {
+    const b = this.body, most = rise * b.scale;
     for (const [t, end] of LEGS) {
       const h = t * 3, k = h + 3, f = h + 6, x = b.p[f] - b.p[k], y = b.p[f + 1] - b.p[k + 1], z = b.p[f + 2] - b.p[k + 2], up = y - most;
       if (up * w < 0.005) continue;

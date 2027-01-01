@@ -152,6 +152,9 @@ export class Shades {
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
           vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mix(deep, mainc, 0.72) * 0.9, cel * lick);
           c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.18), core * lick);
+          float st3 = texture2D(tNoise, vec2(side * 2.6 + seed * 5.0 + n1 * 0.45, p.y * 0.42 - now * 1.8)).r;
+          float seam = smoothstep(0.50, 0.45, st3) * smoothstep(0.30, 0.55, f) * smoothstep(0.45, 0.8, power) * lick;
+          c = mix(c, mix(deep, mainc, 0.25), 0.85 * seam);
           float hollow = max(low * smoothstep(0.9, 1.7, f), smoothstep(mix(0.92, 0.78, low), mix(1.12, 0.92, low), heat));
           c = mix(c, deep * 0.5, 0.8 * hollow);
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
