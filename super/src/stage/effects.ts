@@ -531,7 +531,8 @@ export class Effects {
       this.slash(c.main, x, y + 0.1, z, dx / l, dz / l, 1.3);
       this.slash(WHITE, x, y + 0.14, z, dx / l, dz / l, 0.8);
       this.star(c, x, y, z, 0.3, 0.14, dx / l, dz / l);
-    } else this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : hides ? Math.min(y + 0.25, RIBS) : y, z, (heaped ? 0.5 : joins ? 0.42 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
+    } else if (by && heaped) this.bite(c, (x + by[JOINT.chest]!) / 2, (y + by[JOINT.chest + 1]!) / 2 + 0.15, (z + by[JOINT.chest + 2]!) / 2, 0.5);
+    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -670,7 +671,7 @@ export class Effects {
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const mid = [(x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2] as const;
         let veiled = 0;
-        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.5 + 0.2 * k) * (again ? 0.85 : 1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.5 + 0.2 * k) * (again ? 0.9 : 1) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         this.touchedAt = this.shared.time.value;
         if (world) {
           EYE.setFromMatrixColumn(this.lens, 0);
@@ -875,12 +876,12 @@ export class Effects {
           this.blast(q.x, q.z, k.main, 0.7, 6, 0.36, 7 * FRAME);
           const holders = P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length;
           this.tear(k, t?.[JOINT.chest] ?? q.x, Math.max(y, 0.5), t?.[JOINT.chest + 2] ?? q.z, 7 * FRAME, 1.05 + 0.08 * Math.min(4, holders), false, TORN * 0.8);
-          this.breaks(q.x, q.z, k.main, 2.2);
+          this.breaks(q.x, q.z, k.main, 1.1);
           this.tracks[torn & 15]!.freeAt = this.shared.worldTime.value;
           this.shock(q.x, y, q.z, 0.4, 1.1, 0.4);
           this.dust(q.x, q.z, 22, 5.5, 0.46);
-          this.light(k.hot, 0.8, q.x, y, q.z);
-          this.flash = 0.6;
+          this.light(k.hot, 0.5, q.x, y, q.z);
+          this.flash = 0.45;
           this.rip = Math.max(this.rip, 0.8);
         } else if (won && this.gripped && this.shared.time.value - this.grippedAt < SNAPS) {
           const [x, y, z] = this.gripped, k = ramp(e.side);
@@ -904,7 +905,7 @@ export class Effects {
             this.inkSpan = (e.points > 2 ? 7 : e.points > 1 ? 5 : 4) * FRAME;
             this.crownedAt = this.shared.time.value + this.inkSpan;
             this.crown = CROWNS[1] + CROWNS[2] * Math.min(4, e.points);
-            this.crack(cx, cz, 0.7 + 0.2 * Math.min(3, e.points), 0.9, team.main, 2);
+            if (torn < 0) this.crack(cx, cz, 0.7 + 0.2 * Math.min(3, e.points), 0.9, team.main, 2);
             this.shock(cx, 0.9, cz, 0.3, 0.8, 0.35);
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
             if (torn < 0) {

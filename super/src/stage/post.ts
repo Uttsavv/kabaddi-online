@@ -45,6 +45,8 @@ export function pickFormat(gl: WebGL2RenderingContext, samples: number): { wide:
 
 /** Pixels of bare paper left round the man an ink picture is about where he lies over another. */
 const RIM = 2.5;
+/** The same for the line between two men of a pile. */
+const SEAM = 2;
 export class Post {
   readonly look = {
     focus: uniform(new THREE.Vector2(0.5, 0.45)),
@@ -312,6 +314,8 @@ export class Post {
           vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);
           float rim = 0.0;
           if (uInk < 2.5 && fig > 0.5 && hero < 0.5) for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; rim = max(rim, step(0.83, scene(uv + vec2(cos(a), sin(a)) * ${RIM.toFixed(1)} * (1.0 - 0.5 * heap) * uTexel / uUv).a)); }
+          float seam = 0.0;
+          if (hero > 0.5) for (int i = 0; i < 8; i++) { vec2 to = vec2(cos(float(i) * 0.7854), sin(float(i) * 0.7854)) * ${SEAM.toFixed(1)} * uTexel / uUv; float by = scene(uv + to).a, on = scene(uv + to * 2.0).a; seam = max(seam, step(0.93, min(by, on)) * step(0.006, mask - max(by, on))); }
           if (uInk < 1.5) {
             vec3 bg = mix(paper, ink, streak);
             vec3 man = mix(ink, mix(vec3(0.42, 0.41, 0.44), uInkMan, hero), tone);
@@ -326,6 +330,7 @@ export class Post {
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);
           }
+          c = mix(c, ink, seam);
         }
         if (uDrain + uDark > 0.001) {
           float own = smoothstep(0.74, 0.92, mask);
