@@ -42,6 +42,8 @@ const CLASHES = { every: [0.42, 0.24], grows: 1.5, swells: [1.7, 2.8], more: 0.5
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
 const DWINDLES = 0.95;
+/** How much weaker a shove looks the further behind the man is who makes it. */
+const SPENDS = 0.6;
 /** Seconds into a struggle at which its fire starts to mount and stands highest, and how much that adds for the raider, for his holders, and for them once they are winning. */
 const MOUNTS = [0.5, 3.5, 0.55, 0.3, 0.9] as const;
 /** How much higher his fire stands in the first moments after he tears free. */
@@ -559,7 +561,7 @@ export class Effects {
     const was = this.pull, gained = raid.struggle - was, r = raid.players.find((q) => q.raider);
     this.pull = raid.struggle;
     if (!r || r.act !== 'struggle' || was <= 0 || this.reaching) return;
-    const near = Math.abs(raid.struggle - 0.5) * 2, shoved = Math.abs(gained) >= SHOVED, c = ramp((shoved ? gained > 0 : raid.struggle > 0.5) ? r.side : (1 - r.side) as Side), w = poses[raid.players.indexOf(r)]?.world, now = this.shared.time.value;
+    const ahead = (raid.struggle - 0.5) * (gained > 0 ? 2 : -2), near = ahead > 0 ? ahead : ahead * SPENDS, shoved = Math.abs(gained) >= SHOVED, c = ramp((shoved ? gained > 0 : raid.struggle > 0.5) ? r.side : (1 - r.side) as Side), w = poses[raid.players.indexOf(r)]?.world, now = this.shared.time.value;
     if (now > this.struckAt + CLEARS && (shoved || now > this.strainAt)) {
       this.strainAt = now + 0.1;
       let grip: ReturnType<Effects['held']> = null;
@@ -769,7 +771,7 @@ export class Effects {
         this.slashes(c, x, y, z, 22, 6 * FRAME);
         this.strokes(c, x, y, z, 12, 1.05, 0, 5.8, 0.3, 0.5, 6 * FRAME);
         this.blast(x, z, c.main, 0.7, 5.5 + 1.2 * more, 0.34 + 0.05 * more, 6 * FRAME);
-        this.tear(c, x, Math.max(y, 1), z, 6 * FRAME, 1.35 + 0.15 * more);
+        this.tear(c, x, Math.max(y, 0.6), z, 6 * FRAME, 1.1 + 0.1 * more);
         if (more) this.breaks(x, z, c.main, 1 + 0.35 * more, 0.3);
         this.shock(x, y, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1.4);
