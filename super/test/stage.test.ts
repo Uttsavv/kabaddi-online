@@ -439,3 +439,12 @@ test('a pull in a hold nudges the lens, and a catch goes at once to the face of 
   assert.ok(waits.length > 15 && Math.max(...waits) <= 40, `${waits}`);
   assert.ok(backs * 10 <= waits.length, `${backs} of ${waits.length} seen from behind`);
 });
+
+test('the black behind a star is always drawn before the star', () => {
+  const shared = kit.makeShared(), p = new kit.Particles(64, fakeTextures(), shared), black = kit.ramp(0).main, back = kit.look({ fade: kit.FADE.star, add: 0 }), star = kit.look({ fade: kit.FADE.star, add: 0.1 });
+  for (let i = 0; i < 200; i++) {
+    const behind = p.emit(back, black, 0, 1, 0, 1, 1), front = p.emit(star, black, 0, 1, 0, 1, 1);
+    assert.ok(behind < front, `pair ${i}`);
+    if (i % 3 === 0) p.emit(star, black, 0, 1, 0, 1, 1);
+  }
+});

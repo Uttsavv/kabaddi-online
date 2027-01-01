@@ -11,7 +11,7 @@ const DRAWN = 20;
 /** Metres behind a man that his fire stands. */
 const BEHIND = 0.55;
 /** Numbers each fire hands to the shader. */
-const STRIDE = 18;
+const STRIDE = 19;
 /** How far a fire bends back for each metre a second its man runs, and the speed at which it burns as one sheet. */
 const STREAMS = [0.2, 4.5] as const;
 /** Metres to either side of his chest that a man's fire may tower, how fast it thins beyond them if he stands, and how much lower it is there if he lies. */
@@ -45,6 +45,8 @@ class Shade {
   next: Ramp | null = null;
   out = 0;
   surge = 0;
+  /** Metres behind him that his fire stands now. */
+  back: number = BEHIND;
   readonly world = new Float32Array(BONES.length * 3);
   readonly was = new THREE.Vector3(NaN, 0, 0);
   readonly runs = new THREE.Vector3();
@@ -71,22 +73,22 @@ export class Shades {
     g.setIndex([0, 1, 2, 0, 2, 3]);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
     ['aBox', 'aForm', 'aDeep', 'aMain'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
-    g.setAttribute('aFlow', new THREE.InterleavedBufferAttribute(this.buffer, 2, 16));
+    g.setAttribute('aFlow', new THREE.InterleavedBufferAttribute(this.buffer, 3, 16));
     g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       ...OVERLAY,
       uniforms: { tSeg: uniform(this.tex), tNoise: uniform(tex.noise), uTime: shared.time },
       vertexShader: /* glsl */ `
-        attribute vec4 aBox, aForm, aDeep, aMain; attribute vec2 aFlow;
+        attribute vec4 aBox, aForm, aDeep, aMain; attribute vec3 aFlow;
         varying vec2 vP, vEdge; flat varying vec4 vForm; flat varying vec4 vDeep, vMain; flat varying int vRow; flat varying vec2 vFlow;
         void main() {
           vEdge = position.xy;
           vRow = int(aForm.w);
           vP = position.xy * aBox.w + vec2(0.0, aBox.w * 0.22);
-          vFlow = aFlow; vForm = aForm; vDeep = aDeep; vMain = aMain;
+          vFlow = aFlow.xy; vForm = aForm; vDeep = aDeep; vMain = aMain;
           vec4 mv = viewMatrix * vec4(aBox.xyz, 1.0);
           mv.xy += vP;
-          mv.xyz *= 1.0 + ${BEHIND} / max(0.5, -mv.z);
+          mv.xyz *= 1.0 + aFlow.z / max(0.5, -mv.z);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
@@ -160,7 +162,7 @@ export class Shades {
     if (!s) {
       if (want <= 0.01) return;
       s = this.free();
-      s.was.x = NaN; s.owner = owner; s.power = s.surge = s.out = 0; s.ramp = s.next = null; s.seed = owner * 0.31 + 0.13;
+      s.was.x = NaN; s.owner = owner; s.power = s.surge = s.out = 0; s.back = BEHIND; s.ramp = s.next = null; s.seed = owner * 0.31 + 0.13;
     }
     s.life = 1; s.want = want; s.bolt = bolt;
     if (!s.ramp) s.ramp = ramp; else if (want > 0.01 && !s.next && ramp !== s.ramp) { s.next = ramp; s.out = 0; }
@@ -181,8 +183,8 @@ export class Shades {
     return best;
   }
 
-  /** `hides` tells whether a man is out of the picture, and his fire with him. */
-  update(camera: THREE.PerspectiveCamera, dt: number, hides: (owner: number) => boolean): void {
+  /** `hides` tells whether a man is out of the picture, and his fire with him; `holds` whether he has hold of the raider, who stands at `raider`. */
+  update(camera: THREE.PerspectiveCamera, dt: number, hides: (owner: number) => boolean, holds: (owner: number) => boolean, raider: Float32Array | undefined): void {
     const e = camera.matrixWorld.elements;
     this.right.set(e[0]!, e[1]!, e[2]!);
     this.up.set(e[4]!, e[5]!, e[6]!);
@@ -207,6 +209,8 @@ export class Shades {
       const px = w[0]!, py = w[1]! + 0.12, pz = w[2]!;
       const depth = (px - cx) * this.fwd.x + (py - cy) * this.fwd.y + (pz - cz) * this.fwd.z;
       if (depth < 0.4 || hides(s.owner)) continue;
+      const beyond = raider && holds(s.owner) ? (raider[0]! - px) * this.fwd.x + (raider[1]! - py) * this.fwd.y + (raider[2]! - pz) * this.fwd.z : 0;
+      s.back += (BEHIND + Math.min(1.2, Math.max(0, beyond)) - s.back) * Math.min(1, dt * 14);
       const o = n * STRIDE, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;
       for (let i = 0; i < SEGS; i++) {
@@ -226,8 +230,8 @@ export class Shades {
       d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62 + 0.5 * Math.min(1.4, s.power) * low + TOWERS[2] * Math.min(1, Math.max(0, (s.power - TOWERS[0]) / (TOWERS[1] - TOWERS[0])));
       d[o + 4] = s.power; d[o + 5] = s.seed;
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
-      d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = (cy * (1 - 1 / (1 + BEHIND / Math.max(0.5, depth))) - py) / Math.max(0.3, this.up.y);
-      d[o + 6] = low; d[o + 7] = n; d[o + 16] = s.runs.dot(this.right); d[o + 17] = s.runs.dot(this.up);
+      d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = (cy * (1 - 1 / (1 + s.back / Math.max(0.5, depth))) - py) / Math.max(0.3, this.up.y);
+      d[o + 6] = low; d[o + 7] = n; d[o + 16] = s.runs.dot(this.right); d[o + 17] = s.runs.dot(this.up); d[o + 18] = s.back;
       n++;
     }
     this.geometry.instanceCount = n;

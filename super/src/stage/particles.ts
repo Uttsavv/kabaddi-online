@@ -174,6 +174,8 @@ export class Particles {
   }
 
   emit(k: Readonly<Look>, c: THREE.Color, x: number, y: number, z: number, size: number, life: number, vx = 0, vy = 0, vz = 0, angle = 0, spin = 0, bright = k.bright): number {
+    // Slots are drawn in order, so the black behind a star must not sit in the last one, with the star itself in the first.
+    if (k.fade === FADE.star && k.add === 0 && this.head === this.capacity - 1) this.take();
     const at = this.head * STRIDE, d = this.data;
     let o = at;
     d[o++] = x; d[o++] = y; d[o++] = z;
@@ -187,11 +189,15 @@ export class Particles {
     const end = d[at + 3]! + life + 0.3;
     if (k.real) this.lastReal = Math.max(this.lastReal, end);
     else this.lastWorld = Math.max(this.lastWorld, end);
+    this.take();
+    return at;
+  }
+
+  private take(): void {
     if (this.dirtyCount === 0) this.dirtyFrom = this.head;
     this.dirtyCount = Math.min(this.capacity, this.dirtyCount + 1);
     this.head = (this.head + 1) % this.capacity;
     this.used = Math.min(this.capacity, this.used + 1);
-    return at;
   }
 
   alive(): number {
