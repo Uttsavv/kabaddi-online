@@ -468,6 +468,8 @@ const CLEARED = [1.25, 1.4] as const;
 const out3 = new Float64Array(3);
 /** Height of his hips over the feet he leaps off, which from there on fly one arc however his legs fold. */
 const HIPS_UP = 0.82;
+/** The shares of a leap over which the pushing leg lets go of the mat and the landing leg reaches for it, seconds in which that leg then gives, and shares of a leg. */
+const BOUNDING = { leaves: [0.17, 0.36], reaches: [0.6, 0.88], gives: 0.05, heel: 0.11, long: 0.975, ahead: 0.24 } as const;
 const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
@@ -2251,6 +2253,44 @@ export class Actor {
     }
   }
 
+  private bounding = false;
+  private kicks = 0;
+  private alights = 0;
+  private readonly kickedOff = [0, 0];
+  /** A leap leaves the mat off one straight leg, and comes down on the other, which reaches for it before it gives. */
+  private vault(p: PlayerView, dt: number) {
+    const b = this.body, leaps = p.act === 'leap', share = leaps && p.actSpan > 0 ? p.actTime / p.actSpan : 1;
+    if (leaps && !this.bounding) {
+      this.pushSide = b.p[J.toeL * 3 + 1] <= b.p[J.toeR * 3 + 1] ? 0 : 1;
+      const f = (J.footL + this.pushSide * 4) * 3;
+      this.kickedOff[0] = b.p[f]; this.kickedOff[1] = b.p[f + 2];
+    }
+    this.bounding = leaps;
+    this.kicks = leaps ? smooth(share, 0, 0.05) * (1 - smooth(share, BOUNDING.leaves[0], BOUNDING.leaves[1])) : 0;
+    this.alights = leaps ? smooth(share, BOUNDING.reaches[0], BOUNDING.reaches[1]) : this.alights * (1 - damp(BOUNDING.gives, dt));
+    const fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    if (this.kicks > 0.01) {
+      const t = J.thighL + this.pushSide * 4, h = t * 3, heel = b.ankle + BOUNDING.heel * b.scale * smooth(share, 0.07, 0.17);
+      const x = this.kickedOff[0] - b.p[h], y = heel - b.p[h + 1], z = this.kickedOff[1] - b.p[h + 2], k = Math.min(1, (BOUNDING.long * b.leg) / (hypot(x, y, z) || 1));
+      this.extend(t, x * k, y * k, z * k, this.kicks, smooth(share, 0.07, 0.2));
+    }
+    if (this.alights > 0.01) {
+      const t = J.thighL + (1 - this.pushSide) * 4, y = Math.max(b.ankle + 0.02 - b.p[t * 3 + 1], -Math.sqrt(BOUNDING.long ** 2 - BOUNDING.ahead ** 2) * b.leg);
+      this.extend(t, fx * BOUNDING.ahead * b.leg, y, fz * BOUNDING.ahead * b.leg, this.alights, 0);
+    }
+  }
+  /** Brings the ankle of a leg to a place measured from its hip, with the toes along his way or, as `points` goes to 1, at the mat. */
+  private extend(t: number, x: number, y: number, z: number, w: number, points: number) {
+    const b = this.body, h = t * 3, a = t + 2, f = a * 3, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const dx = b.p[f + 3] - b.p[f], dy = b.p[f + 4] - b.p[f + 1], dz = b.p[f + 5] - b.p[f + 2], l = hypot(dx, dy, dz);
+    b.limb(t, lerp(b.p[f], b.p[h] + x, w), lerp(b.p[f + 1], b.p[h + 1] + y, w), lerp(b.p[f + 2], b.p[h + 2] + z, w), fx, 0.3, fz, w);
+    b.p[f + 3] = b.p[f] + dx; b.p[f + 4] = b.p[f + 1] + dy; b.p[f + 5] = b.p[f + 2] + dz;
+    const drops = clamp(b.p[f + 1] - b.toe, 0, l * lerp(0.34, 0.89, points)), flat = Math.sqrt(l * l - drops * drops);
+    qbetween(q0, 0, dx, dy, dz, lerp(dx, fx * flat, w), lerp(dy, -drops, w), lerp(dz, fz * flat, w));
+    b.swing(a, a + 2, q0);
+    b.human(t, a);
+  }
+
   private tucked = 0;
   /** Over a man in one bound: chest forward, both knees drawn up under him and out again in time to land. */
   private frog(p: PlayerView, dt: number) {
@@ -2735,6 +2775,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.spares(raid, p, others, dt);
     if (act === 'blown') this.thighsLie();
     if (!grounded || lying || holding) this.soles(jumped ? 1 : damp(0.05, dt)); else this.soleUp.fill(0);
+    this.vault(p, dt);
     if (act === 'leap' || act === 'rise') { b.human(J.footL, J.toeL); b.human(J.footR, J.toeR); }
     for (let k = 0; k < 3; k++) this.leftAt[k] = b.p[k];
     this.flesh.wrap(b);

@@ -211,8 +211,8 @@ const SOLD = 1.2;
 const BUILDS = 0.32;
 /** Metres higher another holder must be to take the pile's fire over. */
 const CRESTS = 0.2;
-/** How much fire each point he carries gives a raider on his run home, and the most it can be. */
-const BLAZES = [0.46, 0.95] as const;
+/** How much fire each point he carries gives a raider on his run home, the most that can be, what the last metres to the line add, and how many those are. */
+const BLAZES = [0.46, 0.95, 0.75, 4] as const;
 /** The share of his fire that goes down while a tackler comes at him. */
 const HEEDS = 0.55;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
@@ -1142,7 +1142,7 @@ export class Effects {
     const caught = live && p.act === 'struggle' ? CAUGHT[0] * smooth(CAUGHT[2], CAUGHT[1], p.actTime) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
-    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
+    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * (Math.min(BLAZES[1], BLAZES[0] * raid.tags) + BLAZES[2] * smooth(BLAZES[3], 0.3, Math.abs(p.x))) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
     const sunk = hands > 1 && this.raiderAt ? Math.max(lies, smooth(0.85, 0.5, this.raiderAt[JOINT.chest + 1]!)) : lies;
@@ -1237,7 +1237,7 @@ export class Effects {
         for (let k = 0; k < (p.raider ? 9 : 4); k++) { const v = this.r(3, 7); this.p.emit(K.dash, k % 2 ? WHITE : c.hot, w[f]!, 0.03 + 0.02 * k, w[f + 2]!, p.raider ? 0.045 : 0.032, this.r(0.14, 0.24), x * v + z * this.r(-1, 1), this.r(0.2, 1), z * v - x * this.r(-1, 1), 0, 0, 1.6); }
       }
     }
-    const home = p.raider && live && raid.tags > 0 && p.act === 'move' ? smooth(3, 4.6, -p.vx * Math.sign(p.x)) * smooth(HOMING[0], HOMING[1], Math.abs(p.x)) : 0;
+    const home = p.raider && live && raid.tags > 0 && p.act === 'move' ? smooth(2, 4, -p.vx * Math.sign(p.x)) * smooth(HOMING[0], HOMING[1], Math.abs(p.x)) : 0;
     if (p.raider) {
       this.heeded = damp(this.heeded, raid.warning ? 1 : 0, raid.warning ? 14 : 4, 1 / 60);
       this.homing = damp(this.homing, home, home > this.homing ? 9 : 1.6, 1 / 60);
