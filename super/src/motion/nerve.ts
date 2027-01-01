@@ -71,6 +71,14 @@ export class Nerve {
   constructor(rng: Random, phase: number, index: number) { this.rng = rng; this.phase = phase; this.beat = phase * 7; this.own = GUARDS[index % GUARDS.length]!; }
 
   update(raid: RaidView, p: PlayerView, watching: Nerve | undefined, dt: number, speed: number) {
+    const near = this.senses(raid, p, dt);
+    this.sells(p, dt, speed);
+    this.feigns(p, watching, near, dt);
+    this.settles(dt);
+  }
+
+  /** How near the danger is, and how tense that makes him. */
+  private senses(raid: RaidView, p: PlayerView, dt: number): number {
     let near = 99;
     for (const o of raid.players) if (o.side !== p.side && o.onMat && (p.raider || o.raider) && !GONE.has(o.act)) near = Math.min(near, hypot(o.x - p.x, o.z - p.z));
     const live = raid.phase === 'raid' && p.onMat;
@@ -79,6 +87,11 @@ export class Nerve {
     this.brace *= 1 - damp(0.3, dt);
     const goal = !live ? 0 : p.raider ? Math.max(1 - smooth(near, 3.4, 5.6), raid.danger) : near < 90 ? Math.max(0.55, 1 - smooth(near, 3.2, 5.5)) : 0;
     this.tension += (goal - this.tension) * damp(0.14, dt);
+    return near;
+  }
+
+  /** How much of his guard and of his feint he shows. */
+  private sells(p: PlayerView, dt: number, speed: number) {
     const slow = 1 - smooth(speed, 1.6, 3.8);
     const want = p.act === 'move' || p.act === 'feint' ? this.tension * slow * (1 - 0.25 * this.eased) : p.act === 'windup' ? 0.35 * this.tension : SETTLING.has(p.act) && p.actSpan > 0 ? 0.85 * this.tension * slow * smooth(p.actTime / p.actSpan, 0.45, 0.9) : 0;
     this.weight += (want - this.weight) * damp(want > this.weight ? 0.07 : 0.05, dt);
@@ -87,6 +100,10 @@ export class Nerve {
     if (this.selling && p.act !== 'feint' && p.act !== 'strike') { const m = this.hand === 0 ? 1 : -1; this.turnVel[0] += m * 11 * this.show; this.turnVel[2] -= m * 2.6 * this.show; this.turnVel[3] -= 3.4 * this.show; }
     this.selling = p.act === 'feint';
     this.show += ((this.selling ? 0.7 + 0.3 * p.charge : 0) - this.show) * damp(this.selling ? 0.03 : 0.045, dt);
+  }
+
+  /** When he throws the next feint, and to which side. */
+  private feigns(p: PlayerView, watching: Nerve | undefined, near: number, dt: number) {
     this.beat += dt * ((p.raider ? 14.5 : 13) + p.intent * 4 + this.phase * 1.6);
     this.feintIn -= dt * (0.4 + this.weight);
     if (watching && watching.feints !== this.seen) {
@@ -106,7 +123,12 @@ export class Nerve {
         this.stab[this.lead] = 1;
       }
     }
-    for (let i = 0; i < 4; i++) { const y = 1.386 / 0.085, a = this.turn, b = this.turnVel, j = b[i] + a[i] * y, e = Math.exp(-y * dt); a[i] = e * (a[i] + j * dt); b[i] = e * (b[i] - j * y * dt); }
+  }
+
+  /** Lets every jolt ring out. */
+  private settles(dt: number) {
+    const y = 1.386 / 0.085, e = Math.exp(-y * dt);
+    for (let i = 0; i < 4; i++) { const a = this.turn, b = this.turnVel, j = b[i] + a[i] * y; a[i] = e * (a[i] + j * dt); b[i] = e * (b[i] - j * y * dt); }
     for (let i = 0; i < 6; i++) {
       const w = i < 3 ? 17 : 21, a = this.jolt, b = this.joltVel;
       b[i] += -(w * w * a[i] + 0.9 * w * b[i]) * Math.min(dt, 0.02);

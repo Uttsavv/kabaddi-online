@@ -63,8 +63,16 @@ export function qnorm(o: Nums, i: number) {
 }
 
 export function qaxis(o: Nums, i: number, x: number, y: number, z: number, angle: number) {
-  const s = Math.sin(angle / 2);
-  o[i] = x * s; o[i + 1] = y * s; o[i + 2] = z * s; o[i + 3] = Math.cos(angle / 2);
+  const h = angle / 2, s = Math.sin(h);
+  o[i] = x * s; o[i + 1] = y * s; o[i + 2] = z * s; o[i + 3] = h > -Math.PI / 2 && h < Math.PI / 2 ? Math.sqrt(1 - s * s) : Math.cos(h);
+}
+
+/** The turn about (x, y, z) whose angle has the cosine c and the sine s, each times the same length. */
+export function qturn(o: Nums, i: number, x: number, y: number, z: number, c: number, s: number) {
+  const r = Math.sqrt(c * c + s * s);
+  if (r < 1e-12) { qset(o, i, 0, 0, 0, 1); return; }
+  const m = Math.sqrt((1 + Math.abs(c) / r) / 2), n = Math.abs(s) / (2 * r * m), k = (s < 0 ? -1 : 1) * (c < 0 ? m : n);
+  o[i] = x * k; o[i + 1] = y * k; o[i + 2] = z * k; o[i + 3] = c < 0 ? n : m;
 }
 
 /** Rotation vector to quaternion. */

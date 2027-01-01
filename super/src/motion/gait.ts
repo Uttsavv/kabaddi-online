@@ -15,6 +15,8 @@ const TRIES = 24;
 const rot = new Float64Array(JOINTS * 4);
 const hips = new Float64Array(3);
 
+const part = (x: number): number => x - Math.floor(x);
+
 /** Whole strides, all in step with each other, mixed by where the body is going and how fast. The left foot lands at phase 0 and the right at a half. */
 export class Gait {
   phase = 0;
@@ -64,13 +66,13 @@ export class Gait {
     const k = damp(YIELDS, dt);
     for (let i = 0; i < this.goal.length; i++) this.weights[i] += (this.goal[i] - this.weights[i]) * k;
     this.pace(vx, vz);
-    this.phase = (this.phase + this.cadence * dt) % 1;
+    this.phase = part(this.phase + this.cadence * dt);
   }
 
   private pace(vx: number, vz: number): void {
     const speed = hypot(vx, vz);
     let mx = 0, mz = 0, own = 0, beat = 0;
-    this.loops.forEach((l, i) => { const w = this.weights[i]; mx += w * l.dirX * l.pace; mz += w * l.dirZ * l.pace; own += w * l.pace; beat += w / l.seconds; });
+    for (let i = 0; i < this.loops.length; i++) { const l = this.loops[i], w = this.weights[i]; mx += w * l.dirX * l.pace; mz += w * l.dirZ * l.pace; own += w * l.pace; beat += w / l.seconds; }
     const rate = clamp(Math.pow(speed / Math.max(own, 0.1), 0.5), 0.7, 1.25);
     this.cadence = beat * rate;
     this.stretch = clamp(speed / Math.max(0.1, hypot(mx, mz) * rate), 0.3, 1.9);
@@ -90,7 +92,7 @@ export class Gait {
   }
 
   private time(l: Loop, phase: number): number {
-    const p = (phase + l.mirror * 0.5 + 1) % 1, last = l.clip.n - 1;
+    const p = part(phase + l.mirror * 0.5 + 1), last = l.clip.n - 1;
     return p < 0.5 ? p * 2 * l.clip.hit : l.clip.hit + (p - 0.5) * 2 * (last - l.clip.hit);
   }
 
@@ -115,17 +117,17 @@ export class Gait {
   foot(e: number, phase: number, out: Float64Array): void {
     out.fill(0);
     let sum = 0;
-    this.loops.forEach((l, i) => {
-      const w = this.weights[i];
-      if (w < 0.01) return;
+    for (let i = 0; i < this.loops.length; i++) {
+      const l = this.loops[i], w = this.weights[i];
+      if (w < 0.01) continue;
       const t = this.time(l, phase), f = Math.min(l.clip.n - 2, Math.floor(t)), u = t - f, a = (l.clip.at + f) * 6 + (l.mirror ? 1 - e : e) * 3, b = a + 6, toes = this.db.toes;
       sum += w;
       for (let d = 0; d < 3; d++) out[d] += w * (toes[a + d] * (1 - u) + toes[b + d] * u) * (d === 0 && l.mirror ? -1 : 1);
-    });
+    }
     for (let d = 0; d < 3; d++) out[d] /= sum;
   }
 
-  after(seconds: number): number { return (this.phase + this.cadence * seconds) % 1; }
+  after(seconds: number): number { return part(this.phase + this.cadence * seconds); }
 
   /** Seconds until foot `e` stands on the mat, 0 while it does. */
   lands(e: number): number {
