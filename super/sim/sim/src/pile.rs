@@ -262,19 +262,38 @@ impl Sim {
         }
     }
 
+    /// The two men within reach who stand most in the way he breaks out.
+    fn in_his_way_out(&self) -> [Option<usize>; 2] {
+        let r = self.r();
+        let out = r.wish.norm_or(v2(-1.0, 0.0));
+        let mut best = [(0.0, None); 2];
+        for i in self.defenders() {
+            let p = &self.p[i];
+            let gap = p.pos - r.pos;
+            let ahead = gap.norm_or(V2::ZERO).dot(out);
+            if (p.act == Act::Hold || p.active() && p.solid() && gap.len() < T.jolt[1]) && ahead > best[1].0 {
+                best[1] = (ahead, Some(i));
+                best.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
     /// Holders who lose their grip stumble a step and come again.
     pub(crate) fn throw_off(&mut self, burst: bool) {
         let ri = self.raider as usize;
         let rpos = self.p[ri].pos;
         let count = self.holders() as u8;
         let floored = self.low > 0.5;
+        let hit = self.in_his_way_out();
         for i in self.defenders() {
             let away = self.p[i].pos - rpos;
+            let blast = if hit.contains(&Some(i)) { T.blast } else { 1.0 };
             if self.p[i].act == Act::Hold {
                 let away = away.norm_or(v2(1.0, 0.0));
                 let p = &mut self.p[i];
                 let flat = floored || p.tackle == TackleKind::Ankle;
-                p.vel = away * T.shrug * if burst { 1.8 } else { 1.0 } * if flat { T.shrug_low } else { 1.0 };
+                p.vel = away * T.shrug * if burst { 1.8 } else { 1.0 } * if flat { T.shrug_low } else { 1.0 } * blast;
                 if flat {
                     p.start(Act::Rise, T.rise_time, 0.0);
                 } else {
@@ -282,7 +301,7 @@ impl Sim {
                 }
             } else if self.p[i].active() && self.p[i].solid() && away.len() < if burst { T.burst_radius } else { T.jolt[1] } {
                 let p = &mut self.p[i];
-                p.vel = away.norm_or(v2(1.0, 0.0)) * if burst { 5.0 } else { T.jolt[0] };
+                p.vel = away.norm_or(v2(1.0, 0.0)) * if burst { 5.0 } else { T.jolt[0] * blast };
                 p.live = false;
                 p.start(Act::Stagger, T.stagger_time, 0.0);
             }
