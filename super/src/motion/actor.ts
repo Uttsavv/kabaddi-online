@@ -505,6 +505,8 @@ const ASTRIDE = 0.62;
 const SHOULDERS = 0.7;
 /** Metres up from which a man helps at a raider who is still on his feet, and metres of way that each metre below it counts for. */
 const WAISTS = { up: 0.75, costs: 2 } as const;
+/** A spare man reaches the pile: how far he is in when his weight comes on, the seconds it lasts, its depth and the most of it with a scrum, and metres a second it shoves the raider. */
+const WADES = { on: 0.5, lasts: 0.36, deep: 0.8, most: 1.3, shoves: 1.1 } as const;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
 const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
 /** Metres under the small of the raider's back at which a man locks his arms about his waist. */
@@ -1709,6 +1711,8 @@ export class Actor {
   /** Metres his hands still lack to the man he presses on, which his hips make up by going down. */
   private lacks = 0;
   private presses = -1;
+  /** Seconds since he got his weight onto the men in a pile. */
+  private arrived = 9;
   /** How far he has his shoulder in a scrum round a raider who still stands. */
   private scrummed = 0;
   /** Men side by side over a pile are not alike: one squats deep, one stands and folds over it, one kneels in with a single hand. */
@@ -1737,7 +1741,10 @@ export class Actor {
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : leaves > 0.12 ? leaves : p.act === 'stagger' ? 0.035 : 0.08, dt);
     const downed = !!him && him.low > 0.35, scrum = !downed && !!him && him.pinners > 1, heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && (downed || scrum) && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < (scrum ? SCRUMS.near : COMES), { under } = this;
     this.scrummed += ((joins && scrum ? 1 : 0) - this.scrummed) * damp(0.1, dt);
+    const before = this.piling;
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : leaves, dt);
+    this.arrived = joins && before < WADES.on && this.piling >= WADES.on ? 0 : this.arrived + dt;
+    const slams = Math.sin(Math.PI * Math.min(1, this.arrived / WADES.lasts)) * (joins && raid.phase === 'raid' ? 1 : 0);
     this.stooping += ((joins && downed ? smooth(near, KNEELS_AT[0], KNEELS_AT[1]) : 0) - this.stooping) * damp(joins ? 0.12 : leaves, dt);
     if (joins) {
       const x = under[0] - this.body.p[J.chest * 3], z = under[2] - this.body.p[J.chest * 3 + 2], step = (Math.max(0, near - lerp(ARRIVES, ARRIVES + 0.2, smooth(this.piling, 0.5, 0.9))) / (near || 1)) * damp(0.08, dt), stays = dt * this.piling;
@@ -1754,7 +1761,9 @@ export class Actor {
     const beat = Math.sin(this.clock * (9 + 4 * this.seed) + this.seed * 30), bowed = Math.atan2((b.p[c] - b.p[0]) * fx + (b.p[c + 2] - b.p[2]) * fz, b.p[c + 1] - b.p[1]), fell = smooth(him.low, 0.3, 0.8), bend = clamp(lerp(0.62, 0.95, fell) + HUNCHES * this.manner.folds * this.piling * (1 - 0.5 * this.lacks / GETS_DOWN) - bowed, 0, (LEANS + HUNCHES * this.manner.folds * this.piling * (1 - 0.5 * this.lacks / GETS_DOWN) + 0.05 * beat) * lerp(this.ringing ? 0.45 + 0.6 * this.seed + 0.5 * snatch : 1, 1.6, fell)) * w * smooth(l, 4.5, 2.2);
     qaxis(q0, 0, fz, 0, -fx, bend);
     b.swing(J.spine1, J.thighL, q0);
-    if (this.scrummed > 0.02) this.heavesIn(fx, fz, this.scrummed * w);
+    if (this.arrived === 0 && raid.phase === 'raid') { him.knockVel[0] += fx * WADES.shoves; him.knockVel[1] += fz * WADES.shoves; }
+    const heaves = Math.min(WADES.most, this.scrummed * w + WADES.deep * slams);
+    if (heaves > 0.02) this.heavesIn(fx, fz, heaves, heaves - this.scrummed * w);
     b.hinge(w);
     qaxis(q0, 0, fz, 0, -fx, -bend * 0.7);
     b.swing(J.neck, J.clavL, q0);
@@ -1795,10 +1804,10 @@ export class Actor {
   }
 
   /** Off feet that stay where they are he throws his weight forward and down into the scrum. */
-  private heavesIn(fx: number, fz: number, w: number) {
-    const b = this.body, at = Float64Array.from(b.p), by = (SCRUMS.leans + 0.04 * Math.sin(this.clock * 5 + this.seed * 9)) * w * b.scale;
+  private heavesIn(fx: number, fz: number, w: number, drops = 0) {
+    const b = this.body, at = Float64Array.from(b.p), by = (SCRUMS.leans + 0.04 * Math.sin(this.clock * 5 + this.seed * 9)) * (w - drops) * b.scale;
     b.shift(0, JOINTS, fx * by, -SCRUMS.sinks * w * b.scale, fz * by);
-    qaxis(q0, 0, fz, 0, -fx, SCRUMS.bends * w); b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, fz, 0, -fx, SCRUMS.bends * (w - 0.6 * drops)); b.swing(J.spine1, J.thighL, q0);
     for (const t of [J.thighL, J.thighR]) {
       const f = (t + 2) * 3;
       b.limb(t, at[f], at[f + 1], at[f + 2], fx, 0.2, fz, 0.6 * w);
