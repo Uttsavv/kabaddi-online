@@ -81,7 +81,7 @@ const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
   puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 1.4, opacity: HAZES }),
-  kick: look({ face: FACE.velocity, stretch: 12, add: 0, bright: 1, fade: FADE.stroke, drag: 5, opacity: HAZES }),
+  kick: look({ real: 1, face: FACE.velocity, stretch: 12, add: 0, bright: 1, fade: FADE.stroke, drag: 5, opacity: HAZES }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -765,7 +765,7 @@ export class Effects {
       case 'burst':
       case 'breakFree': {
         this.gripped = null;
-        const { x, z } = e, y = world?.[JOINT.chest + 1] ?? 0.9, more = e.kind === 'breakFree' ? clamp(e.holders - 1, 0, 4) : 0;
+        const x = world?.[JOINT.chest] ?? e.x, z = world?.[JOINT.chest + 2] ?? e.z, y = world?.[JOINT.chest + 1] ?? 0.9, more = e.kind === 'breakFree' ? clamp(e.holders - 1, 0, 4) : 0;
         this.punch(c.main, x, y, z, c.main, LAID.slashes);
         this.inkSpan = 6 * FRAME;
         this.slashes(c, x, y, z, 22, 6 * FRAME);
@@ -857,7 +857,7 @@ export class Effects {
           this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.24, 0.5);
           this.blast(q.x, q.z, k.main, 0.7, 6, 0.36, 7 * FRAME);
           const holders = P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length;
-          this.tear(k, q.x + q.vx * 7 * FRAME, Math.max(y, 0.8), q.z + q.vz * 7 * FRAME, 7 * FRAME, 1.05 + 0.2 * Math.min(4, holders), false, TORN * 0.8);
+          this.tear(k, q.x + q.vx * 7 * FRAME, Math.max(y, 0.5), q.z + q.vz * 7 * FRAME, 7 * FRAME, 1.05 + 0.08 * Math.min(4, holders), false, TORN * 0.8);
           this.breaks(q.x, q.z, k.main, 2.2);
           this.tracks[torn & 15]!.freeAt = this.shared.worldTime.value;
           this.shock(q.x, y, q.z, 0.4, 1.1, 0.4);

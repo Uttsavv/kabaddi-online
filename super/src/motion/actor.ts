@@ -226,6 +226,8 @@ const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
 /** Metres out from his middle at which a held man keeps each foot. */
 const STRADDLES = 0.2;
+/** Heights of the hips between which a man getting up counts as squatting, the frames looked ahead, the metres a frame that count as rising, and how many times faster he goes through a rest there. */
+const RESTS_UP = { from: [0.4, 0.46], sees: 6, climbs: 0.01, skips: 2.2 } as const;
 /** How much further he bends at the waist than his trunk leans, radians a man caught on the run pitches for each metre a second he had, and at most, and the seconds by which he is there, until which he stays and by which he has come up. */
 const PITCHES_ON = { waist: 1.5, each: 0.3, most: 0.95, by: 0.14, stays: 0.3, ends: 0.65 } as const;
 /** Leg lengths behind his hips at which a holder on his feet keeps the foot he drives off, and at most the other, and metres out of place at which a foot steps there. */
@@ -1296,6 +1298,12 @@ export class Actor {
   }
 
   /** Starts a floor clip along the line the body already lies on. */
+  /** Where the man in the clip rests in a squat half way up, this one goes on. */
+  private hurriesUp(dt: number) {
+    const { clip: c, db } = this, k = Math.min(c.n - 1, Math.floor(this.time)), ahead = Math.min(c.n - 1, k + RESTS_UP.sees), y = (n: number) => db.hips[(c.at + n) * 3 + 1]!;
+    const rests = smooth(y(k), RESTS_UP.from[0], RESTS_UP.from[1]) * (1 - smooth((y(ahead) - y(k)) / RESTS_UP.sees, RESTS_UP.climbs / 2, RESTS_UP.climbs));
+    this.time = Math.min(c.n - 1, this.time + dt * FPS * RESTS_UP.skips * rests);
+  }
   private lie(act: string, supine: boolean, longest = Infinity) {
     const g = this.body.p;
     const along = Math.atan2(g[J.head * 3] - g[0], g[J.head * 3 + 2] - g[2]);
@@ -1735,7 +1743,7 @@ export class Actor {
         }
         this.until(t, dt, c.n - 1, Math.max(p.actSpan, 0.2), p.act === 'burst' ? 2 : 2.8); this.turnHome(t, p.actSpan, dt); return;
       case 'rise': this.settle(dt); if (!p.raider && raid.phase === 'raid' && t < SPINS_OFF[1]) { const u = t / SPINS_OFF[1], k = (this.index * 0.618) % 1 - 0.5; this.facing += SPINS_OFF[0] * (k + 0.5 * Math.sign(k)) * 6 * u * (1 - u) * dt / SPINS_OFF[1]; }
-        if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1) || c.act === 'down' && t < this.rolls) this.time += dt * FPS * 0.15; else if (c.act === 'down') this.lie('rise', true, (p.actSpan - t) * FPS * 2); else this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.turnHome(t, p.actSpan, dt); return;
+        if (!p.raider && t < LAZES * p.actSpan * ((this.index * 0.382) % 1) || c.act === 'down' && t < this.rolls) this.time += dt * FPS * 0.15; else if (c.act === 'down') this.lie('rise', true, (p.actSpan - t) * FPS * 2); else { this.until(t, dt, c.n - 1, p.actSpan * 0.97, 3.2); this.hurriesUp(dt); } this.turnHome(t, p.actSpan, dt); return;
       case 'awaken':
         this.settle(dt);
         if (t < p.actHit) this.until(t, dt, c.hit + 6, p.actHit, 2.4); else this.until(t, dt, Math.min(c.n - 1, c.hit + 42), p.actSpan, 2);
