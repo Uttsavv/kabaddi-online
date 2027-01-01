@@ -22,7 +22,7 @@ function turn(dt: number) {
 /** The share of the way covered in `dt`. The same few halflives come again for every man, so their answers are kept for the last few `dt`. */
 export const damp = (halflife: number, dt: number) => {
   if (dt !== tick) turn(dt);
-  const at = page + ((halflife * 1048576) % KEPT | 0);
+  const at = page + (halflife * 1048576 & KEPT - 1);
   if (asked[at] === halflife) return answers[at];
   asked[at] = halflife;
   return (answers[at] = 1 - Math.exp((-0.6931 * dt) / Math.max(1e-5, halflife)));

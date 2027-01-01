@@ -313,13 +313,24 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     return best;
   }
 
+  /** What each joint's turn was when the capture last held it: one that has not turned since is held already. */
+  private readonly heldAt = new Float64Array(JOINTS * 4);
+  /** Brings the turn of joint j in q back to one the capture holds. */
+  private holds(j: number, q: Float64Array): boolean {
+    const { heldAt: h } = this, o = j * 4;
+    if (Math.abs(q[0] * h[o] + q[1] * h[o + 1] + q[2] * h[o + 2] + q[3] * h[o + 3]) > SAME) return false;
+    const bent = this.range.hold(j, q, 0, SLACK, this.lastNear);
+    if (bent) qcopy(h, o, q, 0);
+    return bent;
+  }
+
   /** Brings joints `from` to `end` back to turns the capture holds, with everything they carry. */
   human(from: number, end: number) {
     const { g } = this;
     for (let j = from; j < end; j++) {
       const a = PARENT[j] * 4;
       qdiv(held, 0, g, a, g, j * 4);
-      const bent = this.range.hold(j, held, 0, SLACK, this.lastNear), back = (j === J.thighL || j === J.thighR) && forward(held, 0, -1, -0.5);
+      const bent = this.holds(j, held), back = (j === J.thighL || j === J.thighR) && forward(held, 0, -1, -0.5);
       if (!bent && !back) continue;
       qmul(held, 0, g, a, held, 0);
       qset(kept, 0, -g[j * 4], -g[j * 4 + 1], -g[j * 4 + 2], g[j * 4 + 3]);
@@ -416,7 +427,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       const o = j * 4, a = PARENT[j];
       if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
       qcopy(before4, o, g, o);
-      if (a >= 0 && j < J.thighL) this.range.hold(j, local, 0, SLACK, this.lastNear);
+      if (a >= 0 && j < J.thighL) this.holds(j, local);
       if (j === J.upperArmL || j === J.upperArmR) shoulder(local, j === J.upperArmR, ribs);
       if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
       if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
@@ -675,10 +686,12 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     this.owed.fill(0);
     for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, i < 2 ? 0 : 1, 0, i < 2 ? -1 : 0);
     const first = J.clavL, end = JOINTS;
-    keptG.set(g.subarray(first * 4, end * 4)); keptP.set(p.subarray(first * 3, end * 3));
+    for (let i = first * 4; i < end * 4; i++) keptG[i] = g[i];
+    for (let i = first * 3; i < end * 3; i++) keptP[i] = p[i];
     if (girdle) this.girdle();
-    if (this.girth) { bareG.set(g); bareP.set(p); this.apart(this.girth, hands); this.give(); }
-    for (let b = 0; b < BONE_COUNT; b++) qset(out, b * 4, 0, 0, 0, 1);
+    if (this.girth) { for (let i = 0; i < g.length; i++) bareG[i] = g[i]; for (let i = 0; i < p.length; i++) bareP[i] = p[i]; this.apart(this.girth, hands); this.give(); }
+    out.fill(0);
+    for (let i = 3; i < out.length; i += 4) out[i] = 1;
     for (let j = 0; j < JOINTS; j++) {
       const o = CAPTURED[j] * 4;
       if (PARENT[j] < 0) qcopy(out, o, g, 0); else qdiv(out, o, g, PARENT[j] * 4, g, j * 4);
@@ -729,7 +742,8 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       world4[o] = aw * bx + ax * bw + ay * bz - az * by; world4[o + 1] = aw * by - ax * bz + ay * bw + az * bx;
       world4[o + 2] = aw * bz + ax * by - ay * bx + az * bw; world4[o + 3] = aw * bw - ax * bx - ay * by - az * bz;
     }
-    g.set(keptG, first * 4); p.set(keptP, first * 3);
+    for (let i = first * 4; i < end * 4; i++) g[i] = keptG[i];
+    for (let i = first * 3; i < end * 3; i++) p[i] = keptP[i];
   }
 
   /** Bone `b` takes the roll of bone `from` about its long axis: undone near the shoulder and hip, passed back along the forearm. */
@@ -794,6 +808,8 @@ const SHIN: readonly (readonly [number, number])[] = [[0.35, 0.093], [0.55, 0.08
 const DEG = Math.PI / 180;
 /** How far past the capture a joint may turn. */
 const SLACK = 9 * DEG;
+/** The cosine of half the angle under which two turns are one. */
+const SAME = 1 - 1e-12;
 const GIVE = 4 * DEG;
 /** How far a back bends before the hips take over, the share of any more it still rounds by, and the share the pelvis tips by. */
 /** Degrees a head bends forward, back and to a side and turns on the chest. */
@@ -810,8 +826,8 @@ const STAYS = 0.2;
 const TURNS: readonly number[] = [0, 15, -15, 30, -30, 45, -45, 65, -65, 90, -90, 120, -120].map((d) => d * DEG);
 /** The limbs before the collar bones moved and they were put clear of one another, which is what the next frame goes on from. */
 const bareG = new Float64Array(JOINTS * 4), bareP = new Float64Array(JOINTS * 3);
-const keptG = new Float64Array((JOINTS - J.clavL) * 4);
-const keptP = new Float64Array((JOINTS - J.clavL) * 3);
+const keptG = new Float64Array(JOINTS * 4);
+const keptP = new Float64Array(JOINTS * 3);
 const kept = new Float64Array(8);
 const held = new Float64Array(4);
 /** The share of its most in one picture that a foot in the air turns. */
