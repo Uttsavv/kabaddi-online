@@ -873,20 +873,20 @@ export class Effects {
         this.gripped = null;
         const x = world?.[JOINT.chest] ?? e.x, z = world?.[JOINT.chest + 2] ?? e.z, y = world?.[JOINT.chest + 1] ?? 0.9, more = e.kind === 'breakFree' ? clamp(e.holders - 1, 0, 4) : 0;
         this.punch(c.main, x, y, z, c.main, LAID.slashes);
-        this.inkSpan = 6 * FRAME;
-        this.slashes(c, x, y, z, 22, 6 * FRAME);
-        this.strokes(c, x, y, z, 12, 1.05, 0, 5.8, 0.3, 0.5, 6 * FRAME);
-        this.blast(x, z, c.main, 0.7, 5.5 + 1.2 * more, 0.34 + 0.05 * more, 6 * FRAME);
-        this.tear(c, x, Math.max(y, 0.6), z, 6 * FRAME, 1.1 + 0.1 * more);
-        if (more) this.breaks(x, z, c.main, 1 + 0.35 * more, 0.3);
+        this.inkSpan = 4 * FRAME;
+        this.slashes(c, x, y, z, 14, this.inkSpan);
+        this.strokes(c, x, y, z, 10, 0.8, 0, 5.8, 0.3, 0.5, this.inkSpan);
+        this.blast(x, z, c.main, 0.55, 3.4 + 0.5 * more, 0.3, this.inkSpan);
+        this.tear(c, x, Math.max(y, 0.6), z, this.inkSpan, 0.72 + 0.07 * more);
+        if (more) this.breaks(x, z, c.main, 0.8 + 0.2 * more, 0.3);
         this.shock(x, y, z, 0.4, 1, 0.35);
-        this.wave(x, z, c.main, 1.4);
+        this.wave(x, z, c.main, 1);
         for (let i = 0; i < 4; i++) this.spray(K.sweat, SWEAT, x, y, z, Math.cos(i * 1.57), Math.sin(i * 1.57), 5, 5, 0.02, 0.3);
         this.dust(x, z, 20 + 7 * more, 5.5 + more, 0.46);
         this.light(c.hot, 0.6, x, y, z);
         this.flash = 0.5;
         this.rip = Math.max(this.rip, 0.7);
-        this.excite = 1.1;
+        this.excite = Math.max(this.excite, 0.9);
         break;
       }
       case 'land': {

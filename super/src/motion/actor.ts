@@ -183,6 +183,8 @@ const TORN_OFF = 2.6;
 const LIES_OVER = '140_01', FALLS_IN = 0.55;
 /** A jump on the spot, which is no way out of a hold. */
 const JUMPS_UP = '75_09';
+/** How far a leaping man leans on the way up and as he lands, in radians, how much of that may be added to the capture, and the share that his legs trail by. */
+const HURLS = { up: 1, lands: 0.5, most: 0.9, legs: 0.55 } as const;
 /** How high the hips of a raider may be, in leg lengths, as he tears free, how hard he leans into it, and for how many seconds. */
 const DRIVES_OUT = { hips: 0.74, coil: 1.9, lasts: 0.35 } as const;
 /** How high the hips of a man may be, in leg lengths, as he loads to join a hold: low for a leg, higher for the trunk. */
@@ -2681,6 +2683,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.wrestleWeight > 0.02) this.strain(raid, p, dt);
     this.buck(raid, p, dt);
     this.flyLow(raid, p, dt);
+    this.hurls(p, dt);
     this.bellyDown(dt);
     if (act === 'hold' && this.role === 'ankle') this.hauls();
     this.lengthen(dt, jumped);
@@ -3169,6 +3172,18 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** A dive goes in level and at the waist: the captured dives fly at the height of a man's neck or tip into a roll. */
+  private hurled = 0;
+  /** A man who leaps over others throws his chest at the far side, and brings it up again to land. */
+  private hurls(p: PlayerView, dt: number) {
+    const b = this.body, falls = p.act === 'leap' && p.actSpan > 0 ? smooth(p.actTime / p.actSpan, 0.6, 1) : smooth(this.height, 0.6, 0.15), flies = this.clip.act === 'leap' && (p.act === 'leap' || this.height > 0.25);
+    const want = flies ? Math.max(0, lerp(HURLS.up, HURLS.lands, falls) - b.pitch(this.theta)) : 0;
+    this.hurled += (Math.min(HURLS.most, want) - this.hurled) * damp(flies ? 0.04 : 0.07, dt);
+    if (this.hurled < 0.005) return;
+    const lx = Math.cos(this.theta), lz = -Math.sin(this.theta);
+    qaxis(q0, 0, lx, 0, lz, this.hurled * HURLS.legs); b.swing(J.hips, JOINTS, q0);
+    qaxis(q0, 0, lx, 0, lz, this.hurled * (1 - HURLS.legs)); b.swing(J.spine1, J.thighL, q0);
+  }
+
   private flyLow(raid: RaidView, p: PlayerView, dt: number) {
     const b = this.body, dives = this.act === 'tackle' || this.act === 'whiff', pitch = b.pitch(this.theta), tips = this.act === 'tackle' ? lerp(TIPS_FROM, TIPS_TO, clamp(p.actTime / Math.max(0.1, p.actSpan), 0, 1)) : lerp(TIPS_TO, LEVEL, smooth(this.splat, 0, 0.1)), over = dives ? Math.max(0, pitch - tips) : 0;
     this.leveled = over > this.leveled ? over : this.leveled + (over - this.leveled) * damp(0.05, dt);
