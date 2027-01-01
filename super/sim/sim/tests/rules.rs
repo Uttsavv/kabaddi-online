@@ -2365,3 +2365,27 @@ fn a_held_raider_who_loses_was_seen_to_be_losing() {
     }
     assert!(lost > 500 && surprises * 200 < lost, "{surprises} of {lost}");
 }
+
+#[test]
+fn nobody_stands_beside_a_hold_he_could_join() {
+    let (mut holds, mut idle) = (0, 0);
+    for seed in 0..300 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
+        let mut waits = [0; PLAYERS];
+        while s.phase != Phase::Over {
+            run(&mut s, &ROBOTS, 1);
+            if s.phase != Phase::Raid || s.r().act != Act::Struggle {
+                let longest = waits.into_iter().max().unwrap_or(0);
+                holds += (waits != [0; PLAYERS]) as u32;
+                idle += (longest > 42) as u32;
+                waits = [0; PLAYERS];
+                continue;
+            }
+            let held = s.defenders().filter(|&i| s.p[i].act == Act::Hold).count();
+            for i in s.defenders().filter(|_| held < 3) {
+                waits[i] += (s.p[i].act == Act::Move && (s.p[i].pos - s.r().pos).len() < 1.9) as u32;
+            }
+        }
+    }
+    assert!(holds > 300 && idle * 10 < holds, "{idle} of {holds}");
+}

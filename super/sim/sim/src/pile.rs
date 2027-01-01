@@ -256,7 +256,7 @@ impl Sim {
                 let room = if w.p[i].heaped == w.p[j].heaped { T.abreast } else { T.heap_abreast };
                 let d = w.p[j].offset - w.p[i].offset;
                 if d.len() < room {
-                    let n = d.norm_or(w.p[i].offset.right().norm_or(v2(0.0, 1.0))) * 0.02;
+                    let n = d.norm_or(w.p[i].offset.right().norm_or(v2(0.0, 1.0))) * ((room - d.len()) * 0.5).min(0.02);
                     w.p[i].offset = w.p[i].offset - n;
                     w.p[j].offset += n;
                 }
