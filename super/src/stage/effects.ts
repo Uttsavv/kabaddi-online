@@ -174,6 +174,7 @@ const FLARES = [0.95, 0.5] as const;
 /** Metres a second at which the player's man begins to trail light from his heels, and trails it in full. */
 const PACES = [2.6, 4.8] as const;
 const TEARS = 1.4, TORN = 0.28;
+const TOPPLES = 0.9;
 const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
@@ -822,21 +823,21 @@ export class Effects {
         this.phantomOn = false;
         const dragged = e.result === 'out' && P.some((q, i) => q.raider && this.tracks[i & 15]!.act === 'struggle');
         if (e.result === 'caught' || dragged) for (const q of P) if (q.raider) {
-          const w = poses[P.indexOf(q)]?.world;
-          this.punch(ramp(e.side).main, w?.[JOINT.chest] ?? q.x, w?.[JOINT.chest + 1] ?? 0.4, w?.[JOINT.chest + 2] ?? q.z, ramp(q.side).main, LAID.blow);
+          const w = poses[P.indexOf(q)]?.world, [x, z] = w ? this.landing(w) : [q.x, q.z];
+          this.punch(ramp(e.side).main, x, w?.[JOINT.chest + 1] ?? 0.4, z, ramp(q.side).main, LAID.blow);
           this.inkSpan = 7 * FRAME;
-          this.breaks(q.x, q.z, ramp(e.side).main, 1.7, 0.18, 1.3);
-          this.dust(q.x, q.z, 22, 5.5, 0.5);
+          this.breaks(x, z, ramp(e.side).main, 1.7, 0.18, 1.3);
+          this.dust(x, z, 22, 5.5, 0.5);
           this.haze = 0;
           for (const [size, turn] of [[2.6, 0], [1.6, 2]] as const) {
-            const o = this.p.emit(K.rift, ramp(e.side).main, q.x, 0.018, q.z, size, 0.2, 0, 0, 0, turn, 0, 1.5);
+            const o = this.p.emit(K.rift, ramp(e.side).main, x, 0.018, z, size, 0.2, 0, 0, 0, turn, 0, 1.5);
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
-          this.blast(q.x, q.z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
-          this.tear({ ...ramp(e.side), main: ramp(e.side).main.clone().lerp(ramp(e.side).hot, 0.5) }, q.x, 0.022, q.z, 7 * FRAME, 1.1 + 0.24 * Math.min(6, P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length), true);
+          this.blast(x, z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
+          this.tear({ ...ramp(e.side), main: ramp(e.side).main.clone().lerp(ramp(e.side).hot, 0.5) }, x, 0.022, z, 7 * FRAME, 1.1 + 0.24 * Math.min(6, P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length), true);
           for (let i = 0; i < 12; i++) {
             const a = (i / 12) * 6.283;
-            this.dust(q.x + Math.cos(a), q.z + Math.sin(a), 1, 1, 0.42, Math.cos(a) * 7, Math.sin(a) * 7, 0.09);
+            this.dust(x + Math.cos(a), z + Math.sin(a), 1, 1, 0.42, Math.cos(a) * 7, Math.sin(a) * 7, 0.09);
           }
           this.downedAt = this.shared.time.value;
           this.downedBy = e.side;
@@ -1152,6 +1153,12 @@ export class Effects {
     this.wave(x, z, c.main, 0.9);
     this.rip = Math.max(this.rip, 0.3);
     if (p.raider) { if (this.inkT > RESTS && Math.abs(p.x) > ENDS) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; } this.shades.leap(p.id, 0.9); }
+  }
+
+  /** Where the chest of a man who is going down meets the mat. */
+  private landing(w: Float32Array): [number, number] {
+    const sx = w[JOINT.upperArmL]! - w[JOINT.upperArmR]!, sz = w[JOINT.upperArmL + 2]! - w[JOINT.upperArmR + 2]!, far = TOPPLES * smooth(0.35, 1, w[JOINT.chest + 1]!) / (Math.hypot(sx, sz) || 1);
+    return [w[JOINT.chest]! - sz * far, w[JOINT.chest + 2]! + sx * far];
   }
 
   /** They drive him chest first into the mat, and it jumps under him. */

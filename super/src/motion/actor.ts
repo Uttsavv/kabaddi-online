@@ -435,7 +435,8 @@ const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
 const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
 /** The longest a man stays down before he starts to get up, as a share of the time he has for it, so that men thrown off together do not rise as one. */
 const LAZES = 0.4;
-const DROVE = { by: 0.3, every: 0.8 } as const;
+const OUTSTRETCHED = { out: 0.99, holds: 0.14 } as const;
+const DROVE = { by: 0.3, every: 1 } as const;
 const STILL_UP = 0.6;
 const KNEELT = { rot: new Float64Array(JOINTS * 4), hips: new Float64Array(3) } as const;
 /** By what share of a roll the whole body is straight: a bent trunk, or a limb left out to the side, would prop him up in the air. */
@@ -2273,7 +2274,7 @@ export class Actor {
     }
 
     const prey = act === 'windup' ? others[raid.players.findIndex((q) => q.raider)] : undefined;
-    const seizing = prey ? PAWS[2] * smooth(hypot(prey.x - this.x, prey.z - this.z), PAWS[1] + (prey.act === 'struggle' ? PAWS[3] : 0), PAWS[0] + (prey.act === 'struggle' ? PAWS[3] : 0)) : act === 'tackle' || act === 'whiff' && p.actTime < (this.clip.style === 'flat' ? SNATCHES : CLUTCHES) ? 1 : 0;
+    const seizing = prey ? PAWS[2] * smooth(hypot(prey.x - this.x, prey.z - this.z), PAWS[1] + (prey.act === 'struggle' ? PAWS[3] : 0), PAWS[0] + (prey.act === 'struggle' ? PAWS[3] : 0)) : act === 'tackle' || act === 'whiff' && (this.clip.style === 'flat' ? this.toppling || this.splat < OUTSTRETCHED.holds : p.actTime < CLUTCHES) ? 1 : 0;
     this.seize += (seizing - this.seize) * (jumped ? 1 : damp(seizing ? 0.05 : 0.09, dt));
     this.gropes(raid, p, others, dt);
     if (this.seize > 0.02 && !prey) {
@@ -2571,7 +2572,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
       if (back < 0) { out2[0] -= 2 * back * ax; out2[1] -= 2 * back * az; }
     }
-    const gives = 0.6 + 0.6 * smooth(hypot(out2[0], out2[1]), 0.08, 0.2);
+    const least = p.raider ? 0.6 : 0.9, gives = least + (1.2 - least) * smooth(hypot(out2[0], out2[1]), 0.08, 0.2);
     this.press[0] = this.press[0] * 0.96 + out2[0] * gives; this.press[1] = this.press[1] * 0.96 + out2[1] * gives;
     this.squeeze = hypot(out2[0], out2[1]);
     if (this.squeeze > JOSTLES[0] && this.clock > this.jostledAt + JOSTLES[2] && !p.raider && (p.act === 'move' || p.act === 'watch')) {
@@ -3403,7 +3404,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         if (barred[e] && this.tired[e] <= 0 && hypot(slip[o], slip[o + 2]) < 0.025) { barred[e] = 0; }
       }
       this.bare[e * 2] = x; this.bare[e * 2 + 1] = z;
-      const hop = barred[e] ? Math.min(0.07, hypot(slip[o], slip[o + 2]) * 0.5) * this.step[e] : 0;
+      const hop = barred[e] ? Math.min(0.07 + 0.05 * towed, hypot(slip[o], slip[o + 2]) * (0.5 + 0.5 * towed)) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? hypot(vx, vz) / dt : 0;
       const flies = reaches && pace > DASHES, bears = !flies && p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
       const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, lerp(0.02, clamp(pace * 0.02, 0.045, 0.1), !bears ? 1 : p.act === 'tackle' || p.act === 'struggle' && this.planted(e) === 0 ? smooth(pace, 1.5, 3) : 0)) : 0;
@@ -3948,14 +3949,14 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Both arms go out for the raider, wide apart, and close as he comes within them. */
   private snatch(raid: RaidView, p: PlayerView, others: readonly Actor[]) {
-    const b = this.body, i = raid.players.findIndex((q) => q.raider), o = i < 0 ? undefined : others[i], sin = Math.sin(this.theta + this.grope), cos = Math.cos(this.theta + this.grope), y = SEIZES[p.tackle] * b.scale;
+    const b = this.body, i = raid.players.findIndex((q) => q.raider), o = i < 0 ? undefined : others[i], sin = Math.sin(this.theta + this.grope), cos = Math.cos(this.theta + this.grope), falls = p.act === 'whiff' && this.clip.style === 'flat' ? smooth(p.actTime, 0.04, 0.2) : 0, y = lerp(SEIZES[p.tackle], 0.07, falls) * b.scale;
     let dx = o ? o.x - b.p[0] : sin, dz = o ? o.z - b.p[2] : cos;
     const gap = hypot(dx, dz) || 1, past = 1 - smooth((dx * sin + dz * cos) / gap, 0, 0.6);
     dx = lerp(dx, sin * gap, past); dz = lerp(dz, cos * gap, past);
     const far = hypot(dx, dz) || 1, w = this.seize, near = p.act === 'whiff' ? smooth(p.actTime, 0, SNATCHES) : smooth(far, 1.1, 0.5), shut = p.act === 'whiff' && this.clip.style !== 'flat' ? smooth(p.actTime, 0.08, CLUTCHES) : 0, wide = lerp(lerp(JAWS, 0.2, near), -0.1, shut) * 0.5 * b.scale;
     if (w < 0.02) return;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, out = b.arm * lerp(0.94, 0.8, near) * (1 - HUGS * shut);
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, out = b.arm * lerp(0.94, lerp(0.8, OUTSTRETCHED.out, Math.max(this.stretched, falls)), near) * (1 - HUGS * shut);
       let x = (dx / far) * out + (dz / far) * m * wide, v = Math.max(y + (e === this.strikeSide ? 0.05 : -0.05) - b.p[a * 3 + 1], -lerp(1, 0.42, this.stretched) * out), z = (dz / far) * out - (dx / far) * m * wide;
       const l = hypot(x, v, z), k = Math.min(1, out / l);
       x *= k; v *= k; z *= k;
