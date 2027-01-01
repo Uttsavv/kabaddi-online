@@ -35,7 +35,7 @@ export const TIERS: Record<Quality, Tier> = {
 };
 
 /** What the scene's alpha channel says about a pixel: how far the lens may blur it, or whose body it is. */
-export const ALPHA = { floor: 0, boards: 0.15, stands: 0.3, body: 0.6, raider: 1 } as const;
+export const ALPHA = { floor: 0, boards: 0.15, stands: 0.3, body: 0.6, prey: 0.68, raider: 1 } as const;
 
 export const uniform = <T>(value: T): THREE.IUniform<T> => ({ value });
 

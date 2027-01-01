@@ -175,6 +175,10 @@ const ROLLS = { share: 0.4, takes: 0.5, spills: 0.5, thrown: [0.32, 0.1], flung:
 const UNHURRIED = 1.7;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
+/** Metres over the mat that a knee of his may stay then. */
+const KNEE_DOWN = 0.22;
+/** The height of a holder's hips, in metres, from which, and by which, his shins are down on the mat. */
+const SHINS_DOWN = [0.55, 0.42] as const;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
 const PUSHES_UP = [0.4, 0.8, 0.8] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
@@ -260,6 +264,10 @@ const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
 const TIPS = 0.8;
 /** Hip height, for a man of standard size, below which he could not spring. */
 const SPRUNG = 0.67;
+/** Hip height that the dip of a landing keeps. */
+const DIPS_TO = 0.66;
+/** Hip height his legs hold him at as he lands, and the share of the landing over which they let go of it. */
+const BEARS_AT = [0.7, 0.4] as const;
 /** Metres a second from which, and by which, a man who lands runs out of it, and the share of his knee bend that this saves him. */
 const RUNS_OUT = [2, 6, 0.8] as const;
 /** Where a dodging man's hips are as his feet pass, in his own heights of hip, and the most they rise to get there. */
@@ -2406,7 +2414,8 @@ export class Actor {
     const sinks = (1 - soaks) * (1 - 0.75 * this.launch * (1 - 0.8 * smooth(this.readied, 0, 0.6))) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const shut = act === 'dodge' && p.raider ? smooth(hypot(b.p[J.footL * 3] - b.p[J.footR * 3], b.p[J.footL * 3 + 2] - b.p[J.footR * 3 + 2]) / b.scale, 0.62, 0.3) : 0;
     this.rising += (shut * clamp(SPRINGS_UP[0] - b.p[1] / b.scale, 0, SPRINGS_UP[1]) - this.rising) * damp(0.045, dt);
-    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + LANDS * soaks + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
+    const dips = Math.min(LANDS * soaks, Math.max(0, b.p[1] / b.scale - DIPS_TO));
+    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG - dips)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + dips + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
     if (lean > 1e-4 || Math.abs(drop) > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -2487,6 +2496,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) { this.wrenches(others[this.holds]!, dt); this.rocks(others[this.holds]!, raid, dt); this.slump(dt); this.clinch(raid, others, dt); this.clambers(others[this.holds]!, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
     this.stamp(p, others, dt);
+    if (grounded && !holding && act !== 'struggle' && act !== 'pinned' && this.height < 0.02) this.props();
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
     if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? (act === 'bench' && this.overlay.act === 'dejected' && this.overlayWeight > 0.3 ? this.overlay : this.clip).stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
@@ -2523,7 +2533,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding) this.trailsToes();
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
-    if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else this.drawnUp = 0;
+    if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else {
+      this.drawnUp = 0;
+      if (holding && this.role === 'ankle') { const down = smooth(b.p[1] / b.scale, SHINS_DOWN[0], SHINS_DOWN[1]); this.kneesLie(down); this.shinsLie(down); }
+    }
     if (p.raider && !this.turnsOver && (act === 'down' || act === 'rise') && !this.supine()) this.shinsLie(act === 'down' ? smooth(p.actTime, 0.1, 0.3) : 1 - smooth(p.actTime, 0.1, 0.35));
     this.breakFall(p, dt);
     this.levels();
@@ -3254,6 +3267,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       b.limb(t, at[f], at[f + 1], at[f + 2], fx * down, on, fz * down, bends);
       b.p[f + 3] = b.p[f] + at[f + 3] - at[f]; b.p[f + 4] = b.p[f + 1] + at[f + 4] - at[f + 1]; b.p[f + 5] = b.p[f + 2] + at[f + 5] - at[f + 2];
     }
+  }
+
+  /** The legs of a man who lands bear him before a knee can reach the mat. */
+  private props() {
+    const up = (BEARS_AT[0] * this.body.scale - this.body.p[1]) * smooth(this.landed / ABSORBS, 0, BEARS_AT[1]);
+    if (up > 0.004) this.sinks(-up);
   }
 
   /** Held by one leg he hops and stamps on the other, dragging the man along. */
@@ -4173,6 +4192,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const back = b.leg * lerp(DRAWS[0], DRAWS[1], (this.index * 0.382) % 1), out = b.leg * DRAWS[2];
     b.limb(t, lerp(b.p[f], b.p[h] + ux * back + sx * out, on), lerp(b.p[f + 1], 0.08, on), lerp(b.p[f + 2], b.p[h + 2] + uz * back + sz * out, on), sx - ux * 0.2, 0.15, sz - uz * 0.2, DRAWS[3] * on, 0.985);
     b.human(t, t + 3);
+  }
+
+  private kneesLie(w: number) {
+    const b = this.body;
+    for (const [t, end] of LEGS) {
+      const h = t * 3, k = h + 3, over = (b.p[k + 1] - KNEE_DOWN * b.scale) * w;
+      if (over <= 0.005) continue;
+      const x = b.p[k] - b.p[h], y = b.p[k + 1] - b.p[h + 1], z = b.p[k + 2] - b.p[h + 2];
+      qbetween(q0, 0, x, y, z, x, y - over, z);
+      b.swing(t, end, q0);
+    }
   }
 
   private thighsLie() {

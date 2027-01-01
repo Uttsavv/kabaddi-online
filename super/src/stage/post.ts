@@ -59,6 +59,8 @@ export class Post {
     inkColor: uniform(new THREE.Color(1, 0.4, 0.06)),
     /** The colour of the one man the ink is about. */
     inkMan: uniform(new THREE.Color(1, 0.4, 0.06)),
+    inkPrey: uniform(new THREE.Color(1, 0.4, 0.06)),
+    inkPack: uniform(0),
     inkCenter: uniform(new THREE.Vector2(0.5, 0.5)),
     phantom: uniform(0),
     zone: uniform(0),
@@ -160,13 +162,14 @@ export class Post {
     this.final = pass({
       tScene: uniform(this.scene.texture), tFar: uniform(this.far.texture), tGlow: uniform(this.glow[0]!.texture), tNoise: uniform(tex.noise),
       uUv: this.uv, uTexel: this.texel, uTime: time, uAspect: uniform(1), uHeat: L.heat,
-      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uLinesColor: L.linesColor, uInk: L.ink, uInkLaid: L.inkLaid, uInkColor: L.inkColor, uInkMan: L.inkMan, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
+      uFocus: L.focus, uSpeed: L.speed, uLines: L.lines, uLinesColor: L.linesColor, uInk: L.ink, uInkLaid: L.inkLaid, uInkColor: L.inkColor, uInkMan: L.inkMan, uInkPrey: L.inkPrey, uInkPack: L.inkPack, uInkCenter: L.inkCenter, uPhantom: L.phantom, uZone: L.zone, uDrain: L.drain, uDark: L.dark, uLine: L.line, uLineAt: L.lineAt, uLineColor: L.lineColor, uStill: L.still, uDanger: L.danger, uBeat: L.beat,
       uDof: L.dof, uFlash: L.flash, uFlashColor: L.flashColor, uShock: L.shock, uMask: L.mask, uMaskR: L.maskRadius, uExposure: L.exposure,
     }, /* glsl */ `
       uniform sampler2D tScene, tFar, tGlow, tNoise;
       uniform vec2 uUv, uTexel, uFocus, uInkCenter, uLineAt;
       uniform float uTime, uAspect, uHeat, uSpeed, uLines, uInk, uPhantom, uZone, uDrain, uDark, uLine, uStill, uDanger, uBeat, uFlash, uMaskR, uExposure, uDof;
-      uniform float uInkLaid;
+      uniform float uInkLaid, uInkPack;
+      uniform vec3 uInkPrey;
       uniform vec3 uInkColor, uInkMan, uFlashColor, uLineColor, uLinesColor;
       uniform vec4 uShock[${SHOCKS}], uMask[${MASK}];
       varying vec2 vUv;
@@ -310,7 +313,10 @@ export class Post {
           float raw = dot(s0.rgb, vec3(0.3, 0.6, 0.1));
           float tone = smoothstep(0.10, 0.16, raw), bright = smoothstep(2.4, 2.8, raw) * (1.0 - fig);
           float hero = smoothstep(0.74, 0.92, mask), heap = step(1.5, uInkLaid) * step(uInkLaid, 2.5);
-          tone = mix(tone, mix(tone * 0.22, 0.55 + 0.45 * tone, hero), heap);
+          float prey = 0.0;
+          if (uInkPack > 0.5 && hero < 0.5) for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708, at = scene(uv + vec2(cos(a), sin(a)) * 1.5 * uTexel / uUv).a; prey += 0.34 * step(${ALPHA.prey.toFixed(2)} - 0.03, at) * step(at, ${ALPHA.prey.toFixed(2)} + 0.03); }
+          prey = step(0.99, prey) * step(${ALPHA.prey.toFixed(2)} - 0.03, mask);
+          tone = mix(tone, mix(mix(tone * 0.22, tone, prey), 0.55 + 0.45 * tone, hero), heap);
           vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);
           float rim = 0.0;
           if (uInk < 2.5 && fig > 0.5 && hero < 0.5) for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; rim = max(rim, step(0.83, scene(uv + vec2(cos(a), sin(a)) * ${RIM.toFixed(1)} * (1.0 - 0.5 * heap) * uTexel / uUv).a)); }
@@ -318,7 +324,7 @@ export class Post {
           if (hero > 0.5) for (int i = 0; i < 8; i++) { vec2 to = vec2(cos(float(i) * 0.7854), sin(float(i) * 0.7854)) * ${SEAM.toFixed(1)} * uTexel / uUv; float by = scene(uv + to).a, on = scene(uv + to * 2.0).a; seam = max(seam, step(0.93, min(by, on)) * step(0.006, mask - max(by, on))); }
           if (uInk < 1.5) {
             vec3 bg = mix(paper, ink, streak);
-            vec3 man = mix(ink, mix(vec3(0.42, 0.41, 0.44), uInkMan, hero), tone);
+            vec3 man = mix(ink, mix(mix(vec3(0.42, 0.41, 0.44), uInkPrey, prey), uInkMan, hero), tone);
             c = mix(bg, man, step(0.5, fig) * (1.0 - rim));
             c = mix(c, paper, rim);
             c = mix(c, uInkColor, bright);
@@ -326,7 +332,7 @@ export class Post {
             vec3 bg = mix(ink, uInkColor, step(0.44, ln * smoothstep(0.10, 0.55, r) * 1.4) * 0.95);
             float a = atan(d.y, d.x) * 5.09, tooth = abs(fract(a) - 0.5) * 2.0, spike = fract(sin(floor(a) * 12.9898) * 43758.5453);
             bg = mix(paper, bg, step(0.13 + 0.07 * tooth * tooth * (0.4 + spike), bare) * step(0.10, bare * (0.55 + 0.9 * ln)));
-            vec3 man = mix(mix(vec3(0.045, 0.042, 0.06), ink, hero), mix(vec3(0.20, 0.195, 0.23), mix(uInkMan, paper, 0.12), hero), tone);
+            vec3 man = mix(mix(vec3(0.045, 0.042, 0.06), ink, hero), mix(mix(vec3(0.20, 0.195, 0.23), uInkPrey, prey), mix(uInkMan, paper, 0.12), hero), tone);
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);
           }
