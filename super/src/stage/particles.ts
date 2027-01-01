@@ -142,7 +142,7 @@ export class Particles {
             }
             float strip = q.y * 7.0 + 0.6 * sin(q.x * 2.1 + vSeed * 20.0), torn = mix(jag(floor(strip) + 31.0), jag(floor(strip) + 32.0), smoothstep(0.35, 0.65, fract(strip)));
             float rip = q.x - mix(2.6, -2.9, smoothstep(0.2, 1.0, n)) - 0.7 * (torn - 0.5);
-            a = smoothstep(0.02 + soft, -0.2, max(d, rip * 0.35)); t.b = mix(0.2, 0.52, smoothstep(0.08, -0.14, lit)); a *= (1.0 - 0.55 * k) * smoothstep(-0.97, -0.4, vAt.y + 0.14 * sin(q.x * 3.1 + vSeed * 19.0) * smoothstep(-1.0, -0.8, vAt.y));
+            a = smoothstep(0.02 + soft, -0.2, max(d, rip * 0.35)); t.b = mix(0.2, 0.52, smoothstep(0.08, -0.14, lit)); a *= (1.0 - 0.55 * k) * smoothstep(-0.97, -0.7, vAt.y + 0.14 * sin(q.x * 3.1 + vSeed * 19.0) * smoothstep(-1.0, -0.8, vAt.y));
           } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, u = clamp((along - k * k) / (1.0 - k * k), 0.0, 1.0), wide = 0.95 * min(1.0, u * 3.0) * pow(1.0 - along, 0.85) * (1.0 - k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;
@@ -163,7 +163,7 @@ export class Particles {
             t.b = vAge.z * smoothstep(0.35, 0.0, inner);
             a *= mix(1.0, smoothstep(0.0, 0.2, 1.25 - k - inner * (0.7 + 0.5 * sin(way * 7.0 + vSeed * 40.0) * sin(way * 11.0))), vAge.z);
           }
-          else a *= smoothstep(1.02 - k * 9.0, 1.12 - k * 9.0, t.g + 0.05) * (1.0 - smoothstep(0.55, 1.0, k + (1.0 - t.g) * 0.25));
+          else a *= smoothstep(1.02 - k * 30.0, 1.12 - k * 30.0, t.g + 0.05) * (1.0 - smoothstep(0.55, 1.0, k + (1.0 - t.g) * 0.25));
           a *= vAge.w;
           if (a < 0.004) discard;
           vec3 c = vColor.rgb * mix(1.0, 0.35 + 1.1 * t.b, step(vColor.a, 0.5));

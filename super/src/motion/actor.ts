@@ -179,6 +179,8 @@ const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4 } as const;
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** How hard a man is thrown back whose grip is torn open. */
 const TORN_OFF = 2.6;
+/** How high the hips of a man may be, in leg lengths, as he loads to join a hold: low for a leg, higher for the trunk. */
+const JOINS = { leg: 0.66, trunk: 0.74 } as const;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
 const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it, when a held raider bursts home and when he is thrown, the speed that throws him, and how far it lifts the hips. */
@@ -2654,6 +2656,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       this.climbing = p.actTime < CLIMBS.least || b.p[1]! > most;
       this.crouches(most, 1);
     }
+    const joins = act === 'windup' && raid.players.some((q) => q.raider && q.act === 'struggle') ? smooth(p.actTime / p.actSpan, 0, 0.6) : 0;
+    this.joining += (joins - this.joining) * damp(holding ? 0.14 : 0.03, dt);
+    if (act === 'windup') this.joinsAt = p.tackle === 'ankle' || p.tackle === 'thigh' ? JOINS.leg : JOINS.trunk;
+    if (this.joining > 0.02 && (grounded || holding)) this.crouches(this.joinsAt * b.leg, this.joining);
     this.post(dt);
     this.squash(others, dt);
     if (p.raider) this.jolt(others);
@@ -3420,6 +3426,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private hopsOn: 0 | 1 = 0;
   /** Whether his grip is on a leg, not on the trunk. */
   private get byLeg() { return this.role === 'ankle' || this.role === 'thigh'; }
+  private joining = 0;
+  private joinsAt = 1;
+
   /** Keeps his feet where they are and his hips no higher than this. */
   private crouches(high: number, w: number) {
     const drop = Math.max(0, this.body.p[1] - high) * w;
