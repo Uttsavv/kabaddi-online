@@ -91,7 +91,7 @@ const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).m
 /** Metres above the mat under which the lens looks at the men through whatever lies on it, and the share of its size that dust then keeps. */
 const LOW_LENS = 1.9, SHRINKS = 0.5;
 const DRIFT = new THREE.Vector2();
-const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
+const LENS = new THREE.Matrix4(), EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
 /** How thick a puff of dust is at most. */
 const HAZES = 0.42;
@@ -223,8 +223,10 @@ const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, most: 0.2, along: 0
 const RISES = [0.7, 1.05] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
+/** Metres the camera moves in one picture only when it cuts. */
+const JUMPS = 0.7;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
-const CHEERS = [1.5, 0.54, 4.5] as const;
+const CHEERS = [2.4, 0.66, 4.5, 0.9, 0.06, 0.8] as const;
 /** How high the fire of the man who will roar stands once he is up, and how far it leaps as he does. */
 const ROARS = [0.62, 0.9] as const;
 /** The share of his fire a raider keeps as his hand lands, and the seconds until it is back. */
@@ -291,6 +293,10 @@ export class Effects {
   excite = 0.25;
   /** Where the camera stands and which way is up for it. */
   readonly lens = new THREE.Matrix4();
+  /** How far the picture reaches to either side, as a share of the distance. */
+  wide = 1;
+  /** How much of each man is left out of the picture, 0 to 1. */
+  unseen: ArrayLike<number> = [];
   phantom = 0;
   readonly inkColor = new THREE.Color();
   readonly inkMan = new THREE.Color();
@@ -998,10 +1004,27 @@ export class Effects {
     this.crest = to;
   }
 
-  /** Who leads the cheering: the player's own man once he is up, the first of the others until then. */
-  private leadsCheer(raid: RaidView): number {
-    const cheering = raid.players.filter((q) => q.act === 'celebrate' && q.side === this.downedBy);
-    return (cheering.find((q) => q.id === this.gathers) ?? cheering.find((q) => q.human) ?? cheering[0])?.id ?? -1;
+  private cheerer = -1;
+  private cheersAt = 0;
+  private kindles = false;
+  private readonly cheersFrom = new THREE.Vector3();
+  private inPicture(w: Float32Array): boolean {
+    EYE.set(w[JOINT.chest]!, w[JOINT.chest + 1]!, w[JOINT.chest + 2]!).applyMatrix4(LENS.copy(this.lens).invert());
+    return EYE.z < 0 && Math.abs(EYE.x) < -EYE.z * this.wide * 0.8;
+  }
+
+  /** The fire of a won tackle goes to the man who got up to roar, or else to the first in the picture who throws his hands up, and after a cut to one in the new picture. */
+  private cheering(p: PlayerView, i: number, w: Float32Array, raid: RaidView, real: number): number {
+    if (raid.phase === 'raid') { this.cheerer = -1; return 0; }
+    if (p.act !== 'celebrate' || p.side !== this.downedBy || real - this.downedAt > CHEERS[2]) return 0;
+    EYE.setFromMatrixPosition(this.lens);
+    if (EYE.distanceTo(this.cheersFrom) > JUMPS) { this.cheerer = -1; this.cheersAt = real; }
+    this.cheersFrom.copy(EYE);
+    const raised = Math.max(w[JOINT.handL + 1]!, w[JOINT.handR + 1]!) > w[JOINT.neck + 1]!;
+    if (this.cheerer < 0 && real - this.cheersAt > CHEERS[4] && !(this.unseen[i]! > 0.3) && (raised || p.id === this.gathers || Math.min(p.actTime, real - this.cheersAt) > CHEERS[3]) && this.inPicture(w)) { this.cheerer = p.id; this.cheersAt = real; this.kindles = true; }
+    const since = real - this.cheersAt;
+    if (this.kindles && this.cheerer === p.id && since > 0) { this.kindles = false; this.shades.leap(p.id, CHEERS[5]); }
+    return this.cheerer === p.id ? CHEERS[1] * smooth(0, 0.14, since) * smooth(CHEERS[0], CHEERS[0] * 0.5, since) : 0;
   }
 
   private groansAt = 0;
@@ -1120,7 +1143,7 @@ export class Effects {
     }
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
-    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.01, 0.12, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
+    const cheers = this.cheering(p, i, w, raid, real);
     const heeds = 1 - HEEDS * this.heeded;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(RISES[0], RISES[1], w[JOINT.chest + 1]!);

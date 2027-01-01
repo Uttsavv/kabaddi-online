@@ -290,6 +290,8 @@ const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
 const TIPS = 0.8;
 /** Hip height, for a man of standard size, below which he could not spring. */
 const SPRUNG = 0.67;
+/** Hips no lower than this, in metres on a man of full size, when he bows to a touch or folds away from a dive on his feet. */
+const HIPS_BOW = 0.62;
 /** Hip height that the dip of a landing keeps. */
 const DIPS_TO = 0.66;
 /** Metres at which a man on the bench steps back from a body, metres he goes at most, and how fast he goes and comes back. */
@@ -2564,7 +2566,7 @@ export class Actor {
     const shut = act === 'dodge' && p.raider ? smooth(hypot(b.p[J.footL * 3] - b.p[J.footR * 3], b.p[J.footL * 3 + 2] - b.p[J.footR * 3 + 2]) / b.scale, 0.62, 0.3) : 0;
     this.rising += (shut * clamp(SPRINGS_UP[0] - b.p[1] / b.scale, 0, SPRINGS_UP[1]) - this.rising) * damp(0.045, dt);
     const dips = Math.min(LANDS * soaks, Math.max(0, b.p[1] / b.scale - DIPS_TO));
-    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG - dips)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + dips + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
+    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG - dips)) + Math.min(0.16 * this.bow, Math.max(0, b.p[1] / b.scale - HIPS_BOW)) + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + dips + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
     if (lean > 1e-4 || Math.abs(drop) > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -3140,7 +3142,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.shied[0] += (x / most - this.shied[0]) * soon; this.shied[1] += (z / most - this.shied[1]) * soon;
     const w = hypot(this.shied[0], this.shied[1]), b = this.body;
     if (w < 0.02) return;
-    b.shift(0, JOINTS, this.shied[0] * SHIES * b.scale, -0.06 * w * b.scale, this.shied[1] * SHIES * b.scale);
+    b.shift(0, JOINTS, this.shied[0] * SHIES * b.scale, -Math.min(0.06 * w * b.scale, this.act === 'strike' ? Math.max(0, b.p[1] - HIPS_BOW * b.scale) : 1), this.shied[1] * SHIES * b.scale);
     qaxis(q0, 0, -this.shied[1] / w, 0, this.shied[0] / w, FOLDS_OVER * w);
     b.swing(J.spine1, J.thighL, q0);
   }

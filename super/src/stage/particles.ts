@@ -138,8 +138,8 @@ export class Particles {
               vec2 q = vec2((along - at) / 0.42, up - tall * 0.75);
               lid = max(lid, 1.0 - length(q) / max(tall, 1e-3));
             }
-            float wisps = texture2D(tFx, (floor(vUv * 4.0) + vec2(fract(along * 0.55 + vSeed * 7.0 - k * 0.12) * 0.6 + 0.2, up * 0.4 + 0.3)) / 4.0).g;
-            a = smoothstep(0.0, 0.75, lid + 0.55 * (wisps - 0.5) - 0.5 * wanes) * smoothstep(0.0, 0.25, up) * (1.0 - wanes);
+            float wisps = texture2D(tFx, (floor(vUv * 4.0) + vec2(abs(fract(along * 0.28 + vSeed * 7.0 - k * 0.06) - 0.5) * 1.2 + 0.2, up * 0.4 + 0.3)) / 4.0).g;
+            a = smoothstep(0.0, 0.75, lid + 0.55 * (wisps - 0.5) - 0.5 * wanes) * smoothstep(0.0, 0.25, up) * smoothstep(1.0, 0.7, up) * smoothstep(0.02, 0.26, along) * smoothstep(0.98, 0.7, along) * (1.0 - wanes);
             t.b = mix(0.16, 0.34, up);
           } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, u = clamp((along - k * k) / (1.0 - k * k), 0.0, 1.0), wide = 0.95 * min(1.0, u * 3.0) * pow(1.0 - along, 0.85) * (1.0 - k);

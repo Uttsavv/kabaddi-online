@@ -18,6 +18,8 @@ export type { Shared } from './shared';
 const PALE = new THREE.Color(1, 1, 1);
 export { TEAM, PHANTOM } from './shared';
 
+/** How fast the speed lines wear off while the rush lasts, how fast they are fresh again after it, and how much of them wears off. */
+const WEARS = [5, 1.2, 0.9] as const;
 /** Seconds the hall stays dark after a catch. */
 const HUSHES = 0.6;
 /** The same for the marks on the floor after a touch. */
@@ -410,6 +412,8 @@ export class Stage {
     s.worldTime.value += dt * clamp(raid.flow, 0, 1.5);
     s.danger.value = damp(s.danger.value, raid.danger, 6, dt);
     p.effects.lens.copy(this.camera.matrixWorld);
+    p.effects.unseen = this.unseen;
+    p.effects.wide = this.camera.aspect * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     p.effects.update(raid, events, poses, dt);
     this.director.aspect = this.width / this.height;
     for (let i = 0; i < raid.players.length && i < MAX_ATHLETES; i++) {
@@ -446,6 +450,8 @@ export class Stage {
     this.screen(raid, raider, pose, dt);
   }
 
+  /** How used the eye is to the speed lines, 0 to 1. */
+  private wears = 0;
   /** Seconds the hall still stays dark after a catch. */
   private hush = 0;
 
@@ -513,7 +519,7 @@ export class Stage {
       const gone = Math.max(b.thin, b.away) > 0.5;
       if (raid.phase !== 'raid') { b.gone = gone; b.since = DWELLS; }
       else if (gone !== b.gone && (b.since > DWELLS || beside || struck)) { b.gone = gone; b.since = cuts ? DWELLS / 2 : 0; }
-      b.veil.value = this.unseen[i] = raid.phase !== 'raid' ? Math.max(b.thin, b.away) : b.gone ? Math.min(1, b.since * 20) : Math.max(0, 1 - b.since * 20);
+      b.veil.value = this.unseen[i] = raid.phase !== 'raid' ? ink > 0 ? gone ? 1 : 0 : Math.max(b.thin, b.away) : b.gone ? Math.min(1, b.since * 20) : Math.max(0, 1 - b.since * 20);
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
       else b.sphere.center.set(q.x, q.y + 1, q.z);
@@ -615,7 +621,9 @@ export class Stage {
     }
     L.speed.value = d.cut ? 0 : e.rip;
     const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
-    L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(r?.awake ? 0.4 * smooth(0.6, 1, d.rush) : 0, strike, e.slipped ? 0.45 : 0, e.breaking * 0.7, s.phantom.value * 0.35), 12, dt);
+    const rushes = d.staged === 'hero' || zone > 0 ? 0 : Math.max(r?.awake ? 0.4 * smooth(0.6, 1, d.rush) : 0, strike, e.slipped ? 0.45 : 0, e.breaking * 0.7, s.phantom.value * 0.35);
+    this.wears = damp(this.wears, rushes > 0.05 ? 1 : 0, rushes > 0.05 ? WEARS[0] : WEARS[1], dt);
+    L.lines.value = damp(L.lines.value, rushes * (1 - WEARS[2] * this.wears), 12, dt);
     if (r) L.linesColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.hot : ramp(r.side).hot).lerp(PALE, 0.25);
     L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
