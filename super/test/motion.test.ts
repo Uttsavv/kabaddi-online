@@ -174,6 +174,22 @@ test('a man brought down past the line falls on his hands', () => {
   }
 });
 
+test('a man thrown off a raider onto his back does not hang by his hips', () => {
+  const tips: number[] = [];
+  for (let seed = 0; seed < 6; seed++) {
+    const s = new Stage(), r = s.add(0, 0, 0, true), men = Array.from({ length: 6 }, (_, i) => s.add(0.7 * Math.cos(i), 0.7 * Math.sin(i), i + Math.PI)), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), seed);
+    for (const [i, m] of [r, ...men].entries()) { m.mind = null; m.tackle = (['waist', 'thigh', 'ankle', 'dash'] as const)[(i + seed) % 4]; s.begin(m, m === r ? 'struggle' : 'hold'); }
+    for (let i = 0; i < 100; i++) {
+      if (i === 40) { s.begin(r, 'burst', 0.24); for (const [k, m] of men.entries()) { m.vx = 3 * Math.cos(k); m.vz = 3 * Math.sin(k); s.begin(m, 'rise', 1.1); } }
+      s.step(1 / 60);
+      s.view.low = i < 40 ? Math.min(0.4, i / 30) : 0;
+      c.update(s.view, 1 / 60).forEach(({ world: w }, k) => { if (k && i > 60 && c.actors[k].clip.lie === 'supine') tips.push(w[at.hips * 3 + 1] - w[at.chest * 3 + 1]); });
+    }
+  }
+  assert.ok(tips.length > 200, `${tips.length} looks`);
+  assert.ok(Math.max(...tips) < 0.02, `his hips are ${Math.max(...tips).toFixed(3)} m over his chest`);
+});
+
 test('a man clipped by a leap is knocked aside', () => {
   const moves = (z: number) => {
     const s = new Stage(), r = s.add(0, 0, Math.PI / 2, true), f = s.add(1.6, z, -Math.PI / 2), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];

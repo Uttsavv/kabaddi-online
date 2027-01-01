@@ -1409,11 +1409,12 @@ export class Actor {
     const g = this.body.p, h = J.head * 3;
     return vx * (g[h + 2] - g[2]) - vz * (g[h] - g[0]) > 0 ? 1 : -1;
   }
-  /** A man on his side in a roll lies level: a shoulder lower than the hips would be under the mat. */
+  /** A man in a roll, or on his back after one, lies level: a shoulder lower than the hips would be under the mat, and lift him off it. */
   private levels() {
-    if (!this.turnsOver) return;
+    const rolls = this.turnsOver, onBack = this.clip.lie === 'supine' && (this.act === 'rise' || this.act === 'down');
+    if (!rolls && !onBack) return;
     const b = this.body, { p } = b, c = J.chest * 3, x = p[c] - p[0], y = p[c + 1] - p[1], z = p[c + 2] - p[2], l = hypot(x, y, z) || 1, flat = hypot(x, z);
-    const u = this.actTime / this.rolls, tips = -Math.atan2(y, flat) * smooth(u, 0, 0.2) * smooth(u, 1, 0.8);
+    const u = this.actTime / this.rolls, tips = -Math.atan2(y, flat) * (rolls ? smooth(u, 0, 0.2) : 1) * (onBack ? 1 : smooth(u, 1, 0.8));
     if (tips <= 0 || flat < 0.3 * l) return;
     qaxis(q0, 0, -z / flat, 0, x / flat, tips);
     b.swing(0, JOINTS, q0);
