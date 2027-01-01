@@ -189,7 +189,7 @@ export class Hud {
     if (held) this.beat.style.scale = String(1 + 0.4 * (1 - v.heave));
     toggle(this.beat, 'now', now);
     toggle(this.pull, 'on', live && r.act === 'struggle');
-    if (r.act === 'struggle') this.pullFill.style.scale = `${raiding ? v.struggle : 1 - v.struggle} 1`;
+    if (r.act === 'struggle') this.pullFill.style.scale = `${raiding ? v.chance : 1 - v.chance} 1`;
     const prey = !live || held ? null : raiding ? v.players[v.mark] ?? null : this.grabbable(r, self);
     const warning = live ? v.warning ?? null : null, threat = warning !== null && warning.eta < SOON, clean = threat && warning.clean, beat = threat && warning.beat;
     if (threat) this.closing.style.scale = String(1 + warning.eta / SOON);

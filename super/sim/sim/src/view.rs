@@ -66,6 +66,7 @@ fields!(HEAD, HEAD_LEN, head(out_w: &Sim, f: Frame) {
     "guard" => out_w.squad.guard as u8,
     "mark" => out_w.mark,
     "greets" => out_w.greets,
+    "chance" => if out_w.r().act == Act::Struggle { out_w.chance() } else { 0.0 },
     "owes" => flag(out_w.owes()),
     "hitIn" => out_w.warning().map_or(-1.0, |w| w.eta),
     "hitBy" => out_w.warning().map_or(NOBODY, |w| w.from as i8),

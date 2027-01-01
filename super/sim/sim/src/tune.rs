@@ -262,6 +262,9 @@ pub struct Tune {
     pub count_from: f32,
     pub feint_burn: f32,
     pub held_burn: f32,
+    /// The last of his breath, in seconds, and of his room to a line he is driven over, in metres, over which a held raider's chances run out.
+    pub last_gasp: f32,
+    pub last_step: f32,
     pub awake_burn: f32,
     pub stand_burn: f32,
     pub rally_burn: f32,
@@ -697,6 +700,8 @@ pub const GAME: Tune = Tune {
     count_from: 4.0,
     feint_burn: 1.4,
     held_burn: 1.3,
+    last_gasp: 1.2,
+    last_step: 0.6,
     awake_burn: 0.5,
     stand_burn: 1.2,
     rally_burn: 1.5,
