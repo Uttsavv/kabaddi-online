@@ -832,7 +832,8 @@ export class Effects {
         const dragged = e.result === 'out' && P.some((q, i) => q.raider && this.tracks[i & 15]!.act === 'struggle');
         if (e.result === 'caught' || dragged) for (const q of P) if (q.raider) {
           const w = poses[P.indexOf(q)]?.world, [x, z] = w ? this.landing(w) : [q.x, q.z];
-          this.punch(ramp(e.side).main, x, w?.[JOINT.chest + 1] ?? 0.4, z, ramp(q.side).main, LAID.blow);
+          this.punch(ramp(e.side).main, x, w?.[JOINT.chest + 1] ?? 0.4, z, ramp(e.side).main, LAID.blow);
+          this.inkPack = true;
           this.inkSpan = 7 * FRAME;
           this.breaks(x, z, ramp(e.side).main, 1.7, 0.18, 1.3);
           this.dust(x, z, 22, 5.5, 0.5);
@@ -1173,7 +1174,7 @@ export class Effects {
   /** They drive him chest first into the mat, and it jumps under him. */
   private driven(p: PlayerView, w: Float32Array): void {
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, c = ramp((1 - p.side) as Side), near = 0.6 + 0.4 * smooth(3, 6.5, EYE.setFromMatrixPosition(this.lens).distanceTo(LIFT.set(x, 0, z)));
-    if (this.inkT > RESTS) { this.punch(c.main, x, 0.3, z, ramp(p.side).main, LAID.blow); this.inkSpan = 2 * FRAME; }
+    if (this.inkT > RESTS) { this.punch(c.main, x, 0.3, z, c.main, LAID.blow); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     this.blast(x, z, c.main, DRIVEN.ring, DRIVEN.grows, 0.3);
     this.crack(x, z, DRIVEN.cracks * near, 0.24, c.main, 1.3 * near);
     this.p.emit(K.scar, INK, x, 0.016, z, 1.3, 1.6, 0, 0, 0, this.r(0, 6));
