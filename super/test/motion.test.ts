@@ -330,6 +330,12 @@ test('real raids: whoever kneels over him has a knee on the mat and his hips ove
   under('lower knee', real.knelt.knee, 0.95, 0.18);
 });
 
+test('real raids: whoever lets go of him gets up from where he is, and his knees do not snap across', () => {
+  assert.ok(real.freed.hips.length > 100, `${real.freed.hips.length} looks`);
+  under('metres his hips move as he lets go', real.freed.hips, 0.95, 0.12);
+  under('metres a knee moves in a picture', real.freed.knee, 0.999, 0.32);
+});
+
 test('real raids: nobody dives head down', () => {
   for (const [act, list] of Object.entries(real.dived)) under(`${act} hips over head`, list, 1, 0.3);
 });

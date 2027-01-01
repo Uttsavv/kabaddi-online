@@ -339,6 +339,8 @@ const FALLING = 54;
 const KNEELERS = [2, 2] as const;
 /** Hip height of a man who kneels over a pile. */
 const KNEELS_OVER = 0.44;
+/** Seconds in which a man who lets go of the raider comes into his next move. */
+const FLOWS = 0.35;
 const landing = (span: number) => (span > 0.62 ? 0.58 : 1);
 
 /** Pose searches left in this frame; the rest wait their turn. */
@@ -1136,6 +1138,11 @@ export class Actor {
     const speed = hypot(p.vx, p.vz);
     const target = p.target >= 0 && p.target < others.length ? p.target : -1;
     this.facingFree = 0;
+    if (was === 'hold') {
+      this.driftX += this.closing[0] + this.shove[0]; this.driftZ += this.closing[1] + this.shove[1];
+      this.closing.fill(0); this.shove.fill(0);
+      this.flowsOn = 0;
+    }
     if (this.dipped > 0 && was === 'tackle') { this.nowHips[1] -= this.dipped; this.beforeHips[1] -= this.dipped; this.dipped = 0; }
     switch (p.act) {
       case 'move':
@@ -1235,13 +1242,13 @@ export class Actor {
         this.lie('down', this.rolling !== 0 || this.supine());
         break;
       case 'rise': {
-        const kneels = this.body.p[J.chest * 3 + 1] > STILL_UP * this.body.scale, shed = !p.raider && was === 'hold' && !kneels && !this.supine(), flung = shed && raid.phase === 'raid' && hypot(p.vx, p.vz) > ROLLS.flung && (this.index * 0.382) % 1 < ROLLS.flips;
+        const kneels = was === 'hold' && this.grapples === 'kneel' && this.low > 0.5 || this.body.p[J.chest * 3 + 1] > STILL_UP * this.body.scale, shed = !p.raider && was === 'hold' && !kneels && !this.supine(), flung = shed && raid.phase === 'raid' && hypot(p.vx, p.vz) > ROLLS.flung && (this.index * 0.382) % 1 < ROLLS.flips;
         const rolls = flung || (shed && raid.phase !== 'raid' && (this.index * 0.618) % 1 < ROLLS.share);
         this.rolls = flung ? ROLLS.thrown[0] + ROLLS.thrown[1] * ((this.index * 0.618) % 1) : ROLLS.takes;
         this.rolling = !rolls ? 0 : flung ? this.rollsWith(p.vx, p.vz) : this.clearSide(others);
         if (rolls) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
         this.lie(rolls ? 'down' : 'rise', !kneels && (rolls || this.supine()));
-        if (kneels) this.time = this.upFrom(this.nowHips[1]);
+        if (kneels) this.time = this.upFrom(was === 'hold' ? this.leftAt[1] : this.nowHips[1]);
         break;
       }
       case 'pinned':
@@ -2513,6 +2520,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.hinge(1 - this.low);
     b.human(J.spine1, J.neck);
 
+    this.flows(jumped, dt);
     this.weigh(speed, dt, jumped, grounded && !this.turnsOver);
     this.fallen(p, others);
     this.bases(p, dt);
@@ -2590,8 +2598,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);
     this.hop(raid, p, others, dt);
     if (p.raider) this.spares(raid, p, others, dt);
+    if (act === 'blown') this.thighsLie();
     if (!grounded || lying || holding) this.soles(jumped ? 1 : damp(0.05, dt)); else this.soleUp.fill(0);
     if (act === 'leap' || act === 'rise') { b.human(J.footL, J.toeL); b.human(J.footR, J.toeR); }
+    for (let k = 0; k < 3; k++) this.leftAt[k] = b.p[k];
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
     this.fingers(p, dt);
@@ -2599,6 +2609,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const panting = p.raider && raid.phase === 'raid' ? 0.04 + 0.03 * Math.sin(this.clock * 7) : 0;
     const roar = act === 'awaken' || act === 'burst' ? 0.42 : act === 'struggle' ? 0.2 : 0;
     b.write(this.hands, Math.max(panting, roar));
+  }
+
+  /** Seconds since he let go, where his hips were last drawn, and how far from there his next move would start. */
+  private flowsOn = Infinity;
+  private readonly leftAt = new Float64Array(3);
+  private readonly owed = new Float64Array(3);
+  /** A man who lets go moves on from where he is. */
+  private flows(jumped: boolean, dt: number) {
+    const b = this.body;
+    if (jumped) this.flowsOn = Infinity;
+    if (this.flowsOn === 0) for (let k = 0; k < 3; k++) this.owed[k] = this.leftAt[k] - b.p[k];
+    const w = 1 - smooth(this.flowsOn, 0, FLOWS);
+    if (w > 0) b.shift(0, JOINTS, this.owed[0] * w, this.owed[1] * w, this.owed[2] * w);
+    this.flowsOn += dt;
   }
 
   /** How far he leans his reach toward a man he could touch next. */
