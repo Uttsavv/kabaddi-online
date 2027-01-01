@@ -336,6 +336,10 @@ test('real raids: whoever lets go of him gets up from where he is, and his knees
   under('metres a knee moves in a picture', real.freed.knee, 0.999, 0.32);
 });
 
+test('real raids: no hand goes through the mat', () => {
+  for (const [who, list] of Object.entries(real.buried)) under(`${who}, metres under`, list, 0.9999, 0.03);
+});
+
 test('real raids: nobody dives head down', () => {
   for (const [act, list] of Object.entries(real.dived)) under(`${act} hips over head`, list, 1, 0.3);
 });
