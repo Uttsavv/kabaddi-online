@@ -109,6 +109,8 @@ export class Audit {
   readonly wait: Table = {};
   /** Degrees the chest is bent forward over the hips of a man on his feet. */
   readonly round: Table = {};
+  /** Metres a shoe is in the mat, by act. */
+  readonly sunk: Table = {};
   /** For each man and pace: seconds, clips begun, steps begun, and seconds with both feet clear of the mat. */
   readonly gait: Record<string, { time: number; clips: number; steps: number; air: number }> = {};
   readonly worst: Record<string, Worst[]> = {};
@@ -137,6 +139,7 @@ export class Audit {
         }
         if (p.onMat && tick % 3 === 0) for (const e of [0, 1]) {
           const { g, p: at3 } = a.body, arm = J.upperArmL + e * 4, leg = J.thighL + e * 4, m = e ? -1 : 1;
+          add(this.sunk, p.act, a.body.toe - Math.min(at3[(leg + 2) * 3 + 1], at3[(leg + 3) * 3 + 1]));
           const fault = (name: string, v: number) => { add(this.broken, name, v); this.note(`broken ${name}`, v, where); };
           qdiv(turned, 0, g, PARENT[arm] * 4, g, arm * 4);
           qrot(way, 0, turned, 0, m, 0, 0);

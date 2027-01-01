@@ -196,6 +196,8 @@ const BLAZES = [0.46, 0.95] as const;
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 1.05, LOWS = 1.5;
+/** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, the share of the pile's height it stands on, and the metres it is off the mat at least. */
+const HEAPS = { down: [0.8, 0.5], spreads: 1.35, lifts: 1.15, least: 0.35 } as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -949,7 +951,9 @@ export class Effects {
     let best = now, top = now < 0 ? -1 : high(now);
     if (top >= 0) top += CRESTS;
     for (let i = 0; i < raid.players.length; i++) if (high(i) > top) { best = i; top = high(i); }
-    this.crest = top < 0 ? -1 : raid.players[best]!.id;
+    const to = top < 0 ? -1 : raid.players[best]!.id;
+    if (now >= 0 && to >= 0 && to !== this.crest) this.shades.handOver(this.crest, to);
+    this.crest = to;
   }
 
   /** Who leads the cheering: the player's own man once he is up, the first of the others until then. */
@@ -1020,6 +1024,17 @@ export class Effects {
     return ROARS[0] * (0.35 + 0.65 * up);
   }
 
+  private readonly heap = new Float32Array(BONES.length * 3);
+  private raiderAt: Float32Array | undefined;
+  /** Once the raider is down, the fire of those who hold him spreads over all of the pile. */
+  private bonfire(w: Float32Array, raid: RaidView): Float32Array {
+    const r = this.raiderAt, { heap } = this, k = JOINT.chest + 1;
+    if (!r || !raid.players.some((q) => q.raider)) return w;
+    const down = smooth(HEAPS.down[0], HEAPS.down[1], r[k]!), up = Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!));
+    for (let j = 0; j < heap.length; j++) heap[j] = THREE.MathUtils.lerp(w[j]!, j % 3 === 1 ? r[j]! + up : r[j % 3]! + (r[j]! - r[j % 3]!) * HEAPS.spreads, down);
+    return heap;
+  }
+
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView, limb: Limb): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = -9;
@@ -1049,7 +1064,7 @@ export class Effects {
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(0.3, 0.75, w[JOINT.chest + 1]!);
     const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot * hush, blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
-    this.shades.aura(p.id, w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
+    this.shades.aura(p.id, grips > 0 && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
       t.riseAt = real + 0.05 / (0.3 + aura);
@@ -1300,6 +1315,7 @@ export class Effects {
     for (const q of this.shocks) q.age += dt;
     for (const e of events) this.event(e, raid, poses);
     this.clamp(raid, poses, dt);
+    this.raiderAt = poses[raid.players.findIndex((q) => q.raider)]?.world;
     this.heave(raid, poses);
     this.fought = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.act === 'struggle') ? this.fought + dt : 0;
     this.haze *= Math.exp(-dt * SETTLES);

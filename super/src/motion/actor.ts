@@ -165,7 +165,7 @@ const TORN_OFF = 2.6;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
 const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it, when a held raider bursts home and when he is thrown, the speed that throws him, and how far it lifts the hips. */
-const ROLLS = { share: 0.4, takes: 0.56, spills: 0.5, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
+const ROLLS = { share: 0.4, takes: 0.5, spills: 0.5, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
@@ -228,6 +228,10 @@ const PULL = 17, THRUST = 24, TRAILS = 0.12;
 const STRADDLES = 0.2;
 /** How thick a hand is, how far past the wrist its palm is in forearms, the seconds it takes to close, and how far off the skin it gives up. */
 const CLOSES_ON = { skin: 0.03, palm: 0.3, takes: 0.04, far: [0.25, 0.4] } as const;
+/** Metres the knee joint of a lying man is off the mat. */
+const KNEE_LIES = 0.05;
+/** Metres of shoe in front of the toe joint. */
+const SHOE_TIP = 0.05;
 /** How far over the mat the ankle of a dragged man's loose leg may be, and how much of any more he keeps. */
 const TOES_DRAG = [0.08, 0.3] as const;
 /** Heights of the hips between which a man getting up counts as squatting, the frames looked ahead, the metres a frame that count as rising, and how many times faster he goes through a rest there. */
@@ -2176,6 +2180,29 @@ export class Actor {
     b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
   }
 
+  private readonly soleUp = new Float64Array(2);
+  /** No shoe ends up in the mat, whatever the steps before did to the leg, and one that was lifted comes down gently. */
+  private soles(soon: number) {
+    const b = this.body;
+    for (let e = 0; e < 2; e++) {
+      const t = J.thighL + e * 4;
+      const h = t * 3, n = h + 3, f = n + 3, k = f + 3, x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
+      const sunk = b.toe + SHOE_TIP * smooth(-y / (hypot(x, y, z) || 1), 0.4, 1) * b.scale - Math.min(b.p[k + 1], b.p[f + 1]);
+      const up = this.soleUp[e] = Math.max(sunk, this.soleUp[e] * (1 - soon));
+      if (up < 0.001) continue;
+      const knee = Math.min(b.p[n + 1], KNEE_LIES * b.scale);
+      b.limb(t, b.p[f], b.p[f + 1] + up, b.p[f + 2], 0, 1, 0, 0, 0.985);
+      b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
+      const dx = b.p[n] - b.p[h], dy = b.p[n + 1] - b.p[h + 1], dz = b.p[n + 2] - b.p[h + 2], long = hypot(dx, dy, dz), rises = Math.min(0, knee - b.p[h + 1]);
+      if (dy < rises - 0.002) {
+        const flat = Math.sqrt(Math.max(0, long * long - rises * rises)) / (hypot(dx, dz) || 1e-6);
+        qbetween(q0, 0, dx / long, dy / long, dz / long, dx * flat / long, rises / long, dz * flat / long);
+        b.swing(t, t + 4, q0);
+      }
+      this.unhinge(t);
+    }
+  }
+
   /** A foot that is not planted in a dive passes over the mat, never through it. */
   private clearMat() {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
@@ -2474,6 +2501,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);
     this.hop(raid, p, others, dt);
     if (p.raider) this.spares(raid, p, others, dt);
+    if (!grounded || lying || holding) this.soles(jumped ? 1 : damp(0.05, dt)); else this.soleUp.fill(0);
     if (act === 'leap' || act === 'rise') { b.human(J.footL, J.toeL); b.human(J.footR, J.toeR); }
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
