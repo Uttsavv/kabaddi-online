@@ -34,7 +34,7 @@ const FILLS = 0.82, INKED = 0.95, STROKES = 9;
 /** How brightly a hidden man shows through those in front of him, how brightly the line round him, and how far out it lies as a share of the half height of the picture. */
 const SOLID = 0.16, LINE = 2.1, WIDE = 0.009;
 /** Metres they must be in front of him: men who are hold of him do not count. */
-const NEARER = 0.8;
+const NEARER = [0.8, 0.22] as const;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -99,7 +99,7 @@ export class Ghosts {
   /** One flat tint on what is nearer than he is. Each pixel takes it once, because it leaves behind the alpha of 1 that his own pixels carry. */
   /** His shape, and a wider one that shows only outside the first: the alpha that the first leaves behind shuts it out. */
   private silhouette(from: Source): readonly Through[] {
-    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uPower: uniform(0) };
+    const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uPower: uniform(0), uNearer: uniform(NEARER[0]) };
     for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
     return [[0, SOLID], [WIDE, LINE]].map(([wide, bright], order) => {
       const mesh = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({
@@ -110,7 +110,7 @@ export class Ghosts {
         blendDstAlpha: THREE.ZeroFactor,
         depthFunc: THREE.GreaterDepth,
         uniforms,
-        vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, `gl_Position = projectionMatrix * mvPosition;\nvec4 before = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${NEARER.toFixed(2)}, 0.0));\ngl_Position.z = before.z / before.w * gl_Position.w;\n`)
+        vertexShader: 'uniform float uNearer;\n' + from.vertex.replace(/mvPosition\.xyz \*= .*\n/, `gl_Position = projectionMatrix * mvPosition;\nvec4 before = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uNearer, 0.0));\ngl_Position.z = before.z / before.w * gl_Position.w;\n`)
           .replace(/(vW = transformed;)/, `$1 vec2 off = (viewMatrix * vec4(vN, 0.0)).xy; gl_Position.xy += off / max(length(off), 0.001) * vec2(projectionMatrix[0][0] / projectionMatrix[1][1], 1.0) * ${wide!.toFixed(4)} * gl_Position.w;`),
         fragmentShader: `uniform vec3 uMain; uniform float uPower;\nvoid main() { gl_FragColor = vec4(uMain * ${bright!.toFixed(2)} * uPower, 1.0); }`,
       }));
@@ -122,7 +122,7 @@ export class Ghosts {
   }
 
   /** Keeps the shape of player `index` showing through the men in front of him. */
-  reveal(slot: 0 | 1, index: number, ramp: Ramp, power: number): void {
+  reveal(slot: 0 | 1, index: number, ramp: Ramp, power: number, held = false): void {
     const from = this.sources[index];
     const pair = this.through.slice(slot * 2, slot * 2 + 2), shows = power > 0.01 && !!from?.uniforms.uBones, u = pair[0]?.material.uniforms;
     for (const mesh of pair) { mesh.visible = shows; if (shows) mesh.geometry = from!.geometry; }
@@ -131,6 +131,7 @@ export class Ghosts {
     for (const [k, v] of from!.frozen) if (u[k]) u[k].value = v;
     (u.uMain!.value as THREE.Color).copy(ramp.main);
     u.uPower!.value = power;
+    u.uNearer!.value = NEARER[held ? 1 : 0];
   }
 
   /** `goes` is how far, in metres, it slides on along x and z while it fades. */

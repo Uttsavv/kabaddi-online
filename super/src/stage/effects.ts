@@ -1136,14 +1136,14 @@ export class Effects {
       if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, limb, w, c, 0.1 + 0.05 * p.charge, now, 0.25, 2.2, 0.19);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 1.5 : 2.2, 0.26);
+      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.055 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 0.75 : 2.2, p.act === 'leap' ? 0.16 : 0.26);
       if (p.act === 'dodge' && k === PHANTOM && Math.hypot(p.x - t.leftX, p.z - t.leftZ) > SHEDS) {
         t.leftX = p.x; t.leftZ = p.z;
         this.ghosts.spawn(i, k, 0.26, 1, true);
       }
       if (p.act === 'leap') {
         const b = this.ribbons.take(p.id, 'arc'), j = JOINT.hips;
-        b.ramp = k; b.width = 0.15; b.ink = 0; b.bright = 1.7; b.span = 0.6; b.life = 1;
+        b.ramp = k; b.width = 0.07; b.ink = 0; b.bright = 0.7; b.span = 0.34; b.life = 1;
         b.push(w[j]!, w[j + 1]! - 0.25, w[j + 2]!, now);
       }
       if (now > t.ghostAt) {
@@ -1161,9 +1161,9 @@ export class Effects {
     } else if (p.awake && speed > 2 && raid.zone === 0) {
       for (const l of LIMBS) this.strikeTrail(p, l, w, c, l === 'handL' || l === 'handR' ? 0.04 : 0.03, now, 0.15, 1.4, 0.26);
     }
-    if (live && p.raider && t.freeAt >= 0 && now >= t.freeAt && now - t.freeAt < FLEES.lasts && speed > 1) {
+    if (live && p.raider && t.freeAt >= 0 && now >= t.freeAt && now - t.freeAt < FLEES.lasts && speed > 1 && p.act !== 'leap') {
       const b = this.ribbons.take(p.id, 'core'), j = JOINT.chest;
-      b.ramp = c; b.width = 0.26; b.ink = 0.3; b.bright = 3; b.span = 0.42; b.life = 1;
+      b.ramp = c; b.width = 0.2; b.ink = 0.3; b.bright = 2.2; b.span = 0.42; b.life = 1;
       b.push(w[j]!, w[j + 1]!, w[j + 2]!, now);
       if (Math.hypot(p.x - t.leftX, p.z - t.leftZ) > FLEES.every) {
         t.leftX = p.x; t.leftZ = p.z;

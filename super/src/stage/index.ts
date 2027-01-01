@@ -36,6 +36,8 @@ const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2,
 /** Acts in which a man is part of the fight and stays solid. */
 const BUSY: ReadonlySet<string> = new Set(['windup', 'tackle', 'hold', 'whiff']);
 /** Metres from the raider within which a teammate of those who hold him belongs to the picture of the pile. */
+/** How clearly the raider shows through the men who hold him. */
+const HELD_SHOWS = 0.5;
 const AMONG = 2;
 /** What a tackler does in the picture in which the raider beats him. */
 const BEATEN: ReadonlySet<PlayerView['act']> = new Set(['stagger', 'whiff', 'rise', 'blown', 'tackle', 'hold', 'down', 'dejected']);
@@ -433,10 +435,10 @@ export class Stage {
     }));
     if (this.director.cut) p.ghosts.clear();
     p.ghosts.update(this.camera.position, raid.players);
-    const lead = raid.players.findIndex((q) => q.raider), seen = (raid.phase === 'raid' ? this.director.staged !== 'hero' : raid.phase === 'result' && !this.director.staged) && !raid.still && !p.effects.ink && !raid.players.some((q) => q.act === 'hold');
-    this.shown = p.effects.ink ? 0 : damp(this.shown, seen ? 1 : 0, 14, dt);
-    p.ghosts.reveal(0, lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
-    p.ghosts.reveal(1, this.follow === lead ? -1 : this.follow, ramp(raid.players[this.follow]?.side ?? 0), this.shown);
+    const lead = raid.players.findIndex((q) => q.raider), held = raid.players.some((q) => q.act === 'hold'), seen = (raid.phase === 'raid' ? this.director.staged !== 'hero' : raid.phase === 'result' && !this.director.staged) && !raid.still && !p.effects.ink;
+    this.shown = p.effects.ink ? 0 : damp(this.shown, seen ? (held ? HELD_SHOWS : 1) : 0, 14, dt);
+    p.ghosts.reveal(0, lead, ramp(raid.players[lead]?.side ?? 0), this.shown, held);
+    p.ghosts.reveal(1, held || this.follow === lead ? -1 : this.follow, ramp(raid.players[this.follow]?.side ?? 0), this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.unseen);
     p.floor.flush();
     this.tell(raid, events, dt);
