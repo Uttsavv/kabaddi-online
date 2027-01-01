@@ -123,12 +123,12 @@ export class Shades {
           float held = mix(tongue, 0.4 + 0.6 * tongue, roots);
           float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, now * 0.3)).g;
           float lit = smoothstep(0.0, 0.5, power), w = 0.05 + 0.33 * lit * mix(held, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
-          float spire = texture2D(tNoise, vec2(q.x * mix(0.62, 0.4, low) + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * mix(1.7, 1.1, low) - seed, now * 0.5)).g * 0.3;
-          float reach = (mix(0.3, 0.75, low) + mix(1.6, 0.9, low) * smoothstep(mix(0.34, 0.24, low), mix(0.66, 0.82, low), spire)) * (0.85 + 0.25 * power) * (1.0 + ${TOWERS[2].toFixed(2)} * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power)) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / mix(0.56, 0.86, low)), 2.0)) * (1.0 - ${STRAYS[2].toFixed(2)} * low * smoothstep(${STRAYS[0].toFixed(2)}, ${(STRAYS[0] * 2).toFixed(2)}, strays));
+          float spire = texture2D(tNoise, vec2(q.x * mix(0.62, 0.95, low) + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * mix(1.7, 2.3, low) - seed, now * 0.5)).g * 0.3;
+          float reach = (mix(0.3, 0.28, low) + mix(1.6, 0.95, low) * smoothstep(mix(0.34, 0.24, low), mix(0.66, 0.82, low), spire)) * (0.85 + 0.25 * power) * (1.0 + ${TOWERS[2].toFixed(2)} * (1.0 - 0.7 * low) * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power)) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / mix(0.56, 0.86, low)), 2.0)) * (1.0 - ${STRAYS[2].toFixed(2)} * low * smoothstep(${STRAYS[0].toFixed(2)}, ${(STRAYS[0] * 2).toFixed(2)}, strays));
           w *= 1.0 + mix(0.8, 0.5, 1.0 - low) * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power);
           float across = (side + 0.18 * d) * mix(5.2, ${BLAZE[2].toFixed(2)}, big) + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
           float tall = 0.55 + 0.45 * sin(col * 2.4 + now * (5.0 + mod(col, 3.0)) + seed * 11.0);
-          w *= mix(0.3 + 0.35 * runs + 1.75 * mix(0.45, 1.0, tall) * mix(pow(1.0 - off, 1.25), 0.7, 0.55 * roots), 1.0, low);
+          w *= mix(0.3 + 0.35 * runs + 1.75 * mix(0.45, 1.0, tall) * mix(pow(1.0 - off, 1.25), 0.7, 0.55 * roots), 1.0, 0.55 * low);
           d += (1.0 - low) * smoothstep(0.42, 0.25, power) * 0.14 * mix(off, 1.0, 0.5 - 0.5 * tall) * smoothstep(0.5, 1.4, rise);
           d += (1.0 - low * low) * smoothstep(0.95, 0.4, power) * 1.1 * max(0.0, p.y - texelFetch(tSeg, ivec2(1, vRow), 0).w - 0.08);
           d += (1.0 - low) * ${STRAYS[1].toFixed(2)} * max(0.0, strays - ${STRAYS[0].toFixed(2)} - ${BLAZE[3].toFixed(2)} * big * smoothstep(2.3, 1.1, rise)) * smoothstep(0.06, 0.4, body);
