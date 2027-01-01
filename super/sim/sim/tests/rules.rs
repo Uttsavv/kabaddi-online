@@ -2142,3 +2142,47 @@ fn a_hold_brings_the_next_man_at_once_and_from_a_free_side() {
     assert!(late < 90, "three in four second men should be on him within {late} ticks");
     assert!(over * 100 < dives * 19, "{over} of {dives} went in over a team mate");
 }
+
+/// He has been over the line, stepped back from it untested, and stands with his toes on it again.
+fn back_on_the_line(seed: u32, x: f32) -> (Sim, [Option<Input>; PLAYERS]) {
+    let mut s = Sim::new(Config { difficulty: Difficulty::Easy, ..config(seed, Mode::Raid, 7) });
+    let mut inputs = ROBOTS;
+    inputs[0] = Some(Input::default());
+    while s.phase == Phase::Intro {
+        s.step(&inputs);
+    }
+    for x in [0.5, 0.0, x] {
+        put(&mut s, 0, v2(x, 0.0));
+        run(&mut s, &inputs, 2);
+    }
+    assert!(s.phase == Phase::Raid && s.tags == 0 && s.r().act == Act::Move);
+    (s, inputs)
+}
+
+#[test]
+fn a_raider_who_scores_on_the_midline_is_home_when_he_goes_home() {
+    for (k, x) in [-0.3, 0.0, 0.1, 0.14].into_iter().enumerate() {
+        for grabbed in [false, true] {
+            let (mut s, mut inputs) = back_on_the_line(k as u32, x);
+            if grabbed {
+                wind_up(&mut s, 10, v2(x + 1.2, 0.0));
+                run(&mut s, &press(0, false, false), 40);
+            } else {
+                put(&mut s, 10, v2(x + 0.9, 0.0));
+                inputs[0] = Some(Input { attack: true, ..Input::default() });
+                run(&mut s, &inputs, 3);
+                inputs[0] = Some(Input::default());
+                run(&mut s, &inputs, 20);
+            }
+            assert!(s.tags > 0, "{x} {grabbed}");
+            for t in 0..600 {
+                inputs[0] = Some(Input { stick: v2(-1.0, 0.0), attack: t % 6 < 3, ..Input::default() });
+                run(&mut s, &inputs, 1);
+                if s.phase != Phase::Raid {
+                    break;
+                }
+                assert!(s.r().pos.x > -2.0, "{x} {grabbed}: home with a point and still playing");
+            }
+        }
+    }
+}
