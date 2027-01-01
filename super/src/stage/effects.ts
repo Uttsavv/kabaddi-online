@@ -720,10 +720,7 @@ export class Effects {
         break;
       case 'dodge':
         this.dust(e.x, e.z, 4, 1.8, 0.24, -ax * 1.5, -az * 1.5);
-        if (actor?.raider || actor?.human) {
-          this.shoves(e.x, e.z, ax, az, c);
-          this.slash(c.main, e.x - ax * 0.45, 0.6, e.z - az * 0.45, ax, az, 0.75);
-        }
+        if (actor?.raider || actor?.human) this.shoves(e.x, e.z, ax, az, c);
         break;
       case 'leapOver':
         this.dust(e.x, e.z, 7, 2.2, 0.28);
@@ -1055,7 +1052,7 @@ export class Effects {
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
       if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
-      if (p.act === 'dodge' && Math.hypot(p.x - t.leftX, p.z - t.leftZ) > SHEDS) {
+      if (p.act === 'dodge' && k === PHANTOM && Math.hypot(p.x - t.leftX, p.z - t.leftZ) > SHEDS) {
         t.leftX = p.x; t.leftZ = p.z;
         this.ghosts.spawn(i, k, 0.26, 1, true);
       }

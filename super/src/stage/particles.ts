@@ -149,8 +149,8 @@ export class Particles {
           } else if (vAge.y > 3.5) {
             float laid = dot(vLens, vLens), near = max(0.0, dot(vAt, vLens) / max(1e-3, length(vAt)));
             float r = length(vAt), way = (atan(vAt.y, vAt.x) / 6.2832 + 0.5) * mix(9.0, 15.0, laid), i = floor(way), f = abs(fract(way) - 0.35 - 0.3 * jag(i + 40.0));
-            float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), thin = smoothstep(0.12, 0.85, k), gone = smoothstep(0.35, 0.8, k) * (0.85 + 0.25 * jag(i + 60.0));
-            float edge = mix(min(0.96, tip), 0.24 * (1.0 - thin), pow(min(1.0, f * (2.1 + 7.0 * thin + 1.6 * laid)), 0.55)) * born * (1.0 - 0.68 * smoothstep(0.1, 0.8, near)), soft = fwidth(vAt.x) * 1.5 + 1e-4;
+            float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), thin = smoothstep(0.12, 0.85, k), dark = 1.0 - step(0.5, vAge.z), gone = smoothstep(0.35 - 0.15 * dark, 0.8 - 0.2 * dark, k) * (0.85 + 0.25 * jag(i + 60.0));
+            float edge = mix(min(0.96, tip), 0.24 * (1.0 - thin), pow(min(1.0, f * (2.1 + 7.0 * thin + 1.6 * laid)), 0.55)) * born * (1.0 - 0.68 * smoothstep(0.1, 0.8, near)) * (1.0 - 0.2 * dark * smoothstep(0.15, 0.45, k)), soft = fwidth(vAt.x) * 1.5 + 1e-4;
             a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
             t.b = smoothstep(edge * mix(0.8, 0.5, thin), edge * mix(0.45, 0.15, thin), r);
           } else if (vAge.y > 2.5) {
