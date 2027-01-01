@@ -2524,7 +2524,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const mine = raid.players[this.index].actTime;
     for (let i = 0; i < raid.players.length; i++) {
       const o = raid.players[i];
-      if (i !== this.index && o.act === 'hold' && (o.actTime > mine || o.actTime === mine && i < this.index)) this.flesh.press(others[i].flesh, out2, 0.03);
+      if (i !== this.index && o.act === 'hold' && (o.actTime > mine || o.actTime === mine && i < this.index)) {
+        const into = this.flesh.press(others[i].flesh, out2, 0.03) * (1 - smooth(this.low, 0.3, 0.8)), round = Math.sign(wrap(this.ring - others[i].ring)) || 1;
+        out2[0] -= cz * round * into; out2[1] += cx * round * into;
+      }
     }
     this.press[0] = this.press[0] * 0.985 + (out2[0] + asideX) * 0.48; this.press[1] = this.press[1] * 0.985 + (out2[1] + asideZ) * 0.48;
     const l = hypot(this.press[0], this.press[1]);
@@ -2552,12 +2555,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const v = hypot(o.vx, o.vz) || 1;
         this.brushedBy.add(o.id); if (p.act !== 'dodge') this.nerve.hit(o.vx / v, o.vz / v, BRUSHED, false, 0.3 * Math.sign(o.vx * Math.cos(this.theta) - o.vz * Math.sin(this.theta)));
       }
-      const mates = p.side === o.side, up = mates && p.act !== 'rise' && o.act !== 'rise', ax = up ? p.x - o.x : this.x - others[i].x, az = up ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
+      const mates = p.side === o.side, up = mates && p.act !== 'rise' && o.act !== 'rise', c = J.chest * 3, seen = mates && o.act === 'hold', ax = seen ? this.body.p[c] - others[i].body.p[c] : up ? p.x - o.x : this.x - others[i].x, az = seen ? this.body.p[c + 2] - others[i].body.p[c + 2] : up ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
       if (mates) { out2[0] = x + (ax / l) * deep; out2[1] = z + (az / l) * deep; continue; }
       const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
       if (back < 0) { out2[0] -= 2 * back * ax; out2[1] -= 2 * back * az; }
     }
-    this.press[0] = this.press[0] * 0.96 + out2[0] * 0.6; this.press[1] = this.press[1] * 0.96 + out2[1] * 0.6;
+    const gives = 0.6 + 0.6 * smooth(hypot(out2[0], out2[1]), 0.08, 0.2);
+    this.press[0] = this.press[0] * 0.96 + out2[0] * gives; this.press[1] = this.press[1] * 0.96 + out2[1] * gives;
     this.squeeze = hypot(out2[0], out2[1]);
     if (this.squeeze > JOSTLES[0] && this.clock > this.jostledAt + JOSTLES[2] && !p.raider && (p.act === 'move' || p.act === 'watch')) {
       this.jostledAt = this.clock;
