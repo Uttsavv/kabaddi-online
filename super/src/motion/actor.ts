@@ -171,6 +171,8 @@ const TORN_OFF = 2.6;
 const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it, when a held raider bursts home and when he is thrown, the speed that throws him, and how far it lifts the hips. */
 const ROLLS = { share: 0.4, takes: 0.5, spills: 0.5, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
+/** How much longer a man who rolled onto his back takes to stand once the raid is decided. */
+const UNHURRIED = 1.7;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
@@ -869,6 +871,20 @@ export class Actor {
     const by = raid.players.find((q) => q.raider), dx = by ? p.x - by.x : 0, dz = by ? p.z - by.z : 0, d = hypot(dx, dz) || 1;
     return { ...p, act: 'stagger', actTime: since, actSpan: TOTTERS, dirX: dx / d, dirZ: dz / d };
   }
+  /** Nobody hurries a man who lies on his back after the raid: he stands up in his own time, also when the simulation has him on his feet. */
+  private standsUp(raid: RaidView, p: PlayerView): PlayerView {
+    const { standing } = this, slow = !p.raider && raid.phase !== 'raid';
+    if (slow && p.act === 'rise' && this.act === 'rise' && this.rolling !== 0) {
+      this.standing = p.actSpan;
+      return { ...p, actSpan: p.actSpan * UNHURRIED };
+    }
+    this.standing = 0;
+    if (!standing || !slow || !OUTCOME.has(p.act) || standing + p.actTime >= standing * UNHURRIED || hypot(p.vx, p.vz) > STROLL) return p;
+    this.standing = standing;
+    return { ...p, act: 'rise', actTime: standing + p.actTime, actSpan: standing * UNHURRIED };
+  }
+  /** The seconds that the simulation gives a man who is standing up slowly, 0 for anyone else. */
+  private standing = 0;
   /** The stagger he was in when the raid was decided: he finishes it before he shows what he thinks of the result. */
   private thrownAs: PlayerView | undefined;
   private regained = false;
@@ -876,7 +892,7 @@ export class Actor {
   private finishing = -1;
 
   update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
-    const p = this.reels(raid, this.regain(raid, seen));
+    const p = this.standsUp(raid, this.reels(raid, this.regain(raid, seen)));
     const gone = p.actTime - this.actTime, own = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
     this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
     this.caught = p.act === 'struggle' ? this.caught + this.real : 0;
