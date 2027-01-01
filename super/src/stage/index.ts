@@ -477,8 +477,9 @@ export class Stage {
     const slips = this.shared.phantom.value > 0.3 ? raid.players.find((q) => q.raider) : undefined;
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');
-      b.lead = q.raider || !this.parts!.effects.ink && (q.id === raid.players[this.follow]?.id || raid.still && i === this.hit);
-      b.foremost = q.raider && this.parts!.effects.ink > 0 && !HELD_DOWN.has(q.act);
+      const { ink, inkPack } = this.parts!.effects;
+      b.lead = (ink > 0 && inkPack ? q.act === 'hold' : q.raider) || !ink && (q.id === raid.players[this.follow]?.id || raid.still && i === this.hit);
+      b.foremost = q.raider && ink > 0 && !inkPack && !HELD_DOWN.has(q.act);
       b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy || grips && q.side === own.side ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : held && Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? CROWDS : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       const far = Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z);

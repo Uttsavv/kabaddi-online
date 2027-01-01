@@ -103,7 +103,7 @@ const K = {
   mote: look({ cell: CELL.shard, bright: 2.2, real: 1, fade: FADE.soft }),
   ember: look({ cell: CELL.shard, bright: 3, real: 1, fade: FADE.soft, drag: 0.6 }),
   rise: look({ cell: CELL.needle, face: FACE.velocity, drag: 0.7, stretch: 3.8, bright: 4, heat: 0.7, real: 1 }),
-  ripple: look({ cell: CELL.ripple, face: FACE.ground, drag: 1.6, stretch: 4.2, grow: 1.5, heat: 0.7 }),
+  ripple: look({ cell: CELL.ripple, face: FACE.ground, drag: 1.6, stretch: 4.2, grow: 1.5, heat: 0.7, real: 1 }),
   jump: look({ cell: CELL.needle, face: FACE.velocity, drag: 1.5, stretch: 4, heat: 0.6 }),
   gash: look({ cell: CELL.skid, face: FACE.ground, real: 1, bright: 1.6, stretch: 3.6, drag: 5, fade: FADE.soft }),
   skid: look({ cell: CELL.skid, face: FACE.ground, add: 0, opacity: 0.55, stretch: 1.9, fade: FADE.soft }),
@@ -261,6 +261,8 @@ export class Effects {
   phantom = 0;
   readonly inkColor = new THREE.Color();
   readonly inkMan = new THREE.Color();
+  /** The ink colours the men who hold, not the raider. */
+  inkPack = false;
   readonly inkAt = new THREE.Vector3();
   private phantomOn = false;
   private phantomFor = 0;
@@ -297,6 +299,10 @@ export class Effects {
     s.x = x; s.y = y; s.z = z; s.age = 0; s.span = span; s.reach = reach; s.amp = amp;
   }
 
+  private hushes(keeps: THREE.Color): void {
+    const { waves, waveColors } = this.shared;
+    waves.value.forEach((w, i) => { if (!waveColors.value[i]!.equals(keeps)) w.w = 0; });
+  }
   /** Sends a ring of light out through the seams of the mat. */
   private wave(x: number, z: number, c: THREE.Color, strength: number): void {
     const { waves, waveColors } = this.shared;
@@ -477,6 +483,7 @@ export class Effects {
     this.ghosts.clear();
     this.inkSpan = 4 * FRAME;
     this.inkStill = false;
+    this.inkPack = false;
     this.inkColor.copy(c);
     this.inkMan.copy(man);
     this.inkAt.set(x, y, z);
@@ -520,7 +527,7 @@ export class Effects {
       this.slash(WHITE, x, y + 0.14, z, dx / l, dz / l, 0.8);
       this.star(c, x, y, z, 0.3, 0.14, dx / l, dz / l);
     } else this.bite(c, x, heaped ? Math.max(y, UPRIGHT, chest) + 0.1 : hides ? Math.min(y + 0.25, RIBS) : y, z, (heaped ? 0.5 : joins ? 0.42 + 0.03 * joins : 0.78) * (hides && !heaped ? OUTGROWS : 1));
-    if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z, ramp((1 - g.side) as Side).main); this.inkSpan = 2 * FRAME; }
+    if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
     if (!joins) this.ring(x, z, c.main, 0.4, 1.8, 0.24, 1);
@@ -745,7 +752,7 @@ export class Effects {
         this.dust(e.x + ax * 0.5, e.z + az * 0.5, 12, 3.2, 0.4, ax * 2.4, az * 2.4);
         if (actor) this.tracks[at & 15]!.slides = true;
         this.rip = Math.max(this.rip, 0.6);
-        for (const [i, q] of P.entries()) if (q.raider && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
+        for (const [i, q] of P.entries()) if (q.raider && q.act !== 'struggle' && q.act !== 'pinned' && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
           this.light(ramp(q.side).hot, 0.45, q.x, 0.9, q.z);
           this.ghosts.spawn(i, ramp(q.side), 0.3, 1, true);
           this.eluded = this.shared.time.value + ELUDES;
@@ -857,7 +864,7 @@ export class Effects {
           this.strokes(k, q.x, y, q.z, 16, 0.66, 0, 5.8, 0.24, 0.5);
           this.blast(q.x, q.z, k.main, 0.7, 6, 0.36, 7 * FRAME);
           const holders = P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length;
-          this.tear(k, q.x + q.vx * 7 * FRAME, Math.max(y, 0.5), q.z + q.vz * 7 * FRAME, 7 * FRAME, 1.05 + 0.08 * Math.min(4, holders), false, TORN * 0.8);
+          this.tear(k, t?.[JOINT.chest] ?? q.x, Math.max(y, 0.5), t?.[JOINT.chest + 2] ?? q.z, 7 * FRAME, 1.05 + 0.08 * Math.min(4, holders), false, TORN * 0.8);
           this.breaks(q.x, q.z, k.main, 2.2);
           this.tracks[torn & 15]!.freeAt = this.shared.worldTime.value;
           this.shock(q.x, y, q.z, 0.4, 1.1, 0.4);
@@ -873,11 +880,12 @@ export class Effects {
           this.rip = Math.max(this.rip, 0.6);
         }
         this.gripped = null;
-        if (won) for (let i = 0; i < clamp(e.points, 1, 4); i++) this.lineRipple(0, (P.find((q) => q.raider)?.z ?? 0) + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.7, ramp(e.side).main, ramp(e.side).hot, 5);
+        if (won) for (let i = 0; i < clamp(e.points, 1, 4); i++) this.lineRipple(0, (P.find((q) => q.raider)?.z ?? 0) + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.7, ramp(e.side).main, ramp(e.side).main, 2);
         if (e.points > 0 || e.superTackle) {
           const team = ramp(e.side);
           let cx = 0, cz = 0;
           for (const q of P) if (q.raider) { cx = q.x; cz = q.z; }
+          this.hushes(team.main);
           this.wave(cx, cz, team.main, 1.6);
           this.rain = RAINS;
           if (won) {
