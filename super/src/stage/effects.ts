@@ -73,6 +73,8 @@ const WINNING = 0.55;
 const ALL_BUT = 0.2;
 /** Metres up to which a grab is a low one, at the shin or ankle. */
 const SHINS = 0.45;
+/** Height of the chest under which a man has dived flat for the legs. */
+const FLAT_OUT = 0.6;
 /** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
 const FORWARD = 0.45;
 /** Seconds after one grab in which the next man's star is drawn small. */
@@ -575,7 +577,7 @@ export class Effects {
     if (him && joins && poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! > UPRIGHT) this.shades.leap(him.id, 0.15 + 0.1 * joins);
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
     const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
-    if (by && y < SHINS && !heaped) {
+    if (by && (y < SHINS || by[JOINT.chest + 1]! < FLAT_OUT && y < RIBS) && !heaped) {
       this.tear(c, x, 0.022, z, 0, 0.6, true);
       const f = FORWARD / (Math.hypot(eye.x - x, eye.y - y, eye.z - z) || 1);
       this.bite(c, x + (eye.x - x) * f, y + (eye.y - y) * f + LEGS.up, z + (eye.z - z) * f, LEGS.size, y);
@@ -703,12 +705,13 @@ export class Effects {
   private held(by: Float32Array | undefined, him: Float32Array | undefined, aims: number): readonly [number, number, number, number] | null {
     if (!by || !him) return null;
     const L = TIP.handL, R = TIP.handR, low = Math.max(by[L + 1]!, by[R + 1]!) < LOW_HANDS;
-    let best = Infinity;
+    let best = Infinity, x = 0, y = 0, z = 0;
     for (const j of low ? SHANKS : aims > GRABS_HIGH ? TRUNK : GRIPPED) for (const h of [L, R]) {
       const d = Math.hypot(him[j]! - by[h]!, him[j + 1]! - by[h + 1]!, him[j + 2]! - by[h + 2]!);
-      best = Math.min(best, d);
+      if (d >= best) continue;
+      best = d; x = (by[h]! + him[j]!) / 2; y = (by[h + 1]! + him[j + 1]!) / 2; z = (by[h + 2]! + him[j + 2]!) / 2;
     }
-    return [(by[L]! + by[R]!) / 2, (by[L + 1]! + by[R + 1]!) / 2, (by[L + 2]! + by[R + 2]!) / 2, best];
+    return [x, y, z, best];
   }
 
   private event(e: GameEvent, raid: RaidView, poses: readonly Pose[]): void {
@@ -1189,7 +1192,7 @@ export class Effects {
       if (rung > this.rung && hands > 1) this.shades.leap(p.id, RUNGS[3]);
       this.rung = rung;
     }
-    const grips = live && heads ? Math.min((PILED - (PILED - LOWS) * sunk) * (raid.chance < 0.5 ? 1 - RUNGS[2] * (RUNGS[0] - this.rung) : 1), (raid.chance < 0.5 ? 0.5 + 0.6 * near + 0.45 * sunk * (0.5 + 0.5 * near) : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + (raid.chance < 0.5 ? MOUNTS[4] * (0.3 + 0.7 * near) : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
+    const grips = live && heads && !(hands === 1 && raid.chance > 0.5 && lies > 0.9) ? Math.min((PILED - (PILED - LOWS) * sunk) * (raid.chance < 0.5 ? 1 - RUNGS[2] * (RUNGS[0] - this.rung) : 1), (raid.chance < 0.5 ? 0.5 + 0.6 * near + 0.45 * sunk * (0.5 + 0.5 * near) : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : raid.chance > 0.5 ? 1 - lies : 1) + (raid.chance < 0.5 ? MOUNTS[4] * (0.3 + 0.7 * near) : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
     if (p.raider && this.riding) {
       const { slots, born } = this.riding;
       if (this.p.data[slots[0]! + SLOT.delay] !== born || real > born + TORN * 2) this.riding = null;
