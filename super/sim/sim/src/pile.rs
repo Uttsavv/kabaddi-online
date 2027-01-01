@@ -110,6 +110,14 @@ impl Sim {
         self.defenders().any(|i| self.p[i].grips() && matches!(self.p[i].tackle, TackleKind::Block | TackleKind::Dash))
     }
 
+    /// How a held raider stands, 1 free and 0 lost, by whichever is nearest to ending it: the grip, his breath or the line.
+    pub(crate) fn chance(&self) -> f32 {
+        let at = self.r().pos;
+        let room = self.room().min(T.court.half_length - at.x);
+        let line = if self.dashed() { sat(room / T.last_step) } else { 1.0 };
+        (1.0 - sat(self.grip)).min(sat(self.breath / T.last_gasp)).min(line)
+    }
+
     /// Everyone's pull on the raider, and his on them. `grip` 1 is pinned, 0 is free.
     pub(crate) fn pile_step(&mut self, dt: f32) {
         let ri = self.raider as usize;

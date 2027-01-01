@@ -2345,3 +2345,23 @@ fn nobody_dives_at_empty_mat() {
     assert!(dives > 500 && away * 200 < dives, "{away} of {dives} dived away from him");
     assert!(wasted * 5 < dives, "{wasted} of {dives} never came near him");
 }
+
+#[test]
+fn a_held_raider_who_loses_was_seen_to_be_losing() {
+    let at = view::HEAD.iter().position(|&n| n == "chance").unwrap();
+    let (mut lost, mut surprises) = (0, 0);
+    for seed in 0..150 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        let mut out = [0.0; VIEW_LEN];
+        while s.phase != Phase::Over {
+            view::write(&s, &mut out);
+            let (held, bar) = (s.r().act == Act::Struggle, out[at]);
+            s.step(&ROBOTS);
+            if held && s.phase == Phase::Result && s.phase_t < TICK && matches!(s.outcome, Outcome::Caught | Outcome::Out) {
+                lost += 1;
+                surprises += (bar > 0.3) as i32;
+            }
+        }
+    }
+    assert!(lost > 500 && surprises * 200 < lost, "{surprises} of {lost}");
+}
