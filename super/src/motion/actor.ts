@@ -601,6 +601,8 @@ const JAWS = 0.44, SNATCHES = 0.14;
 const PAWS = [0.9, 1.5, 1, 0.8] as const;
 /** Seconds a man who missed on his feet keeps grabbing, when he starts to turn after the raider, and the radians he stays bent over. */
 const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 0.42;
+/** Seconds after a missed dive in which he still swipes at an ankle, how far off it may be and how far short he stays, in metres, and the seconds his arm takes. */
+const SWIPES = { lasts: 0.36, near: 0.85, far: 1.15, short: 0.1, takes: 0.045, drops: 0.1 } as const;
 /** Metres a man in his stride comes down at most to reach the mat. */
 const SAGS = 0.05;
 /** Metres from the nearest body in a pile at which a man begins to go down to it, and at which he has. */
@@ -2581,6 +2583,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     if (p.raider && !this.turnsOver && (act === 'down' || act === 'rise') && !this.supine()) this.shinsLie(act === 'down' ? smooth(p.actTime, 0.1, 0.3) : 1 - smooth(p.actTime, 0.1, 0.35));
     this.breakFall(p, dt);
+    this.swipes(raid, p, others, dt);
     this.levels();
     this.tucks();
     this.foldsKnees();
@@ -4617,6 +4620,28 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private falls = 0;
+
+  private readonly swiped: [number, number] = [0, 0];
+  private readonly swipeAt = new Float64Array(3);
+  /** A man whose dive missed throws the nearer hand after the ankle that gets away. */
+  private swipes(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, i = raid.players.findIndex((q) => q.raider), o = others[i]?.body.p, to = this.swipeAt, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    let arm = -1, best: number = SWIPES.far * b.scale;
+    if (o && p.act === 'whiff' && this.clip.style === 'flat' && p.actTime < SWIPES.lasts && raid.players[i]!.act !== 'leap') for (let e = 0; e < 2; e++) for (const f of [J.footL * 3, J.footR * 3]) {
+      const s = (J.upperArmL + e * 4) * 3, x = o[f]! - b.p[s], z = o[f + 2]! - b.p[s + 2], d = hypot(x, z) + (this.swiped[1 - e]! > 0.05 ? 0.3 : 0);
+      if (d >= best || x * fx + z * fz < -0.1 * d) continue;
+      best = d; arm = e; to[0] = o[f]!; to[1] = o[f + 1]!; to[2] = o[f + 2]!;
+    }
+    for (let e = 0; e < 2; e++) {
+      const goal = e === arm ? smooth(best, SWIPES.far * b.scale, SWIPES.near * b.scale) : 0;
+      this.swiped[e] += (goal - this.swiped[e]!) * damp(goal > this.swiped[e]! ? SWIPES.takes : SWIPES.drops, dt);
+      const w = this.swiped[e]!;
+      if (w < 0.02) continue;
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, x = to[0]! - b.p[s], y = Math.max(0.07, to[1]!) - b.p[s + 1], z = to[2]! - b.p[s + 2], l = hypot(x, y, z) || 1, k = Math.min(b.arm * 0.97, Math.max(l - SWIPES.short, b.arm * 0.45)) / l;
+      b.limb(a, lerp(b.p[h], b.p[s] + x * k, w), lerp(b.p[h + 1], Math.max(0.06, b.p[s + 1] + y * k), w), lerp(b.p[h + 2], b.p[s + 2] + z * k, w), fz * m, 0.3, -fx * m, 0.4 * w, 0.985);
+      b.human(a, a + 2);
+    }
+  }
 
   /** An elbow that sinks into the mat comes up by itself, so that it does not lift the whole man. */
   private elbowsUp() {
