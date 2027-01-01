@@ -71,6 +71,8 @@ const SHINS = 0.45;
 const FORWARD = 0.45;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
 const LEGS = { up: 0.4, size: 0.95 } as const;
+/** How far over the higher of his hands and chest the star of a man who joins a heap shows, and its size, in metres. */
+const ATOP = { up: 0.3, size: 0.8 } as const;
 /** The white heart of a grab: its share of the star behind the men, seconds it lasts, and metres towards the lens it is drawn. */
 const HEART = { size: 0.3, lasts: 0.13, near: 0.6 } as const;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
@@ -551,7 +553,7 @@ export class Effects {
       this.tear(c, x, 0.022, z, 0, 0.6, true);
       const f = FORWARD / (Math.hypot(eye.x - x, eye.y - y, eye.z - z) || 1);
       this.bite(c, x + (eye.x - x) * f, y + (eye.y - y) * f + LEGS.up, z + (eye.z - z) * f, LEGS.size, y);
-    } else if (by && heaped) this.bite(c, (x + by[JOINT.chest]!) / 2, (y + by[JOINT.chest + 1]!) / 2 + 0.15, (z + by[JOINT.chest + 2]!) / 2, 0.5);
+    } else if (by && heaped) this.bite(c, (x + by[JOINT.chest]!) / 2, Math.max(y, by[JOINT.chest + 1]!) + ATOP.up, (z + by[JOINT.chest + 2]!) / 2, ATOP.size, y);
     else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1), y);
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
