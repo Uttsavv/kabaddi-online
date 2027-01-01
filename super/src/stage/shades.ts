@@ -131,11 +131,11 @@ export class Shades {
           vec3 deep = vDeep.rgb, mainc = vMain.rgb;
           float st = texture2D(tNoise, vec2(side * mix(1.9, 1.05, low) + seed * 3.0 + n1 * 0.25, p.y * 0.26 - now * 1.35)).r;
           float st2 = texture2D(tNoise, vec2(side * mix(3.6, 1.9, low) - seed + n1 * 0.3, p.y * 0.50 - now * 2.3)).r;
-          float tongue = smoothstep(0.22, 0.80, st * 0.62 + st2 * 0.38), roots = (1.0 - low) * smoothstep(0.22, 0.04, body) * smoothstep(1.62, 1.2, rise) * (0.35 + 0.65 * smoothstep(0.35, 0.6, texture2D(tNoise, vec2(side * 0.9 + seed * 2.0, now * 0.4)).g));
+          float full = smoothstep(0.9, 1.25, power), tongue = smoothstep(0.22 - 0.16 * full, 0.80 - 0.2 * full, st * 0.62 + st2 * 0.38), roots = (1.0 - low) * smoothstep(0.22, 0.04, body) * smoothstep(1.62, 1.2, rise) * (0.35 + 0.65 * smoothstep(0.35, 0.6, texture2D(tNoise, vec2(side * 0.9 + seed * 2.0, now * 0.4)).g));
           float held = mix(tongue, 0.4 + 0.6 * tongue, roots);
           float high = texture2D(tNoise, vec2(q.x * 0.22 + seed * 5.0, now * 0.3)).g;
           float lit = smoothstep(0.0, 0.5, power), w = 0.05 + 0.33 * lit * mix(held, 0.4 + 0.6 * tongue, low) * (0.5 + 0.5 * power) * mix(1.0, 0.45 + 0.65 * smoothstep(0.25, 0.75, high), low);
-          float spire = 0.17 * low * smoothstep(0.75, 1.2, power) + texture2D(tNoise, vec2(q.x * mix(0.62, 0.95, low) + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * mix(1.7, 2.3, low) - seed, now * 0.5)).g * 0.3;
+          float spire = 0.3 * full + texture2D(tNoise, vec2(q.x * mix(0.62, 0.95, low) + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * mix(1.7, 2.3, low) - seed, now * 0.5)).g * 0.3;
           float reach = (mix(0.3, 0.28, low) + mix(1.6, mix(0.95, 1.75, smoothstep(0.8, 1.25, power)), low) * smoothstep(mix(0.34, 0.24, low), mix(0.66, 0.82, low), spire)) * (0.85 + 0.25 * power) * (1.0 + ${TOWERS[2].toFixed(2)} * (1.0 - 0.4 * low) * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power)) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / mix(0.56, 0.86, low)), 2.0)) * (1.0 - ${STRAYS[2].toFixed(2)} * low * smoothstep(${STRAYS[0].toFixed(2)}, ${(STRAYS[0] * 2).toFixed(2)}, strays));
           w *= 1.0 + mix(0.8, 0.5, 1.0 - low) * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power);
           float across = (side + 0.18 * d) * mix(5.2, ${BLAZE[2].toFixed(2)}, big) + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
@@ -146,7 +146,7 @@ export class Shades {
           d += (1.0 - low) * ${STRAYS[1].toFixed(2)} * max(0.0, strays - ${STRAYS[0].toFixed(2)} - ${BLAZE[3].toFixed(2)} * big * smoothstep(2.3, 1.1, rise)) * smoothstep(0.06, 0.4, body);
           float f = min(mix(1.35, 9.0, low), 1.0 - d / w) - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
-          float gap = low * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
+          float gap = low * (1.0 - 0.6 * full) * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
           float lick = smoothstep(0.02, 0.10, f - (1.0 - held) * 0.34 - 0.6 * gap * smoothstep(0.3, 0.9, rise));
           float body2 = min(f, 1.0 - 0.45 * roots * (1.0 - tongue)) * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), heat = f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap, core = smoothstep(0.70, 0.76, heat);
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
