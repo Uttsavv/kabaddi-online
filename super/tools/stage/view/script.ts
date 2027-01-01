@@ -19,7 +19,7 @@ export class Script {
     const spots: [number, number][] = [[-3, 0.4], [3.4, -3.6], [4.6, -2.0], [5.1, -0.2], [5.0, 1.6], [3.6, 3.5], [4.0, 0.9], [5.6, 2.9]];
     this.raid = {
       tick: 0, time: 0, flow: 1, phase: 'raid', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false, bonusTaken: false,
-      tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0], players: spots.map(([x, z], i) => player(i, i ? 1 : 0, x, z)),
+      tags: 0, chain: 0, struggle: 0, chance: 0, zone: 0, opening: 0, broke: 0, still: false, low: 0, score: [0, 0], players: spots.map(([x, z], i) => player(i, i ? 1 : 0, x, z)),
     };
   }
 
@@ -100,7 +100,7 @@ export class Script {
       if (t > when - 0.3 && t < 11.6) { const k = 1 - Math.exp(-14 * real); p.x += (r.x + ox - p.x) * k; p.z += (r.z + oz - p.z) * k; p.vx = r.vx; p.vz = r.vz; p.yaw = Math.atan2(-oz, -ox); }
     };
     grab(6, 'g1', 9.75, 1, 0.55, 0.25); grab(4, 'g2', 10.0, 2, 0.3, -0.58); grab(1, 'g3', 10.4, 3, 0.62, -0.25);
-    if (r.act === 'struggle') { speed = 0.55; R.struggle = (t - 9.75) / 1.85; }
+    if (r.act === 'struggle') { speed = 0.55; R.struggle = R.chance = (t - 9.75) / 1.85; }
     this.at(11.6, 'bf', () => {
       E.push({ kind: 'burst', actor: 0, x: r.x, z: r.z }, { kind: 'breakFree', actor: 0, holders: 3, x: r.x, z: r.z }); this.act(r, 'burst');
       for (const i of [6, 4, 1]) { const d = P[i]!, dx = d.x - r.x, dz = d.z - r.z, l = Math.hypot(dx, dz); this.act(d, 'blown', { vx: (dx / l) * 7, vz: (dz / l) * 7, dirX: dx / l, dirZ: dz / l, yaw: Math.atan2(-dz, -dx) }); }

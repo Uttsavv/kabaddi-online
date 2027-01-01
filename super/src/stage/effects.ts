@@ -67,6 +67,8 @@ const SHEDS = 1.3;
 const OUTGROWS = 1.6;
 /** Height of a held man's chest below which the men on him hide him. */
 const SLUMPS = 0.95;
+/** The raider's share of the struggle below which a man who joins the pile has all but won it. */
+const WINNING = 0.42;
 /** Metres up to which a grab is a low one, at the shin or ankle. */
 const SHINS = 0.45;
 /** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
@@ -76,7 +78,7 @@ const THRONGS = { near: 1.3, most: 3, more: 0.24, up: 0.1 } as const;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
 const LEGS = { up: 0.4, size: 0.95 } as const;
 /** How far over his hands the star of a man who joins a heap shows, how far over the heads in front of it, how near those are, and its size, in metres, and the most it rises for each metre that the camera is away. */
-const ATOP = { up: 0.16, over: 0.22, near: 1, size: 0.7, most: 0.1 } as const;
+const ATOP = { up: 0.16, over: 0.22, near: 1, size: 0.32, most: 0.1 } as const;
 /** The white heart of a grab: its share of the star behind the men, seconds it lasts, and metres towards the lens it is drawn. */
 const HEART = { size: 0.3, lasts: 0.13, near: 0.6 } as const;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
@@ -92,7 +94,7 @@ const DRIFT = new THREE.Vector2();
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
 /** How thick a puff of dust is at most. */
-const HAZES = 0.62;
+const HAZES = 0.42;
 /** How low dust lies for its length. */
 const LOW_DUST = 0.55;
 const K = {
@@ -122,7 +124,7 @@ const K = {
   rise: look({ cell: CELL.needle, face: FACE.velocity, drag: 0.7, stretch: 3.8, bright: 4, heat: 0.7, real: 1 }),
   ripple: look({ cell: CELL.ripple, face: FACE.ground, drag: 1.6, stretch: 4.2, grow: 1.5, heat: 0.7, real: 1 }),
   jump: look({ cell: CELL.needle, face: FACE.velocity, drag: 1.5, stretch: 4, heat: 0.6 }),
-  gash: look({ cell: CELL.skid, face: FACE.ground, real: 1, bright: 1.6, stretch: 3.6, drag: 5, fade: FADE.soft }),
+  gash: look({ cell: CELL.skid, face: FACE.ground, real: 1, bright: 1.6, stretch: 3.6, drag: 5, fade: FADE.stroke }),
   skid: look({ cell: CELL.skid, face: FACE.ground, add: 0, opacity: 0.55, stretch: 1.9, fade: FADE.soft }),
 } as const;
 
@@ -216,7 +218,7 @@ const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 0.85, LOWS = 1.3;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
-const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
+const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, most: 0.2, along: 0.35, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
 /** Metres his chest is up between which the fire of a winner who was on the mat comes back. */
 const RISES = [0.7, 1.05] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
@@ -230,7 +232,7 @@ const HUSHES = [0.3, 0.32] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
 /** How much bigger the star of each further man in a pile is. */
-const PILES = 0.22;
+const PILES = 0.32;
 /** How big the dust is that a pushing foot throws back, and in how many clouds. */
 const FANS = 3;
 const KICKS = { raider: 0.34, defender: 0.24, dive: 0.42 } as const;
@@ -568,9 +570,9 @@ export class Effects {
     }
     else {
       const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
-      this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? 0.5 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
+      this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? 0.4 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
     }
-    if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
+    if (joins > 2 && !heaped && raid.chance < WINNING && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
     if (!joins) this.ring(x, z, c.main, 0.4, 1.8, 0.24, 1);
@@ -1078,7 +1080,8 @@ export class Effects {
     const r = this.raiderAt, { heap } = this, k = JOINT.chest + 1;
     if (!r || !raid.players.some((q) => q.raider)) return w;
     const down = smooth(HEAPS.down[0], HEAPS.down[1], r[k]!), { leaning } = this;
-    const goal = [(w[0]! - r[0]!) * HEAPS.leans, (raid.struggle < 0.5 ? 1 : 0.3) * Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), (w[2]! - r[2]!) * HEAPS.leans];
+    const ox = (w[0]! - r[0]!) * HEAPS.leans, oz = (w[2]! - r[2]!) * HEAPS.leans, short = Math.min(1, HEAPS.most / (Math.hypot(ox, oz) || 1)), c = JOINT.chest;
+    const goal = [ox * short + (r[0]! - r[c]!) * HEAPS.along, (raid.chance < 0.5 ? 1 : 0.3) * Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), oz * short + (r[2]! - r[c + 2]!) * HEAPS.along];
     for (let a = 0; a < 3; a++) leaning[a] = down > 0 ? THREE.MathUtils.lerp(leaning[a]!, goal[a]!, HEAPS.follows) : goal[a]!;
     for (let j = 0; j < heap.length; j++) { const a = j % 3; heap[j] = THREE.MathUtils.lerp(w[j]!, r[j]! + leaning[a]! + (a === 1 ? 0 : (r[j]! - r[JOINT.chest + a]!) * (HEAPS.spreads - 1)), down); }
     return heap;
@@ -1096,8 +1099,8 @@ export class Effects {
     const live = raid.phase === 'raid';
     if (live && p.act === 'tackle') this.plunges(p, w, c, now, pushes);
     if (raid.phase !== 'result') this.paper.sweep(0.25);
-    if (p.act === 'pinned') t.beaten = true; else if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.struggle - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.struggle < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.struggle - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.struggle > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
+    if (p.act === 'pinned') t.beaten = true; else if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.chance - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.chance < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
+    const near = Math.abs(raid.chance - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.chance > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
     if (p.act === 'struggle' && t.freeAt >= 0) this.ribbons.drop(p.id);
     if (p.act === 'burst') t.freeAt = now; else if (p.act === 'struggle' || p.act === 'pinned' || p.act === 'down') t.freeAt = -9;
     if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real, this.surging(raid));
@@ -1108,7 +1111,8 @@ export class Effects {
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.5 + 0.6 * near + 0.45 * lies * (0.5 + 0.5 * near) : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + (raid.struggle < 0.5 ? MOUNTS[4] * (0.3 + 0.7 * near) : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
+    const sunk = hands > 1 && this.raiderAt ? Math.max(lies, smooth(0.85, 0.5, this.raiderAt[JOINT.chest + 1]!)) : lies;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * sunk, (raid.chance < 0.5 ? 0.5 + 0.6 * near + 0.45 * sunk * (0.5 + 0.5 * near) : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + (raid.chance < 0.5 ? MOUNTS[4] * (0.3 + 0.7 * near) : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
     if (p.raider && this.riding) {
       const { slots, born } = this.riding;
       if (this.p.data[slots[0]! + SLOT.delay] !== born || real > born + TORN * 2) this.riding = null;

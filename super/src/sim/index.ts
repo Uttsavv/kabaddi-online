@@ -58,8 +58,6 @@ export interface SimView extends RaidView {
   mark: number;
   /** The team-mate who comes to meet a raider home with points, or -1. */
   greets: number;
-  /** How a held raider stands by his grip, his breath and the line, whichever is nearest to ending it: 1 free, 0 lost. */
-  chance: number;
   players: readonly SimPlayer[];
 }
 
