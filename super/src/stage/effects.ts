@@ -82,8 +82,8 @@ const VIOLET = 0.26;
 /** From the head joint to just outside each eye, in the head's own axes. */
 const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 0.075, 0.085)] as const;
 const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
-/** Metres above the mat under which the lens looks at the men through whatever lies on it, and the thickness that dust then keeps. */
-const LOW_LENS = 1.9, VEILS = 0.4;
+/** Metres above the mat under which the lens looks at the men through whatever lies on it, and the share of its size that dust then keeps. */
+const LOW_LENS = 1.9, SHRINKS = 0.5;
 const DRIFT = new THREE.Vector2();
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
@@ -93,7 +93,6 @@ const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
   puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 1.4, opacity: HAZES }),
-  kick: look({ real: 1, face: FACE.velocity, stretch: 12, add: 0, bright: 1, fade: FADE.stroke, drag: 5, opacity: HAZES }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -166,8 +165,8 @@ const MISSES = 0.015, LATE = 0.08, CLOSED = 0.24;
 const CLOUDY = 9, SETTLES = 1.6;
 /** Seconds that paper falls on a raider who brings points home. */
 const RAINS = 1.6;
-/** How many streaks run beside a dive, over how many metres. */
-const PLUNGES = { streaks: 7, wide: 1.1 } as const;
+/** How many streaks run beside a dive, over how many metres, and the seconds his feet tear the air. */
+const PLUNGES = { streaks: 7, wide: 1.1, tears: 0.12 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
@@ -211,7 +210,9 @@ const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 0.85, LOWS = 1.3;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
-const HEAPS = { down: [0.8, 0.5], spreads: 1.1, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.35 } as const;
+const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
+/** Metres his chest is up between which the fire of a winner who was on the mat comes back. */
+const RISES = [0.7, 1.05] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -222,8 +223,10 @@ const ROARS = [0.62, 0.9] as const;
 const HUSHES = [0.3, 0.32] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
-/** How big the dust is that a pushing foot throws back, and in how many strokes. */
-const FANS = 6;
+/** How much bigger the star of each further man in a pile is. */
+const PILES = 0.22;
+/** How big the dust is that a pushing foot throws back, and in how many clouds. */
+const FANS = 4;
 const KICKS = { raider: 0.34, defender: 0.24, dive: 0.42 } as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
 const DRAWS = 0.4, BILLOWS = 0.6;
@@ -349,23 +352,19 @@ export class Effects {
   }
 
   private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.17): void {
-    const from = n > 6 ? 0.38 : 0.12, thin = 1 / (1 + this.haze / CLOUDY);
+    const from = n > 6 ? 0.38 : 0.12, thin = 1 / (1 + this.haze / CLOUDY), small = this.shrinks();
     this.haze += n;
     for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
-      const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.5, 0.85);
+      const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.5, 0.85) * small;
       const to = this.shuns(x, z, c * v + dx, s * v + dz), l = to.length() || 1;
       const o = this.p.emit(K.puff, DUST, x + (to.x / l) * from, wide * 0.8, z + (to.y / l) * from, wide, this.r(0.24, 0.4), to.x, this.r(0.05, 0.35), to.y, this.r(-0.1, 0.1));
-      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES * this.veils();
+      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES;
     }
   }
 
-  /** Dust thrown back from a planted foot, as pointed strokes that fan out low from the sole. */
+  /** Dust thrown back from a planted foot, rolling out low from the sole. */
   private kick(x: number, z: number, dx: number, dz: number, size: number): void {
-    const way = Math.atan2(dz, dx);
-    for (let i = 0; i < FANS; i++) {
-      const a = way + (i / (FANS - 1) - 0.5) * 1.1 + this.r(-0.1, 0.1), c = Math.cos(a), s = Math.sin(a), v = this.r(2.2, 5), wide = size * this.r(0.2, 0.34);
-      this.p.emit(K.kick, DUST, x + c * wide * 2, 0.03 + wide * 0.4, z + s * wide * 2, wide, this.r(0.2, 0.34), c * v, this.r(0.1, 0.7), s * v);
-    }
+    this.puffs(x + dx * size * 0.5, z + dz * size * 0.5, FANS, 1.2, size * 0.5, 0, dx * 1.6, dz * 1.6);
   }
 
   /** Turns dust that would drift toward a low lens the other way, so that it rolls out behind the men and never over them. */
@@ -375,21 +374,21 @@ export class Effects {
     return DRIFT.set(vx - (ex / l) * near, vz - (ez / l) * near);
   }
 
-  /** How much of its thickness dust keeps in front of this lens. */
-  private veils(): number { return EYE.setFromMatrixPosition(this.lens).y < LOW_LENS ? VEILS : 1; }
+  /** How much of its size dust keeps in front of this lens. */
+  private shrinks(): number { return EYE.setFromMatrixPosition(this.lens).y < LOW_LENS ? SHRINKS : 1; }
 
   /** Drawn clouds that roll out low from under a body and are eaten away from above. */
   private puffs(x: number, z: number, n: number, speed: number, size: number, delay = 0, dx = 0, dz = 0): void {
-    const from = this.r(0, 6.283);
+    const from = this.r(0, 6.283), small = this.shrinks();
     n = Math.ceil(Math.min(n * BILLOWS, CLOUDS - this.smoke));
     if (n <= 0) return;
     this.smoke += n;
     for (let i = 0; i < n; i++) {
-      const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
+      const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1) * small;
       const to = this.shuns(x, z, c * v * 0.6 + dx * 1.8, s * v * 0.6 + dz * 1.8);
       const o = this.p.emit(K.puff, DUST, x + to.x * 0.1, r * 0.6, z + to.y * 0.1, r * 0.9, this.r(0.28, 0.46), to.x, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), to.y, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
-      this.p.data[o + SLOT.opacity] = HAZES * this.veils();
+      this.p.data[o + SLOT.opacity] = HAZES;
     }
   }
 
@@ -466,7 +465,7 @@ export class Effects {
         this.p.emit(K.dash, k % 2 ? c.hot : WHITE, p.x - x * back - z * side, this.r(0.25, 1), p.z - z * back + x * side, this.r(0.025, 0.04), 0.24, x * v, 0, z * v);
       }
     }
-    for (const limb of FEET) this.strikeTrail(p, limb, w, c, 0.13, now, 0.3, 2.2, 0.24);
+    if (p.actTime < PLUNGES.tears) for (const limb of FEET) this.strikeTrail(p, limb, w, c, 0.13, now, 0.3, 2.2, 0.24);
   }
 
   private slashes(c: Ramp, x: number, y: number, z: number, n: number, delay = 0): void {
@@ -559,9 +558,9 @@ export class Effects {
       for (const { world: w } of poses) {
         if (Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < ATOP.near && Math.hypot(w[JOINT.chest]! - eye.x, w[JOINT.chest + 2]! - eye.z) < off) top = Math.max(top, w[JOINT.head + 1]! + ATOP.over);
       }
-      this.bite(c, x, Math.min(top, y + Math.max(ATOP.up, ATOP.most * off)), z, ATOP.size, y);
+      this.bite(c, x, Math.min(top, y + Math.max(ATOP.up, ATOP.most * off)), z, ATOP.size * (1 + PILES * (joins - 1)), y);
     }
-    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1), y);
+    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.5 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -1072,7 +1071,7 @@ export class Effects {
     const down = smooth(HEAPS.down[0], HEAPS.down[1], r[k]!), { leaning } = this;
     const goal = [(w[0]! - r[0]!) * HEAPS.leans, (raid.struggle < 0.5 ? 1 : 0.3) * Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), (w[2]! - r[2]!) * HEAPS.leans];
     for (let a = 0; a < 3; a++) leaning[a] = down > 0 ? THREE.MathUtils.lerp(leaning[a]!, goal[a]!, HEAPS.follows) : goal[a]!;
-    for (let j = 0; j < heap.length; j++) { const a = j % 3; heap[j] = THREE.MathUtils.lerp(w[j]!, r[j]! + leaning[a]! + (a === 1 ? 0 : (r[j]! - r[a]!) * (HEAPS.spreads - 1)), down); }
+    for (let j = 0; j < heap.length; j++) { const a = j % 3; heap[j] = THREE.MathUtils.lerp(w[j]!, r[j]! + leaning[a]! + (a === 1 ? 0 : (r[j]! - r[JOINT.chest + a]!) * (HEAPS.spreads - 1)), down); }
     return heap;
   }
 
@@ -1110,8 +1109,8 @@ export class Effects {
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.01, 0.12, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
     const heeds = 1 - HEEDS * this.heeded;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
-    const rests = SMOTHERS + (1 - SMOTHERS) * smooth(0.3, 0.75, w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const rests = SMOTHERS + (1 - SMOTHERS) * smooth(RISES[0], RISES[1], w[JOINT.chest + 1]!);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers * rests, fights, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, grips > 0 && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
