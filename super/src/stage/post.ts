@@ -301,8 +301,8 @@ export class Post {
         }
         if (uInk > 2.5) {
           vec2 d = (vUv - uInkCenter) * asp; float r = length(d);
-          float ln = smoothstep(0.30, 0.62, laid(d, 96.0, 0.61).x * smoothstep(0.30, 0.95, r) * 1.4);
-          vec3 dark = c * 0.20 + mix(uInkColor, vec3(1.0), 0.6 * ln * ln) * ln * 0.75;
+          float ln = smoothstep(0.42, 1.0, laid(d, 96.0, 0.61).x * smoothstep(0.30, 0.95, r) * 1.4);
+          vec3 dark = c * 0.20 + mix(uInkColor, vec3(1.0), 0.15 * ln * ln) * ln * 0.6;
           float burns = smoothstep(0.35, 0.65, max(c.r, c.b)) * (1.0 - smoothstep(0.02, 0.10, mask));
           c = mix(dark, clamp(c * 1.12 + 0.015, 0.0, 1.0), max(fig, burns));
         } else if (uInk > 0.5) {
