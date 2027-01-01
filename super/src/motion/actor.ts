@@ -260,6 +260,8 @@ const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
 const TIPS = 0.8;
 /** Hip height, for a man of standard size, below which he could not spring. */
 const SPRUNG = 0.67;
+/** Metres a second from which, and by which, a man who lands runs out of it, and the share of his knee bend that this saves him. */
+const RUNS_OUT = [2, 6, 0.8] as const;
 /** Where a dodging man's hips are as his feet pass, in his own heights of hip, and the most they rise to get there. */
 const SPRINGS_UP = [0.88, 0.22] as const;
 /** Radians a man low on guard keeps his trunk forward over his hips. */
@@ -1237,7 +1239,7 @@ export class Actor {
       if (this.strikeFoot) return s + (st === 'low' ? 0 : 20);
       if (dash) s += st === 'lunge low' || st === 'flying' || st === 'whirl' ? 0 : st === 'lunge' || st === 'low lunge' ? 0.4 : 0.9;
       else if (st === 'flying' || st === 'whirl') s += 8;
-      if (this.height > 0.1) s += st.includes('low') ? 5 : 0;
+      if (this.height > 0.1 || this.landed > 0) s += st.includes('low') ? 5 : 0;
       else if (!st.includes('low') && !dash) s += 0.8;
       if (!st.includes('lunge')) s += 0.4;
       return s;
@@ -2400,10 +2402,11 @@ export class Actor {
     const gains = speed > 0.2 && act === 'move' ? (this.ax * p.vx + this.az * p.vz) / speed : 0;
     this.launch += (smooth(gains, 3, 10) - this.launch) * damp(0.04, dt);
     this.halt += (smooth(-gains, 5, 12) * smooth(ahead, 0.3, 1.2) - this.halt) * damp(-gains > 5 ? 0.025 : 0.12, dt);
-    const sinks = (1 - 0.75 * this.launch * (1 - 0.8 * smooth(this.readied, 0, 0.6))) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
+    const soaks = Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) * (1 - RUNS_OUT[2] * smooth(speed, RUNS_OUT[0], RUNS_OUT[1]));
+    const sinks = (1 - soaks) * (1 - 0.75 * this.launch * (1 - 0.8 * smooth(this.readied, 0, 0.6))) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const shut = act === 'dodge' && p.raider ? smooth(hypot(b.p[J.footL * 3] - b.p[J.footR * 3], b.p[J.footL * 3 + 2] - b.p[J.footR * 3 + 2]) / b.scale, 0.62, 0.3) : 0;
     this.rising += (shut * clamp(SPRINGS_UP[0] - b.p[1] / b.scale, 0, SPRINGS_UP[1]) - this.rising) * damp(0.045, dt);
-    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + LANDS * Math.sin(Math.PI * Math.sqrt(this.landed / ABSORBS)) + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
+    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + LANDS * soaks + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
     if (lean > 1e-4 || Math.abs(drop) > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
