@@ -124,7 +124,7 @@ const K = {
   rise: look({ cell: CELL.needle, face: FACE.velocity, drag: 0.7, stretch: 3.8, bright: 4, heat: 0.7, real: 1 }),
   ripple: look({ cell: CELL.ripple, face: FACE.ground, drag: 1.6, stretch: 4.2, grow: 1.5, heat: 0.7, real: 1 }),
   jump: look({ cell: CELL.needle, face: FACE.velocity, drag: 1.5, stretch: 4, heat: 0.6 }),
-  gash: look({ cell: CELL.skid, face: FACE.ground, real: 1, bright: 1.6, stretch: 3.6, drag: 5, fade: FADE.soft }),
+  gash: look({ cell: CELL.skid, face: FACE.ground, real: 1, bright: 1.6, stretch: 3.6, drag: 5, fade: FADE.stroke }),
   skid: look({ cell: CELL.skid, face: FACE.ground, add: 0, opacity: 0.55, stretch: 1.9, fade: FADE.soft }),
 } as const;
 
