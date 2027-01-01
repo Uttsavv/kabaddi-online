@@ -184,7 +184,7 @@ const LIES_OVER = '140_01', FALLS_IN = 0.55;
 /** A jump on the spot, which is no way out of a hold. */
 const JUMPS_UP = '75_09';
 /** How far a leaping man leans on the way up and as he lands, in radians, how much of that may be added to the capture, and the share that his legs trail by. */
-const HURLS = { up: 1, lands: 0.5, most: 0.9, legs: 0.55 } as const;
+const HURLS = { up: 0.85, lands: 0.5, most: 0.7, legs: 0.55 } as const;
 /** How high the hips of a raider may be, in leg lengths, as he tears free, how hard he leans into it, and for how many seconds. */
 const DRIVES_OUT = { hips: 0.74, coil: 1.9, lasts: 0.35 } as const;
 /** How high the hips of a man may be, in leg lengths, as he loads to join a hold: low for a leg, higher for the trunk. */
@@ -478,7 +478,7 @@ const HIPS_UP = 0.82;
 const BOUNDING = { leaves: [0.17, 0.36], reaches: [0.6, 0.88], gives: 0.05, heel: 0.11, long: 0.975, ahead: 0.24 } as const;
 /** Seconds on his feet before a man can hop over a team-mate. */
 const FINDS_FEET = 0.4;
-const DROPS = 0.15, LEAPS = 0.44, CROUCHES = 0.09, GRAVITY = 11;
+const DROPS = 0.15, LEAPS = 0.5, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
