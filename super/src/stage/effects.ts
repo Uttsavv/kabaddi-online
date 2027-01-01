@@ -71,8 +71,8 @@ const SHINS = 0.45;
 const FORWARD = 0.45;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
 const LEGS = { up: 0.4, size: 0.95 } as const;
-/** How far over the higher of his hands and chest the star of a man who joins a heap shows, and its size, in metres. */
-const ATOP = { up: 0.3, size: 0.8 } as const;
+/** How far over his hands the star of a man who joins a heap shows, how far over the heads in front of it, how near those are, and its size, in metres. */
+const ATOP = { up: 0.34, over: 0.22, near: 1, size: 0.7 } as const;
 /** The white heart of a grab: its share of the star behind the men, seconds it lasts, and metres towards the lens it is drawn. */
 const HEART = { size: 0.3, lasts: 0.13, near: 0.6 } as const;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
@@ -553,7 +553,14 @@ export class Effects {
       this.tear(c, x, 0.022, z, 0, 0.6, true);
       const f = FORWARD / (Math.hypot(eye.x - x, eye.y - y, eye.z - z) || 1);
       this.bite(c, x + (eye.x - x) * f, y + (eye.y - y) * f + LEGS.up, z + (eye.z - z) * f, LEGS.size, y);
-    } else if (by && heaped) this.bite(c, (x + by[JOINT.chest]!) / 2, Math.max(y, by[JOINT.chest + 1]!) + ATOP.up, (z + by[JOINT.chest + 2]!) / 2, ATOP.size, y);
+    } else if (by && heaped) {
+      const off = Math.hypot(x - eye.x, z - eye.z);
+      let top = y + ATOP.up;
+      for (const { world: w } of poses) {
+        if (Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < ATOP.near && Math.hypot(w[JOINT.chest]! - eye.x, w[JOINT.chest + 2]! - eye.z) < off) top = Math.max(top, w[JOINT.head + 1]! + ATOP.over);
+      }
+      this.bite(c, x, top, z, ATOP.size, y);
+    }
     else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1), y);
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
@@ -870,7 +877,7 @@ export class Effects {
             this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + 6 * FRAME;
           }
           this.blast(x, z, ramp(e.side).main, 0.7, 5, 0.28, 7 * FRAME);
-          this.tear({ ...ramp(e.side), main: ramp(e.side).main.clone().lerp(ramp(e.side).hot, 0.5) }, x, 0.022, z, 7 * FRAME, 1.1 + 0.24 * Math.min(6, P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length), true);
+          this.tear(ramp(e.side), w?.[0] ?? x, 0.022, w?.[2] ?? z, 7 * FRAME, 1.1 + 0.24 * Math.min(6, P.filter((m, i) => m.side !== q.side && this.tracks[i & 15]!.act === 'hold').length), true);
           for (let i = 0; i < 12; i++) {
             const a = (i / 12) * 6.283;
             this.dust(x + Math.cos(a), z + Math.sin(a), 1, 1, 0.42, Math.cos(a) * 7, Math.sin(a) * 7, 0.09);
