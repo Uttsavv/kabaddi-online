@@ -2112,7 +2112,7 @@ fn a_raider_who_breaks_free_on_the_mat_gets_up_before_he_sprints() {
 #[test]
 fn a_hold_brings_the_next_man_at_once_and_from_a_free_side() {
     let (mut waits, mut dives, mut over) = (vec![], 0, 0);
-    for seed in 700..760 {
+    for seed in 700..880 {
         let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
         let mut held = None;
         let mut was = s.p.map(|p| p.act);
@@ -2275,4 +2275,39 @@ fn a_raider_home_with_points_eases_up_and_meets_a_team_mate() {
     assert!(won > 500 && met * 10 > won * 8, "{met} of {won} met");
     assert!(smooth * 10 > fast * 9, "{smooth} of {fast} slowed gently");
     assert!(mate_pace < 5.0 && elbow > 0.5, "{mate_pace} m/s, {elbow} m");
+}
+
+#[test]
+fn a_raider_who_breaks_free_drives_off_and_is_dived_after() {
+    let (mut breaks, mut chased, mut caught, mut stalled) = (0, 0, 0, 0);
+    for seed in 0..250 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
+        while s.phase != Phase::Over {
+            if !has(&run(&mut s, &ROBOTS, 1), EventKind::BreakFree) {
+                continue;
+            }
+            let (mut dived, mut held, mut slowest) = (false, false, f32::MAX);
+            let since = s.tick;
+            for _ in 0..45 {
+                s.step(&ROBOTS);
+                if s.phase != Phase::Raid {
+                    break;
+                }
+                dived |= s.defenders().any(|i| s.p[i].act == Act::Tackle);
+                held |= s.r().act == Act::Struggle;
+                if s.r().act == Act::Burst {
+                    slowest = slowest.min(s.r().vel.len());
+                }
+            }
+            if s.tick - since < 25 {
+                continue;
+            }
+            breaks += 1;
+            chased += dived as i32;
+            caught += held as i32;
+            stalled += (slowest < 0.3) as i32;
+        }
+    }
+    assert!(breaks > 20 && chased * 4 > breaks * 3, "{chased} of {breaks} chased");
+    assert!(caught * 5 < breaks && stalled * 10 < breaks, "{caught} caught, {stalled} stood still, of {breaks}");
 }

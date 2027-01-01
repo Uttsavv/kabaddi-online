@@ -429,6 +429,10 @@ pub struct Tune {
     /// Seconds from there until he is at full pace again, and the share of it he starts from.
     pub climb: [f32; 2],
     pub stagger_time: f32,
+    /// How soon the first and the second man thrown off dive after a raider who broke out, and the furthest they go for him.
+    pub chase_after: [f32; 2],
+    pub chase_from: f32,
+    pub chase_windup: f32,
     /// How long a raider who reached the line from under a pile lies there before he gets up.
     pub spent_time: f32,
     /// Share of a shrug that moves a man who lies at the raider's ankles.
@@ -828,8 +832,11 @@ pub const GAME: Tune = Tune {
     down_time: 0.75,
     rise_time: 1.1,
     break_time: 0.3,
-    climb: [0.5, 0.1],
+    climb: [0.8, 0.15],
     stagger_time: 0.5,
+    chase_after: [0.06, 0.22],
+    chase_from: 3.6,
+    chase_windup: 0.12,
     spent_time: 0.4,
     shrug_low: 0.8,
     jolt: [3.2, 2.6],
