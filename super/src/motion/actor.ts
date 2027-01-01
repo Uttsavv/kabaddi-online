@@ -175,6 +175,10 @@ const ROLLS = { share: 0.4, takes: 0.5, spills: 0.5, thrown: [0.32, 0.1], flung:
 const UNHURRIED = 1.7;
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
+/** Metres over the mat that a knee of his may stay then. */
+const KNEE_DOWN = 0.22;
+/** The height of a holder's hips, in metres, from which, and by which, his shins are down on the mat. */
+const SHINS_DOWN = [0.55, 0.42] as const;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
 const PUSHES_UP = [0.4, 0.8, 0.8] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
@@ -2523,7 +2527,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding) this.trailsToes();
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
-    if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else this.drawnUp = 0;
+    if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else {
+      this.drawnUp = 0;
+      if (holding && this.role === 'ankle') { const down = smooth(b.p[1] / b.scale, SHINS_DOWN[0], SHINS_DOWN[1]); this.kneesLie(down); this.shinsLie(down); }
+    }
     if (p.raider && !this.turnsOver && (act === 'down' || act === 'rise') && !this.supine()) this.shinsLie(act === 'down' ? smooth(p.actTime, 0.1, 0.3) : 1 - smooth(p.actTime, 0.1, 0.35));
     this.breakFall(p, dt);
     this.levels();
@@ -4173,6 +4180,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const back = b.leg * lerp(DRAWS[0], DRAWS[1], (this.index * 0.382) % 1), out = b.leg * DRAWS[2];
     b.limb(t, lerp(b.p[f], b.p[h] + ux * back + sx * out, on), lerp(b.p[f + 1], 0.08, on), lerp(b.p[f + 2], b.p[h + 2] + uz * back + sz * out, on), sx - ux * 0.2, 0.15, sz - uz * 0.2, DRAWS[3] * on, 0.985);
     b.human(t, t + 3);
+  }
+
+  private kneesLie(w: number) {
+    const b = this.body;
+    for (const [t, end] of LEGS) {
+      const h = t * 3, k = h + 3, over = (b.p[k + 1] - KNEE_DOWN * b.scale) * w;
+      if (over <= 0.005) continue;
+      const x = b.p[k] - b.p[h], y = b.p[k + 1] - b.p[h + 1], z = b.p[k + 2] - b.p[h + 2];
+      qbetween(q0, 0, x, y, z, x, y - over, z);
+      b.swing(t, end, q0);
+    }
   }
 
   private thighsLie() {
