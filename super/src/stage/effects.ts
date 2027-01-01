@@ -203,6 +203,8 @@ const TOPPLES = 0.9;
 const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
+/** How far a struggle must swing back from its furthest for the turn to burst over the pile, the shares between which it can, the size of the burst in metres and seconds since the last man joined. */
+const SWUNG = { by: 0.25, from: 0.08, to: 0.9, size: 0.62, clear: 0.2 } as const;
 /** Seconds after an impact picture before a mere glimpse of one may follow: two in a row are a flicker. */
 const RESTS = 0.75;
 /** Metres from the middle line within which a leap gets none: the picture of his escape comes next. */
@@ -625,12 +627,38 @@ export class Effects {
   private struckAt = -1;
   private touchedAt = -1;
 
+  /** The least and the most the raider has had of the struggle since it last turned. */
+  private tideLow = 1;
+  private tideHigh = 0;
+
+  /** The side that takes a fight back bursts over the pile in its colour. */
+  private turned(raid: RaidView, r: PlayerView, w: Float32Array, now: number): void {
+    const at = raid.struggle;
+    this.tideLow = Math.min(this.tideLow, at); this.tideHigh = Math.max(this.tideHigh, at);
+    const up = at - this.tideLow > SWUNG.by;
+    if (!up && this.tideHigh - at <= SWUNG.by || now < this.struckAt + SWUNG.clear) return;
+    this.tideLow = this.tideHigh = at;
+    if (at < SWUNG.from || at > SWUNG.to) return;
+    const c = ramp(up ? r.side : (1 - r.side) as Side), j = JOINT.chest, x = w[j]!, y = Math.max(0.55, w[j + 1]! + 0.25), z = w[j + 2]!, strength = Math.min(1, Math.abs(at - (up ? 0 : 1)) + 0.2);
+    this.bite(c, x, y, z, SWUNG.size * (0.8 + 0.4 * strength), w[j + 1]!);
+    this.shades.leap(up ? r.id : this.crest, 0.8);
+    this.ring(x, z, c.main, 0.5, 3, 0.34, 1);
+    this.crack(x, z, 1.5, 0.5, c.main, 0.9);
+    this.blast(x, z, c.main, 0.45, 4, 0.34);
+    this.wave(x, z, c.main, 1.3);
+    this.light(c.hot, 0.8, x, 0.8, z);
+    this.shock(x, y, z, 0.3, 0.55, 0.5);
+    this.rip = Math.max(this.rip, 0.5);
+    this.excite = Math.min(1.1, this.excite + 0.25);
+  }
+
   /** Each shove sends a ring out from under the raider in the colour of the side that gained, stronger the nearer the hold is to its end. */
   private heave(raid: RaidView, poses: readonly Pose[]): void {
     const was = this.pull, gained = raid.struggle - was, r = raid.players.find((q) => q.raider);
     this.pull = raid.struggle;
-    if (!r || r.act !== 'struggle' || was <= 0 || this.reaching) return;
+    if (!r || r.act !== 'struggle' || was <= 0 || this.reaching) { if (r?.act !== 'struggle') { this.tideLow = 1; this.tideHigh = 0; } return; }
     const ahead = (raid.struggle - 0.5) * (gained > 0 ? 2 : -2), near = ahead > 0 ? ahead : ahead * SPENDS, shoved = Math.abs(gained) >= SHOVED, c = ramp((shoved ? gained > 0 : raid.struggle > 0.5) ? r.side : (1 - r.side) as Side), w = poses[raid.players.indexOf(r)]?.world, now = this.shared.time.value;
+    if (w) this.turned(raid, r, w, now);
     if (now > this.struckAt + CLEARS && (shoved || now > this.strainAt)) {
       this.strainAt = now + 0.1;
       let grip: ReturnType<Effects['held']> = null;
