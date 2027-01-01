@@ -14,7 +14,7 @@ test('real raids: nobody has a hunched back in a feint', () => {
   assert.ok(list.length > 200 && bent < 18, `${bent.toFixed(1)} degrees in ${list.length} pictures`);
 });
 
-test('real raids: arms do not tremble in a stagger', () => {
-  const list = real.tremble['stagger']!, share = list.reduce((a, x) => a + x, 0) / list.length;
+for (const act of ['stagger', 'whiff']) test(`real raids: arms do not tremble in a ${act}`, () => {
+  const list = real.tremble[act]!, share = list.reduce((a, x) => a + x, 0) / list.length;
   assert.ok(list.length > 2000 && share < 0.01, `${(share * 100).toFixed(2)}% of ${list.length} pictures`);
 });

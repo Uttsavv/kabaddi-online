@@ -433,6 +433,8 @@ pub struct Tune {
     pub chase_after: [f32; 2],
     pub chase_from: f32,
     pub chase_windup: f32,
+    /// How near his dive has to bring a robot to the raider, or he keeps his feet: in play, and when he was just thrown off.
+    pub dives_within: [f32; 2],
     /// How long a raider who reached the line from under a pile lies there before he gets up.
     pub spent_time: f32,
     /// Share of a shrug that moves a man who lies at the raider's ankles.
@@ -837,6 +839,7 @@ pub const GAME: Tune = Tune {
     chase_after: [0.06, 0.22],
     chase_from: 3.6,
     chase_windup: 0.12,
+    dives_within: [1.2, 2.6],
     spent_time: 0.4,
     shrug_low: 0.8,
     jolt: [3.2, 2.6],

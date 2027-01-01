@@ -406,7 +406,7 @@ impl Player {
         self.act_span = span;
         self.act_hit = hit;
         self.heaped &= matches!(act, Act::Windup | Act::Tackle | Act::Hold);
-        self.chases = false;
+        self.chases &= act == Act::Windup;
     }
     pub fn go(&mut self, act: Act) {
         self.start(act, 0.0, 0.0);

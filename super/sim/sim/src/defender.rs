@@ -60,7 +60,7 @@ impl World {
 impl Sim {
     pub(crate) fn defender_act(&mut self, i: usize, input: &Input, dt: f32) {
         let raid = self.phase == Phase::Raid;
-        let rpos = self.r().pos;
+        let (rpos, was) = (self.r().pos, self.p[i].pos);
         let stand = self.fired_up() && self.p[i].active();
         let line = self.side_line();
         let untested = raid && self.tags == 0 && !self.baulk && self.r().vel.x > -1.5;
@@ -145,7 +145,7 @@ impl Sim {
                 // A man who took the bait goes for where the hand was.
                 let aim = if p.bit {
                     p.dir
-                } else if input.stick.len() > 0.3 {
+                } else if input.stick.len() > 0.3 && (p.human || p.brain.plan == Plan::Commit) {
                     input.stick
                 } else {
                     rpos - p.pos
@@ -153,7 +153,12 @@ impl Sim {
                 locomote(p, aim.norm_or(V2::ZERO) * 0.3, aim.yaw(), gait(p.human), 1.0, dt);
                 p.pos += p.vel * dt;
                 if p.act_t >= p.act_span {
-                    self.commit(i, aim);
+                    let p = *p;
+                    if p.human || p.bit || matches!(self.r().act, Act::Dodge | Act::Leap) || self.nearest(&p, aim) < T.dives_within[p.chases as usize] {
+                        self.commit(i, aim);
+                    } else {
+                        self.p[i].go(Act::Move);
+                    }
                 }
             }
             Act::Tackle => self.tackle_step(i, dt),
@@ -202,8 +207,8 @@ impl Sim {
         if playing && p.active() && p.act != Act::Hold {
             // A holder dragged over a line walks back; he is not snapped home.
             let room = if p.human { 0.1 } else { T.footing };
-            let wide = (line - room).max(p.pos.z.abs() - T.back_over * dt);
-            p.keep_in(v2((p.pos.x + T.back_over * dt).min(0.22), -wide), v2(T.court.half_length - 0.05, wide));
+            let wide = (line - room).max(was.z.abs() - T.back_over * dt);
+            p.keep_in(v2((was.x + T.back_over * dt).min(0.22), -wide), v2(T.court.half_length - 0.05, wide));
         }
     }
 
@@ -292,6 +297,15 @@ impl Sim {
         p.start(Act::Awaken, 0.4, 0.2);
         let e = Event { kind: EventKind::Awaken, actor: i as i8, target: NOBODY, pos: p.pos, ..Event::default() };
         self.emit(e);
+    }
+
+    /// How near a dive along `aim` brings him to a raider who keeps going as he goes now.
+    fn nearest(&self, p: &Player, aim: V2) -> f32 {
+        let hold = T.hold(p.tackle);
+        let gap = self.r().pos - p.pos;
+        let drift = self.r().vel - aim.norm_or(p.facing()) * (hold.speed * self.stand_range());
+        let t = (-gap.dot(drift) / drift.dot(drift).max(0.01)).clamp(0.0, hold.active + 0.08);
+        (gap + drift * t).len()
     }
 
     pub(crate) fn commit(&mut self, i: usize, aim: V2) {
