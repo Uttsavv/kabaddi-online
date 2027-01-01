@@ -221,6 +221,8 @@ const HEEDS = 0.25;
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 0.85, LOWS = 1.3;
+/** The fire over a pile climbs in steps: how many, the share of the struggle each takes, how much smaller it is for each still to come, and how far it leaps up at one. */
+const RUNGS = [3, 0.13, 0.15, 0.5] as const;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
 const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, most: 0.2, along: 0.35, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
 /** Metres his chest is up between which the fire of a winner who was on the mat comes back. */
@@ -1008,6 +1010,8 @@ export class Effects {
 
   /** The man on top of the pile, whose fire stands for all who hold. */
   private crest = -1;
+  /** How many of the steps to a catch the men on the raider have climbed. */
+  private rung = 0;
   private crowns(raid: RaidView, poses: readonly Pose[]): void {
     const high = (i: number) => raid.players[i]?.act === 'hold' ? poses[i]?.world[JOINT.chest + 1] ?? 0 : -1;
     const now = raid.players.findIndex((q) => q.id === this.crest);
@@ -1151,14 +1155,20 @@ export class Effects {
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
     const sunk = hands > 1 && this.raiderAt ? Math.max(lies, smooth(0.85, 0.5, this.raiderAt[JOINT.chest + 1]!)) : lies;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * sunk, (raid.chance < 0.5 ? 0.5 + 0.6 * near + 0.45 * sunk * (0.5 + 0.5 * near) : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + (raid.chance < 0.5 ? MOUNTS[4] * (0.3 + 0.7 * near) : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
+    const heads = p.id === this.crest && p.act === 'hold';
+    if (live && heads) {
+      const rung = raid.chance < 0.5 ? Math.min(RUNGS[0], Math.floor((0.5 - raid.chance) / RUNGS[1])) : 0;
+      if (rung > this.rung && hands > 1) this.shades.leap(p.id, RUNGS[3]);
+      this.rung = rung;
+    }
+    const grips = live && heads ? Math.min((PILED - (PILED - LOWS) * sunk) * (raid.chance < 0.5 ? 1 - RUNGS[2] * (RUNGS[0] - this.rung) : 1), (raid.chance < 0.5 ? 0.5 + 0.6 * near + 0.45 * sunk * (0.5 + 0.5 * near) : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + (raid.chance < 0.5 ? MOUNTS[4] * (0.3 + 0.7 * near) : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
     if (p.raider && this.riding) {
       const { slots, born } = this.riding;
       if (this.p.data[slots[0]! + SLOT.delay] !== born || real > born + TORN * 2) this.riding = null;
       else for (const o of slots) this.p.move(o, w[JOINT.chest]!, Math.max(w[JOINT.chest + 1]!, 1), w[JOINT.chest + 2]!);
     }
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
-    const stood = real - t.wonAt, heads = p.id === this.crest && p.act === 'hold', lasts = TRIUMPHS[0] * (heads ? ERUPTS[0] : 1), triumphs = !live && stood >= 0 ? t.wins * (heads ? ERUPTS[1] : 1) * smooth(lasts, lasts * 0.4, stood) : 0;
+    const stood = real - t.wonAt, lasts = TRIUMPHS[0] * (heads ? ERUPTS[0] : 1), triumphs = !live && stood >= 0 ? t.wins * (heads ? ERUPTS[1] : 1) * smooth(lasts, lasts * 0.4, stood) : 0;
     if (triumphs > 0 && heads && stood < ERUPTS[2]) this.shades.leap(p.id, ERUPTS[3]);
     const cheers = this.cheering(p, i, w, raid, real);
     const heeds = 1 - HEEDS * this.heeded;
