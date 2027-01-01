@@ -2167,7 +2167,7 @@ export class Actor {
       }
     }
     const goal = Math.min(MOUNTS, need * on);
-    this.mounted += (goal - this.mounted) * damp(goal > this.mounted ? 0.03 : 0.08, dt);
+    this.mounted += (goal - this.mounted) * damp(goal > this.mounted && p.actTime < 0.2 ? 0.03 : 0.09, dt);
     if (this.mounted < 0.005) return;
     const at = Float64Array.from(b.p);
     b.shift(0, JOINTS, 0, this.mounted, 0);
