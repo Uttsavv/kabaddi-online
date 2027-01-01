@@ -264,6 +264,10 @@ const BRACE = 0.018, WIDEST = 0.36, SINKS = 0.13;
 const TIPS = 0.8;
 /** Hip height, for a man of standard size, below which he could not spring. */
 const SPRUNG = 0.67;
+/** Hip height that the dip of a landing keeps. */
+const DIPS_TO = 0.66;
+/** Hip height his legs hold him at as he lands, and the share of the landing over which they let go of it. */
+const BEARS_AT = [0.7, 0.4] as const;
 /** Metres a second from which, and by which, a man who lands runs out of it, and the share of his knee bend that this saves him. */
 const RUNS_OUT = [2, 6, 0.8] as const;
 /** Where a dodging man's hips are as his feet pass, in his own heights of hip, and the most they rise to get there. */
@@ -2410,7 +2414,8 @@ export class Actor {
     const sinks = (1 - soaks) * (1 - 0.75 * this.launch * (1 - 0.8 * smooth(this.readied, 0, 0.6))) * this.coil * 0.11 * (this.afoot || act === 'burst' ? 1 : 0.9) + (1 - 0.85 * this.launch) * SINKS * smooth(hypot(this.brace[0], this.brace[1]), 0.08, WIDEST);
     const shut = act === 'dodge' && p.raider ? smooth(hypot(b.p[J.footL * 3] - b.p[J.footR * 3], b.p[J.footL * 3 + 2] - b.p[J.footR * 3 + 2]) / b.scale, 0.62, 0.3) : 0;
     this.rising += (shut * clamp(SPRINGS_UP[0] - b.p[1] / b.scale, 0, SPRINGS_UP[1]) - this.rising) * damp(0.045, dt);
-    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + LANDS * soaks + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
+    const dips = Math.min(LANDS * soaks, Math.max(0, b.p[1] / b.scale - DIPS_TO));
+    const drop = lerp((Math.min(sinks, Math.max(0, b.p[1] / b.scale - SPRUNG - dips)) + 0.16 * this.bow + Math.max(SQUATS * this.manner.squats * Math.min(this.piling, this.stooping), this.lacks * (this.piling > 0.5 ? this.stooping : 1)) + dips + (act === 'leap' ? COILS * Math.sin(Math.PI * clamp(p.actTime / (p.actSpan * CROUCHES * 2), 0, 1)) : 0) - this.rising) * b.scale, Math.max(0, b.p[1] - GENUFLECTS[2] * b.scale), this.kneeling);
     if (lean > 1e-4 || Math.abs(drop) > 1e-4) {
       qaxis(q0, 0, this.leanZ / (lean || 1), 0, -this.leanX / (lean || 1), lean);
       for (let j = 0; j < J.thighL; j++) {
@@ -2491,6 +2496,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) { this.wrenches(others[this.holds]!, dt); this.rocks(others[this.holds]!, raid, dt); this.slump(dt); this.clinch(raid, others, dt); this.clambers(others[this.holds]!, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
     this.stamp(p, others, dt);
+    if (grounded && !holding && act !== 'struggle' && act !== 'pinned' && this.height < 0.02) this.props();
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
     if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? (act === 'bench' && this.overlay.act === 'dejected' && this.overlayWeight > 0.3 ? this.overlay : this.clip).stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
@@ -3261,6 +3267,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       b.limb(t, at[f], at[f + 1], at[f + 2], fx * down, on, fz * down, bends);
       b.p[f + 3] = b.p[f] + at[f + 3] - at[f]; b.p[f + 4] = b.p[f + 1] + at[f + 4] - at[f + 1]; b.p[f + 5] = b.p[f + 2] + at[f + 5] - at[f + 2];
     }
+  }
+
+  /** The legs of a man who lands bear him before a knee can reach the mat. */
+  private props() {
+    const up = (BEARS_AT[0] * this.body.scale - this.body.p[1]) * smooth(this.landed / ABSORBS, 0, BEARS_AT[1]);
+    if (up > 0.004) this.sinks(-up);
   }
 
   /** Held by one leg he hops and stamps on the other, dragging the man along. */

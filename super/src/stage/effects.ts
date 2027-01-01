@@ -273,6 +273,8 @@ export class Effects {
   phantom = 0;
   readonly inkColor = new THREE.Color();
   readonly inkMan = new THREE.Color();
+  /** The colour of the man a pack brings down. */
+  readonly inkPrey = new THREE.Color();
   /** The ink colours the men who hold, not the raider. */
   inkPack = false;
   readonly inkAt = new THREE.Vector3();
@@ -501,6 +503,7 @@ export class Effects {
     this.inkPack = false;
     this.inkColor.copy(c);
     this.inkMan.copy(man);
+    this.inkPrey.copy(ramp(c.equals(ramp(0).main) ? 1 : 0).main);
     this.inkAt.set(x, y, z);
   }
 
@@ -1079,7 +1082,7 @@ export class Effects {
     }
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
-    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
+    const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.01, 0.12, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(0.3, 0.75, w[JOINT.chest + 1]!);
     const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot * hush, blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);

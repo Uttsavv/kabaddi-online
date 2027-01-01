@@ -490,7 +490,7 @@ export class Stage {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');
       const { ink, inkPack } = this.parts!.effects;
       b.lead = (ink > 0 && inkPack ? q.act === 'hold' || !!prey && q.side !== prey.side && this.among(i, raid.players.indexOf(prey), poses) : q.raider) || !ink && (q.id === raid.players[this.follow]?.id || raid.still && i === this.hit);
-      b.mark = b.lead ? ALPHA.raider - (ink > 0 && inkPack ? 0.01 * (i % 7) : 0) : ALPHA.body;
+      b.mark = b.lead ? ALPHA.raider - (ink > 0 && inkPack ? 0.01 * (i % 7) : 0) : q === prey && ink > 0 && inkPack ? ALPHA.prey : ALPHA.body;
       b.foremost = q.raider && ink > 0 && !inkPack && !HELD_DOWN.has(q.act);
       b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy || grips && q.side === own.side ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : held && Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? CROWDS : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
@@ -614,6 +614,8 @@ export class Stage {
     if ((e.ink === 1 || e.ink === 2) && e.inkLaid === LAID.blow) this.parts!.shades.mesh.visible = false;
     L.inkColor.value.copy(e.inkColor);
     L.inkMan.value.copy(e.inkMan);
+    L.inkPrey.value.copy(e.inkPrey);
+    L.inkPack.value = e.inkPack ? 1 : 0;
     this.project(e.inkAt.x, e.inkAt.y, e.inkAt.z, L.inkCenter.value);
     L.flash.value = e.flash;
     L.flashColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.main : s.hitColor.value);
