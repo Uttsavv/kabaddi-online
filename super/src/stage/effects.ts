@@ -214,7 +214,7 @@ const CRESTS = 0.2;
 /** How much fire each point he carries gives a raider on his run home, the most that can be, what the last metres to the line add, and how many those are. */
 const BLAZES = [0.46, 0.95, 0.75, 4] as const;
 /** The share of his fire that goes down while a tackler comes at him. */
-const HEEDS = 0.55;
+const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
@@ -1125,6 +1125,7 @@ export class Effects {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
     if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = -9;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
+    if (t.act === 'leap' && p.act !== 'leap' && raid.phase === 'raid') this.touchesDown(w, p, c);
     const drawn = t.swings && t.act === 'strike' && p.act === 'feint';
     if (t.act === 'struggle' && p.act !== 'struggle' && p.act !== 'pinned' && raid.phase === 'raid') t.freeAt = now;
     const pushes = p.act === 'tackle' && t.act !== 'tackle';
@@ -1274,6 +1275,16 @@ export class Effects {
     this.wave(x, z, c.main, 0.9);
     this.rip = Math.max(this.rip, 0.3);
     if (p.raider) { if (this.inkT > RESTS && Math.abs(p.x) > ENDS) { this.punch(c.main, x, 0.9, z); this.inkSpan = 2 * FRAME; } this.shades.leap(p.id, 0.9); }
+  }
+
+  /** He comes down: the mat rings under the foot that takes him, and his fire flares once more. */
+  private touchesDown(w: Float32Array, p: PlayerView, c: Ramp): void {
+    const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR, x = w[f]!, z = w[f + 2]!, k = p.raider ? 1 : 0.6;
+    this.crack(x, z, 0.9 * k, 0.16, c.main, 1.8);
+    this.blast(x, z, c.main, 0.3, 2.4 * k, 0.18);
+    this.dust(x, z, Math.round(9 * k), 3, 0.3);
+    for (let i = 0; i < 10 * k; i++) { const a = this.r(0, 6.283), v = this.r(3, 6.5); this.p.emit(K.dash, i % 3 ? c.main : WHITE, x, 0.04, z, 0.04, this.r(0.12, 0.2), Math.cos(a) * v, this.r(0.3, 1.6), Math.sin(a) * v, 0, 0, 1.6); }
+    if (p.raider) { this.shades.leap(p.id, 0.55); this.rip = Math.max(this.rip, 0.2); }
   }
 
   /** Where the chest of a man who is going down meets the mat. */

@@ -470,6 +470,8 @@ const out3 = new Float64Array(3);
 const HIPS_UP = 0.82;
 /** The shares of a leap over which the pushing leg lets go of the mat and the landing leg reaches for it, seconds in which that leg then gives, and shares of a leg. */
 const BOUNDING = { leaves: [0.17, 0.36], reaches: [0.6, 0.88], gives: 0.05, heel: 0.11, long: 0.975, ahead: 0.24 } as const;
+/** Seconds on his feet before a man can hop over a team-mate. */
+const FINDS_FEET = 0.4;
 const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
@@ -2196,11 +2198,14 @@ export class Actor {
     return aside < 0.42 && along > -0.3 && along < 0.25 + v * 0.07;
   }
 
+  /** Seconds since he was last down, off balance or holding on. */
+  private upFor = Infinity;
   /** Jumps, knees up, over a man who dives at his legs and misses. */
   private hop(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    this.upFor = LYING.has(p.act) || p.act === 'stagger' || p.act === 'hold' ? 0 : this.upFor + dt;
     const b = this.body, free = (p.raider ? HOPS : HOPS_MATES).has(p.act), heaped = raid.players.some((q) => q.act === 'hold');
     this.frog(p, dt);
-    if ((p.raider || p.onMat && raid.players.some((q) => q.raider && q.side !== p.side)) && free && this.hopT < 0 && raid.phase === 'raid' && raid.players.some((q, i) => i < others.length && i !== this.index && !(p.raider && q.side === p.side) && this.undercut(p, q, others[i].body, heaped))) this.hopT = 0;
+    if ((p.raider || p.onMat && raid.players.some((q) => q.raider && q.side !== p.side)) && free && this.hopT < 0 && (p.raider || this.upFor > FINDS_FEET) && raid.phase === 'raid' && raid.players.some((q, i) => i < others.length && i !== this.index && !(p.raider && q.side === p.side) && this.undercut(p, q, others[i].body, heaped))) this.hopT = 0;
     if (this.hopT < 0) { this.hopping = 0; return; }
     this.hopT += dt;
     const u = this.hopT / HOP;
@@ -2259,7 +2264,7 @@ export class Actor {
   private readonly kickedOff = [0, 0];
   /** A leap leaves the mat off one straight leg, and comes down on the other, which reaches for it before it gives. */
   private vault(p: PlayerView, dt: number) {
-    const b = this.body, leaps = p.act === 'leap', share = leaps && p.actSpan > 0 ? p.actTime / p.actSpan : 1;
+    const b = this.body, hops = p.act !== 'leap' && this.hopT >= 0, leaps = p.act === 'leap' || hops, share = hops ? lerp(CROUCHES, 1, Math.min(1, this.hopT / HOP)) : leaps && p.actSpan > 0 ? p.actTime / p.actSpan : 1;
     if (leaps && !this.bounding) {
       this.pushSide = b.p[J.toeL * 3 + 1] <= b.p[J.toeR * 3 + 1] ? 0 : 1;
       const f = (J.footL + this.pushSide * 4) * 3;
