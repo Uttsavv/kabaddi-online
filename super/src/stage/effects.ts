@@ -51,7 +51,7 @@ const SPENDS = 0.6;
 /** Seconds into a struggle at which its fire starts to mount and stands highest, and how much that adds for the raider, for his holders, and for them once they are winning. */
 const MOUNTS = [0.5, 3.5, 0.55, 0.3, 0.9] as const;
 /** How much higher his fire stands in the first moments after he tears free. */
-const FREED = 0.1;
+const FREED = 0.35;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -69,6 +69,8 @@ const SLUMPS = 0.95;
 const SHINS = 0.45;
 /** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
 const FORWARD = 0.45;
+/** Men other than the two in a grab who stand this near it, in metres, and how many of them count: the star grows and rises by this much for each, so that it shows past them. */
+const THRONGS = { near: 1.3, most: 3, more: 0.24, up: 0.1 } as const;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
 const LEGS = { up: 0.4, size: 0.95 } as const;
 /** How far over his hands the star of a man who joins a heap shows, how far over the heads in front of it, how near those are, and its size, in metres, and the most it rises for each metre that the camera is away. */
@@ -226,7 +228,7 @@ const KINDLES = [2, 0.38, 0.12] as const;
 /** How much bigger the star of each further man in a pile is. */
 const PILES = 0.22;
 /** How big the dust is that a pushing foot throws back, and in how many clouds. */
-const FANS = 4;
+const FANS = 3;
 const KICKS = { raider: 0.34, defender: 0.24, dive: 0.42 } as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
 const DRAWS = 0.4, BILLOWS = 0.6;
@@ -364,7 +366,7 @@ export class Effects {
 
   /** Dust thrown back from a planted foot, rolling out low from the sole. */
   private kick(x: number, z: number, dx: number, dz: number, size: number): void {
-    this.puffs(x + dx * size * 0.5, z + dz * size * 0.5, FANS, 1.2, size * 0.5, 0, dx * 1.6, dz * 1.6);
+    this.puffs(x + dx * size * 0.5, z + dz * size * 0.5, FANS, 0.9, size * 0.85, 0, dx * 1.6, dz * 1.6);
   }
 
   /** Turns dust that would drift toward a low lens the other way, so that it rolls out behind the men and never over them. */
@@ -560,7 +562,10 @@ export class Effects {
       }
       this.bite(c, x, Math.min(top, y + Math.max(ATOP.up, ATOP.most * off)), z, ATOP.size * (1 + PILES * (joins - 1)), y);
     }
-    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.5 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
+    else {
+      const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
+      this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? 0.5 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
+    }
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -1205,7 +1210,7 @@ export class Effects {
         for (const s of [-1, 1]) { const off = s * this.r(0.1, 0.6), run = p.vx / speed, side = p.vz / speed; this.p.emit(K.wake, off * off > 0.4 ? c.main : c.hot, p.x - run * 0.5 - side * off, this.r(0.03, 0.9), p.z - side * 0.5 + run * off, 0.03 + 0.03 * home, 0.2, -p.vx * 1.7, 0, -p.vz * 1.7); }
       }
     }
-    if (now < t.cutsTill && p.act === 'move') for (const l of FEET) this.strikeTrail(p, l, w, c, 0.07, now, 0.5, 2, 0.24);
+    if (now < t.cutsTill && p.act === 'move') for (const l of FEET) this.strikeTrail(p, l, w, c, 0.1, now, 0.5, 2, 0.13);
     if (p.act === 'move' && speed > 4.6 && now > t.stepAt) {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
       if (w[f + 1]! < 0.13) {
