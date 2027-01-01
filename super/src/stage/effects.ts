@@ -379,6 +379,8 @@ export class Effects {
   /** Puffs raised lately: the more there are, the thinner each new one is, so a pile of men never sinks into fog. */
   /** How hard he is running home with points, 0 to 1. */
   private crownedAt = -9;
+  /** The star behind the scorer, which goes where he goes: its slots, and when it was born. */
+  private riding: { slots: readonly number[]; born: number } | null = null;
   private crown = 0;
   private downedAt = -9;
   private downedBy: Side = 0;
@@ -464,12 +466,13 @@ export class Effects {
   }
 
   /** A grip torn open: a hard star behind the man who got out, as the picture starts to move again. */
-  private tear(c: Ramp, x: number, y: number, z: number, delay: number, big = 1, flat = false, lasts = TORN * (flat ? 1 : big)): void {
-    const way = this.r(0, 6.283), d = this.p.data;
-    for (const o of [
+  private tear(c: Ramp, x: number, y: number, z: number, delay: number, big = 1, flat = false, lasts = TORN * (flat ? 1 : big)): number[] {
+    const way = this.r(0, 6.283), d = this.p.data, slots = [
       this.p.emit(flat ? K.blotFlat : K.blotBack, INK, x, y, z, TEARS * 1.25 * big, lasts, 0, 0, 0, way),
       this.p.emit(flat ? K.starFlat : K.starBack, c.main, x, flat ? y + 0.004 : y, z, TEARS * big, lasts, 0, 0, 0, way),
-    ]) d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
+    ];
+    for (const o of slots) d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
+    return slots;
   }
 
   private crack(x: number, z: number, size: number, life: number, c: THREE.Color, bright: number): void {
@@ -911,8 +914,8 @@ export class Effects {
             this.shock(cx, 0.9, cz, 0.3, 0.8, 0.35);
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
             if (torn < 0) {
-              const runs = P.find((q) => q.raider), on = this.inkSpan + 3 * FRAME;
-              this.tear(team, (home?.[JOINT.chest] ?? cx) + (runs?.vx ?? 0) * on, Math.max(home?.[JOINT.chest + 1] ?? 1, 1), (home?.[JOINT.chest + 2] ?? cz) + (runs?.vz ?? 0) * on, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(4, e.points));
+              const slots = this.tear(team, home?.[JOINT.chest] ?? cx, Math.max(home?.[JOINT.chest + 1] ?? 1, 1), home?.[JOINT.chest + 2] ?? cz, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(4, e.points));
+              this.riding = { slots, born: this.p.data[slots[0]! + SLOT.delay]! };
               this.blast(cx, cz, team.hot, 0.5, FINISHES.grows + e.points, 0.7, this.inkSpan + FINISHES.after);
               this.breaks(cx, cz, team.main, FINISHES.cracks);
             }
@@ -1035,7 +1038,7 @@ export class Effects {
     const r = this.raiderAt, { heap } = this, k = JOINT.chest + 1;
     if (!r || !raid.players.some((q) => q.raider)) return w;
     const down = smooth(HEAPS.down[0], HEAPS.down[1], r[k]!), { leaning } = this;
-    const goal = [(w[0]! - r[0]!) * HEAPS.leans, Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), (w[2]! - r[2]!) * HEAPS.leans];
+    const goal = [(w[0]! - r[0]!) * HEAPS.leans, (raid.struggle < 0.5 ? 1 : 0.3) * Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), (w[2]! - r[2]!) * HEAPS.leans];
     for (let a = 0; a < 3; a++) leaning[a] = down > 0 ? THREE.MathUtils.lerp(leaning[a]!, goal[a]!, HEAPS.follows) : goal[a]!;
     for (let j = 0; j < heap.length; j++) { const a = j % 3; heap[j] = THREE.MathUtils.lerp(w[j]!, r[j]! + leaning[a]! + (a === 1 ? 0 : (r[j]! - r[a]!) * (HEAPS.spreads - 1)), down); }
     return heap;
@@ -1064,7 +1067,12 @@ export class Effects {
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.75 + 0.35 * near + 0.45 * lies : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.75 + 0.35 * near + 0.45 * lies : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + (raid.struggle < 0.5 ? MOUNTS[4] : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
+    if (p.raider && this.riding) {
+      const { slots, born } = this.riding;
+      if (this.p.data[slots[0]! + SLOT.delay] !== born || real > born + TORN * 2) this.riding = null;
+      else for (const o of slots) this.p.move(o, w[JOINT.chest]!, Math.max(w[JOINT.chest + 1]!, 1), w[JOINT.chest + 2]!);
+    }
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;

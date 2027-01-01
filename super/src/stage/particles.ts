@@ -61,9 +61,9 @@ export class Particles {
       vertexShader: /* glsl */ `
         attribute vec4 aPos, aVel, aSize, aColor, aForm, aMode, aLook;
         uniform float uTime, uWorld;
-        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed; flat varying vec2 vLens;
+        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed; flat varying vec2 vLens; flat varying vec2 vDown;
         void main() {
-          vSeed = fract(aForm.y * 7.13); vLens = vec2(0.0);
+          vSeed = fract(aForm.y * 7.13); vLens = vDown = vec2(0.0);
           float t = mix(uWorld, uTime, aMode.x) - aPos.w;
           float k = t / aVel.w;
           if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -105,6 +105,7 @@ export class Particles {
           }
           if (aLook.z < 0.0) away = max(away, min(1.0, ${CLOSEST.toFixed(1)} / max(0.1, -mv.z)));
           mv.xyz *= away;
+          if (aMode.z < 0.5 && aMode.y == ${FADE.star.toFixed(1)}) vDown = vec2(sin(a) * aSize.z, cos(a)) * viewMatrix[1].y * size * away / max(0.05, cameraPosition.y + (p.y - cameraPosition.y) * away);
           vAt = position.xy;
           if (aMode.y == ${FADE.puff.toFixed(1)} && dot(vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x), aVel.xyz) > 0.0) vAt.x = -vAt.x;
           vUv = (vec2(mod(aForm.x, 4.0), 3.0 - floor(aForm.x / 4.0)) + 0.5 + position.xy * 0.494) / 4.0;
@@ -115,7 +116,7 @@ export class Particles {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tFx;
-        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed; flat varying vec2 vLens;
+        varying vec2 vUv, vAt; varying vec4 vColor; varying vec4 vAge; varying float vSeed; flat varying vec2 vLens; flat varying vec2 vDown;
         float jag(float i) { return fract(sin(i * 12.9898 + floor(vSeed * 997.0 + 0.5) * 0.0785) * 43758.5453); }
         void main() {
           vec3 t = texture2D(tFx, vUv).rgb;
@@ -149,8 +150,9 @@ export class Particles {
           } else if (vAge.y > 3.5) {
             float laid = dot(vLens, vLens), near = max(0.0, dot(vAt, vLens) / max(1e-3, length(vAt)));
             float r = length(vAt), way = (atan(vAt.y, vAt.x) / 6.2832 + 0.5) * mix(9.0, 15.0, laid), i = floor(way), f = abs(fract(way) - 0.35 - 0.3 * jag(i + 40.0));
+            float aims = ((i + 0.35 + 0.3 * jag(i + 40.0)) / mix(9.0, 15.0, laid) - 0.5) * 6.2832, room = -0.94 / min(-0.01, dot(vec2(cos(aims), sin(aims)), vDown));
             float tip = (0.5 + 0.35 * jag(i)) * (0.8 + 0.4 * max(0.0, cos(atan(vAt.y, vAt.x)))), born = min(1.0, k * 9.0 + 0.45), thin = smoothstep(0.12, 0.85, k), dark = 1.0 - step(0.5, vAge.z), gone = smoothstep(0.35 - 0.15 * dark, 0.8 - 0.2 * dark, k) * (0.85 + 0.25 * jag(i + 60.0));
-            float edge = mix(min(0.96, tip), 0.24 * (1.0 - thin), pow(min(1.0, f * (2.1 + 7.0 * thin + 1.6 * laid)), 0.55)) * born * (1.0 - 0.68 * smoothstep(0.1, 0.8, near)) * (1.0 - 0.2 * dark * smoothstep(0.15, 0.45, k)), soft = fwidth(vAt.x) * 1.5 + 1e-4;
+            float edge = mix(min(min(0.96, tip), room), min(0.24, 0.7 * room) * (1.0 - thin), pow(min(1.0, f * (2.1 + 7.0 * thin + 1.6 * laid)), 0.55)) * born * (1.0 - 0.68 * smoothstep(0.1, 0.8, near)) * (1.0 - 0.2 * dark * smoothstep(0.15, 0.45, k)), soft = fwidth(vAt.x) * 1.5 + 1e-4;
             a = smoothstep(edge + soft, edge - soft, r) * smoothstep(gone * 0.95 - soft, gone * 0.95 + soft, r + 1e-3);
             t.b = smoothstep(edge * mix(0.8, 0.5, thin), edge * mix(0.45, 0.15, thin), r);
           } else if (vAge.y > 2.5) {
@@ -208,6 +210,13 @@ export class Particles {
       if (t < this.data[o + 7]!) n++;
     }
     return n;
+  }
+
+  /** Puts the mark that starts at `slot` elsewhere. */
+  move(slot: number, x: number, y: number, z: number): void {
+    this.data[slot] = x; this.data[slot + 1] = y; this.data[slot + 2] = z;
+    this.buffer.addUpdateRange(slot, 3);
+    this.buffer.needsUpdate = true;
   }
 
   flush(): void {

@@ -31,7 +31,7 @@ const CLEAR = [0.3, 0.65] as const;
 /** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the strokes in a metre of its height that fly after the man one by one. */
 const FILLS = 0.82, INKED = 0.95, STROKES = 9;
 /** How brightly a hidden man shows through those in front of him, and how much more at his edge. */
-const SOLID = 0.3, GLEAM = 1.5;
+const SOLID = 0.16, GLEAM = 1.9;
 /** Metres they must be in front of him: the arms round a held man do not count. */
 const NEARER = 0.3;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
@@ -113,7 +113,7 @@ export class Ghosts {
         varying vec3 vN, vW;
         void main() {
           float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          gl_FragColor = vec4(uMain * ((${SOLID.toFixed(2)} + ${GLEAM.toFixed(2)} * edge * edge) * uPower), 1.0);
+          gl_FragColor = vec4(uMain * ((${SOLID.toFixed(2)} + ${GLEAM.toFixed(2)} * smoothstep(0.4, 0.8, edge)) * uPower), 1.0);
         }`,
     }));
     mesh.frustumCulled = false;
