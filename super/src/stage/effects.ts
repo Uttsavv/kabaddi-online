@@ -54,6 +54,8 @@ const SPENDS = 0.6;
 const MOUNTS = [0.5, 3.5, 0.55, 0.3, 0.9] as const;
 /** How much higher his fire stands in the first moments after he tears free. */
 const FREED = 2;
+/** The share of that when only one man held him. */
+const ALONE_FREED = 0.3;
 /** Metres up from his chest and towards the lens that the burst of a man who tears out of a pile is drawn, so that the backs of the men before him do not hide it. */
 const OUT_OF = { up: 0.05, nearer: -0.9 } as const;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
@@ -331,6 +333,8 @@ export class Effects {
   inkLaid: number = LAID.rays;
   private inkT = 1;
   private inkSpan = 0;
+  /** How much of a feat his last escape from a hold was. */
+  private freedBy = 1;
   /** The ink holds as a still picture instead of running through its frames. */
   private inkStill = false;
   private wasOpening = false;
@@ -885,13 +889,13 @@ export class Effects {
       case 'breakFree': {
         this.gripped = null;
         const x = world?.[JOINT.chest] ?? e.x, z = world?.[JOINT.chest + 2] ?? e.z, y = world?.[JOINT.chest + 1] ?? 0.9, more = e.kind === 'breakFree' ? clamp(e.holders - 1, 0, 4) : 0;
-        this.punch(c.main, x, y, z, c.main, LAID.slashes);
-        this.inkSpan = 3 * FRAME;
+        this.freedBy = more ? 1 : ALONE_FREED;
+        if (more) { this.punch(c.main, x, y, z, c.main, LAID.slashes); this.inkSpan = 3 * FRAME; } else this.inkSpan = 0;
         this.slashes(c, x, y, z, 14, this.inkSpan);
         this.strokes(c, x, y, z, 10, 0.8, 0, 5.8, 0.3, 0.5, this.inkSpan);
         this.blast(x, z, c.main, 0.55, 3.4 + 0.5 * more, 0.3, this.inkSpan);
         const off = Math.hypot(this.lens.elements[12]! - x, this.lens.elements[14]! - z) || 1, out = more ? OUT_OF.nearer / off : 0;
-        this.tear(c, x + (this.lens.elements[12]! - x) * out, Math.max(y, 0.6) + (more ? OUT_OF.up : 0), z + (this.lens.elements[14]! - z) * out, this.inkSpan, 0.95 + 0.09 * more);
+        this.tear(c, x + (this.lens.elements[12]! - x) * out, Math.max(y, 0.6) + (more ? OUT_OF.up : 0), z + (this.lens.elements[14]! - z) * out, this.inkSpan, more ? 0.95 + 0.09 * more : 0.55);
         if (more) this.breaks(x, z, c.main, 0.8 + 0.2 * more, 0.3);
         this.shock(x, y, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1);
@@ -1196,7 +1200,7 @@ export class Effects {
     const caught = live && p.act === 'struggle' ? CAUGHT[0] * smooth(CAUGHT[2], CAUGHT[1], p.actTime) : 0;
     if (p.act === 'leap') t.leaptAt = now;
     const leaps = live && p.raider && now >= t.leaptAt ? LEAPT[0] * smooth(LEAPT[2], LEAPT[1], now - t.leaptAt) : 0;
-    const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.26, ESCAPES * 0.1, now - t.freeAt) : 0;
+    const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * this.freedBy * smooth(ESCAPES * 0.26, ESCAPES * 0.1, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * (Math.min(BLAZES[1], BLAZES[0] * this.carries(raid, t)) + BLAZES[2] * smooth(BLAZES[3], 0.3, Math.abs(p.x))) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
