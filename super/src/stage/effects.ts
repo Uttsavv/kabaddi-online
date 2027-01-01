@@ -78,7 +78,7 @@ const THRONGS = { near: 1.3, most: 3, more: 0.24, up: 0.1 } as const;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
 const LEGS = { up: 0.4, size: 0.95 } as const;
 /** How far over his hands the star of a man who joins a heap shows, how far over the heads in front of it, how near those are, and its size, in metres, and the most it rises for each metre that the camera is away. */
-const ATOP = { up: 0.16, over: 0.22, near: 1, size: 0.46, most: 0.1 } as const;
+const ATOP = { up: 0.16, over: 0.22, near: 1, size: 0.32, most: 0.1 } as const;
 /** The white heart of a grab: its share of the star behind the men, seconds it lasts, and metres towards the lens it is drawn. */
 const HEART = { size: 0.3, lasts: 0.13, near: 0.6 } as const;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
@@ -94,7 +94,7 @@ const DRIFT = new THREE.Vector2();
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
 /** How thick a puff of dust is at most. */
-const HAZES = 0.62;
+const HAZES = 0.42;
 /** How low dust lies for its length. */
 const LOW_DUST = 0.55;
 const K = {
@@ -232,7 +232,7 @@ const HUSHES = [0.3, 0.32] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
 /** How much bigger the star of each further man in a pile is. */
-const PILES = 0.5;
+const PILES = 0.32;
 /** How big the dust is that a pushing foot throws back, and in how many clouds. */
 const FANS = 3;
 const KICKS = { raider: 0.34, defender: 0.24, dive: 0.42 } as const;

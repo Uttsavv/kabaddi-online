@@ -132,11 +132,14 @@ export class Particles {
               a = max(a, on); if (i < 0.5) t.b = on * smoothstep(-0.35, -0.7, off / max(wide, 0.001)) * (1.0 - k);
             }
           } else if (vAge.y > 5.5) {
-            float n = floor(k * 9.0) / 9.0, along = vAt.x * 0.5 + 0.5, up = vAt.y * 0.5 + 0.5, row = floor(up * 7.0 + 0.5 * sin(along * 5.0 + vSeed * 31.0)), soft = fwidth(up) * 1.5 + 1e-4;
-            float crown = 0.95 * pow(max(0.0, 1.0 - along), 0.8) * smoothstep(0.0, 0.1, along) * min(1.0, 0.45 + 2.2 * n) * (0.8 + 0.2 * sin(along * 11.0 + vSeed * 40.0 - n * 6.0));
-            float tail = (0.45 + 0.55 * jag(row + 3.0)) * min(1.0, 0.5 + 2.0 * n), gone = smoothstep(0.15, 1.0, n) * (0.7 + 0.5 * jag(row + 17.0));
-            a = smoothstep(crown + soft, crown - 0.18 - soft, up) * smoothstep(tail, tail - 0.22, along) * smoothstep(gone - 0.06, gone + 0.16, along + 0.02) * smoothstep(0.0, 0.06, up) * (1.0 - 0.5 * k);
-            t.b = mix(0.16, 0.5, smoothstep(crown - 0.34, crown - 0.1, up));
+            float along = vAt.x * 0.5 + 0.5, up = vAt.y * 0.5 + 0.5, swells = 1.0 - pow(1.0 - min(1.0, k * 2.2), 2.0), wanes = smoothstep(0.3, 1.0, k), lid = -1.0;
+            for (float i = 0.0; i < 5.5; i++) {
+              float tall = (0.5 - 0.075 * i + 0.1 * jag(i)) * (0.45 + 0.55 * swells) * (1.0 - wanes * (0.45 + 0.55 * jag(i + 9.0))), at = 0.14 + i * (0.06 + 0.08 * swells) + 0.03 * jag(i + 21.0);
+              vec2 q = vec2((along - at) / 0.42, up - tall * 0.75);
+              lid = max(lid, 1.0 - length(q) / max(tall, 1e-3));
+            }
+            a = smoothstep(0.0, 0.22, lid) * smoothstep(0.0, 0.1, up) * (1.0 - 0.8 * wanes);
+            t.b = mix(0.16, 0.5, smoothstep(0.2, 0.75, up + 0.2 * (1.0 - lid)));
           } else if (vAge.y > 4.5) {
             float along = vAt.x * 0.5 + 0.5, u = clamp((along - k * k) / (1.0 - k * k), 0.0, 1.0), wide = 0.95 * min(1.0, u * 3.0) * pow(1.0 - along, 0.85) * (1.0 - k);
             float off = abs(vAt.y) - wide, soft = fwidth(vAt.y) + 1e-4;

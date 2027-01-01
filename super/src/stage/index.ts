@@ -36,8 +36,6 @@ const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2,
 /** Acts in which a man is part of the fight and stays solid. */
 const BUSY: ReadonlySet<string> = new Set(['windup', 'tackle', 'hold', 'whiff']);
 /** Metres from the raider within which a teammate of those who hold him belongs to the picture of the pile. */
-/** How clearly the raider shows through the men who hold him. */
-const HELD_SHOWS = 0.5;
 const AMONG = 2;
 /** What a tackler does in the picture in which the raider beats him. */
 const BEATEN: ReadonlySet<PlayerView['act']> = new Set(['stagger', 'whiff', 'rise', 'blown', 'tackle', 'hold', 'down', 'dejected']);
@@ -59,6 +57,8 @@ const CROWDS = 0.85;
 const LOOMS = 1.6;
 /** The same for a man who has no part in it: beside the raider in the picture, in front of him, and during a hold. */
 const STANDS = [2.2, 2.2, 2.4] as const;
+/** Metres from a pinned raider within which those who brought him down stay in the picture. */
+const ONLOOKS = 2.8;
 /** While the player defends, a man this close to the raider, in metres, is part of the fight, and stays unless he is this close to the camera. */
 const PILED = [1.8, 1.2] as const;
 /** Square metres the camera moves in one picture only when it cuts. */
@@ -436,9 +436,9 @@ export class Stage {
     if (this.director.cut) p.ghosts.clear();
     p.ghosts.update(this.camera.position, raid.players);
     const lead = raid.players.findIndex((q) => q.raider), held = raid.players.some((q) => q.act === 'hold'), seen = (raid.phase === 'raid' ? this.director.staged !== 'hero' : raid.phase === 'result' && !this.director.staged) && !raid.still && !p.effects.ink;
-    this.shown = p.effects.ink ? 0 : damp(this.shown, seen ? (held ? HELD_SHOWS : 1) : 0, 14, dt);
-    p.ghosts.reveal(0, lead, ramp(raid.players[lead]?.side ?? 0), this.shown, held);
-    p.ghosts.reveal(1, held || this.follow === lead ? -1 : this.follow, ramp(raid.players[this.follow]?.side ?? 0), this.shown);
+    this.shown = p.effects.ink ? 0 : damp(this.shown, seen && !held ? 1 : 0, held ? 30 : 14, dt);
+    p.ghosts.reveal(0, lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
+    p.ghosts.reveal(1, this.follow === lead ? -1 : this.follow, ramp(raid.players[this.follow]?.side ?? 0), this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.unseen);
     p.floor.flush();
     this.tell(raid, events, dt);
@@ -505,8 +505,9 @@ export class Stage {
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       const far = Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z);
       const beside = own && raid.phase === 'raid' && far > (caught && Math.hypot(b.sphere.center.x - caught.x, b.sphere.center.z - caught.z) < PILED[0] ? PILED[1] : busy || Math.hypot(q.x - own.x, q.z - own.z) < (grips && q.side === own.side ? HELPS : BESIDE) ? q.act === 'hold' ? PILED[1] : held ? LOOMS : LENS : held ? STANDS[2] : this.covers(i, own) > 0.2 ? STANDS[1] : STANDS[0]);
+      const stays = raid.phase === 'result' && prey?.act === 'pinned' && Math.hypot(q.x - prey.x, q.z - prey.z) < ONLOOKS && this.covers(i, prey) < 0.45 && this.director.staged !== 'hero' && this.director.staged !== 'finale' && far > PILED[1];
       if (beside && !struck) b.thin = 0;
-      const veil = q === own && raid.phase === 'raid' || beside ? 0 : this.director.veil[i]!;
+      const veil = q === own && raid.phase === 'raid' || beside || stays ? 0 : this.director.veil[i]!;
       b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, cuts ? 1e3 : 45, dt), 0, 1);
       b.since = cuts ? 1 : b.since + dt;
       const gone = Math.max(b.thin, b.away) > 0.5;
