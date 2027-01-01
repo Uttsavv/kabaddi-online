@@ -469,6 +469,8 @@ const ROCKS = { beat: 7.5, bends: 0.3, lifts: 0.1, on: 0.11, apart: 0.9 } as con
 const BUCKS = { lifts: 0.09, opens: 0.12, legged: 0.76 } as const;
 /** Metres a held raider's foot may be from its place before he steps. */
 const SHIFTS = 0.24;
+/** Metres that the hips of a man who helps keep from the hips of a team-mate who already holds. */
+const ASTRIDE = 0.62;
 /** Metres between two men who press in on a raider side by side. */
 const SHOULDERS = 0.7;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
@@ -1628,8 +1630,8 @@ export class Actor {
   /** Men who step in on the same raider each find a place of their own beside the others on their feet. */
   private makesRoom(raid: RaidView, others: readonly Actor[], dt: number) {
     for (const o of others) {
-      const q = raid.players[o.index]!, x = this.x - o.x, z = this.z - o.z, d = hypot(x, z) || 1, lacks = SHOULDERS - d;
-      if (o === this || lacks <= 0 || q.side !== raid.players[this.index]!.side || !q.onMat || q.act === 'hold' || LYING.has(q.act)) continue;
+      const q = raid.players[o.index]!, holds = q.act === 'hold', x = holds ? this.body.p[0] - o.body.p[0] : this.x - o.x, z = holds ? this.body.p[2] - o.body.p[2] : this.z - o.z, d = hypot(x, z) || 1, lacks = (holds ? ASTRIDE : SHOULDERS) - d;
+      if (o === this || lacks <= 0 || q.side !== raid.players[this.index]!.side || !q.onMat || LYING.has(q.act)) continue;
       const k = (lacks / d) * damp(0.05, dt);
       this.goes[0] += x * k; this.goes[1] += z * k;
     }
