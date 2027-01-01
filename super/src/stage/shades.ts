@@ -11,7 +11,7 @@ const DRAWN = 20;
 /** Metres behind a man that his fire stands. */
 const BEHIND = 0.55;
 /** Metres further back for the men who hold the raider, past those on his far side. */
-const PILE_DEEP = 0.35;
+const PILE_DEEP = 0.1;
 /** Numbers each fire hands to the shader. */
 const STRIDE = 19;
 /** How far a fire bends back for each metre a second its man runs, and the speed at which it burns as one sheet. */

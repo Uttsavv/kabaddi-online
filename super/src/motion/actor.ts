@@ -48,6 +48,9 @@ const LAID = 0.118;
 /** Seconds a hop takes; the least speed and the greatest height of a dive that he hops over. */
 const HOP = 0.44, SWEEPS = 2.2, SKIMMING = 0.95;
 const HOPS: ReadonlySet<string> = new Set(['move', 'ready', 'feint', 'dodge']);
+/** Metres from his hips at which the head of a diving teammate makes him jump, and the acts in which he can. */
+const CLEARS_MATE = 0.9;
+const HOPS_MATES: ReadonlySet<string> = new Set([...HOPS, 'watch', 'windup', 'tackle']);
 /** Height of the ankles of a man who slides in on his belly. */
 const HEELS_UP = 0.21;
 const LEGS = [[J.thighL, J.thighR], [J.thighR, J.thighR + 4]] as const;
@@ -1981,9 +1984,16 @@ export class Actor {
   /** Metres his feet are off the mat in a hop. */
   hopping = 0;
 
+  /** Does this teammate dive at someone else, and his legs are in the way? */
+  private dodgesMate(q: PlayerView, o: Body) {
+    if (!(q.act === 'tackle' || q.act === 'whiff' && q.actTime < 0.3)) return false;
+    const { p } = this.body, h = J.head * 3, x = p[0] - o.p[h], z = p[2] - o.p[h + 2], far = hypot(x, z), dx = o.p[h] - o.p[0], dz = o.p[h + 2] - o.p[2], long = hypot(dx, dz) || 1;
+    return far < CLEARS_MATE && Math.max(o.p[h + 1], o.p[J.chest * 3 + 1]) < SKIMMING * this.body.scale && long > 0.25 && x * dx + z * dz > 0.4 * far * long;
+  }
   /** Has this man missed, and is he about to slide through his legs? */
   private undercut(p: PlayerView, q: PlayerView, o: Body) {
-    if (q.side === p.side || !(q.act === 'whiff' && q.actTime < 0.3)) return false;
+    if (q.side === p.side) return this.dodgesMate(q, o);
+    if (!(q.act === 'whiff' && q.actTime < 0.3)) return false;
     const h = J.head * 3, vx = q.vx - p.vx, vz = q.vz - p.vz, v = hypot(vx, vz);
     if (v < SWEEPS || Math.max(o.p[h + 1], o.p[J.chest * 3 + 1]) > SKIMMING * this.body.scale) return false;
     const x = p.x - o.p[h], z = p.z - o.p[h + 2], along = (x * vx + z * vz) / v, aside = Math.abs(x * vz - z * vx) / v;
@@ -1992,9 +2002,9 @@ export class Actor {
 
   /** Jumps, knees up, over a man who dives at his legs and misses. */
   private hop(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
-    const b = this.body, free = HOPS.has(p.act);
+    const b = this.body, free = (p.raider ? HOPS : HOPS_MATES).has(p.act);
     this.frog(p, dt);
-    if (p.raider && free && this.hopT < 0 && raid.phase === 'raid' && raid.players.some((q, i) => i < others.length && this.undercut(p, q, others[i].body))) this.hopT = 0;
+    if ((p.raider || p.onMat && raid.players.some((q) => q.raider && q.side !== p.side)) && free && this.hopT < 0 && raid.phase === 'raid' && raid.players.some((q, i) => i < others.length && i !== this.index && !(p.raider && q.side === p.side) && this.undercut(p, q, others[i].body))) this.hopT = 0;
     if (this.hopT < 0) { this.hopping = 0; return; }
     this.hopT += dt;
     const u = this.hopT / HOP;
