@@ -615,6 +615,8 @@ const KNEELS_AT = [1, 0.5] as const;
 const HEAPS = [{ squats: 0, folds: 0.7, second: 1, kneels: 1 }, { squats: 0.1, folds: 1.4, second: 1, kneels: 0 }, { squats: 0, folds: 0.9, second: 1, kneels: 1 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
 const WARDS_AT = 2.8, WARDS_BENT = 0.45;
+/** Metres that the bones of a holder's leg keep from the middle of the head under him. */
+const HEADROOM = 0.19;
 /** When the raid is decided a man who is low comes up no faster than this, in metres a second, for these seconds at least; and the hips' height he may have at once. */
 const CLIMBS = { least: 0.1, speed: 1.7, from: 0.35 } as const;
 /** Seconds in which half of a full lunge is gone once a man straightens out of it. */
@@ -1719,6 +1721,20 @@ export class Actor {
     }
   }
 
+  /** A holder's knee and shin go beside the head of the man he lies on. */
+  private sparesHead(o: Body) {
+    const b = this.body, n = J.neck * 3, h = J.head * 3, r = HEADROOM * b.scale;
+    const x = 1.5 * o.p[h] - 0.5 * o.p[n], y = 1.5 * o.p[h + 1] - 0.5 * o.p[n + 1], z = 1.5 * o.p[h + 2] - 0.5 * o.p[n + 2];
+    for (const t of [J.thighL, J.thighR]) for (const j of [t, t + 1]) {
+      const s = j * 3, e = s + 3, bx = b.p[e] - b.p[s], by = b.p[e + 1] - b.p[s + 1], bz = b.p[e + 2] - b.p[s + 2], l = bx * bx + by * by + bz * bz;
+      const u = clamp(((x - b.p[s]) * bx + (y - b.p[s + 1]) * by + (z - b.p[s + 2]) * bz) / l, 0.15, 1);
+      const px = b.p[s] + bx * u - x, py = b.p[s + 1] + by * u - y, pz = b.p[s + 2] + bz * u - z, off = hypot(px, pz) || 1, far = hypot(px, py, pz);
+      if (far >= r) continue;
+      const out = (Math.sqrt(Math.max(0, r * r - py * py)) - off) / off, hip = t * 3, cx = px + x - b.p[hip], cy = py + y - b.p[hip + 1], cz = pz + z - b.p[hip + 2];
+      qbetween(q0, 0, cx, cy, cz, cx + px * out, cy, cz + pz * out); b.swing(t, t + 4, q0);
+    }
+  }
+
   /** Each time the raider surges, the man who has him round the trunk sinks and hauls him back, then drives in again. */
   private wrenches(him: Actor, dt: number) {
     const goal = this.role === 'waist' || this.role === 'high' ? 1 - smooth(him.low, 0.05, 0.3) : 0;
@@ -2610,6 +2626,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.scramble(p, dt);
     if (p.act === 'celebrate') this.unarch();
     if (p.act === 'rise' && !p.raider && raid.phase === 'raid') this.slipsOff(raid, p, others);
+    if (holding && this.low > 0.3) this.sparesHead(others[this.holds]!.body);
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : holding ? lerp(1, LIES_CALM, Math.max(smooth(this.low, 0.5, 0.9), raid.players[this.holds]!.act === 'pinned' ? smooth(raid.players[this.holds]!.actTime, 0, 0.3) : 0)) : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
