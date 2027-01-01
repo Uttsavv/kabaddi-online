@@ -1,5 +1,5 @@
 import { Vector2, Vector3 } from 'three';
-import type { GameEvent, Quality } from '../contract.ts';
+import type { GameEvent, PlayerView, Quality } from '../contract.ts';
 import { Athlete, loadAthletes } from '../athlete/index.ts';
 import { HERO, ROSTER } from '../athlete/roster.ts';
 import { Choreographer, loadMotion } from '../motion/index.ts';
@@ -9,6 +9,8 @@ import type { Difficulty, RaidOptions, SimModule } from '../sim/index.ts';
 import { Sound } from '../sound/index.ts';
 import { Stage } from '../stage/index.ts';
 import { JOINT } from '../stage/shades.ts';
+import { aside } from './aside.ts';
+import type { Figure } from './aside.ts';
 import { Controls } from './input.ts';
 import { Hud } from './hud.ts';
 import { openPack } from './pack.ts';
@@ -22,6 +24,8 @@ const TICK = 1 / 60;
 /** Everyone starts at the bottom. A won match goes up a step and a lost one comes down, but never back to the first. */
 const LADDER: readonly (readonly [Difficulty, Required<RaidOptions>['raiderSkill']])[] = [['first', 'basher'], ['easy', 'basher'], ['easy', 'competent'], ['normal', 'basher'], ['normal', 'competent'], ['hard', 'expert']];
 const RAIDS = 6;
+/** The highest a +1 may start, in screen heights: clear of the score and the points under it. */
+const SCORE_ROW = 0.65;
 /** Ticks of unseen play searched for highlights at a time while loading. */
 const SCOUT = 2000;
 const RANK = 'super.rank';
@@ -70,6 +74,8 @@ class Game {
   private readonly happened: GameEvent[] = [];
   private readonly gaze = new Vector3();
   private touched = -1;
+  /** The side of him the +1 stands on, or 0 until it is chosen. */
+  private beside: -1 | 0 | 1 = 0;
   private readonly spot = new Vector2();
   private readonly ahead = new Vector2();
   paused = false;
@@ -207,15 +213,24 @@ class Game {
     this.hud.follow(cue !== null && v.phase === 'raid' && !foe.human && stage.project(foe.x, up, foe.z, this.spot) ? this.spot : null, this.width, this.height);
     const own = v.players[raid.controlled];
     this.hud.hail(cue && own && stage.project(own.x, (poses[own.id]?.world[JOINT.head + 1] ?? 1.6) + 0.3, own.z, this.spot) ? this.spot : null, this.width, this.height);
-    for (const e of this.happened) if (e.kind === 'tag' && cue && v.players[e.actor]?.human) { this.touched = e.target; this.hud.pop(); }
-    const hit = v.players[this.touched];
-    if (hit) {
-      const seen = v.phase === 'raid' && stage.project(hit.x, (poses[hit.id]?.world[JOINT.head + 1] ?? 1.6) + 0.4, hit.z, this.spot) && stage.project(foe.x, up, foe.z, this.ahead);
-      this.hud.popAt(seen ? this.spot : null, this.spot.x < this.ahead.x ? -1 : 1, this.width, this.height);
-    }
+    for (const e of this.happened) if (e.kind === 'tag' && cue && v.players[e.actor]?.human) { this.touched = e.target; this.beside = 0; this.hud.pop(); }
+    const hit = v.players[this.touched], at = hit && v.phase === 'raid' ? this.figure(hit) : null;
+    if (at) {
+      const rivals = this.beside ? [] : v.players.flatMap((p) => (p.onMat && p !== hit ? this.figure(p) ?? [] : []));
+      const place = aside(at, rivals, this.beside || (at.x < (this.figure(foe)?.x ?? 0) ? -1 : 1), SCORE_ROW, this.width / this.height);
+      this.beside = place.side;
+      this.hud.popAt(place, this.height);
+    } else if (hit) this.hud.popAt(null, this.height);
     this.guide(cue?.way ?? null);
     this.finish();
     if (draw) stage.render();
+  }
+
+  private figure(p: PlayerView): Figure | null {
+    const { stage, spot } = this, tall = (this.troupe.actors[p.id]?.body.pose.world[JOINT.head + 1] ?? 1.6) + 0.15;
+    if (!stage.project(p.x, tall, p.z, spot) || spot.x < 0 || spot.x > 1) return null;
+    const x = (spot.x * this.width) / this.height, top = spot.y;
+    return stage.project(p.x, 0, p.z, spot) ? { x, top, foot: spot.y } : null;
   }
 
   /** Points the way from the player's feet, kept on the screen when his feet are not. */

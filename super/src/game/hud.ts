@@ -32,8 +32,6 @@ interface Lesson { ask?: Button; hold?: boolean; toward?: readonly [x: number, z
 /** What the floor should show: the player a touch or grab would land on, or -1, and a heading to go along. */
 interface Cue { target: number; way: number | null }
 
-/** Where the +1 may start, as a share of the height: clear of the score and the points under it. */
-const SCORE_ROW = 0.35;
 const GRAB = 1.75, SQUAD = 7;
 /** Seconds of warning the dodge button shows, and the share of his wind a safe dodge takes. */
 const SOON = 0.55, SPENT = 0.28;
@@ -125,16 +123,15 @@ export class Hud {
     localStorage.setItem(KNOWN, [...this.learned].join(' '));
   }
 
-  /** Throws up a point for a touch, which `popAt` keeps over the man it was. */
+  /** Throws up a point for a touch, which `popAt` keeps beside the man it was. */
   pop(): void {
     replay(this.popped, 'on');
   }
 
-  /** Never higher than the score row, so the two are not read as one number, and off to the `side` away from the hand, so the touch itself is seen. */
-  popAt(at: { x: number; y: number } | null, side: number, width: number, height: number): void {
-    const seen = at !== null && at.x > 0 && at.x < 1 && at.y > 0 && at.y < 1;
-    this.popped.style.visibility = seen ? 'visible' : 'hidden';
-    if (seen) this.popped.style.translate = `${at.x * width + side * height * 0.05}px ${Math.max(SCORE_ROW, 1 - at.y) * height}px`;
+  /** `at` is in screen heights from the bottom left. */
+  popAt(at: { x: number; y: number } | null, height: number): void {
+    this.popped.style.visibility = at ? 'visible' : 'hidden';
+    if (at) this.popped.style.translate = `${at.x * height}px ${(1 - at.y) * height}px`;
   }
 
   /** Marks the rival raider over everyone's heads. */
