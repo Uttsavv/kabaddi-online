@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { PerspectiveCamera } from 'three';
 
 type Kit = typeof import('../src/stage/director') & typeof import('../src/stage/particles') & typeof import('../src/stage/ribbons') & typeof import('../src/stage/shades')
   & typeof import('../src/stage/shared') & typeof import('../src/stage/arena') & typeof import('../src/stage/effects') & typeof import('../src/stage/pace') & typeof import('../src/stage/floor') & typeof import('../src/stage/ghosts') & typeof import('../src/sim') & typeof import('../tools/stage/view/script');
@@ -447,4 +448,15 @@ test('the black behind a star is always drawn before the star', () => {
     assert.ok(behind < front, `pair ${i}`);
     if (i % 3 === 0) p.emit(star, black, 0, 1, 0, 1, 1);
   }
+});
+
+test('the fire over a pile burns on when another man comes to lie on top', () => {
+  const s = new kit.Shades(fakeTextures(), kit.makeShared()), w = new Float32Array(66).fill(0.4), fire = kit.ramp(0), camera = new PerspectiveCamera();
+  camera.position.set(0, 1, 6);
+  camera.updateMatrixWorld();
+  const burns = (owner: number): void => { s.aura(owner, w, fire, 1, 0); s.update(camera, DT, () => false, () => true, w); };
+  for (let i = 0; i < 60; i++) burns(3);
+  s.handOver(3, 5);
+  burns(5);
+  assert.deepEqual(s.pool.filter((q) => q.life > 0).map((q) => [q.owner, q.power > 0.9]), [[5, true]]);
 });

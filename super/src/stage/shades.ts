@@ -10,6 +10,8 @@ const BARE = 0.05;
 const DRAWN = 20;
 /** Metres behind a man that his fire stands. */
 const BEHIND = 0.55;
+/** Metres further back for the men who hold the raider, past those on his far side. */
+const PILE_DEEP = 0.35;
 /** Numbers each fire hands to the shader. */
 const STRIDE = 19;
 /** How far a fire bends back for each metre a second its man runs, and the speed at which it burns as one sheet. */
@@ -174,6 +176,12 @@ export class Shades {
     for (const s of this.pool) if (s.owner === owner && s.life > 0) s.surge = Math.max(s.surge, by);
   }
 
+  /** The fire of one man goes on burning as that of another. */
+  handOver(from: number, to: number): void {
+    const s = this.pool.find((q) => q.owner === from && q.life > 0);
+    if (s && !this.pool.some((q) => q.owner === to && q.life > 0)) s.owner = to;
+  }
+
   private free(): Shade {
     let best = this.pool[0]!;
     for (const s of this.pool) {
@@ -209,7 +217,7 @@ export class Shades {
       const px = w[0]!, py = w[1]! + 0.12, pz = w[2]!;
       const depth = (px - cx) * this.fwd.x + (py - cy) * this.fwd.y + (pz - cz) * this.fwd.z;
       if (depth < 0.4 || hides(s.owner)) continue;
-      const beyond = raider && holds(s.owner) ? (raider[0]! - px) * this.fwd.x + (raider[1]! - py) * this.fwd.y + (raider[2]! - pz) * this.fwd.z : 0;
+      const beyond = raider && holds(s.owner) ? (raider[0]! - px) * this.fwd.x + (raider[1]! - py) * this.fwd.y + (raider[2]! - pz) * this.fwd.z + PILE_DEEP : 0;
       s.back += (BEHIND + Math.min(1.2, Math.max(0, beyond)) - s.back) * Math.min(1, dt * 14);
       const o = n * STRIDE, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;

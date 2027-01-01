@@ -35,6 +35,8 @@ const NEUTRAL = new THREE.Color(0.35, 0.5, 1), COLD = new THREE.Color(0.35, 0.2,
 
 /** Acts in which a man is part of the fight and stays solid. */
 const BUSY: ReadonlySet<string> = new Set(['windup', 'tackle', 'hold', 'whiff']);
+/** Metres from the raider within which a teammate of those who hold him belongs to the picture of the pile. */
+const AMONG = 2;
 /** What a raider does under other men, who then stay in front of him. */
 const HELD_DOWN: ReadonlySet<string> = new Set(['struggle', 'pinned', 'down']);
 /** The part of the depth range that a man drawn over everyone gets. */
@@ -474,11 +476,12 @@ export class Stage {
     const held = own?.act === 'struggle' || own?.act === 'pinned', grips = own?.act === 'hold', cuts = this.stoodAt.distanceToSquared(camera.position) > CUTS;
     this.stoodAt.copy(camera.position);
     const caught = own?.raider ? undefined : athletes[raid.players.findIndex((q) => q.raider)]?.sphere.center;
+    const prey = raid.players.find((q) => q.raider);
     const slips = this.shared.phantom.value > 0.3 ? raid.players.find((q) => q.raider) : undefined;
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');
       const { ink, inkPack } = this.parts!.effects;
-      b.lead = (ink > 0 && inkPack ? q.act === 'hold' : q.raider) || !ink && (q.id === raid.players[this.follow]?.id || raid.still && i === this.hit);
+      b.lead = (ink > 0 && inkPack ? q.act === 'hold' || !!prey && q.side !== prey.side && Math.hypot(q.x - prey.x, q.z - prey.z) < AMONG : q.raider) || !ink && (q.id === raid.players[this.follow]?.id || raid.still && i === this.hit);
       b.foremost = q.raider && ink > 0 && !inkPack && !HELD_DOWN.has(q.act);
       b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy || grips && q.side === own.side ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : held && Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? CROWDS : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
