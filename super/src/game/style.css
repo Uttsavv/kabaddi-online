@@ -23,6 +23,7 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 .men .out { opacity: .26; }
 .men .risk { background: var(--gold); animation: risk .35s infinite alternate; }
 @keyframes risk { to { opacity: .75; translate: 0 calc(-4 * var(--u)); } }
+#promised, #points, #pop b { -webkit-text-stroke: calc(7 * var(--u)) #04060f; paint-order: stroke fill; }
 #promised { position: absolute; right: calc(-2 * var(--u)); top: calc(50 * var(--u)); font-size: calc(46 * var(--u)); font-style: normal; color: var(--gold); transform-origin: 50% 0; opacity: 0; }
 #points { position: absolute; right: calc(-2 * var(--u)); top: calc(50 * var(--u)); font-size: calc(46 * var(--u)); font-style: normal; transform-origin: 50% 0; opacity: 0; }
 .team ~ .team #points { right: auto; left: calc(-2 * var(--u)); }
@@ -57,7 +58,7 @@ html, body { height: 100%; overflow: hidden; background: var(--dark); color: var
 @keyframes alarm { from { opacity: 1; } to { opacity: .55; } }
 
 #pop { position: absolute; left: 0; top: 0; opacity: 0; }
-#pop b { position: absolute; translate: -50% -100%; font-size: calc(36 * var(--u)); line-height: .8; color: var(--gold); text-shadow: 0 0 calc(8 * var(--u)) #04060f; }
+#pop b { position: absolute; translate: -50% -100%; font-size: calc(36 * var(--u)); line-height: .8; color: var(--gold); }
 #pop.on { animation: pop-up .5s forwards; }
 #pop.on b { animation: rise .5s cubic-bezier(.1, .9, .2, 1) forwards; }
 @keyframes pop-up { from, 65% { opacity: 1; } to { opacity: 0; } }
