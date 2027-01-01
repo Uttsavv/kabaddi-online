@@ -110,7 +110,7 @@ export class Ghosts {
         blendDstAlpha: THREE.ZeroFactor,
         depthFunc: THREE.GreaterDepth,
         uniforms,
-        vertexShader: 'uniform float uNearer;\n' + from.vertex.replace(/mvPosition\.xyz \*= .*\n/, `gl_Position = projectionMatrix * mvPosition;\nvec4 before = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uNearer, 0.0));\ngl_Position.z = before.z / before.w * gl_Position.w;\n`)
+        vertexShader: 'uniform float uNearer;\n' + from.vertex.replace(/mvPosition\.xyz \*= .*\n/, `gl_Position = projectionMatrix * mvPosition;\nvec4 before = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uNearer * step(0.0, transformed.y), 0.0));\ngl_Position.z = before.z / before.w * gl_Position.w;\n`)
           .replace(/(vW = transformed;)/, `$1 vec2 off = (viewMatrix * vec4(vN, 0.0)).xy; gl_Position.xy += off / max(length(off), 0.001) * vec2(projectionMatrix[0][0] / projectionMatrix[1][1], 1.0) * ${wide!.toFixed(4)} * gl_Position.w;`),
         fragmentShader: `uniform vec3 uMain; uniform float uPower;\nvoid main() { gl_FragColor = vec4(uMain * ${bright!.toFixed(2)} * uPower, 1.0); }`,
       }));
