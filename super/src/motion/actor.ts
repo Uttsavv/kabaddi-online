@@ -1231,7 +1231,7 @@ export class Actor {
         const last = this.clip, styles = this.tilt() > DIVES || this.stretched > 0.5 || p.actSpan > SPRAWLS ? ['flat'] : MISS[p.tackle];
         const c = this.pick('whiff', (k) => (!styles.includes(k.style) ? 50 : k.take === last.take ? -3 : 0));
         this.heading(p, 0);
-        this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.09);
+        this.play(c, c.take === last.take ? Math.min(4, c.hit) : Math.max(0, c.hit - 9), 0.18);
         break;
       }
       case 'hold': {
@@ -2670,7 +2670,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     this.facesGrip(holding ? others[this.holds] : undefined, dt);
-    if (holding) { for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); } this.keeps(); }
+    if (holding) { for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); } }
     if (holding && others[this.holds]) this.reachRound(others[this.holds]!, dt);
     if (holding && others[this.holds]) this.closesOn(others[this.holds]!, dt); else this.graspOff.fill(0);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
@@ -2699,6 +2699,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : holding ? lerp(1, LIES_CALM, Math.max(smooth(this.low, 0.5, 0.9), raid.players[this.holds]!.act === 'pinned' ? smooth(raid.players[this.holds]!.actTime, 0, 0.3) : 0)) : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
+    if (holding) this.keeps();
     if (!grounded || lying || act === 'hold') { this.liftsHands(); if (!this.turnsOver) this.elbowsUp(); this.surface(this.turnsOver ? ROLLED_ON : SETTLED); }
     if (act === 'tackle' || this.dashed >= 0 || this.lungesOn >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);

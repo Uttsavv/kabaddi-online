@@ -165,8 +165,14 @@ impl Sim {
                 let lands = flat && p.act_t >= T.dive_lands && p.act_t - dt < T.dive_lands;
                 let pos = p.pos;
                 if p.act_t >= p.act_span {
+                    let chases = p.chases && raid && (rpos - pos).len() < T.chase_from;
                     p.bit = false;
-                    p.go(Act::Move);
+                    if chases {
+                        p.tackle = TackleKind::Ankle;
+                        p.start(Act::Windup, T.chase_windup, 0.0);
+                    } else {
+                        p.go(Act::Move);
+                    }
                 }
                 if lands {
                     self.emit(Event { kind: EventKind::Land, actor: i as i8, target: NOBODY, power: 0.3, pos, ..Event::default() });

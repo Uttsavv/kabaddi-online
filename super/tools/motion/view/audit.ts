@@ -120,7 +120,7 @@ export class Audit {
   readonly round: Table = {};
   /** Metres a shoe is in the mat, by act. */
   readonly sunk: Table = {};
-  /** Seconds in the picture for which both shoes of an upright man who does not dive or leap are a shin's height off the mat. */
+  /** Seconds in the picture for which both shoes of an upright man who does not dive, leap or hop over a diver are a shin's height off the mat. */
   readonly aloft: Table = {};
   /** For each man and pace: seconds, clips begun, steps begun, and seconds with both feet clear of the mat. */
   readonly gait: Record<string, { time: number; clips: number; steps: number; air: number }> = {};
@@ -144,7 +144,7 @@ export class Audit {
         const where = `${label}@${tick} #${i} ${p.act} ${p.actTime.toFixed(2)} ${a.clip.take}:${a.time.toFixed(0)}`;
         if (p.onMat) flesh(pose, h / 1.8, meat[i]);
         const shoes = a.body.p, low = Math.min(shoes[J.footL * 3 + 1], shoes[J.toeL * 3 + 1], shoes[J.footR * 3 + 1], shoes[J.toeR * 3 + 1]);
-        up[i] = p.onMat && low > 0.3 && shoes[1] > 0.6 && !AIRBORNE.has(p.act) ? up[i] + 1 / 60 : 0;
+        up[i] = p.onMat && low > 0.3 && shoes[1] > 0.6 && !AIRBORNE.has(p.act) && a.hopping < 0.02 ? up[i] + 1 / 60 : 0;
         add(this.aloft, p.raider ? 'raider' : 'defender', up[i]);
         if (up[i] > 0.15) this.note('aloft', up[i], where);
         if (p.onMat && tick % 3 === 0) for (const [name, j] of BENDS) {

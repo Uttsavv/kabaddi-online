@@ -306,6 +306,7 @@ impl Sim {
                 p.start(Act::Stagger, T.stagger_time, 0.0);
             }
         }
+        self.send_after(hit);
         let side = self.raiding as usize;
         self.meter[side] = sat(self.meter[side] + T.meter_break);
         let r = &mut self.p[ri];
@@ -329,6 +330,18 @@ impl Sim {
         self.hit_stop(T.stop_burst);
         let pos = rpos;
         self.emit(Event { kind: EventKind::BreakFree, actor: ri as i8, target: NOBODY, count, pos, ..Event::default() });
+    }
+
+    /// The nearest men who were thrown off and do not stand in his way dive after him.
+    fn send_after(&mut self, ahead: [Option<usize>; 2]) {
+        for wait in T.chase_after {
+            let at = self.r().pos;
+            let far = |i: &usize| (self.p[*i].pos - at).len();
+            let free = |i: &usize| self.p[*i].act == Act::Stagger && self.p[*i].act_t == 0.0 && !self.p[*i].human && !self.p[*i].chases && !ahead.contains(&Some(*i));
+            let Some(i) = self.defenders().filter(free).min_by(|a, b| far(a).total_cmp(&far(b))) else { return };
+            self.p[i].act_span = wait;
+            self.p[i].chases = true;
+        }
     }
 
     fn free(&mut self) {

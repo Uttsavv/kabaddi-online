@@ -101,6 +101,7 @@ wire! {
         pub clasp: u8,
         pub heaped: bool,
         pub bit: bool,
+        pub chases: bool,
         pub open_coil: bool,
         pub brain: Brain,
     }
@@ -223,7 +224,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_000D;
+const VERSION: u32 = 0x5355_000E;
 pub const SNAPSHOT_MAX: usize = 4608;
 
 impl core::ops::Deref for Sim {
@@ -405,6 +406,7 @@ impl Player {
         self.act_span = span;
         self.act_hit = hit;
         self.heaped &= matches!(act, Act::Windup | Act::Tackle | Act::Hold);
+        self.chases = false;
     }
     pub fn go(&mut self, act: Act) {
         self.start(act, 0.0, 0.0);
