@@ -25,7 +25,7 @@ const SMOULDERS = 0.5;
 /** The fire of a raider as he is caught, and the seconds into the struggle at which it starts to sink and has sunk into the fire of the fight. */
 const CAUGHT = [0.62, 0.3, 1] as const;
 /** How much a raider's fire grows as he tears a hold open, by the square of his lead, and once more just before it gives. */
-const SURGES = [1.15, 1.1] as const;
+const SURGES = [0.9, 0.35] as const;
 /** Seconds a raider who has torn free leaves shapes behind him, and the metres between them. */
 const FLEES = { lasts: 1.1, every: 0.55 } as const;
 /** How far a pile must have swung to one side before the floor under it gives, seconds between its cracks, and metres and brightness of one at the end of the fight. */
@@ -53,7 +53,7 @@ const SPENDS = 0.6;
 /** Seconds into a struggle at which its fire starts to mount and stands highest, and how much that adds for the raider, for his holders, and for them once they are winning. */
 const MOUNTS = [0.5, 3.5, 0.55, 0.3, 0.9] as const;
 /** How much higher his fire stands in the first moments after he tears free. */
-const FREED = 0.85;
+const FREED = 2;
 /** Metres up from his chest and towards the lens that the burst of a man who tears out of a pile is drawn, so that the backs of the men before him do not hide it. */
 const OUT_OF = { up: 0.45, nearer: 0.5 } as const;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
@@ -116,7 +116,7 @@ const K = {
   starFlat: look({ face: FACE.ground, stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1 }),
   star: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: -1.6 }),
   mark: look({ stretch: 3.4, bright: 1.6, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
-  slash: look({ bright: 2.6, add: 0.5, heat: 1, fade: FADE.slash, real: 1, behind: 0.7, drag: 9 }),
+  slash: look({ bright: 1.6, add: 0.5, heat: 0.5, fade: FADE.slash, real: 1, behind: 0.7, drag: 9 }),
   quill: look({ stretch: 13, bright: 2, add: 0.1, heat: 1, fade: FADE.stroke, real: 1, behind: -0.9, drag: 14 }),
   needle: look({ cell: CELL.needle, face: FACE.velocity, drag: 4, gravity: 7, stretch: 3.4, bright: 4, heat: 0.7, fade: FADE.soft, real: 1 }),
   dash: look({ cell: CELL.needle, face: FACE.velocity, drag: 9, stretch: 5, bright: 2.4, heat: 0.7, fade: FADE.soft, real: 1, behind: 0.5 }),
@@ -195,7 +195,7 @@ const LIES_LOW = 0.2;
 /** The fire of the only man who holds. */
 const ALONE = 0.8;
 /** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
-const SWATHE = { wake: 1.15, full: 7, strokes: [[0, 0.95, 1.4, 'ink'], [0.3, 0.17, 0.26, 'main'], [-0.02, 0.24, 0.2, 'hot'], [-0.36, 0.11, 0.16, 'main']] } as const;
+const SWATHE = { wake: 0.8, full: 7, strokes: [[0, 0.95, 1.4, 'ink'], [0.3, 0.17, 0.26, 'main'], [-0.02, 0.24, 0.2, 'hot'], [-0.36, 0.11, 0.16, 'main']] } as const;
 /** Seconds the picture rushes after a dive goes past him. */
 const ELUDES = 0.22;
 /** How strongly a raider burns who has just let a dive go past him, and for how many seconds. */
