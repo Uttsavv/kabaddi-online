@@ -988,7 +988,7 @@ export class Actor {
     const jumped = hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over' && p.actTime < this.actTime) && this.phase !== null && this.phase !== raid.phase);
     this.phase = raid.phase;
     if (!jumped && SHOVABLE.has(p.act)) {
-      const x = p.x - this.rootX - p.vx * shared, z = p.z - this.rootZ - p.vz * shared, l = hypot(x, z), k = Math.max(0, 1 - NUDGES / (l || 1));
+      const x = p.x - this.rootX - p.vx * shared, z = p.z - this.rootZ - p.vz * shared, l = hypot(x, z), k = Math.max(0, 1 - (NUDGES * Math.min(1, shared * 60)) / (l || 1));
       this.driftX -= x * k; this.driftZ -= z * k;
     }
     this.rootX = p.x; this.rootZ = p.z;
@@ -2708,6 +2708,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.levels();
     this.tucks();
     this.foldsKnees();
+    if (holding && this.onBelly > 0.02) this.trailsLegs(this.onBelly);
     if (!grounded || lying || act === 'hold' || b.p[1] < NEARS_MAT * b.scale) this.floor(); else this.palms();
     this.handsFlat();
     this.clear(act);
@@ -3075,14 +3076,29 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private onBelly = 0;
-  /** A diver who has hit the mat lies along it, trunk, knees and shins, until he gathers himself. */
+  /** A diver who has hit the mat, or hangs on an ankle, lies along it, trunk, knees and shins, until he gathers himself. */
   private bellyDown(dt: number) {
-    const b = this.body, on = this.act === 'whiff' && this.clip.style === 'flat' && (this.grounds || this.time >= this.clip.hit) && this.splat < BELLY.stays;
-    this.onBelly += ((on ? 1 : 0) - this.onBelly) * damp(on ? BELLY.lands : this.act === 'whiff' ? BELLY.leaves : BELLY.stands, dt);
+    const b = this.body, drags = this.act === 'hold' && this.role === 'ankle' && this.low < 0.5, on = this.act === 'whiff' && this.clip.style === 'flat' && (this.grounds || this.time >= this.clip.hit) && this.splat < BELLY.stays || drags;
+    this.onBelly += ((on ? 1 : 0) - this.onBelly) * damp(drags ? BELLY.drags : on ? BELLY.lands : this.act === 'whiff' ? BELLY.leaves : BELLY.stands, dt);
     const w = this.onBelly;
     if (w < 0.02) return;
     qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), (BELLY.pitch - b.pitch(this.theta)) * w); b.swing(J.hips, JOINTS, q0);
     b.shift(0, JOINTS, 0, (LIES_AT * b.scale - b.p[1]) * w, 0);
+    if (this.act === 'hold') this.trailsLegs(w); else this.layLegs(w);
+  }
+
+  /** His legs lie out behind the hips, each knee bent only as its hinge allows. */
+  private trailsLegs(w: number) {
+    const b = this.body, rest = BELLY.trails * b.scale;
+    for (const [t] of LEGS) {
+      const h = t * 3, f = h + 6, x = b.p[f] - b.p[h], z = b.p[f + 2] - b.p[h + 2], flat = hypot(x, z) || 1e-6, reach = BELLY.long * b.leg, on = lerp(1, Math.sqrt(Math.max(0, reach * reach - (b.p[h + 1] - rest) ** 2)) / flat, w);
+      b.limb(t, b.p[h] + x * on, lerp(b.p[f + 1], rest, w), b.p[h + 2] + z * on, 0, -1, 0, BELLY.kneel * w * smooth(b.p[1] / b.scale, 0.32, 0.2), 0.985);
+      b.human(t, t + 2);
+    }
+  }
+
+  private layLegs(w: number) {
+    const b = this.body;
     for (const [t, end] of LEGS) {
       let straight = -1;
       for (const [j, rest] of [[t, BELLY.knee], [t + 1, BELLY.ankle]] as const) {
@@ -4919,7 +4935,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 }
 
 /** The height of the hips of a man flat on his chest, and how fast the rest of his landing then plays. */
-const BELLY = { lands: 0.018, stays: 0.13, leaves: 0.045, stands: 0.012, pitch: 1.5, knee: 0.07, ankle: 0.1, slaps: 0.3, bent: 0.05 } as const;
+const BELLY = { lands: 0.018, drags: 0.09, stays: 0.13, leaves: 0.045, stands: 0.012, pitch: 1.5, knee: 0.07, ankle: 0.1, trails: 0.14, slaps: 0.3, bent: 0.05, long: 0.96, kneel: 0.5 } as const;
 const LIES_AT = 0.13, SETTLES_DOWN = 4;
 /** Where hands lock behind a thigh: metres from its middle to the side, and past it. */
 const LOCKS = [0.045, 0.12] as const;
