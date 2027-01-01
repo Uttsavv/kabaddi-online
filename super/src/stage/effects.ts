@@ -69,6 +69,8 @@ const OUTGROWS = 1.6;
 const SLUMPS = 0.95;
 /** The raider's share of the struggle below which a man who joins the pile has all but won it. */
 const WINNING = 0.42;
+/** The share below which the finish is so near that its own ink picture is the next one. */
+const ALL_BUT = 0.2;
 /** Metres up to which a grab is a low one, at the shin or ankle. */
 const SHINS = 0.45;
 /** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
@@ -180,7 +182,7 @@ const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
 const SKIDS = { apart: 0.45, stays: 1.4 };
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
-const SWIPE = [[0, 0.3, 0.26, 'main'], [0.16, 0.15, 0.2, 'hot'], [-0.15, 0.12, 0.22, 'main']] as const;
+const SWIPE = [[0, 0.17, 0.13, 'main'], [0.07, 0.09, 0.1, 'hot']] as const;
 /** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
 const LIES_LOW = 0.2;
 /** The fire of the only man who holds. */
@@ -254,6 +256,8 @@ const SWAYS = 0.03, CATCHES = 0.12, HOLDS_ON = 0.6;
 const CARVES = 0.2;
 /** Metres up at which a man's chest is when he is not yet down. */
 const UPRIGHT = 0.6;
+/** Metres to either side of a won pile, and behind it from the lens, from which paper goes up. */
+const TOSSES = { wide: 2.6, back: [1, 3] } as const;
 /** Seconds the drawn picture at the end of a raid has to itself. */
 const CARD = 9 * FRAME;
 /** Seconds after the hit at which a hand stops leaving light behind it. */
@@ -498,7 +502,8 @@ export class Effects {
 
   /** A grip torn open: a hard star behind the man who got out, as the picture starts to move again. */
   private tear(c: Ramp, x: number, y: number, z: number, delay: number, big = 1, flat = false, lasts = TORN * (flat ? 1 : big)): number[] {
-    const way = this.r(0, 6.283), d = this.p.data, slots = [
+    EYE.setFromMatrixColumn(this.lens, 0);
+    const way = flat ? Math.atan2(EYE.z, EYE.x) + this.r(-0.15, 0.15) : this.r(0, 6.283), d = this.p.data, slots = [
       this.p.emit(flat ? K.blotFlat : K.blotBack, INK, x, y, z, TEARS * 1.25 * big, lasts, 0, 0, 0, way),
       this.p.emit(flat ? K.starFlat : K.starBack, c.main, x, flat ? y + 0.004 : y, z, TEARS * big, lasts, 0, 0, 0, way),
     ];
@@ -578,7 +583,7 @@ export class Effects {
       const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
       this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? 0.4 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
     }
-    if (joins > 2 && !heaped && raid.chance < WINNING && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
+    if (joins > 2 && !heaped && raid.chance < WINNING && raid.chance > ALL_BUT && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
     if (!joins) this.ring(x, z, c.main, 0.4, 1.8, 0.24, 1);
@@ -971,8 +976,14 @@ export class Effects {
             this.shock(x, y, z, 0.4, 1, 0.4);
             this.rip = Math.max(this.rip, 0.7);
           }
+          const across = new THREE.Vector3().setFromMatrixColumn(this.lens, 0).setY(0).normalize(), away = new THREE.Vector3(across.z, 0, -across.x);
           for (let i = 0; i < 70 + 40 * Math.min(4, e.points); i++) {
             const s = i % 2 ? 1 : -1, tint = i % 5 === 0 ? WHITE : i % 3 ? team.main : team.hot;
+            if (e.result !== 'escape') {
+              const side = s * this.r(0.3, TOSSES.wide), back = this.r(TOSSES.back[0], TOSSES.back[1]), fx = across.x * side + away.x * back, fz = across.z * side + away.z * back;
+              this.paper.throw(tint, cx + fx, this.r(0.2, 0.7), cz + fz, across.x * side * 1.1, this.r(5, 11), across.z * side * 1.1, this.r(2.4, 3.4), 7 * FRAME + this.r(0, 0.1));
+              continue;
+            }
             this.paper.throw(tint, cx + s * this.r(1.6, 2.2), this.r(0.4, 0.9), cz + s * this.r(-1.2, 1.2), -s * this.r(0.5, 6), this.r(5, 11), this.r(-3, 3), this.r(2.4, 3.4), CARD + this.r(0, 0.12));
           }
         }
@@ -1209,7 +1220,7 @@ export class Effects {
     }
 
     const low = Math.min(w[JOINT.hips + 1]!, w[JOINT.chest + 1]!) < (t.fell ? 0.55 : 0.32);
-    if (low && !t.fell && now > 0.1) this.fall(p, w, speed);
+    if (low && !t.fell && now > 0.1) this.fall(p, w, speed, raid.chance);
     t.fell = low;
     if (live && p.act === 'hold' && lies > 0.5 && speed > 0.35 && now > t.skidAt) { this.skid(p, t, now, 0.6); this.dust(p.x, p.z, 2, 0.8, 0.26, p.vx * 0.4, p.vz * 0.4, 0.15); }
     if (low && speed > 1.2 && now > t.skidAt) { this.skid(p, t, now, 0.5); this.dust(p.x, p.z, 2, 0.7, 0.24, p.vx * 0.35, p.vz * 0.35, 0.14); }
@@ -1272,9 +1283,9 @@ export class Effects {
   }
 
   /** They drive him chest first into the mat, and it jumps under him. */
-  private driven(p: PlayerView, w: Float32Array): void {
+  private driven(p: PlayerView, w: Float32Array, chance: number): void {
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, c = ramp((1 - p.side) as Side), near = 0.6 + 0.4 * smooth(3, 6.5, EYE.setFromMatrixPosition(this.lens).distanceTo(LIFT.set(x, 0, z)));
-    if (this.inkT > RESTS) { this.punch(c.main, x, 0.3, z, c.main, LAID.blow); this.inkPack = true; this.inkSpan = 2 * FRAME; }
+    if (this.inkT > RESTS && chance > ALL_BUT) { this.punch(c.main, x, 0.3, z, c.main, LAID.blow); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     this.blast(x, z, c.main, DRIVEN.ring, DRIVEN.grows, 0.3);
     this.crack(x, z, DRIVEN.cracks * near, 0.24, c.main, 1.3 * near);
     this.p.emit(K.scar, INK, x, 0.016, z, 1.3, 1.6, 0, 0, 0, this.r(0, 6));
@@ -1308,8 +1319,8 @@ export class Effects {
   private shoves(x: number, z: number, dx: number, dz: number, c: Ramp, k = 1): void {
     const l = Math.hypot(dx, dz) || 1, way = Math.atan2(-dz / l, -dx / l);
     for (let i = -1; i <= 1; i++) {
-      const a = way + i * 0.42, size = k * (0.24 - 0.06 * Math.abs(i)), ca = Math.cos(a), sa = Math.sin(a), far = 0.2 + size * 1.8;
-      this.p.emit(K.gash, i % 2 ? c.main : c.hot, x + ca * far, 0.016, z + sa * far, size, 0.18, ca * 5 * k, 0, sa * 5 * k, a, 0, 3.2);
+      const a = way + i * 0.42, size = k * (0.17 - 0.05 * Math.abs(i)), ca = Math.cos(a), sa = Math.sin(a), far = 0.06 + size * 1.5;
+      this.p.emit(K.gash, i % 2 ? c.main : c.hot, x + ca * far, 0.016, z + sa * far, size, 0.13, ca * 1.6 * k, 0, sa * 1.6 * k, a, 0, 2.6);
     }
     for (let i = 0; i < 16 * k; i++) {
       const a = way + this.r(-0.8, 0.8), v = this.r(5, 11) * k;
@@ -1320,7 +1331,7 @@ export class Effects {
 
   /** The bright streak a shoe burns into the floor as it bites, running out the way the foot was going. */
   private scorch(x: number, z: number, dx: number, dz: number, c: Ramp, size: number): void {
-    for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, x + dx * this.r(0.05, 0.3) - dz * i * size * 0.7, 0.014, z + dz * this.r(0.05, 0.3) + dx * i * size * 0.7, size * (i ? 0.16 : 0.26), this.r(0.1, 0.18), dx * 3.4, 0, dz * 3.4, Math.atan2(dz, dx), 0, 2.4);
+    for (let i = -1; i < 2; i++) this.p.emit(K.gash, i ? c.main : c.hot, x + dx * this.r(0.05, 0.3) - dz * i * size * 0.7, 0.014, z + dz * this.r(0.05, 0.3) + dx * i * size * 0.7, size * (i ? 0.16 : 0.26), this.r(0.08, 0.13), dx * 1.2, 0, dz * 1.2, Math.atan2(dz, dx), 0, 2.4);
   }
 
   /** The broad torn mark of a dive that caught nothing: ink with his colour laid beside it, along the way he flew. */
@@ -1335,9 +1346,9 @@ export class Effects {
   }
 
   /** A body meets the mat: dust runs out low, further the way he slides. */
-  private fall(p: PlayerView, w: Float32Array, speed: number): void {
+  private fall(p: PlayerView, w: Float32Array, speed: number, chance: number): void {
     const t = this.tracks[p.id & 15]!;
-    if (p.raider && (p.act === 'struggle' || p.act === 'pinned')) { this.driven(p, w); return; }
+    if (p.raider && (p.act === 'struggle' || p.act === 'pinned')) { this.driven(p, w, chance); return; }
     if (t.slides) {
       t.slides = false;
       const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, slid = speed > 1;
