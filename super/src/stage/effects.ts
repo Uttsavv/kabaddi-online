@@ -245,7 +245,7 @@ const ROARS = [0.62, 0.9] as const;
 /** The share of his fire a raider keeps as his hand lands, and the seconds until it is back. */
 const HUSHES = [0.3, 0.32] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
-const KINDLES = [2, 0.38, 0.12] as const;
+const KINDLES = [2, 0.42, 0.22] as const;
 /** How much bigger the star of each further man in a pile is. */
 const PILES = 0.32;
 /** How big the dust is that a pushing foot throws back, and in how many clouds. */
@@ -257,7 +257,7 @@ const DRAWS = 0.4, BILLOWS = 0.6;
 const CLOUDS = 8, WAFTS = 3;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
 const AGAIN = 0.28;
-/** Metres from the lens past which a touch is drawn larger, and by how much at most. */
+/** Metres from the lens past which a touch and the fire it lights are drawn larger, and by how much at most. */
 const REACHES = [7, 1.6] as const;
 /** How high the fire of a leap stands, and the seconds after the landing over which it dies. */
 const LEAPT = [0.8, 0.4, 1] as const;
@@ -434,6 +434,8 @@ export class Effects {
   private downedAt = -9;
   private downedBy: Side = 0;
   homing = 0;
+
+  private far(x: number, z: number): number { return THREE.MathUtils.clamp(Math.hypot(this.lens.elements[12]! - x, this.lens.elements[14]! - z) / REACHES[0], 1, REACHES[1]); }
   private heeded = 0;
   /** How fresh his break for home is: the picture rushes as he breaks, not all the way. */
   breaking = 0;
@@ -765,7 +767,7 @@ export class Effects {
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const mid = [(x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2] as const;
         let veiled = 0;
-        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN && e.combo !== 3, far = THREE.MathUtils.clamp(Math.hypot(this.lens.elements[12]! - e.x, this.lens.elements[14]! - e.z) / REACHES[0], 1, REACHES[1]), burst = (0.5 + 0.2 * k) * far * (again ? 0.9 : 1) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN && e.combo !== 3, far = this.far(e.x, e.z), burst = (0.5 + 0.2 * k) * far * (again ? 0.9 : 1) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         this.touchedAt = this.shared.time.value;
         if (world) {
           EYE.setFromMatrixColumn(this.lens, 0);
@@ -1211,7 +1213,7 @@ export class Effects {
     const heeds = 1 - HEEDS * this.heeded;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(RISES[0], RISES[1], w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * (heads ? 1 : rests), cheers * rests, fights, caught, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * (heads ? 1 : rests), cheers * rests, fights, caught, leaps, freed, Math.min(1.25, this.far(p.x, p.z) * Math.max(hot, heeds * blazes)) * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, (grips > 0 || triumphs > 0 && heads) && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
