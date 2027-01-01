@@ -2235,3 +2235,44 @@ fn a_raider_who_breaks_out_throws_the_men_in_his_way_furthest() {
     let (front, rest) = (usual(&mut front), usual(&mut rest));
     assert!(front > 1.6 * rest, "{front} m/s against {rest}");
 }
+
+#[test]
+fn a_raider_home_with_points_eases_up_and_meets_a_team_mate() {
+    let (mut won, mut met, mut smooth, mut fast) = (0, 0, 0, 0);
+    let (mut mate_pace, mut elbow) = (0.0f32, f32::MAX);
+    for seed in 0..40 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase != Phase::Result || s.outcome != Outcome::Escape || s.dug_out {
+                continue;
+            }
+            let pace = s.r().vel.len();
+            let (mut hardest, mut facing, mut was) = (0.0f32, false, pace);
+            while s.phase == Phase::Result {
+                s.step(&ROBOTS);
+                let brake = (was - s.r().vel.len()) / (TICK * s.pace);
+                hardest = hardest.max(brake);
+                was = s.r().vel.len();
+                let Ok(i) = usize::try_from(s.greets) else { continue };
+                assert!(s.p[i].on_mat && i != s.raider as usize && s.p[i].side == s.raiding);
+                let gap = s.p[i].pos - s.r().pos;
+                let way = gap.norm_or(V2::ZERO);
+                facing |= (gap.len() - 0.9).abs() < 0.1 && s.r().facing().dot(way) > 0.9 && s.p[i].facing().dot(-way) > 0.9;
+                mate_pace = mate_pace.max(s.p[i].vel.len());
+                for j in (0..PLAYERS).filter(|&j| j != i && j != s.raider as usize && s.p[j].side == s.raiding && s.p[j].on_mat) {
+                    elbow = elbow.min((s.p[j].pos - s.p[i].pos).len());
+                }
+            }
+            won += 1;
+            met += facing as i32;
+            if pace > 4.5 {
+                fast += 1;
+                smooth += (hardest < 10.5) as i32;
+            }
+        }
+    }
+    assert!(won > 500 && met * 10 > won * 8, "{met} of {won} met");
+    assert!(smooth * 10 > fast * 9, "{smooth} of {fast} slowed gently");
+    assert!(mate_pace < 5.0 && elbow > 0.5, "{mate_pace} m/s, {elbow} m");
+}

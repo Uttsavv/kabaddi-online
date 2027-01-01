@@ -175,6 +175,9 @@ wire! {
         pub bonus_open: bool,
         pub lobbies: bool,
         pub dug_out: bool,
+        pub rest: V2,
+        pub ease: f32,
+        pub greets: i8,
         pub climb: f32,
         pub crossed: bool,
         pub deepest: f32,
@@ -220,7 +223,7 @@ pub struct Sim {
     pub event_count: usize,
 }
 
-const VERSION: u32 = 0x5355_000C;
+const VERSION: u32 = 0x5355_000D;
 pub const SNAPSHOT_MAX: usize = 4608;
 
 impl core::ops::Deref for Sim {
@@ -239,7 +242,7 @@ const TEMPERS: [Temper; 7] = [Temper::Ghost, Temper::Hothead, Temper::Wall, Temp
 
 impl Sim {
     pub fn new(config: Config) -> Sim {
-        let mut w = World { config, rng: Rng::new(config.seed), flow: 1.0, pace: 1.0, meter: [0.0; 2], outs: [[NOBODY; 7]; 2], mark: NOBODY, ..World::default() };
+        let mut w = World { config, rng: Rng::new(config.seed), flow: 1.0, pace: 1.0, meter: [0.0; 2], outs: [[NOBODY; 7]; 2], mark: NOBODY, greets: NOBODY, ..World::default() };
         for (i, p) in w.p.iter_mut().enumerate() {
             p.id = i as u8;
             p.side = (i / TEAM) as u8;
