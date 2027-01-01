@@ -201,6 +201,8 @@ const SHIN_UP = 0.1;
 const KNEE_DOWN = 0.22;
 /** The height of a holder's hips, in metres, from which, and by which, his shins are down on the mat. */
 const SHINS_DOWN = [0.55, 0.42] as const;
+/** How high, in metres, a rising raider lifts the hips of a man who lies on him as that man's knees start to sag to the mat and once they have, and how high his knees then are and his ankles over them. */
+const HEFTED = [0.16, 0.26, 0.07, 0.03] as const;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
 const PUSHES_UP = [0.4, 0.8, 0.8] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
@@ -1000,6 +1002,24 @@ export class Actor {
     this.tore += dt;
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(own / shared, 0.02, 30);
+    const jumped = this.drifts(raid, p, others, dt, shared);
+    this.changes(raid, p, others, dt, jumped);
+    this.settleRoot(p, others, dt);
+    const watched = p.raider ? undefined : others.find((o) => raid.players[o.index]?.raider)?.nerve;
+    this.nerve.eased = this.roused > 0 ? this.overlayWeight : 0;
+    this.nerve.update(raid, p, watched, this.flinch(p, dt), hypot(p.vx, p.vz));
+    this.frights(raid, p, dt);
+    this.advance(raid, p, others, dt);
+
+    this.draw(0, this.want, this.wantHips);
+    this.blendOverlay(dt);
+    this.toWorld();
+    this.inertialise(dt, jumped);
+    this.solve(raid, p, others, dt, jumped, shared);
+  }
+
+  /** Follows the man in the simulation: where he is, how fast he goes and turns. Returns whether he was put somewhere else. */
+  private drifts(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, shared: number): boolean {
     const rootTheta = this.stance(p, dt);
     const jumped = hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over' && p.actTime < this.actTime) && this.phase !== null && this.phase !== raid.phase);
     this.phase = raid.phase;
@@ -1021,7 +1041,11 @@ export class Actor {
       this.turn += (wrap(rootTheta - this.theta) / dt - this.turn) * damp(0.05, dt);
     }
     this.vx = p.vx; this.vz = p.vz; this.theta = rootTheta;
+    return jumped;
+  }
 
+  /** Takes up a new act when the man does, and how far down he is in it. */
+  private changes(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean) {
     const flying = this.act === 'leap' && p.act === 'dodge' && this.height > 0.02;
     const changed = !flying && (p.act !== this.act || p.actTime < this.actTime - 0.03 || (p.act === 'strike' && this.strikeFoot !== p.limb.startsWith('foot') && this.strikeWeight < 0.3));
     const was = this.act;
@@ -1036,18 +1060,6 @@ export class Actor {
     this.pinners = 0;
     if (p.raider) for (const q of raid.players) if (q.act === 'hold') this.pinners++;
     this.seenTick = raid.tick;
-    this.settleRoot(p, others, dt);
-    const watched = p.raider ? undefined : others.find((o) => raid.players[o.index]?.raider)?.nerve;
-    this.nerve.eased = this.roused > 0 ? this.overlayWeight : 0;
-    this.nerve.update(raid, p, watched, this.flinch(p, dt), hypot(p.vx, p.vz));
-    this.frights(raid, p, dt);
-    this.advance(raid, p, others, dt);
-
-    this.draw(0, this.want, this.wantHips);
-    this.blendOverlay(dt);
-    this.toWorld();
-    this.inertialise(dt, jumped);
-    this.solve(raid, p, others, dt, jumped, shared);
   }
 
   /** The way the hips point: at the man he faces while he shuffles, along his path once he runs. */
@@ -2719,7 +2731,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.dragged(holding, dt);
     b.hinge(1 - this.low);
     b.human(J.spine1, J.neck);
+    this.carries(raid, p, others, dt, jumped, grounded, speed, mark);
+    this.attends(raid, p, others, dt, lying, grounded);
+  }
 
+  /** Where his weight and feet go, and his hold on a man. */
+  private carries(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, grounded: boolean, speed: number, mark: PlayerView | undefined) {
+    const act = p.act, holding = act === 'hold' && this.holds >= 0;
     this.flows(jumped, dt);
     this.weigh(speed, dt, jumped, grounded && !this.turnsOver);
     this.fallen(p, others);
@@ -2731,6 +2749,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (!holding) this.wrenched = this.clambered = 0;
     if (holding) { this.wrenches(others[this.holds]!, dt); this.rocks(others[this.holds]!, raid, dt); this.slump(dt); this.clinch(raid, others, dt); this.clambers(others[this.holds]!, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
+  }
+
+  /** Where he looks, and what his hands do. */
+  private attends(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, lying: boolean, grounded: boolean) {
+    const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
     this.stamp(p, others, dt);
     if (grounded && !holding && act !== 'struggle' && act !== 'pinned' && this.height < 0.02) this.props();
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
@@ -2769,6 +2792,14 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.calls(raid, others, dt);
     this.meets(raid, p, others, dt);
     this.echo(dt, jumped);
+    this.clasps(others, p, dt, jumped);
+    this.comesDown(raid, p, others, dt, jumped, shared, lying, grounded);
+    this.draws(raid, p, others, dt, jumped, lying, grounded);
+  }
+
+  /** How a holder's head, arms and legs close on the man he has. */
+  private clasps(others: readonly Actor[], p: PlayerView, dt: number, jumped: boolean) {
+    const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
     const most = NECKS[act] ?? FIGHTS, soon = jumped ? 1 : damp(0.08, dt);
     for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
     b.carryHead(this.neck);
@@ -2787,6 +2818,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (holding && this.role === 'ankle') { const down = smooth(b.p[1] / b.scale, SHINS_DOWN[0], SHINS_DOWN[1]); this.kneesLie(down); this.shinsLie(down); }
     }
     if (p.raider && !this.turnsOver && (act === 'down' || act === 'rise') && !this.supine()) this.shinsLie(act === 'down' ? smooth(p.actTime, 0.1, 0.3) : 1 - smooth(p.actTime, 0.1, 0.35));
+  }
+
+  /** What the mat lets him do, at the speed a body can do it. */
+  private comesDown(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, shared: number, lying: boolean, grounded: boolean) {
+    const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
     this.breakFall(p, dt);
     this.swipes(raid, p, others, dt);
     this.levels();
@@ -2809,7 +2845,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (act === 'tackle' || this.dashed >= 0 || this.lungesOn >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
-    if (holding) { this.dig(smooth(p.actTime, 0, 0.1)); if (this.low > 0.5) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); } }
+    if (holding) { if (this.grapples === 'lie') { const sag = smooth(b.p[1] / b.scale, HEFTED[0], HEFTED[1]) * smooth(this.low, 0.3, 0.5) * (1 - this.drawnUp); this.kneesLie(sag, HEFTED[2]); this.shinsLie(sag, HEFTED[3]); } this.dig(smooth(p.actTime, 0, 0.1)); if (this.low > 0.5) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); } }
+  }
+
+  /** The last corrections, and the pose that is drawn. */
+  private draws(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, lying: boolean, grounded: boolean) {
+    const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
     const hung = act === 'struggle' ? Math.max(0, Math.min(b.p[J.toeL * 3 + 1], b.p[J.toeR * 3 + 1]) - b.toe - SKIMS) * (1 - smooth(this.low, 0.1, 0.4)) : 0;
     this.dangling += (hung - this.dangling) * (jumped ? 1 : damp(0.02, dt));
     if (this.dangling > 0.002) b.shift(0, JOINTS, 0, -this.dangling, 0);
@@ -4575,10 +4616,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
-  private kneesLie(w: number) {
+  private kneesLie(w: number, rest = KNEE_DOWN) {
     const b = this.body;
     for (const [t, end] of LEGS) {
-      const h = t * 3, k = h + 3, over = (b.p[k + 1] - KNEE_DOWN * b.scale) * w;
+      const h = t * 3, k = h + 3, over = (b.p[k + 1] - rest * b.scale) * w;
       if (over <= 0.005) continue;
       const x = b.p[k] - b.p[h], y = b.p[k + 1] - b.p[h + 1], z = b.p[k + 2] - b.p[h + 2];
       qbetween(q0, 0, x, y, z, x, y - over, z);
@@ -4612,8 +4653,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** The shin of a man lying down falls back to the mat instead of standing up from his knee. */
-  private shinsLie(w = this.laid(0.5, 0.8)) {
-    const b = this.body, most = SHIN_UP * b.scale;
+  private shinsLie(w = this.laid(0.5, 0.8), rise = SHIN_UP) {
+    const b = this.body, most = rise * b.scale;
     for (const [t, end] of LEGS) {
       const h = t * 3, k = h + 3, f = h + 6, x = b.p[f] - b.p[k], y = b.p[f + 1] - b.p[k + 1], z = b.p[f + 2] - b.p[k + 2], up = y - most;
       if (up * w < 0.005) continue;

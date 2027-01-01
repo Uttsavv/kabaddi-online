@@ -5,7 +5,7 @@ import type { MotionDb } from './db.ts';
 import { PART_COUNT, spare, sunk, THIGH_PARTS, TRUNK } from './girth.ts';
 import { rangeOf } from './range.ts';
 import type { Range } from './range.ts';
-import { clamp, hypot, qaxis, qbetween, qcopy, qdiv, qlog, qmix, qmul, qnorm, qrot, qset, smooth, wrap } from './math.ts';
+import { clamp, hypot, qaxis, qbetween, qcopy, qdiv, qlog, qmix, qmul, qnorm, qrot, qset, qturn, smooth, wrap } from './math.ts';
 
 const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i])) as Record<Bone, number>;
 const CAPTURED: readonly number[] = (Object.keys(J) as (keyof typeof J)[]).map((n) => BONE[n]);
@@ -393,7 +393,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       qrot(v1, 0, g, j * 4, ox / ol, oy / ol, oz / ol);
       const c1 = v0[0] * nx + v0[1] * ny + v0[2] * nz;
       const s1 = (v0[1] * nz - v0[2] * ny) * v1[0] + (v0[2] * nx - v0[0] * nz) * v1[1] + (v0[0] * ny - v0[1] * nx) * v1[2];
-      qaxis(q0, 0, v1[0], v1[1], v1[2], Math.atan2(s1, c1));
+      qturn(q0, 0, v1[0], v1[1], v1[2], c1, s1);
       qmul(g, j * 4, q0, 0, g, j * 4);
     }
   }

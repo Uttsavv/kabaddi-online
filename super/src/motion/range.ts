@@ -120,7 +120,7 @@ export class Range {
       if (best > had) { under = Math.max(0, best - spread * Math.sqrt(1 - best * best) - 1e-9); beside = Math.sqrt(1 - under * under); }
     }
     if (best === 0) return false;
-    const far = 2 * Math.acos(best), sharp = 2 / (Math.sin(far / 2) * blend), least = best - FADES / sharp;
+    const far = 2 * Math.acos(best), sharp = 2 / (Math.sqrt(1 - best * best) * blend), least = best - FADES / sharp;
     let ax = 0, ay = 0, az = 0, aw = 0;
     for (let o = 0; o < count; o++) {
       if (peak[o] < least) continue;
@@ -131,8 +131,8 @@ export class Range {
         ax += s[k] * g; ay += s[k + 1] * g; az += s[k + 2] * g; aw += s[k + 3] * g;
       }
     }
-    const l = hypot(ax, ay, az, aw), h = Math.acos(Math.min(1 - 1e-9, (ax * x + ay * y + az * z + aw * w) / l)), t = slack / far;
-    const a = Math.sin((1 - t) * h) / (Math.sin(h) * l), b = Math.sin(t * h) / Math.sin(h);
+    const l = hypot(ax, ay, az, aw), c = Math.min(1 - 1e-9, (ax * x + ay * y + az * z + aw * w) / l), t = slack / far;
+    const sine = Math.sqrt(1 - c * c), part = Math.sin(t * Math.acos(c)), b = part / sine, a = (Math.sqrt(1 - part * part) - c * b) / l;
     q[i] = ax * a + x * b; q[i + 1] = ay * a + y * b; q[i + 2] = az * a + z * b; q[i + 3] = aw * a + w * b;
     return true;
   }
