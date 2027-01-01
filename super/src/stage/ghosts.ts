@@ -9,6 +9,7 @@ interface Source {
   frozen: ReadonlyMap<string, unknown>;
   vertex: string;
 }
+type Through = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 interface Slot {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** Lays down his depth first, so that each pixel of him is painted once. */
@@ -30,8 +31,8 @@ interface Spot { readonly x: number; readonly z: number }
 const CLEAR = [0.3, 0.65] as const;
 /** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the strokes in a metre of its height that fly after the man one by one. */
 const FILLS = 0.82, INKED = 0.95, STROKES = 9;
-/** How brightly a hidden man shows through those in front of him, and how much more at his edge. */
-const SOLID = 0.16, GLEAM = 1.9;
+/** How brightly a hidden man shows through those in front of him, how brightly the line round him, and how far out it lies as a share of the half height of the picture. */
+const SOLID = 0.16, LINE = 2.1, WIDE = 0.009;
 /** Metres they must be in front of him: the arms round a held man do not count. */
 const NEARER = 0.3;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
@@ -57,7 +58,7 @@ export class Ghosts {
     const frozen = new Map<string, unknown>();
     for (const k in shader.uniforms) if (k.startsWith('uMorph')) frozen.set(k, shader.uniforms[k]!.value);
     this.sources.push({ geometry: mesh.isMesh ? mesh.geometry : new THREE.BufferGeometry(), uniforms: skinned ? shader.uniforms : {}, frozen, vertex });
-    if (skinned && !this.through.length) for (let i = 0; i < 2; i++) this.through.push(this.silhouette(this.sources.at(-1)!));
+    if (skinned && !this.through.length) for (let i = 0; i < 2; i++) this.through.push(...this.silhouette(this.sources.at(-1)!));
     if (skinned) while (this.slots.length < this.size) this.slots.push(this.slot(this.sources.at(-1)!));
   }
 
@@ -93,48 +94,41 @@ export class Ghosts {
   }
 
   /** The shapes of the raider and of the player's man, drawn only where somebody stands in front of them. */
-  readonly through: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  readonly through: Through[] = [];
 
   /** One flat tint on what is nearer than he is. Each pixel takes it once, because it leaves behind the alpha of 1 that his own pixels carry. */
-  private silhouette(from: Source): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  /** His shape, and a wider one that shows only outside the first: the alpha that the first leaves behind shuts it out. */
+  private silhouette(from: Source): readonly Through[] {
     const uniforms: Uniforms = { uMain: uniform(new THREE.Color()), uPower: uniform(0) };
     for (const k in from.uniforms) uniforms[k] = uniform(from.uniforms[k]!.value);
-    const mesh = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({
-      ...OVERLAY,
-      blendSrc: THREE.OneMinusDstAlphaFactor,
-      blendDst: THREE.DstAlphaFactor,
-      blendSrcAlpha: THREE.OneFactor,
-      blendDstAlpha: THREE.ZeroFactor,
-      depthFunc: THREE.GreaterDepth,
-      uniforms,
-      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, `gl_Position = projectionMatrix * mvPosition;\nvec4 before = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${NEARER.toFixed(2)}, 0.0));\ngl_Position.z = before.z / before.w * gl_Position.w;\n`),
-      fragmentShader: /* glsl */ `
-        uniform vec3 uMain; uniform float uPower;
-        varying vec3 vN, vW;
-        void main() {
-          float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          gl_FragColor = vec4(uMain * ((${SOLID.toFixed(2)} + ${GLEAM.toFixed(2)} * smoothstep(0.4, 0.8, edge)) * uPower), 1.0);
-        }`,
-    }));
-    mesh.frustumCulled = false;
-    mesh.matrixAutoUpdate = false;
-    mesh.renderOrder = 5;
-    mesh.visible = false;
-    this.group.add(mesh);
-    return mesh;
+    return [[0, SOLID], [WIDE, LINE]].map(([wide, bright], order) => {
+      const mesh = new THREE.Mesh(from.geometry, new THREE.ShaderMaterial({
+        ...OVERLAY,
+        blendSrc: THREE.OneMinusDstAlphaFactor,
+        blendDst: THREE.DstAlphaFactor,
+        blendSrcAlpha: THREE.OneFactor,
+        blendDstAlpha: THREE.ZeroFactor,
+        depthFunc: THREE.GreaterDepth,
+        uniforms,
+        vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, `gl_Position = projectionMatrix * mvPosition;\nvec4 before = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${NEARER.toFixed(2)}, 0.0));\ngl_Position.z = before.z / before.w * gl_Position.w;\n`)
+          .replace(/(vW = transformed;)/, `$1 vec2 off = (viewMatrix * vec4(vN, 0.0)).xy; gl_Position.xy += off / max(length(off), 0.001) * vec2(projectionMatrix[0][0] / projectionMatrix[1][1], 1.0) * ${wide!.toFixed(4)} * gl_Position.w;`),
+        fragmentShader: `uniform vec3 uMain; uniform float uPower;\nvoid main() { gl_FragColor = vec4(uMain * ${bright!.toFixed(2)} * uPower, 1.0); }`,
+      }));
+      mesh.frustumCulled = mesh.matrixAutoUpdate = mesh.visible = false;
+      mesh.renderOrder = 5 + order * 0.1;
+      this.group.add(mesh);
+      return mesh;
+    });
   }
 
   /** Keeps the shape of player `index` showing through the men in front of him. */
   reveal(slot: 0 | 1, index: number, ramp: Ramp, power: number): void {
     const from = this.sources[index];
-    const mesh = this.through[slot];
-    if (!mesh) return;
-    mesh.visible = power > 0.01 && !!from?.uniforms.uBones;
-    if (!mesh.visible) return;
-    const u = mesh.material.uniforms;
+    const pair = this.through.slice(slot * 2, slot * 2 + 2), shows = power > 0.01 && !!from?.uniforms.uBones, u = pair[0]?.material.uniforms;
+    for (const mesh of pair) { mesh.visible = shows; if (shows) mesh.geometry = from!.geometry; }
+    if (!shows || !u) return;
     for (const k in from!.uniforms) if (u[k]) u[k].value = from!.uniforms[k]!.value;
     for (const [k, v] of from!.frozen) if (u[k]) u[k].value = v;
-    mesh.geometry = from!.geometry;
     (u.uMain!.value as THREE.Color).copy(ramp.main);
     u.uPower!.value = power;
   }

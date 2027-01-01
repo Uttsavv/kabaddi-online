@@ -12,6 +12,8 @@ const DRAWN = 20;
 const BEHIND = 0.55;
 /** And behind a man who lies and holds on to one who still stands. */
 const HUGS = 0.12;
+/** Metres from the camera at which the fire of a holder burns in full, and the least share of it that is left nearer by: it would fill the picture. */
+const NEARBY = [4.2, 0.72] as const;
 /** Metres further back for the men who hold the raider, past those on his far side. */
 const PILE_DEEP = 0.1;
 /** Numbers each fire hands to the shader. */
@@ -223,6 +225,7 @@ export class Shades {
       const low = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3)) * Math.min(1, Math.max(0, (0.75 - w[JOINT.chest + 1]!) / 0.2));
       const hugs = raider && holds(s.owner) ? low * Math.min(1, Math.max(0, (raider[JOINT.chest + 1]! - 0.6) / 0.2)) : 0;
       s.back += (THREE.MathUtils.lerp(BEHIND + Math.min(1.2, Math.max(0, beyond)), HUGS, hugs) - s.back) * Math.min(1, dt * 14);
+      const power = s.power * (holds(s.owner) ? Math.min(1, Math.max(NEARBY[1], depth / NEARBY[0])) : 1);
       const o = n * STRIDE, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;
       for (let i = 0; i < SEGS; i++) {
@@ -238,8 +241,8 @@ export class Shades {
           far = Math.max(far, Math.abs(u), Math.abs(v));
         }
       }
-      d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62 + 0.5 * Math.min(1.4, s.power) * low + TOWERS[2] * Math.min(1, Math.max(0, (s.power - TOWERS[0]) / (TOWERS[1] - TOWERS[0])));
-      d[o + 4] = s.power; d[o + 5] = s.seed;
+      d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62 + 0.5 * Math.min(1.4, power) * low + TOWERS[2] * Math.min(1, Math.max(0, (power - TOWERS[0]) / (TOWERS[1] - TOWERS[0])));
+      d[o + 4] = power; d[o + 5] = s.seed;
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
       d[o + 12] = s.ramp.main.r; d[o + 13] = s.ramp.main.g; d[o + 14] = s.ramp.main.b; d[o + 15] = (cy * (1 - 1 / (1 + s.back / Math.max(0.5, depth))) - py) / Math.max(0.3, this.up.y);
       d[o + 6] = low; d[o + 7] = n; d[o + 16] = s.runs.dot(this.right); d[o + 17] = s.runs.dot(this.up); d[o + 18] = s.back;

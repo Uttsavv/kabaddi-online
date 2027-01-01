@@ -197,9 +197,9 @@ const BLAZES = [0.46, 0.95] as const;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
-const PILED = 1.05, LOWS = 1.5;
+const PILED = 0.85, LOWS = 1.3;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
-const HEAPS = { down: [0.8, 0.5], spreads: 1.35, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.35 } as const;
+const HEAPS = { down: [0.8, 0.5], spreads: 1.1, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.35 } as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
