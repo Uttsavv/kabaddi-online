@@ -389,20 +389,23 @@ impl Sim {
             return;
         }
         let at = self.r().pos;
+        let far = |i: usize| {
+            let gap = self.p[i].pos - at;
+            let way = gap.norm_or(V2::ZERO);
+            let taken = self.in_the_way(way).is_some();
+            let head = self.low > 0.0 && way.dot(self.r().facing()) > T.round_from;
+            gap.len() + if head { T.round_cost } else { 0.0 } + if taken { T.over_mate[0] } else { 0.0 }
+        };
+        let by_reach = |a: &usize, b: &usize| far(*a).total_cmp(&far(*b));
         let going = self.defenders().filter(|&i| !self.p[i].heaped && (self.p[i].act == Act::Hold || BUSY.contains(&self.p[i].brain.plan))).count();
+        let next = self.defenders().filter(|&i| self.robots_ready(i)).min_by(by_reach);
+        // A man already beside the hold takes the place of one still running in.
+        let runs = |&i: &usize| self.p[i].act == Act::Move && !self.p[i].human && self.p[i].brain.plan == Plan::Close;
+        let last = self.defenders().filter(runs).max_by(by_reach).filter(|&l| next.is_some_and(|i| far(i) + T.take_place < far(l)));
         if going >= T.max_holders as usize {
-            return;
+            let Some(last) = last else { return };
+            self.send(last, Plan::Stalk, 0.0);
         }
-        let next = self.defenders().filter(|&i| self.robots_ready(i)).min_by(|&a, &b| {
-            let d = |i: usize| {
-                let gap = self.p[i].pos - at;
-                let way = gap.norm_or(V2::ZERO);
-                let taken = self.in_the_way(way).is_some();
-                let head = self.low > 0.0 && way.dot(self.r().facing()) > T.round_from;
-                gap.len() + if head { T.round_cost } else { 0.0 } + if taken { T.over_mate[0] } else { 0.0 }
-            };
-            d(a).total_cmp(&d(b))
-        });
         if !self.dig_in()
             && let Some(i) = next
         {
@@ -778,6 +781,14 @@ impl Sim {
                 let to = g.pos + g.vel * ((left + travel) * level.lead) - me.pos;
                 let aim = V2::from_yaw(to.yaw() + me.brain.aim.x);
                 let far = left < 0.06 && to.len() > hold.range + 1.1;
+                if self.r().act == Act::Struggle {
+                    // A man already caught calls for no bluff, and one out of reach only needs running to.
+                    if far {
+                        self.p[i].go(Act::Move);
+                        self.send(i, Plan::Close, 0.0);
+                    }
+                    return Input { stick: aim, ..Input::default() };
+                }
                 let cancel = me.brain.cancel_at > 0.0 && me.act_t > me.brain.cancel_at || far;
                 if cancel {
                     return Input { stick: -aim, evade: !me.was_evade, ..Input::default() };
