@@ -323,6 +323,13 @@ test('real raids: whoever holds a man down lies on the mat himself', () => {
   for (const [tackle, list] of Object.entries(real.hung)) under(`${tackle} hips`, list, 0.5, 0.17);
 });
 
+test('real raids: whoever kneels over him has a knee on the mat and his hips over it', () => {
+  assert.ok(real.knelt.hips.length > 100, `${real.knelt.hips.length} looks`);
+  under('hips', real.knelt.hips, 0.95, 0.6);
+  assert.ok(percentile(real.knelt.hips, 0.1) > 0.3, `hips at ${percentile(real.knelt.hips, 0.1)}`);
+  under('lower knee', real.knelt.knee, 0.95, 0.18);
+});
+
 test('real raids: nobody dives head down', () => {
   for (const [act, list] of Object.entries(real.dived)) under(`${act} hips over head`, list, 1, 0.3);
 });

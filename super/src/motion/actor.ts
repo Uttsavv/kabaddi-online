@@ -335,7 +335,10 @@ const flight = (s: number, span: number) => {
 const FALLING = 54;
 /** Share of a flight after which the body first meets the mat. */
 /** The shape a holder takes on the mat for each grip. */
-const GRAPPLE: Record<Role, string> = { ankle: 'lie', thigh: 'lie', waist: 'lie', high: 'lie' };
+/** Men who go down with the raider before the next ones stay on their knees over him, and how many do. */
+const KNEELERS = [2, 2] as const;
+/** Hip height of a man who kneels over a pile. */
+const KNEELS_OVER = 0.44;
 const landing = (span: number) => (span > 0.62 ? 0.58 : 1);
 
 /** Pose searches left in this frame; the rest wait their turn. */
@@ -1188,7 +1191,8 @@ export class Actor {
         break;
       }
       case 'hold': {
-        const style = this.role ?? 'waist';
+        const style = this.role ?? 'waist', down = (shape: string) => others.filter((o) => o !== this && o.act === 'hold' && o.grapples === shape).length;
+        this.grapples = style !== 'ankle' && down('lie') >= KNEELERS[0] && down('kneel') < KNEELERS[1] ? 'kneel' : 'lie';
         const c = this.pick('hold', (k) => (k.style === style || style === 'high' && k.style === 'waist' ? 0 : 50));
         this.play(c, this.rng.range(0, c.n * 0.5), lerp(style === 'ankle' ? 0.1 : 0.09, SINKS_IN, smooth(this.body.p[1] / this.body.leg, 0.35, 0.75)));
         this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
@@ -1860,7 +1864,7 @@ export class Actor {
       case 'hold': case 'struggle': {
         const v = speed;
         this.facing = this.theta;
-        if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall' || c.act === 'grapple' && c.style !== GRAPPLE[this.role ?? 'waist'])) { this.sink(p.act === 'hold', dt); return; }
+        if (this.low > 0 && (c.act === 'hold' || c.act === 'struggle' || c.act === 'fall' || c.act === 'grapple' && c.style !== this.grapples)) { this.sink(p.act === 'hold', dt); return; }
         if (p.act === 'struggle' && this.low >= 1 && this.pinners > 1 && c.style !== 'flat') this.play(this.pick('crawl', (k) => (k.style === 'flat' ? 0 : 50)), 0, 0.06);
         else if (p.act === 'struggle' && this.low > 0 && this.low < KNEES_UP && c.act === 'crawl' && c.style === 'flat') this.play(this.pick('crawl', (k) => (k.style === 'knees' ? 0 : 50)), 0, 0.3);
         if (this.low > 0) { this.settle(dt); this.cycle(dt, p.act === 'hold' ? 0.8 + v : clamp(1.1 + v, 1.1, 2)); return; }
@@ -1889,11 +1893,12 @@ export class Actor {
     }
   }
 
+  private grapples: 'lie' | 'kneel' = 'lie';
   /** Down to the mat: the raider pitches onto his hands, and each holder goes with him into the shape his grip asks for. */
   private sink(holder: boolean, dt: number) {
     this.settle(dt);
     if (holder) {
-      const style = GRAPPLE[this.role ?? 'waist'], c = this.pick('grapple', (k) => (k.style === style ? 0 : 50));
+      const c = this.pick('grapple', (k) => (k.style === this.grapples ? 0 : 50));
       this.play(c, this.rng.range(0, c.n * 0.4), this.role === 'waist' || this.role === 'high' ? 0.24 : 0.12);
       return;
     }
@@ -2556,7 +2561,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding) this.trailsToes();
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
-    if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else {
+    if (holding && this.low > 0.5) { if (this.grapples === 'lie') this.drawsUp(dt); else this.plantsKnee(smooth(this.low, 0.5, 0.9), dt); this.thighsLie(); this.shinsLie(); if (this.grapples === 'kneel') for (const [t] of LEGS) b.human(t, t + 3); } else {
       this.drawnUp = 0;
       if (holding && this.role === 'ankle') { const down = smooth(b.p[1] / b.scale, SHINS_DOWN[0], SHINS_DOWN[1]); this.kneesLie(down); this.shinsLie(down); }
     }
@@ -4192,7 +4197,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Once they are down his hips and legs lie on the mat, whatever height his arms hold on at. */
   private slump(dt: number) {
-    const b = this.body, over = Math.max(0, b.p[1] - LAID * b.scale) * this.laid(0.35, 0.85) * (1 - this.plunged);
+    const b = this.body, over = Math.max(0, b.p[1] - (this.grapples === 'kneel' ? KNEELS_OVER : LAID) * b.scale) * this.laid(0.35, 0.85) * (1 - this.plunged);
     this.slumped += (over - this.slumped) * damp(0.05, dt);
     if (this.slumped < 0.005) return;
     const fx = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2 - b.p[0], fy = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2 - b.p[1], fz = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2 - b.p[2];
@@ -4227,6 +4232,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       b.swing(t, end, q0);
     }
   }
+
+  /** The knee that is nearer to the mat goes down on it, and his hips follow as far as the thigh needs. */
+  private plantsKnee(w: number, dt: number) {
+    const b = this.body, y = (t: number) => b.p[(t + 1) * 3 + 1];
+    if (this.kneelsOn < 0 || y(this.kneelsOn === J.thighL ? J.thighR : J.thighL) < y(this.kneelsOn) - 0.12 * b.scale) { this.kneelsOn = y(J.thighL) < y(J.thighR) ? J.thighL : J.thighR; this.plants = 0; }
+    this.plants += (w - this.plants) * damp(0.08, dt);
+    const t = this.kneelsOn, h = t * 3, k = h + 3, to = lerp(b.p[k + 1], Math.min(b.p[k + 1], KNEELS * b.scale), this.plants), long = hypot(b.p[k] - b.p[h], b.p[k + 1] - b.p[h + 1], b.p[k + 2] - b.p[h + 2]);
+    const short = b.p[h + 1] - to - 0.97 * long;
+    if (short > 0.004) this.sinks(short);
+    const x = b.p[k] - b.p[h], y0 = b.p[k + 1] - b.p[h + 1], z = b.p[k + 2] - b.p[h + 2], down = to - b.p[h + 1], flat = Math.sqrt(Math.max(1e-6, long * long - down * down)) / (hypot(x, z) || 1);
+    qbetween(q0, 0, x, y0, z, x * flat, down, z * flat); b.swing(t, t + 4, q0);
+  }
+  private kneelsOn = -1;
+  private plants = 0;
 
   private thighsLie() {
     const b = this.body;
@@ -4265,7 +4284,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private letGo(dt: number) {
-    this.slumped = 0;
+    this.slumped = this.plants = 0; this.kneelsOn = -1;
     const f = 1 - damp(0.05, dt), x = this.closing[0] + this.shove[0], z = this.closing[1] + this.shove[1];
     this.stoop *= f; this.closing[0] *= f; this.closing[1] *= f; this.shove[0] *= f; this.shove[1] *= f;
     if (hypot(x, z) > 1e-3) this.body.shift(0, JOINTS, x * f, 0, z * f);
