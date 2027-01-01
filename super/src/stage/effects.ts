@@ -1174,7 +1174,7 @@ export class Effects {
     if (live && p.act === 'tackle') this.plunges(p, w, c, now, pushes);
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act === 'pinned') t.beaten = true; else if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.chance - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.chance < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.chance - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.chance > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
+    const near = Math.abs(raid.chance - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.chance > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.78, 0.99, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
     if (p.act === 'struggle' && t.freeAt >= 0) this.ribbons.drop(p.id);
     if (p.act === 'burst') t.freeAt = now; else if (p.act === 'struggle' || p.act === 'pinned' || p.act === 'down') t.freeAt = -9;
     if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real, this.surging(raid));
