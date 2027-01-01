@@ -3083,7 +3083,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (i === this.index || !o.onMat || (thrown ? !o.raider && !LYING.has(o.act) : o.act === 'blown') || hypot(others[i].x - this.x, others[i].z - this.z) > (LYING.has(o.act) || o.act === 'hold' ? 2 : 1.4)) continue;
       const x = out2[0], z = out2[1];
       const deep = this.flesh.press(others[i].flesh, out2, 0.03);
-      if (deep <= 0 || (LYING.has(p.act) || LYING.has(o.act)) && !(p.act === 'rise' && p.side === o.side)) continue;
+      if (deep <= 0 || (LYING.has(p.act) || LYING.has(o.act)) && !(p.act === 'rise' && (p.side === o.side || raid.phase !== 'raid' && o.act !== 'pinned'))) continue;
       if (p.raider && o.side !== p.side && o.act === 'whiff' && !this.brushedBy.has(o.id)) {
         const v = hypot(o.vx, o.vz) || 1;
         this.brushedBy.add(o.id); if (p.act !== 'dodge') this.nerve.hit(o.vx / v, o.vz / v, BRUSHED, false, 0.3 * Math.sign(o.vx * Math.cos(this.theta) - o.vz * Math.sin(this.theta)));
