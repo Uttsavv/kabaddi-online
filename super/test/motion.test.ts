@@ -223,6 +223,10 @@ test('real raids: no shoe goes through the mat', () => {
   for (const [act, list] of Object.entries(real.sunk)) under(`metres a shoe is in the mat in ${act}`, list, 0.99, 0.03, 0);
 });
 
+test('real raids: nobody hangs in the air', () => {
+  for (const [who, list] of Object.entries(real.aloft)) under(`seconds a ${who} is off the mat`, list, 1, 0.25);
+});
+
 test('real raids: a raider who cuts away does it off a foot that stands still', () => {
   under('slower foot in a dodge', real.skate.cut, 0.75, 0.1);
 });

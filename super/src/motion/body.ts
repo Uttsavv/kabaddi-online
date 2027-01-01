@@ -156,12 +156,16 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
 
   /** Turns joint `j` and everything it carries (up to joint `end`) by the world rotation in `q`. */
   swing(j: number, end: number, q: Float64Array) {
-    const { g, p } = this, x = p[j * 3], y = p[j * 3 + 1], z = p[j * 3 + 2];
+    const { g, p } = this, x = p[j * 3], y = p[j * 3 + 1], z = p[j * 3 + 2], a = q[0], b = q[1], c = q[2], w = q[3];
     for (let i = j; i < end; i++) {
-      qmul(g, i * 4, q, 0, g, i * 4);
+      const o = i * 4, k = i * 3, gx = g[o], gy = g[o + 1], gz = g[o + 2], gw = g[o + 3];
+      g[o] = w * gx + a * gw + b * gz - c * gy;
+      g[o + 1] = w * gy - a * gz + b * gw + c * gx;
+      g[o + 2] = w * gz + a * gy - b * gx + c * gw;
+      g[o + 3] = w * gw - a * gx - b * gy - c * gz;
       if (i === j) continue;
-      qrot(v0, 0, q, 0, p[i * 3] - x, p[i * 3 + 1] - y, p[i * 3 + 2] - z);
-      p[i * 3] = x + v0[0]; p[i * 3 + 1] = y + v0[1]; p[i * 3 + 2] = z + v0[2];
+      const px = p[k] - x, py = p[k + 1] - y, pz = p[k + 2] - z, tx = 2 * (b * pz - c * py), ty = 2 * (c * px - a * pz), tz = 2 * (a * py - b * px);
+      p[k] = x + (px + w * tx + b * tz - c * ty); p[k + 1] = y + (py + w * ty + c * tx - a * tz); p[k + 2] = z + (pz + w * tz + a * ty - b * tx);
     }
   }
 

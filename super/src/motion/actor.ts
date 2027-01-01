@@ -50,6 +50,8 @@ const HOP = 0.44, SWEEPS = 2.2, SKIMMING = 0.95;
 const HOPS: ReadonlySet<string> = new Set(['move', 'ready', 'feint', 'dodge']);
 /** Metres from his hips at which the head of a diving teammate makes him jump, and the acts in which he can. */
 const CLEARS_MATE = 0.9;
+/** Metres he jumps to let a diving teammate through under him. */
+const STEPS_OVER = 0.2;
 const HOPS_MATES: ReadonlySet<string> = new Set([...HOPS, 'watch', 'windup', 'tackle']);
 /** Height of the ankles of a man who slides in on his belly. */
 const HEELS_UP = 0.21;
@@ -2025,8 +2027,8 @@ export class Actor {
     if (this.hopT < 0) { this.hopping = 0; return; }
     this.hopT += dt;
     const u = this.hopT / HOP;
-    const high = u < 1 ? 4 * u * (1 - u) * (free ? 1 : 0) : 0;
-    this.hopping += (high * 0.4 * b.scale - this.hopping) * damp(free ? 0.012 : 0.04, dt);
+    const high = u < 1 ? 4 * u * (1 - u) * (free && (p.raider || !heaped) ? 1 : 0) : 0;
+    this.hopping += (high * (p.raider ? 0.4 : STEPS_OVER) * b.scale - this.hopping) * damp(free ? 0.012 : 0.04, heaped && !p.raider ? this.real : dt);
     if (u >= 1 && this.hopping < 0.01) { this.hopT = -1; this.hopping = 0; return; }
     const tuck = this.hopping * 0.55, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     for (let e = 0; e < 2; e++) {
