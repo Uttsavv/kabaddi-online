@@ -480,6 +480,8 @@ const HIPS_UP = 0.82;
 const BOUNDING = { leaves: [0.17, 0.36], reaches: [0.6, 0.88], gives: 0.05, heel: 0.11, long: 0.975, ahead: 0.24 } as const;
 /** Seconds on his feet before a man can hop over a team-mate. */
 const FINDS_FEET = 0.4;
+/** Metres a second the hips of a man who leaps rise at first and at most, and seconds between the two. */
+const PUSHES_OFF = [1.5, 5.5, 0.07] as const;
 const DROPS = 0.15, LEAPS = 0.5, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
@@ -2775,6 +2777,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** What the mat and other bodies allow of it, and the pose that is drawn. */
   private contacts(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, shared: number, lying: boolean, grounded: boolean, breaks: number) {
     const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
+    this.pushesOff(p, dt, jumped);
     this.drivesOut += (breaks - this.drivesOut) * damp(breaks ? 0.03 : 0.14, dt);
     if (this.drivesOut > 0.02 && grounded) this.crouches(DRIVES_OUT.hips * b.leg, this.drivesOut);
     const joins = act === 'windup' && raid.players.some((q) => q.raider && q.act === 'struggle') ? smooth(p.actTime / p.actSpan, 0, 0.6) : 0;
@@ -3635,6 +3638,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private crouches(high: number, w: number) {
     const drop = Math.max(0, this.body.p[1] - high) * w;
     if (drop >= 0.005) this.sinks(drop);
+  }
+
+  /** How high his hips were when last seen in a leap, or NaN while he is in none. */
+  private hipsAt = NaN;
+  /** He goes up from where his hips were, as fast as legs can throw him. */
+  private pushesOff(p: PlayerView, dt: number, jumped: boolean) {
+    if (p.act !== 'leap') { this.hipsAt = NaN; return; }
+    if (!jumped) this.crouches((this.hipsAt || this.leftAt[1]!) + lerp(PUSHES_OFF[0], PUSHES_OFF[1], smooth(p.actTime, 0, PUSHES_OFF[2])) * dt, 1);
+    this.hipsAt = this.body.p[1];
   }
 
   /** Moves the hips down, or up for less than nothing, over feet that stay. */

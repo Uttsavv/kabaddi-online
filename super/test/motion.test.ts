@@ -155,6 +155,7 @@ test('a leap is one arc', () => {
     }
     const top = hips.indexOf(Math.max(...hips)), falls = hips.slice(top);
     assert.ok(hips.length > 20 && hips[top] > 1.1, `he only gets up to ${hips[top]?.toFixed(2)} m`);
+    hips.slice(1, top + 1).forEach((y, i) => { assert.ok(y - hips[i]! < 0.11, `his hips jump up ${(y - hips[i]!).toFixed(2)} m in a picture`); });
     falls.reduce((low, y) => { assert.ok(y < low + 0.03, `he rises again by ${(y - low).toFixed(2)} m on the way down`); return Math.min(low, y); });
   }
 });

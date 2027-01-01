@@ -788,8 +788,10 @@ export class Effects {
           p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
         }
         if (!again && e.combo === 3) {
-          this.p.emit(K.rift, c.main, x, 0.018, z, 0.85, 0.7, 0, 0, 0, this.r(0, 6), 0, 2);
-          this.blast(x, z, c.main, 0.6, 3.4, 0.36);
+          if (!raid.warning) {
+            this.p.emit(K.rift, c.main, x, 0.018, z, 0.85, 0.7, 0, 0, 0, this.r(0, 6), 0, 2);
+            this.blast(x, z, c.main, 0.6, 3.4, 0.36);
+          }
           this.shock(x, 0.9, z, 0.3, 0.7, 0.3);
         }
         if (!again && e.combo > 3 && this.inkT > RESTS) {
@@ -808,7 +810,7 @@ export class Effects {
         }
         if (e.combo === 1 && !again) {
           this.strokes(c, on[0], on[1], on[2], 7, 0.34, 0, 5.8, LINGERS.strokes, 0.5);
-          this.blast(x, z, c.main, 0.45, LINGERS.grows, LINGERS.ring);
+          if (!raid.warning) this.blast(x, z, c.main, 0.45, LINGERS.grows, LINGERS.ring);
           this.slash(c.main, on[0] + dx * 0.1, on[1], on[2] + dz * 0.1, dx, dz, LINGERS.cut);
           for (let i = 0; i < LINGERS.embers; i++) { const b = this.r(-1.1, 1.1), v = this.r(0.8, 2.4); p.emit(K.mote, i % 3 ? c.main : c.hot, on[0], on[1] + this.r(-0.3, 0.3), on[2], this.r(0.025, 0.05), this.r(0.6, 1), (dx * Math.cos(b) - dz * Math.sin(b)) * v, this.r(0.4, 1.8), (dx * Math.sin(b) + dz * Math.cos(b)) * v, this.r(0, 6), this.r(-5, 5)); }
         }
@@ -1003,12 +1005,12 @@ export class Effects {
             this.punch(team.main, home?.[JOINT.chest] ?? cx, home?.[JOINT.chest + 1] ?? 1, home?.[JOINT.chest + 2] ?? cz, team.main, torn >= 0 ? LAID.slashes : LAID.streaks);
             this.inkSpan = (e.points > 2 ? 7 : e.points > 1 ? 5 : 4) * FRAME;
             this.crownedAt = this.shared.time.value + this.inkSpan;
-            this.crown = CROWNS[1] + CROWNS[2] * Math.min(4, e.points);
+            this.crown = CROWNS[1] + CROWNS[2] * Math.min(6, e.points);
             if (torn < 0) this.crack(cx, cz, 0.7 + 0.2 * Math.min(3, e.points), 0.9, team.main, 2);
             this.shock(cx, 0.9, cz, 0.3, 0.8, 0.35);
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
             if (torn < 0) {
-              const slots = this.tear(team, home?.[JOINT.chest] ?? cx, Math.max(home?.[JOINT.chest + 1] ?? 1, 1), home?.[JOINT.chest + 2] ?? cz, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(4, e.points));
+              const slots = this.tear(team, home?.[JOINT.chest] ?? cx, Math.max(home?.[JOINT.chest + 1] ?? 1, 1), home?.[JOINT.chest + 2] ?? cz, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(6, e.points));
               this.riding = { slots, born: this.p.data[slots[0]! + SLOT.delay]! };
               this.blast(cx, cz, team.hot, 0.5, FINISHES.grows + e.points, 0.7, this.inkSpan + FINISHES.after);
               this.breaks(cx, cz, team.main, FINISHES.cracks);
