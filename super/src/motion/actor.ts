@@ -421,7 +421,7 @@ const SWAPS = 1.05, ACROSS = 0.2, OPENS = 0.9;
 const BRUSHES = 1.2;
 const BRUSHING: ReadonlySet<Act> = new Set(['dodge', 'move', 'leap', 'burst']);
 /** Seconds a hand stays on the man it touches. */
-const LINGERS = 0.11, PAYS_OUT = 0.08;
+const LINGERS = 0.11, PAYS_OUT = 0.08, PULLS_IN = 0.03;
 const VEERS = 0.9, SQUARES = 13, SKIDS = 0.24, TOPPLES = 0.54, DROPPING = 0.76, LANDS = 0.27, ABSORBS = 0.36, PROBES = 0.35;
 const BENDS = 0.8;
 /** Metres up at which a man who has begun his next move still has to come down first. Metres a leap carries him up, the share of it he spends pushing off, and how hard he comes down. */
@@ -447,6 +447,8 @@ const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR
 const PALM_UP = 0.08, GETS_DOWN = 0.2;
 /** Metres up at which a wrist still lies on the mat and not in it. */
 const HAND_LIES = 0.035;
+/** Seconds in which the side a striker holds his chest back from goes round him, when the two men pass each other. */
+const FACES_OFF = 0.05;
 /** Radians a second of a man's beat on a pile, and metres his hips come up, his body goes on and his chest lifts. */
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Shares of the struggle from which a raider who is winning on his feet can no longer be dragged down, how far down he must be for it to be too late, and how fast he sinks otherwise. */
@@ -933,8 +935,8 @@ export class Actor {
 
   update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
     const p = this.makesWay(this.standsUp(raid, this.reels(raid, this.regain(raid, seen))), others, shared);
-    const gone = p.actTime - this.actTime, own = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
     this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
+    const gone = p.actTime - this.actTime, own = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : Math.min(shared * this.haste, Math.max(shared, this.real));
     this.caught = p.act === 'struggle' ? this.caught + this.real : 0;
     const dt = own > 0 && this.caught > 0 && this.caught < GIVES[1] ? Math.max(own, this.real * GIVES[0]) : own;
     this.tore += dt;
@@ -4055,14 +4057,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const dx = o.body.p[c] - b.p[c], dz = o.body.p[c + 2] - b.p[c + 2], d = hypot(dx, dz) || 1;
       if (dx * x + dz * z > 0) { x = dx / d; z = dz / d; }
       goal = Math.max(0, OFFISH * b.scale - Math.max(0, dx * x + dz * z));
-      this.wary[0] = x; this.wary[1] = z;
+      const turns = this.rear < 0.005 ? 1 : damp(FACES_OFF, dt) * smooth(d, 0.05, 0.25);
+      x = this.wary[0] += (x - this.wary[0]) * turns; z = this.wary[1] += (z - this.wary[1]) * turns;
     }
     this.rear += (goal - this.rear) * damp(goal > this.rear ? 0.02 : 0.08, dt);
-    if (this.rear < 0.005) return;
-    const s = J.spine1 * 3, tall = Math.max(0.2, b.p[c + 1] - b.p[s + 1]), turn = Math.min(this.rear / tall, Math.max(0, b.pitch(Math.atan2(x, z)) - UPRIGHT), REARS);
+    const straight = hypot(x, z), rear = this.rear * straight;
+    if (rear < 0.005) return;
+    x /= straight; z /= straight;
+    const s = J.spine1 * 3, tall = Math.max(0.2, b.p[c + 1] - b.p[s + 1]), turn = Math.min(rear / tall, Math.max(0, b.pitch(Math.atan2(x, z)) - UPRIGHT), REARS);
     qaxis(q0, 0, -z, 0, x, turn);
     b.swing(J.spine1, J.thighL, q0);
-    const more = Math.max(0, this.rear - turn * tall), share = this.pay(0, this.tether(b, -x * more, -z * more), dt);
+    const more = Math.max(0, rear - turn * tall), share = this.pay(0, this.tether(b, -x * more, -z * more), dt);
     b.shift(0, JOINTS, -x * more * share, 0, -z * more * share);
   }
 
@@ -4085,9 +4090,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** The share of a move by which the legs under him still reach the feet he stands on. */
   private readonly leash = new Float64Array([1, 1]);
 
-  /** A leash tightens at once, but a foot that lets go gives its slack back over a step. */
+  /** A leash tightens within a few pictures, and a foot that lets go gives its slack back over a step. */
   private pay(k: number, share: number, dt: number): number {
-    return (this.leash[k] = share < this.leash[k] ? share : this.leash[k] + (share - this.leash[k]) * damp(PAYS_OUT, dt));
+    return (this.leash[k] += (share - this.leash[k]) * damp(share < this.leash[k] ? PULLS_IN : PAYS_OUT, dt));
   }
 
   private tether(b: Body, x: number, z: number): number {
@@ -4624,10 +4629,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
   private liftsHands() {
     const b = this.body, least = HAND_LIES * b.scale;
-    for (const a of [J.upperArmL, J.upperArmR]) {
-      const h = (a + 2) * 3, e = h - 3;
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, s = a * 3, n = s + 3, h = n + 3;
       if (b.p[h + 1] >= least) continue;
-      b.limb(a, b.p[h], least, b.p[h + 2], 0, 1, 0, smooth(b.p[e + 1], 0.2 * b.scale, 0.05 * b.scale), 0.985);
+      const drop = b.p[s + 1] - least, props = smooth(drop / (hypot(b.p[h] - b.p[s], drop, b.p[h + 2] - b.p[s + 2]) || 1), 0.6, 0.9), low = smooth(b.p[n + 1], 0.2 * b.scale, 0.05 * b.scale), k = e * 3;
+      b.limb(a, b.p[h], least, b.p[h + 2], b.past[k] * props, lerp(1, b.past[k + 1], props), b.past[k + 2] * props, lerp(low, 1, props), 0.985);
       b.untwist(a);
     }
   }
