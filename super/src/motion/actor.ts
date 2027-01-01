@@ -174,7 +174,7 @@ const GETS_UP = [0.85, 0.35] as const;
 /** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
 const THRUSTS = [1.7, 0.6, 0.72, -0.05, 0.24, 0.55, 7] as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
-const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4 } as const;
+const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4, slide: 4, dies: 0.08 } as const;
 /** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** How hard a man is thrown back whose grip is torn open. */
@@ -501,6 +501,8 @@ const KNEES_UP = 0.8;
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
 /** Radians a second at which the men on a downed raider are heaved about, how far each bends with it, how far his hips are lifted and pushed, and how far apart in the beat they are. */
 const ROCKS = { beat: 7.5, bends: 0.3, lifts: 0.1, on: 0.11, apart: 0.9 } as const;
+/** One heave at a downed raider lifts every man on him at once and drops them together: seconds it takes, the share of them going up, metres up, how far each bends with it, how much of it the drop is, and the swing of the hold that makes it a full one. */
+const HEFTS = { takes: 0.6, rises: 0.42, lifts: 0.1, bends: 0.4, drops: 0.35, full: 0.15 } as const;
 /** Metres a held raider's hips rise on each heave, how far his chest comes up with them, and the leg lengths his hips sink to between heaves when only a leg is held. */
 const BUCKS = { lifts: 0.09, opens: 0.12, legged: 0.76 } as const;
 /** Metres a held raider's foot may be from its place before he steps. */
@@ -1073,6 +1075,7 @@ export class Actor {
   private caught = 0;
   private readonly knock = new Float64Array(2);
   private readonly knockVel = new Float64Array(2);
+  private readonly flung = new Float64Array(2);
   private landed = 0;
   /** Metres he moved in the last picture. */
   private gone = 0;
@@ -1097,6 +1100,8 @@ export class Actor {
       }
       if (dt > 1e-4) { const f = damp(0.03, dt); this.strayX += ((this.driftX - fromX) / dt - this.strayX) * f; this.strayZ += ((this.driftZ - fromZ) / dt - this.strayZ) * f; }
     }
+    this.driftX += this.flung[0] * dt; this.driftZ += this.flung[1] * dt;
+    for (let k = 0; k < 2; k++) this.flung[k] *= p.act === 'rise' ? 1 - damp(BLOWN_BACK.dies, dt) : 0;
     for (let k = 0; k < 2; k++) spring(this.knock, this.knockVel, k, p.raider ? 0.13 : 0.18, this.flinch(p, dt));
     const toX = p.x + this.driftX + this.knock[0] - this.x, toZ = p.z + this.driftZ + this.knock[1] - this.z, far = hypot(toX, toZ);
     const most = r && this.act === 'hold' && p.actTime < ENTERS[2] ? Math.max(ENTERS[0], this.gone + ENTERS[1]) * this.real * 60 : far;
@@ -1180,7 +1185,10 @@ export class Actor {
         if (near > 0 && p.act !== 'stagger' && !LYING.has(p.act)) {
           this.nerve.slam(dx / d, dz / d, BLOWN_BACK.slam * near);
           this.knockVel[0] += (dx / d) * BLOWN_BACK.push * near; this.knockVel[1] += (dz / d) * BLOWN_BACK.push * near;
-        } else this.nerve.hit(dx / d, dz / d, 2.6 * near, false);
+        } else {
+          this.nerve.hit(dx / d, dz / d, 2.6 * near, false);
+          if (p.act === 'rise') { const ax = this.x - o.x, az = this.z - o.z, l = hypot(ax, az) || 1; this.flung[0] = (ax / l) * BLOWN_BACK.slide * near; this.flung[1] = (az / l) * BLOWN_BACK.slide * near; }
+        }
       }
       else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh && !this.felled.has(o.id)) { this.felled.add(o.id); this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle] * (1 - 0.8 * this.low)); }
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
@@ -1880,9 +1888,10 @@ export class Actor {
     this.rocked += (goal - this.rocked) * damp(0.12, dt);
     if (this.rocked < 0.02) return;
     const b = this.body, w = this.rocked, dx = him.body.p[J.chest * 3]! - b.p[0]!, dz = him.body.p[J.chest * 3 + 2]! - b.p[2]!, l = Math.max(0.2, hypot(dx, dz));
-    const turn = Math.sin(him.fight * ROCKS.beat - (this.index % 7) * ROCKS.apart), up = Math.max(0, turn) * w * b.scale;
-    b.shift(0, JOINTS, -(dx / l) * ROCKS.on * turn * w, ROCKS.lifts * up, -(dz / l) * ROCKS.on * turn * w);
-    qaxis(q0, 0, dz / l, 0, -dx / l, -ROCKS.bends * turn * w); b.swing(J.spine1, J.thighL, q0);
+    const u = this.swell / HEFTS.takes, all = u >= 1 ? 0 : this.swells * (u < HEFTS.rises ? Math.sin(Math.PI * u / HEFTS.rises) : -HEFTS.drops * Math.sin(Math.PI * (u - HEFTS.rises) / (1 - HEFTS.rises))), own = u >= 1 ? 1 : 1 - this.swells * Math.sin(Math.PI * u);
+    const turn = own * Math.sin(him.fight * ROCKS.beat - (this.index % 7) * ROCKS.apart), up = Math.max(0, turn) * w * b.scale;
+    b.shift(0, JOINTS, -(dx / l) * ROCKS.on * turn * w, ROCKS.lifts * up + HEFTS.lifts * Math.max(0, all) * w * b.scale, -(dz / l) * ROCKS.on * turn * w);
+    qaxis(q0, 0, dz / l, 0, -dx / l, -(ROCKS.bends * turn + HEFTS.bends * all) * w); b.swing(J.spine1, J.thighL, q0);
   }
   private rocked = 0;
 
@@ -2676,6 +2685,19 @@ export class Actor {
     const drives = act === 'move' ? Math.min(0, pitch - TEARS[0] * (1 - smooth(this.tore, TEARS[1], TEARS[2])) * smooth(speed, 2, 4)) : 0;
     this.rears += ((this.tore < TEARS[2] && drives < 0 ? drives : excess) - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
+    this.engages(raid, p, others, dt, jumped, lying, grounded, speed, mark);
+    if (jumped || act !== 'celebrate' && act !== 'dejected') this.climbing = true;
+    else if (this.climbing) {
+      const most = Math.max(stood, CLIMBS.from * b.scale) + CLIMBS.speed * dt;
+      this.climbing = p.actTime < CLIMBS.least || b.p[1]! > most;
+      this.crouches(most, 1);
+    }
+    this.contacts(raid, p, others, dt, jumped, shared, lying, grounded, breaks);
+  }
+
+  /** What the arms, legs and trunk do about the men near him. */
+  private engages(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, lying: boolean, grounded: boolean, speed: number, mark: PlayerView | undefined) {
+    const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
     this.carriage.update(p, this.nerve.tension, speed, dt);
 const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weight) * (1 - smooth(speed, 0.5, 1.5));
     this.upright += (ease - this.upright) * damp(ease < this.upright ? 0.03 : 0.15, dt);
@@ -2725,12 +2747,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.topples(p, others, dt);
     if (this.wrestleWeight > 0.02) { this.bucks(); this.wrestle(raid, others, dt); }
     this.saves(p, dt);
-    if (jumped || act !== 'celebrate' && act !== 'dejected') this.climbing = true;
-    else if (this.climbing) {
-      const most = Math.max(stood, CLIMBS.from * b.scale) + CLIMBS.speed * dt;
-      this.climbing = p.actTime < CLIMBS.least || b.p[1]! > most;
-      this.crouches(most, 1);
-    }
+  }
+
+  /** What the mat and other bodies allow of it, and the pose that is drawn. */
+  private contacts(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, shared: number, lying: boolean, grounded: boolean, breaks: number) {
+    const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
     this.drivesOut += (breaks - this.drivesOut) * damp(breaks ? 0.03 : 0.14, dt);
     if (this.drivesOut > 0.02 && grounded) this.crouches(DRIVES_OUT.hips * b.leg, this.drivesOut);
     const joins = act === 'windup' && raid.players.some((q) => q.raider && q.act === 'struggle') ? smooth(p.actTime / p.actSpan, 0, 0.6) : 0;
@@ -3439,15 +3460,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Fades from 1 after either side has heaved at the hold. */
   private surge = 0;
+  /** Seconds since that heave, and how big it was. */
+  private swell = 9;
+  private swells = 0;
   private pulled = 0;
   /** Each heave throws the man who makes it the way he pulls, and jerks those who hang on the other end. */
   private heaves(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const gained = raid.struggle - this.pulled, fresh = this.pulled > 0 && Math.abs(gained) >= HEAVES;
     this.pulled = raid.struggle;
     this.surge *= 1 - damp(0.16, dt);
+    const was = this.swell, lands = HEFTS.takes * HEFTS.rises; this.swell += dt;
+    if (p.raider && was < lands && this.swell >= lands) this.thump = Math.max(this.thump, this.swells);
     if (p.act !== 'struggle' && p.act !== 'hold') { this.surge = 0; return; }
     if (!fresh) return;
-    this.surge = 1;
+    this.surge = 1; if (this.swell >= HEFTS.takes && Math.abs(gained) > HEFTS.full * 0.3) { this.swell = 0; this.swells = Math.min(1, Math.abs(gained) / HEFTS.full); }
     const home = (raid.raidingSide === 0 ? -1 : 1) * (gained > 0 ? 1 : -1), r = p.act === 'hold' && this.holds >= 0 ? others[this.holds] : undefined, side = (this.seed + this.fight * 0.37) % 1 - 0.5, k = p.act === 'struggle' ? (gained > 0 ? 1.7 : 1.3) : gained > 0 ? 1.3 : 2;
     if (r && gained < 0) { const dx = this.x - r.x, dz = this.z - r.z, l = hypot(dx, dz) || 1; this.nerve.hit(dx / l, dz / l, k, false); } else this.nerve.hit(home, side, k, false);
   }

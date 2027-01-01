@@ -141,6 +141,7 @@ interface Track {
   cutsTill: number;
   /** When he last tore himself out of a hold. */
   freeAt: number;
+  leaptAt: number;
   /** When the raider he held was given out, and how high his fire stands for it. */
   wonAt: number;
   wins: number;
@@ -244,7 +245,7 @@ const ROARS = [0.62, 0.9] as const;
 /** The share of his fire a raider keeps as his hand lands, and the seconds until it is back. */
 const HUSHES = [0.3, 0.32] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
-const KINDLES = [2, 0.38, 0.12] as const;
+const KINDLES = [2, 0.42, 0.22] as const;
 /** How much bigger the star of each further man in a pile is. */
 const PILES = 0.32;
 /** How big the dust is that a pushing foot throws back, and in how many clouds. */
@@ -256,6 +257,10 @@ const DRAWS = 0.4, BILLOWS = 0.6;
 const CLOUDS = 8, WAFTS = 3;
 /** Seconds after a touch in which another gets a small burst and no ring of its own. */
 const AGAIN = 0.28;
+/** Metres from the lens past which a touch and the fire it lights are drawn larger, and by how much at most. */
+const REACHES = [7, 1.6] as const;
+/** How high the fire of a leap stands, and the seconds after the landing over which it dies. */
+const LEAPT = [0.8, 0.4, 1] as const;
 /** How large the two curved cuts of a second touch are. */
 const CUTS_THROUGH = [0.95, 0.58] as const;
 /** Metres to the side of the raider within which his back hides the burst from the lens, and how far it then moves out and up. */
@@ -329,7 +334,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, skidX: 99, skidZ: 99, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, freeAt: -9, wonAt: -9, wins: 0, beaten: false }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, skidX: 99, skidZ: 99, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, freeAt: -9, leaptAt: -9, wonAt: -9, wins: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -429,6 +434,8 @@ export class Effects {
   private downedAt = -9;
   private downedBy: Side = 0;
   homing = 0;
+
+  private far(x: number, z: number): number { return THREE.MathUtils.clamp(Math.hypot(this.lens.elements[12]! - x, this.lens.elements[14]! - z) / REACHES[0], 1, REACHES[1]); }
   private heeded = 0;
   /** How fresh his break for home is: the picture rushes as he breaks, not all the way. */
   breaking = 0;
@@ -760,7 +767,7 @@ export class Effects {
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const mid = [(x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2] as const;
         let veiled = 0;
-        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.5 + 0.2 * k) * (again ? 0.9 : 1) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN && e.combo !== 3, far = this.far(e.x, e.z), burst = (0.5 + 0.2 * k) * far * (again ? 0.9 : 1) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         this.touchedAt = this.shared.time.value;
         if (world) {
           EYE.setFromMatrixColumn(this.lens, 0);
@@ -803,7 +810,7 @@ export class Effects {
           this.slash(c.main, on[0] + dx * 0.1, on[1], on[2] + dz * 0.1, dx, dz, LINGERS.cut);
           for (let i = 0; i < LINGERS.embers; i++) { const b = this.r(-1.1, 1.1), v = this.r(0.8, 2.4); p.emit(K.mote, i % 3 ? c.main : c.hot, on[0], on[1] + this.r(-0.3, 0.3), on[2], this.r(0.025, 0.05), this.r(0.6, 1), (dx * Math.cos(b) - dz * Math.sin(b)) * v, this.r(0.4, 1.8), (dx * Math.sin(b) + dz * Math.cos(b)) * v, this.r(0, 6), this.r(-5, 5)); }
         }
-        if (e.combo > 1 && !again) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, 0.26 + 0.06 * e.combo, 0, 5.8, 0.26, 0.5);
+        if (e.combo > 1 && !again) this.strokes(c, on[0], on[1], on[2], 5 + 2 * e.combo, (0.26 + 0.06 * e.combo) * far, 0, 5.8, 0.26, 0.5);
         for (const q of P) this.ribbons.drop(q.id);
         this.flash = Math.max(this.flash, 0.15 * k);
         this.rip = Math.max(this.rip, 0.3);
@@ -1162,7 +1169,7 @@ export class Effects {
 
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView, limb: Limb): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
-    if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = -9;
+    if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = t.leaptAt = -9;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
     if (t.act === 'leap' && p.act !== 'leap' && raid.phase === 'raid') this.touchesDown(w, p, c);
     const drawn = t.swings && t.act === 'strike' && p.act === 'feint';
@@ -1180,7 +1187,8 @@ export class Effects {
     if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real, this.surging(raid));
     if (fights > 0 && lies > 0.5) this.groans(w, ramp((this.surging(raid) ? p.side : 1 - p.side) as Side), smooth(GROANS.from, 0.95, near), real);
     const caught = live && p.act === 'struggle' ? CAUGHT[0] * smooth(CAUGHT[2], CAUGHT[1], p.actTime) : 0;
-    const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
+    if (p.act === 'leap') t.leaptAt = now;
+    const leaps = live && p.raider && now >= t.leaptAt ? LEAPT[0] * smooth(LEAPT[2], LEAPT[1], now - t.leaptAt) : 0;
     const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * (Math.min(BLAZES[1], BLAZES[0] * raid.tags) + BLAZES[2] * smooth(BLAZES[3], 0.3, Math.abs(p.x))) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
@@ -1205,7 +1213,7 @@ export class Effects {
     const heeds = 1 - HEEDS * this.heeded;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(RISES[0], RISES[1], w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * (heads ? 1 : rests), cheers * rests, fights, caught, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * (heads ? 1 : rests), cheers * rests, fights, caught, leaps, freed, Math.min(1.25, this.far(p.x, p.z) * Math.max(hot, heeds * blazes)) * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, (grips > 0 || triumphs > 0 && heads) && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
