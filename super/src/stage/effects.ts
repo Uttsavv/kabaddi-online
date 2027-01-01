@@ -53,7 +53,7 @@ const SPENDS = 0.6;
 /** Seconds into a struggle at which its fire starts to mount and stands highest, and how much that adds for the raider, for his holders, and for them once they are winning. */
 const MOUNTS = [0.5, 3.5, 0.55, 0.3, 0.9] as const;
 /** How much higher his fire stands in the first moments after he tears free. */
-const FREED = 0.35;
+const FREED = 0.85;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -1174,7 +1174,7 @@ export class Effects {
     if (live && p.act === 'tackle') this.plunges(p, w, c, now, pushes);
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act === 'pinned') t.beaten = true; else if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.chance - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.chance < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
-    const near = Math.abs(raid.chance - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.chance > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.72, 0.94, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
+    const near = Math.abs(raid.chance - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.chance > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.78, 0.99, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
     if (p.act === 'struggle' && t.freeAt >= 0) this.ribbons.drop(p.id);
     if (p.act === 'burst') t.freeAt = now; else if (p.act === 'struggle' || p.act === 'pinned' || p.act === 'down') t.freeAt = -9;
     if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real, this.surging(raid));
@@ -1313,7 +1313,7 @@ export class Effects {
   /** He goes up off the floor: it cracks under him, and light and dust are thrown out low and wide. */
   private springs(w: Float32Array, p: PlayerView, c: Ramp): void {
     const x = (w[JOINT.footL]! + w[JOINT.footR]!) / 2, z = (w[JOINT.footL + 2]! + w[JOINT.footR + 2]!) / 2;
-    this.crack(x, z, 1.5, 0.26, c.main, 2);
+    this.crack(x, z, 1.5, 0.1, c.main, 2);
     this.blast(x, z, c.main, 0.6, 3.4, 0.2);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, v = this.r(2.6, 6); this.p.emit(K.jump, i % 3 ? c.main : c.hot, x + Math.cos(a) * 0.5, 0.04, z + Math.sin(a) * 0.5, 0.05, 0.24, Math.cos(a) * 2.6, v, Math.sin(a) * 2.6, 0, 0, 1.8); }
     this.dust(x, z, 14, 3.6, 0.36);
