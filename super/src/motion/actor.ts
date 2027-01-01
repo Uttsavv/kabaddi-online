@@ -120,7 +120,7 @@ const HANGS = [0.08, 0.03, 0.12] as const;
 /** Radians his back is round at most when he brings his weight over his feet with his trunk. */
 const CURLS_IN = 0.2;
 /** Metres between two men who greet at which the hand comes up and at which they slap, the speed they may still have, the seconds until the palms meet, they stay together and the arm is down, and how high they meet at 1.80 m. */
-const MEETS = { sees: 2, near: 1.2, slow: 1.4, slaps: 0.2, holds: 0.16, leaves: 0.3, high: [1.66, 1.28, 1.5] } as const;
+const MEETS = { sees: 2, near: 1.2, slow: 1.4, slaps: 0.2, holds: 0.16, leaves: 0.3, tall: 0.08, high: [1.66, 1.28, 1.5] } as const;
 /** Radians between the thighs of a man who lies face down at most, seen from above. */
 const KNEES_APART = 1.5;
 /** Metres over the mat under which a foot may bear him through a touch, and the share of his leg at which it has to let go. */
@@ -658,7 +658,7 @@ const SWIPES = { lasts: 0.36, near: 0.85, far: 1.15, short: 0.1, takes: 0.045, d
 /** Metres a man in his stride comes down at most to reach the mat. */
 const SAGS = 0.05;
 /** Metres from the nearest body in a pile at which a man begins to go down to it, and at which he has. */
-const KNEELS_AT = [1, 0.5] as const;
+const KNEELS_AT = [1.2, 0.6] as const;
 /** Each way to press on a pile: how much he squats, how much he folds, and how far his far hand is on it. */
 const HEAPS = [{ squats: 0, folds: 0.7, second: 1, kneels: 1 }, { squats: 0.1, folds: 1.4, second: 1, kneels: 0 }, { squats: 0, folds: 0.9, second: 1, kneels: 1 }] as const;
 /** How near a tackler makes a raider raise his hands, and how far over his knees he bends. */
@@ -1700,6 +1700,8 @@ export class Actor {
     const c = J.chest * 3, s = a * 3, h = w * 3, tall = (b.scale + mate.scale) / 2, high = MEETS.high[(this.index + i) % MEETS.high.length]! * tall;
     let dx = mate.p[c]! - b.p[c]!, dz = mate.p[c + 2]! - b.p[c + 2]!;
     const l = hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const bows = Math.max(0, b.pitch(Math.atan2(dx, dz)) - MEETS.tall) * on;
+    if (bows > 0.01) { qaxis(q0, 0, dz, 0, -dx, -bows); b.swing(J.spine1, J.thighL, q0); }
     const swings = smooth(this.met, MEETS.slaps * 0.3, MEETS.slaps) ** 2, turn = (swings * 0.3 - 0.15) * on;
     qaxis(q0, 0, 0, 1, 0, turn);
     b.swing(J.spine1, J.thighL, q0);
