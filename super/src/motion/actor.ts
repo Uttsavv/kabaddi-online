@@ -167,6 +167,8 @@ const THICK = 0.24, MOUNTS = 0.4;
 const BACKS = [J.hips, J.spine2, J.chest] as const;
 /** Metres from a free raider at which a defender's hands are out for him, and at which they start to come up. */
 const HARRY = [1.6, 2.5, 0.8, 1.2] as const;
+/** A man thrown off a raider grabs after him: seconds after the throw at which his arms come out, are out furthest and are back, metres from him up to which he tries, and the radians he leans. */
+const REGAINS = { from: 0.12, full: 0.34, until: 0.75, far: [3.2, 2.5], leans: 0.42 } as const;
 /** Seconds a man who breaks out from under a pile takes to stand, and how low he starts, in leg lengths. */
 const GETS_UP = [0.85, 0.35] as const;
 /** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
@@ -1749,18 +1751,21 @@ export class Actor {
   }
 
   private harried = 0;
+  private thrownFor = 9;
   /** Beside a raider who is free he keeps his hands out for him and snatches with the nearer one, both while he shuffles and one while he runs. */
   private harries(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const i = raid.players.findIndex((q) => q.raider), r = raid.players[i], b = this.body, c = J.chest * 3, o = others[i]?.body.p;
     if (!r || !o) return;
     const dx = o[c] - b.p[c], dz = o[c + 2] - b.p[c + 2], l = hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
-    const on = p.act === 'move' && raid.phase === 'raid' && r.side !== p.side && r.act !== 'struggle' && r.act !== 'pinned' && r.act !== 'leap';
-    const goal = on ? smooth(l, HARRY[1], HARRY[0]) * smooth(fx * Math.sin(this.theta) + fz * Math.cos(this.theta), -0.3, 0.3) : 0;
+    this.thrownFor = p.act === 'stagger' && r.act !== 'struggle' ? p.actTime : this.thrownFor + dt;
+    const again = smooth(this.thrownFor, REGAINS.from, REGAINS.full) * (1 - smooth(this.thrownFor, REGAINS.full + 0.1, REGAINS.until)) * smooth(l, REGAINS.far[0], REGAINS.far[1]);
+    const on = (p.act === 'move' || p.act === 'stagger' && again > 0) && raid.phase === 'raid' && r.side !== p.side && r.act !== 'struggle' && r.act !== 'pinned' && r.act !== 'leap';
+    const goal = on ? Math.max(again, p.act === 'stagger' ? 0 : smooth(l, HARRY[1], HARRY[0])) * smooth(fx * Math.sin(this.theta) + fz * Math.cos(this.theta), -0.3, 0.3) : 0;
     this.harried += (goal - this.harried) * damp(goal > this.harried ? 0.09 : 0.12, dt);
     const w = this.harried;
     if (w < 0.02) return;
-    const turn = this.clock * (0.8 + 0.5 * this.seed) + this.seed * 23, snatch = smooth(turn % 1, 0.45, 0.6) * (1 - smooth(turn % 1, 0.68, 0.95)), runs = smooth(hypot(p.vx, p.vz), 2, 3.5) * smooth(l, HARRY[2], HARRY[3]), lead = fz * Math.sin(this.theta) - fx * Math.cos(this.theta) > 0 ? 1 : 0;
-    qaxis(q0, 0, fz, 0, -fx, (0.1 + 0.22 * snatch) * w);
+    const turn = this.clock * (0.8 + 0.5 * this.seed) + this.seed * 23, snatch = Math.max(again, smooth(turn % 1, 0.45, 0.6) * (1 - smooth(turn % 1, 0.68, 0.95))), runs = smooth(hypot(p.vx, p.vz), 2, 3.5) * smooth(l, HARRY[2], HARRY[3]), lead = fz * Math.sin(this.theta) - fx * Math.cos(this.theta) > 0 ? 1 : 0;
+    qaxis(q0, 0, fz, 0, -fx, (0.1 + Math.max(0.22 * snatch, REGAINS.leans * again)) * w);
     b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, first = e === lead, k = w * (first ? 0.9 : 0.8 * (1 - runs)), far = b.arm * (first ? 0.68 + 0.27 * snatch : 0.6 + 0.08 * snatch) * Math.min(1, Math.max(0.5, l - 0.25)), wide = 0.2 * m * (1 - snatch);
