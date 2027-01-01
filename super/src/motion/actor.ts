@@ -236,6 +236,10 @@ const out2 = new Float64Array(2);
 const TIPTOE = 0.8;
 /** Metres his hips come down on a leg that is too short for a man who only stands, before he goes up on his toes. */
 const GIVES_IN = 0.07;
+/** Height of an ankle over which the foot hangs free of the mat. */
+const CARRIED = 0.16;
+/** Metres that a free man may be pushed off his place by team-mates who hold the raider: the heap spreads further than the simulation knows. */
+const OFF_PILE = 1.1;
 /** Metres at most by which a man setting off puts his foot further along for the speed he will have gained. */
 const OUTRUN = 0.45;
 /** Metres from his middle line at which he sets each foot down, on guard and at a run. */
@@ -2793,7 +2797,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (act === 'blown') this.thighsLie();
     if (!grounded || lying || holding) this.soles(jumped ? 1 : damp(0.05, dt)); else this.soleUp.fill(0);
     this.vault(p, dt);
-    if (act === 'leap' || act === 'rise') { b.human(J.footL, J.toeL); b.human(J.footR, J.toeR); }
+    for (const f of [J.footL, J.footR]) if (act === 'leap' || act === 'rise' || act === 'move' && b.p[f * 3 + 1] > CARRIED * b.scale) b.human(f, f + 1);
     for (let k = 0; k < 3; k++) this.leftAt[k] = b.p[k];
     this.flesh.wrap(b);
     if (!holding) this.jostle(raid, p, others);
@@ -2963,12 +2967,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.carryFeet(x, z);
   }
 
+  private heaped = false;
+  private parted = 0.6;
   /** Men on their feet who run into each other give way by the depth of the flesh, and always apart, however their limbs are crossed. */
   private jostle(raid: RaidView, p: PlayerView, others: readonly Actor[]) {
     out2.fill(0);
     if (p.act === 'down' && this.actBefore !== 'down') this.press.fill(0);
     this.actBefore = p.act;
     const thrown = p.act === 'blown' && p.actTime > 0.05;
+    this.heaped = false;
     if (p.onMat && (thrown || YIELDING.has(p.act) || settling(p))) for (let i = 0; i < raid.players.length && i < others.length; i++) {
       const o = raid.players[i];
       if (i === this.index || !o.onMat || (thrown ? !o.raider && !LYING.has(o.act) : o.act === 'blown') || hypot(others[i].x - this.x, others[i].z - this.z) > (LYING.has(o.act) || o.act === 'hold' ? 2 : 1.4)) continue;
@@ -2980,6 +2987,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         this.brushedBy.add(o.id); if (p.act !== 'dodge') this.nerve.hit(o.vx / v, o.vz / v, BRUSHED, false, 0.3 * Math.sign(o.vx * Math.cos(this.theta) - o.vz * Math.sin(this.theta)));
       }
       const mates = p.side === o.side, up = mates && p.act !== 'rise' && o.act !== 'rise', c = J.chest * 3, seen = mates && o.act === 'hold', ax = seen ? this.body.p[c] - others[i].body.p[c] : up ? p.x - o.x : this.x - others[i].x, az = seen ? this.body.p[c + 2] - others[i].body.p[c + 2] : up ? p.z - o.z : this.z - others[i].z, l = hypot(ax, az) || 1;
+      if (seen) this.heaped = true;
       if (mates) { out2[0] = x + (ax / l) * deep; out2[1] = z + (az / l) * deep; continue; }
       const back = ((out2[0] - x) * ax + (out2[1] - z) * az) / (l * l);
       if (back < 0) { out2[0] -= 2 * back * ax; out2[1] -= 2 * back * az; }
@@ -2992,7 +3000,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const x = out2[0] / this.squeeze, z = out2[1] / this.squeeze;
       this.nerve.hit(x, z, JOSTLES[1] * clamp(0.5 + 0.2 * hypot(p.vx, p.vz), 0.5, 1.3), false, 0.4 * Math.sign(x * Math.cos(this.theta) - z * Math.sin(this.theta)));
     }
-    const l = hypot(this.press[0], this.press[1]), most = thrown ? 0.5 : p.act === 'rise' && !p.raider ? 0.95 : 0.6;
+    const l = hypot(this.press[0], this.press[1]), goal = this.heaped && !p.human ? OFF_PILE : 0.6;
+    this.parted += (goal - this.parted) * damp(goal > this.parted ? 0.06 : 0.5, this.tick);
+    const most = thrown ? 0.5 : p.act === 'rise' && !p.raider ? 0.95 : this.parted;
     if (l > most) { this.press[0] *= most / l; this.press[1] *= most / l; }
   }
 
