@@ -22,6 +22,8 @@ const WHITE = new THREE.Color(1, 0.97, 0.92);
 const DUST = new THREE.Color(0.46, 0.52, 0.72);
 /** How much of his fire is left to a man who is losing the fight against a hold. */
 const SMOULDERS = 0.5;
+/** The fire of a raider as he is caught, and the seconds into the struggle at which it starts to sink and has sunk into the fire of the fight. */
+const CAUGHT = [0.62, 0.3, 1] as const;
 /** How much a raider's fire grows as he tears a hold open, by the square of his lead, and once more just before it gives. */
 const SURGES = [1.15, 1.1] as const;
 /** Seconds a raider who has torn free leaves shapes behind him, and the metres between them. */
@@ -74,7 +76,7 @@ const THRONGS = { near: 1.3, most: 3, more: 0.24, up: 0.1 } as const;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
 const LEGS = { up: 0.4, size: 0.95 } as const;
 /** How far over his hands the star of a man who joins a heap shows, how far over the heads in front of it, how near those are, and its size, in metres, and the most it rises for each metre that the camera is away. */
-const ATOP = { up: 0.34, over: 0.22, near: 1, size: 0.7, most: 0.1 } as const;
+const ATOP = { up: 0.16, over: 0.22, near: 1, size: 0.7, most: 0.1 } as const;
 /** The white heart of a grab: its share of the star behind the men, seconds it lasts, and metres towards the lens it is drawn. */
 const HEART = { size: 0.3, lasts: 0.13, near: 0.6 } as const;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
@@ -90,11 +92,13 @@ const DRIFT = new THREE.Vector2();
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
 /** How thick a puff of dust is at most. */
-const HAZES = 0.8;
+const HAZES = 0.62;
+/** How low dust lies for its length. */
+const LOW_DUST = 0.55;
 const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
-  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 1.4, opacity: HAZES }),
+  puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2 / LOW_DUST, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 1.4, opacity: HAZES }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -359,7 +363,7 @@ export class Effects {
     for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
       const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.5, 0.85) * small;
       const to = this.shuns(x, z, c * v + dx, s * v + dz), l = to.length() || 1;
-      const o = this.p.emit(K.puff, DUST, x + (to.x / l) * from, wide * 0.8, z + (to.y / l) * from, wide, this.r(0.24, 0.4), to.x, this.r(0.05, 0.35), to.y, this.r(-0.1, 0.1));
+      const o = this.p.emit(K.puff, DUST, x + (to.x / l) * from, wide * LOW_DUST, z + (to.y / l) * from, wide * LOW_DUST, this.r(0.24, 0.4), to.x, this.r(0.05, 0.35), to.y, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES;
     }
   }
@@ -388,7 +392,7 @@ export class Effects {
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1) * small;
       const to = this.shuns(x, z, c * v * 0.6 + dx * 1.8, s * v * 0.6 + dz * 1.8);
-      const o = this.p.emit(K.puff, DUST, x + to.x * 0.1, r * 0.6, z + to.y * 0.1, r * 0.9, this.r(0.28, 0.46), to.x, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), to.y, this.r(-0.1, 0.1));
+      const o = this.p.emit(K.puff, DUST, x + to.x * 0.1, r * 0.9 * LOW_DUST, z + to.y * 0.1, r * 0.9 * LOW_DUST, this.r(0.28, 0.46), to.x, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), to.y, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
       this.p.data[o + SLOT.opacity] = HAZES;
     }
@@ -560,7 +564,7 @@ export class Effects {
       for (const { world: w } of poses) {
         if (Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < ATOP.near && Math.hypot(w[JOINT.chest]! - eye.x, w[JOINT.chest + 2]! - eye.z) < off) top = Math.max(top, w[JOINT.head + 1]! + ATOP.over);
       }
-      this.bite(c, x, Math.min(top, y + Math.max(ATOP.up, ATOP.most * off)), z, ATOP.size * (1 + PILES * (joins - 1)), y);
+      this.bite(c, x, Math.min(top, y + Math.max(ATOP.up, ATOP.most * off * Math.min(1, (joins - 1) / 3))), z, ATOP.size * (1 + PILES * (joins - 1)), y);
     }
     else {
       const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
@@ -725,7 +729,7 @@ export class Effects {
           p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
         }
         if (!again && e.combo === 3) {
-          this.crack(x, z, 0.85, 1.1, c.main, 2);
+          this.p.emit(K.rift, c.main, x, 0.018, z, 0.85, 0.7, 0, 0, 0, this.r(0, 6), 0, 2);
           this.blast(x, z, c.main, 0.6, 3.4, 0.36);
           this.shock(x, 0.9, z, 0.3, 0.7, 0.3);
         }
@@ -1098,6 +1102,7 @@ export class Effects {
     if (p.act === 'burst') t.freeAt = now; else if (p.act === 'struggle' || p.act === 'pinned' || p.act === 'down') t.freeAt = -9;
     if (fights > 0 && near < GROANS.from + 0.15) this.clashes(p, w, real, this.surging(raid));
     if (fights > 0 && lies > 0.5) this.groans(w, ramp((this.surging(raid) ? p.side : 1 - p.side) as Side), smooth(GROANS.from, 0.95, near), real);
+    const caught = live && p.act === 'struggle' ? CAUGHT[0] * smooth(CAUGHT[2], CAUGHT[1], p.actTime) : 0;
     const leaps = live && p.act === 'leap' && p.raider ? 0.8 : 0;
     const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * smooth(ESCAPES * 0.5, ESCAPES * 0.15, now - t.freeAt) : 0;
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
@@ -1115,7 +1120,7 @@ export class Effects {
     const heeds = 1 - HEEDS * this.heeded;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(RISES[0], RISES[1], w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers * rests, fights, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers * rests, fights, caught, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, grips > 0 && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
