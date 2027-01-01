@@ -178,7 +178,7 @@ const RAINS = 1.6;
 /** How many streaks run beside a dive, over how many metres, and the seconds his feet tear the air. */
 const PLUNGES = { streaks: 7, wide: 1.1, tears: 0.12 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
-const NEAR_MISS = 2.2, GRAZES = 1.25;
+const NEAR_MISS = 2.2, GRAZES = 0.8;
 /** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
 const SKIDS = { apart: 0.45, stays: 1.4 };
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
