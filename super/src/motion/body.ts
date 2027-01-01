@@ -720,11 +720,14 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     for (let b = 0; b < BONE_COUNT; b++) {
       const o = b * 4, a = BONE_PARENT[b];
       if (!DIGITS[b]) qnorm(out, o);
-      rot[o] = out[o]; rot[o + 1] = out[o + 1]; rot[o + 2] = out[o + 2]; rot[o + 3] = out[o + 3];
+      const bx = out[o], by = out[o + 1], bz = out[o + 2], bw = out[o + 3];
+      rot[o] = bx; rot[o + 1] = by; rot[o + 2] = bz; rot[o + 3] = bw;
       if (a < 0) { world[0] = p[0]; world[1] = p[1]; world[2] = p[2]; qcopy(world4, 0, out, 0); continue; }
-      qrot(v0, 0, world4, a * 4, boneOff[b * 3], boneOff[b * 3 + 1], boneOff[b * 3 + 2]);
-      world[b * 3] = world[a * 3] + v0[0]; world[b * 3 + 1] = world[a * 3 + 1] + v0[1]; world[b * 3 + 2] = world[a * 3 + 2] + v0[2];
-      qmul(world4, o, world4, a * 4, out, o);
+      const i = b * 3, k = a * 3, q = a * 4, ax = world4[q], ay = world4[q + 1], az = world4[q + 2], aw = world4[q + 3], x = boneOff[i], y = boneOff[i + 1], z = boneOff[i + 2];
+      const tx = 2 * (ay * z - az * y), ty = 2 * (az * x - ax * z), tz = 2 * (ax * y - ay * x);
+      world[i] = world[k] + (x + aw * tx + ay * tz - az * ty); world[i + 1] = world[k + 1] + (y + aw * ty + az * tx - ax * tz); world[i + 2] = world[k + 2] + (z + aw * tz + ax * ty - ay * tx);
+      world4[o] = aw * bx + ax * bw + ay * bz - az * by; world4[o + 1] = aw * by - ax * bz + ay * bw + az * bx;
+      world4[o + 2] = aw * bz + ax * by - ay * bx + az * bw; world4[o + 3] = aw * bw - ax * bx - ay * by - az * bz;
     }
     g.set(keptG, first * 4); p.set(keptP, first * 3);
   }

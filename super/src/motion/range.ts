@@ -73,7 +73,7 @@ export class Range {
     for (let g = 0; g < G.length; g += RUN) {
       if (Math.abs(G[g] * x + G[g + 1] * y + G[g + 2] * z + G[g + 3] * w) < best * G[g + 4] - beside * G[g + 5] - 1e-9) continue;
       const had = best;
-      for (let k = G[g + 6], end = G[g + 7]; k < end; k += 4) {
+      for (let k = G[g + 6] | 0, end = G[g + 7] | 0; k < end; k += 4) {
         const d = Math.abs(s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w);
         if (d > close) { last[j] = k; return 0; }
         if (d > best) best = d;
@@ -95,7 +95,7 @@ export class Range {
     const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = last[j], close = this.close;
     const G = this.groups[j], { open, near, peak } = this, spread = FADES * blend / 2, home = this.runs[j][n >> 2], groups = G.length;
     let best = 0, count = 0;
-    for (let k = G[home + 6], end = G[home + 7]; k < end; k += 4) {
+    for (let k = G[home + 6] | 0, end = G[home + 7] | 0; k < end; k += 4) {
       const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = c < 0 ? -c : c;
       if (e > close) { last[j] = k; return false; }
       near[k >> 2] = c;
@@ -110,7 +110,7 @@ export class Range {
       if (d < under * G[g + 4] - beside * G[g + 5] - 1e-9) continue;
       const had = best;
       let top = 0;
-      for (let k = G[g + 6], end = G[g + 7]; k < end; k += 4) {
+      for (let k = G[g + 6] | 0, end = G[g + 7] | 0; k < end; k += 4) {
         const c = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3] * w, e = c < 0 ? -c : c;
         if (e > close) { last[j] = k; return false; }
         near[k >> 2] = c;
@@ -124,7 +124,7 @@ export class Range {
     let ax = 0, ay = 0, az = 0, aw = 0;
     for (let o = 0; o < count; o++) {
       if (peak[o] < least) continue;
-      for (let k = G[open[o] + 6], end = G[open[o] + 7]; k < end; k += 4) {
+      for (let k = G[open[o] + 6] | 0, end = G[open[o] + 7] | 0; k < end; k += 4) {
         const c = near[k >> 2], d = c < 0 ? -c : c;
         if (d < least) continue;
         const g = c < 0 ? -Math.exp((d - best) * sharp) : Math.exp((d - best) * sharp);
