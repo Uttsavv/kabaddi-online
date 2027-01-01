@@ -2685,6 +2685,19 @@ export class Actor {
     const drives = act === 'move' ? Math.min(0, pitch - TEARS[0] * (1 - smooth(this.tore, TEARS[1], TEARS[2])) * smooth(speed, 2, 4)) : 0;
     this.rears += ((this.tore < TEARS[2] && drives < 0 ? drives : excess) - this.rears) * damp(0.06, dt);
     if (Math.abs(this.rears) > 0.004) { qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), -this.rears); b.swing(J.spine1, J.thighL, q0); }
+    this.engages(raid, p, others, dt, jumped, lying, grounded, speed, mark);
+    if (jumped || act !== 'celebrate' && act !== 'dejected') this.climbing = true;
+    else if (this.climbing) {
+      const most = Math.max(stood, CLIMBS.from * b.scale) + CLIMBS.speed * dt;
+      this.climbing = p.actTime < CLIMBS.least || b.p[1]! > most;
+      this.crouches(most, 1);
+    }
+    this.contacts(raid, p, others, dt, jumped, shared, lying, grounded, breaks);
+  }
+
+  /** What the arms, legs and trunk do about the men near him. */
+  private engages(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, lying: boolean, grounded: boolean, speed: number, mark: PlayerView | undefined) {
+    const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
     this.carriage.update(p, this.nerve.tension, speed, dt);
 const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weight) * (1 - smooth(speed, 0.5, 1.5));
     this.upright += (ease - this.upright) * damp(ease < this.upright ? 0.03 : 0.15, dt);
@@ -2734,12 +2747,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.topples(p, others, dt);
     if (this.wrestleWeight > 0.02) { this.bucks(); this.wrestle(raid, others, dt); }
     this.saves(p, dt);
-    if (jumped || act !== 'celebrate' && act !== 'dejected') this.climbing = true;
-    else if (this.climbing) {
-      const most = Math.max(stood, CLIMBS.from * b.scale) + CLIMBS.speed * dt;
-      this.climbing = p.actTime < CLIMBS.least || b.p[1]! > most;
-      this.crouches(most, 1);
-    }
+  }
+
+  /** What the mat and other bodies allow of it, and the pose that is drawn. */
+  private contacts(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, jumped: boolean, shared: number, lying: boolean, grounded: boolean, breaks: number) {
+    const b = this.body, act = p.act, holding = act === 'hold' && this.holds >= 0;
     this.drivesOut += (breaks - this.drivesOut) * damp(breaks ? 0.03 : 0.14, dt);
     if (this.drivesOut > 0.02 && grounded) this.crouches(DRIVES_OUT.hips * b.leg, this.drivesOut);
     const joins = act === 'windup' && raid.players.some((q) => q.raider && q.act === 'struggle') ? smooth(p.actTime / p.actSpan, 0, 0.6) : 0;
