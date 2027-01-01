@@ -326,7 +326,7 @@ export class Post {
           if (hero > 0.5) for (int i = 0; i < 8; i++) { vec2 to = vec2(cos(float(i) * 0.7854), sin(float(i) * 0.7854)) * ${SEAM.toFixed(1)} * uTexel / uUv; float by = scene(uv + to).a, on = scene(uv + to * 2.0).a; seam = max(seam, step(0.93, min(by, on)) * step(0.006, mask - max(by, on))); }
           if (uInk < 1.5) {
             vec3 bg = mix(paper, ink, streak);
-            vec3 man = mix(ink, mix(mix(vec3(0.42, 0.41, 0.44), uInkPrey, prey), packed, hero), tone);
+            vec3 man = mix(mix(vec3(0.40, 0.39, 0.42), ink, max(hero, prey)), mix(mix(vec3(0.74, 0.73, 0.75), uInkPrey, prey), packed, hero), tone);
             c = mix(bg, man, step(0.5, fig) * (1.0 - rim));
             c = mix(c, paper, rim);
             c = mix(c, uInkColor, bright);

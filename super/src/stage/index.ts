@@ -38,7 +38,7 @@ const BUSY: ReadonlySet<string> = new Set(['windup', 'tackle', 'hold', 'whiff'])
 /** Metres from the raider within which a teammate of those who hold him belongs to the picture of the pile. */
 const AMONG = 2;
 /** What a tackler does in the picture in which the raider beats him. */
-const BEATEN: ReadonlySet<PlayerView['act']> = new Set(['stagger', 'whiff', 'rise', 'blown', 'tackle', 'hold']);
+const BEATEN: ReadonlySet<PlayerView['act']> = new Set(['stagger', 'whiff', 'rise', 'blown', 'tackle', 'hold', 'down', 'dejected']);
 /** What a raider does under other men, who then stay in front of him. */
 const HELD_DOWN: ReadonlySet<string> = new Set(['struggle', 'pinned', 'down']);
 /** The part of the depth range that a man drawn over everyone gets. */
@@ -498,17 +498,18 @@ export class Stage {
       b.lead = (ink > 0 && inkPack ? q.act === 'hold' || !!prey && q.side !== prey.side && this.among(i, raid.players.indexOf(prey), poses) : q.raider) || !ink && (q.id === raid.players[this.follow]?.id || raid.still && i === this.hit);
       b.mark = b.lead ? ALPHA.raider - (ink > 0 && inkPack ? 0.01 * (i % 7) : 0) : ink > 0 && (inkPack ? q === prey : !!prey && q.side !== prey.side && BEATEN.has(q.act) && this.among(i, raid.players.indexOf(prey), poses)) ? ALPHA.prey : ALPHA.body;
       b.foremost = q.raider && ink > 0 && !inkPack && !HELD_DOWN.has(q.act);
-      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy || grips && q.side === own.side ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0) > (b.thin > 0.3 ? 0.15 : held && Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? CROWDS : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
+      const struck = raid.still && this.hit >= 0 && i !== this.hit && !q.raider ? raid.players[this.hit] : undefined;
+      b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy || grips && q.side === own.side ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0, struck ? this.covers(i, struck) : 0) > (b.thin > 0.3 ? 0.15 : held && Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? CROWDS : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);
       if (Math.abs(b.thin - THINS) < 0.04) b.thin = THINS;
       const far = Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z);
       const beside = own && raid.phase === 'raid' && far > (caught && Math.hypot(b.sphere.center.x - caught.x, b.sphere.center.z - caught.z) < PILED[0] ? PILED[1] : busy || Math.hypot(q.x - own.x, q.z - own.z) < (grips && q.side === own.side ? HELPS : BESIDE) ? q.act === 'hold' ? PILED[1] : held ? LOOMS : LENS : held ? STANDS[2] : this.covers(i, own) > 0.2 ? STANDS[1] : STANDS[0]);
-      if (beside) b.thin = 0;
+      if (beside && !struck) b.thin = 0;
       const veil = q === own && raid.phase === 'raid' || beside ? 0 : this.director.veil[i]!;
       b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, cuts ? 1e3 : 45, dt), 0, 1);
       b.since = cuts ? 1 : b.since + dt;
       const gone = Math.max(b.thin, b.away) > 0.5;
       if (raid.phase !== 'raid') { b.gone = gone; b.since = DWELLS; }
-      else if (gone !== b.gone && (b.since > DWELLS || beside)) { b.gone = gone; b.since = cuts ? DWELLS / 2 : 0; }
+      else if (gone !== b.gone && (b.since > DWELLS || beside || struck)) { b.gone = gone; b.since = cuts ? DWELLS / 2 : 0; }
       b.veil.value = this.unseen[i] = raid.phase !== 'raid' ? Math.max(b.thin, b.away) : b.gone ? Math.min(1, b.since * 20) : Math.max(0, 1 - b.since * 20);
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
