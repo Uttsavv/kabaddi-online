@@ -179,6 +179,14 @@ const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4 } as const;
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** How hard a man is thrown back whose grip is torn open. */
 const TORN_OFF = 2.6;
+/** An ankle hold that a man still on his feet, his hips this high in leg lengths, could only get into through a sit. */
+const LIES_OVER = '140_01', FALLS_IN = 0.55;
+/** A jump on the spot, which is no way out of a hold. */
+const JUMPS_UP = '75_09';
+/** How high the hips of a raider may be, in leg lengths, as he tears free, how hard he leans into it, and for how many seconds. */
+const DRIVES_OUT = { hips: 0.74, coil: 1.9, lasts: 0.35 } as const;
+/** How high the hips of a man may be, in leg lengths, as he loads to join a hold: low for a leg, higher for the trunk. */
+const JOINS = { leg: 0.66, trunk: 0.74 } as const;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
 const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it, when a held raider bursts home and when he is thrown, the speed that throws him, and how far it lifts the hips. */
@@ -598,6 +606,10 @@ const SOFT = 0.12;
 const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
+/** How far his shoulders may be from the grip, in arm lengths, before the other man's chest can push him no further off it, and how high above it he bends down to. */
+const HELD_BY = 0.8, STOOPS_TO = 0.55;
+/** Metres the man he holds may haul him along in a picture. */
+const HAULED_BY = 0.08;
 /** Hands locked round a trunk: metres each is off the middle, how much one follows when the other cannot reach, metres one is over the other. */
 const LOCKED = { off: 0.045, follows: 0.8, over: 0.03 } as const;
 /** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
@@ -1237,7 +1249,7 @@ export class Actor {
       case 'hold': {
         const style = this.role ?? 'waist', down = (shape: string) => others.filter((o) => o !== this && o.act === 'hold' && o.grapples === shape).length;
         this.grapples = style !== 'ankle' && down('lie') >= KNEELERS[0] && down('kneel') < KNEELERS[1] ? 'kneel' : 'lie';
-        const c = this.pick('hold', (k) => (k.style === style || style === 'high' && k.style === 'waist' ? 0 : 50));
+        const tall = this.body.p[1] > FALLS_IN * this.body.leg, c = this.pick('hold', (k) => (k.style === style || style === 'high' && k.style === 'waist' ? 0 : 50) + (tall && k.take === LIES_OVER ? 20 : 0));
         this.play(c, this.rng.range(0, c.n * 0.5), lerp(style === 'ankle' ? 0.1 : 0.09, SINKS_IN, smooth(this.body.p[1] / this.body.leg, 0.35, 0.75)));
         this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
         break;
@@ -1247,7 +1259,7 @@ export class Actor {
         this.play(c, this.rng.range(0, c.n * 0.4), this.role === 'waist' || this.role === 'high' ? 0.24 : 0.12);
         break;
       }
-      case 'burst': this.play(this.pick('burst', () => 0), 0, lerp(0.04, 0.1, this.low)); this.time = Math.max(0, this.clip.hit - lerp(5, 14, this.low)); break;
+      case 'burst': this.play(this.pick('burst', (k) => (k.take === JUMPS_UP ? 50 : 0)), 0, lerp(0.04, 0.1, this.low)); this.time = Math.max(0, this.clip.hit - lerp(5, 14, this.low)); break;
       case 'awaken': this.play(this.pick('awaken', () => 0), 0, 0.07); this.time = this.clip.hit - 12; break;
       case 'blown': {
         const power = clamp((p.actSpan - 0.4) / 0.6, 0, 1), like = BLOWN[power > 0.45 ? 1 : 0];
@@ -2510,7 +2522,8 @@ export class Actor {
     const grounded = (!lying || act === 'rise' || reel) && act !== 'leap' && this.height < 0.02 && !(this.stretched > 0.08 && (act === 'tackle' || act === 'whiff' || act === 'hold')) && !(act === 'whiff' && this.clip.style === 'flat') && !(act === 'tackle' && this.clip.take === FLAT_DIVE) && !(act === 'hold' && this.role === 'ankle') && !((act === 'hold' || act === 'struggle') && this.low > 0.2);
 
     const tenses = this.readies(raid, p, dt);
-    const coilGoal = act === 'strike' && !this.strikeFoot ? 1.1 : act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, tenses, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
+    const breaks = act === 'burst' || act === 'move' && this.tore < DRIVES_OUT.lasts ? 1 : 0;
+    const coilGoal = act === 'move' && breaks ? DRIVES_OUT.coil : act === 'strike' && !this.strikeFoot ? 1.1 : act === 'feint' ? 0.6 : act === 'windup' ? 1.9 * this.gathers(p) : act === 'burst' ? 1.2 : act === 'dodge' ? (!p.raider ? 1.25 : this.clip.style === 'spin' ? 0.35 : 1.1) : act === 'move' ? Math.max(p.intent * 0.5, tenses, this.ringing ? CROUCHED : 0) * (p.raider ? 0 : 1) + (p.raider ? 0.7 : 0.15) * (1 - smooth(speed, 2, 5)) : act === 'watch' && this.fretting ? lerp(0.4, 1.2, this.seed) : act === 'struggle' ? this.digs() : 0;
     this.coil += (coilGoal - this.coil) * damp(act === 'windup' ? 0.04 : act === 'watch' || act === 'struggle' ? 0.12 : 0.06, dt);
 
     const mark = act === 'strike' && this.strikeOn >= 0 ? raid.players[this.strikeOn] : undefined, room = mark ? smooth(hypot(mark.x - p.x, mark.z - p.z), 0.6, 1.5) : 1;
@@ -2654,6 +2667,12 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       this.climbing = p.actTime < CLIMBS.least || b.p[1]! > most;
       this.crouches(most, 1);
     }
+    this.drivesOut += (breaks - this.drivesOut) * damp(breaks ? 0.03 : 0.14, dt);
+    if (this.drivesOut > 0.02 && grounded) this.crouches(DRIVES_OUT.hips * b.leg, this.drivesOut);
+    const joins = act === 'windup' && raid.players.some((q) => q.raider && q.act === 'struggle') ? smooth(p.actTime / p.actSpan, 0, 0.6) : 0;
+    this.joining += (joins - this.joining) * damp(holding ? 0.14 : 0.03, dt);
+    if (act === 'windup') this.joinsAt = p.tackle === 'ankle' || p.tackle === 'thigh' ? JOINS.leg : JOINS.trunk;
+    if (this.joining > 0.02 && (grounded || holding)) this.crouches(this.joinsAt * b.leg, this.joining);
     this.post(dt);
     this.squash(others, dt);
     if (p.raider) this.jolt(others);
@@ -3420,6 +3439,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private hopsOn: 0 | 1 = 0;
   /** Whether his grip is on a leg, not on the trunk. */
   private get byLeg() { return this.role === 'ankle' || this.role === 'thigh'; }
+  private drivesOut = 0;
+  private joining = 0;
+  private joinsAt = 1;
+
   /** Keeps his feet where they are and his hips no higher than this. */
   private crouches(high: number, w: number) {
     const drop = Math.max(0, this.body.p[1] - high) * w;
@@ -4477,6 +4500,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private driven = 0;
 
   private tossed = 0;
+  /** Where the grip was in the picture before, and on whom. */
+  private readonly gripAt = [0, 0, -1] as [number, number, number];
   private clinch(raid: RaidView, others: readonly Actor[], dt: number) {
     const b = this.body, target = others[this.holds];
     if (!target) return;
@@ -4491,9 +4516,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.sit += ((!prone && raid.players[this.holds].act === 'pinned' ? 1 : prone ? 0 : 0.5 * (1 - this.low)) - this.sit) * damp(0.11, dt);
     if (this.sit > 0.01) b.shift(0, JOINTS, 0, -Math.min(0.36 * this.sit * b.scale, Math.max(0, b.p[1] - 0.34)), 0);
     const shX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, shY = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2, shZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
-    const gapY = prone ? 0 : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45 * (1 - smooth(this.low, 0.2, 0.7))) * (1 - this.plunged);
+    const gapY = prone ? Math.min(0, cy + STOOPS_TO * b.arm - shY) * (1 - this.plunged) : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45 * (1 - smooth(this.low, 0.2, 0.7))) * (1 - this.plunged);
     this.stoop += (gapY - this.stoop) * damp(0.04, hand);
-    if (!prone && Math.abs(this.stoop) > 0.01) {
+    if (Math.abs(this.stoop) > 0.01) {
       const fx = shX - b.p[0], fy = shY - b.p[1], fz = shZ - b.p[2];
       qbetween(q0, 0, fx, fy, fz, fx, fy + this.stoop, fz);
       const f = 0.75 * w;
@@ -4512,13 +4537,16 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     let ox = gx - mx, oz = gz - mz;
     const far = hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
-    const h = damp(0.025, hand);
-    const nearX = (ox * w - this.closing[0]) * h, nearZ = (oz * w - this.closing[1]) * h, slow = raid.players[this.index].actTime < ENTERS[2] ? Math.min(1, (ENTERS[3] * this.real * 60) / (hypot(nearX, nearZ) || 1)) : 1;
+    const h = damp(0.025, hand), hauled = raid.players[this.index].actTime > 0 && this.gripAt[2] === this.holds ? Math.min(HAULED_BY, hypot(cx - this.gripAt[0], cz - this.gripAt[1])) : 0;
+    this.gripAt[0] = cx; this.gripAt[1] = cz; this.gripAt[2] = this.holds;
+    const nearX = (ox * w - this.closing[0]) * h, nearZ = (oz * w - this.closing[1]) * h, slow = raid.players[this.index].actTime < ENTERS[2] ? Math.min(1, (ENTERS[3] * this.real * 60 + hauled) / (hypot(nearX, nearZ) || 1)) : 1;
     this.closing[0] += nearX * slow; this.closing[1] += nearZ * slow;
     b.shift(0, JOINTS, this.closing[0], 0, this.closing[1]);
     if (!prone) {
       const t = J.chest * 3, e = J.head * 3, ax = o.p[t] - b.p[0], az = o.p[t + 2] - b.p[2], l = hypot(ax, az) || 1;
-      const past = Math.max(0, ((b.p[e] - o.p[t]) * ax + (b.p[e + 2] - o.p[t + 2]) * az) / l + BESIDE * b.scale) * (1 - this.low), bx = (-ax / l) * past, bz = (-az / l) * past;
+      const past = Math.max(0, ((b.p[e] - o.p[t]) * ax + (b.p[e + 2] - o.p[t + 2]) * az) / l + BESIDE * b.scale) * (1 - this.low);
+      const offX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2 - cx, offZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2 - cz, along = (-ax * offX - az * offZ) / l, aside = offX * offX + offZ * offZ - along * along;
+      const gives = !this.byLeg ? past : Math.min(past, Math.max(0, Math.sqrt(Math.max(0, (HELD_BY * b.arm) ** 2 - aside)) - along)), bx = (-ax / l) * gives, bz = (-az / l) * gives;
       this.closing[0] += bx; this.closing[1] += bz;
       b.shift(0, JOINTS, bx, 0, bz);
     }
