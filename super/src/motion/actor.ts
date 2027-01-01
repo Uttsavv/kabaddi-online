@@ -521,8 +521,8 @@ const SHOULDERS = 0.7;
 const WAISTS = { up: 0.75, costs: 2 } as const;
 /** A spare man reaches the pile: how far he is in when his weight comes on, the seconds it lasts, its depth and the most of it with a scrum, and metres a second it shoves the raider. */
 const WADES = { on: 0.5, lasts: 0.36, deep: 0.8, most: 1.3, shoves: 1.1 } as const;
-/** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
-const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
+/** Seconds after which a spare man helps one who holds the raider alone, metres from which he joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
+const SCRUMS = { alone: 0.9, near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
 /** Metres under the small of the raider's back at which a man locks his arms about his waist. */
 const BELT = 0.14;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
@@ -1802,7 +1802,7 @@ export class Actor {
     const roams = 1 - this.piling; this.dart = 0.42 * snatch * roams; this.shut = this.ringing ? 0.2 * Math.sin(turn * 2.3) * (1 - snatch) * roams : 0;
     const leaves = raid.phase === 'result' && this.piling > 0.02 ? lerp(UNBENDS[0], UNBENDS[1], (this.index * 0.618) % 1) : 0.12;
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : leaves > 0.12 ? leaves : p.act === 'stagger' ? 0.035 : 0.08, dt);
-    const downed = !!him && him.low > 0.35, scrum = !downed && !!him && him.pinners > 1, heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && (downed || scrum) && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < (scrum ? SCRUMS.near : COMES), { under } = this;
+    const downed = !!him && him.low > 0.35, scrum = !downed && !!him && (him.pinners > 1 || him.pinners > 0 && r!.actTime > SCRUMS.alone), heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && (downed || scrum) && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < (scrum ? SCRUMS.near : COMES), { under } = this;
     this.scrummed += ((joins && scrum ? 1 : 0) - this.scrummed) * damp(0.1, dt);
     const before = this.piling;
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : leaves, dt);
