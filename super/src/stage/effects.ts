@@ -240,6 +240,9 @@ const SNAPS = 0.6;
 /** Seconds the star of a grab has the picture to itself. */
 const CLEARS = 0.22;
 const GRIPPED = [JOINT.hips, JOINT.chest, JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
+const TRUNK = [JOINT.hips, JOINT.chest];
+/** Height of a grab from which it is his trunk that is held, and no leg. */
+const GRABS_HIGH = 0.75;
 const TOUCHED = [...GRIPPED, JOINT.spine2, JOINT.upperArmL, JOINT.upperArmR];
 const FEET = ['footL', 'footR'] as const;
 /** A touch by hand shows at this height or above, wherever the arm still is as it lands. */
@@ -511,7 +514,7 @@ export class Effects {
     if (!g) return;
     if (raid.phase !== 'raid') { this.reaching = null; return; }
     g.left -= dt;
-    const on = this.held(poses[g.by]?.world, poses[raid.players.findIndex((q) => q.raider)]?.world);
+    const on = this.held(poses[g.by]?.world, poses[raid.players.findIndex((q) => q.raider)]?.world, g.at[1]);
     if (on && on[3] > CLOSED && g.left > 0) return;
     this.reaching = null;
     const [x, y, z] = on ?? g.at, c = ramp(g.side);
@@ -573,7 +576,7 @@ export class Effects {
       this.strainAt = now + 0.1;
       let grip: ReturnType<Effects['held']> = null;
       for (let i = 0; i < raid.players.length; i++) {
-        const on = raid.players[i]!.act === 'hold' ? this.held(poses[i]?.world, w) : null;
+        const on = raid.players[i]!.act === 'hold' ? this.held(poses[i]?.world, w, raid.players[i]!.tackle === 'ankle' || raid.players[i]!.tackle === 'thigh' ? 0 : 1) : null;
         if (on && (!grip || on[3] < grip[3])) grip = on;
       }
       if (grip) { this.gripped = grip; this.grippedAt = now; }
@@ -609,10 +612,10 @@ export class Effects {
   }
 
   /** The joint of the raider that the tackler's hands are nearest to, and how near. */
-  private held(by: Float32Array | undefined, him: Float32Array | undefined): readonly [number, number, number, number] | null {
+  private held(by: Float32Array | undefined, him: Float32Array | undefined, aims: number): readonly [number, number, number, number] | null {
     if (!by || !him) return null;
     let best = Infinity, at = 0;
-    for (const j of GRIPPED) for (const h of [TIP.handL, TIP.handR]) {
+    for (const j of aims > GRABS_HIGH ? TRUNK : GRIPPED) for (const h of [TIP.handL, TIP.handR]) {
       const d = Math.hypot(him[j]! - by[h]!, him[j + 1]! - by[h + 1]!, him[j + 2]! - by[h + 2]!);
       if (d < best) { best = d; at = j; }
     }
@@ -663,15 +666,19 @@ export class Effects {
         const on = [...(reached ? near : this.struck(him, e.x, foot ? 0.35 : Math.max(e.y, CHESTS), e.z))] as [number, number, number, number];
         const x = reached ? world[j]! : on[0], y = reached ? world[j + 1]! : on[1], z = reached ? world[j + 2]! : on[2];
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
-        this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, 0.19 + 0.06 * k, STAR, dx, dz);
+        const mid = [(x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2] as const;
+        let veiled = 0;
         const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.5 + 0.2 * k) * (again ? 0.85 : 1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         this.touchedAt = this.shared.time.value;
         if (world) {
           EYE.setFromMatrixColumn(this.lens, 0);
           const aside = (on[0] - world[JOINT.chest]!) * EYE.x + (on[2] - world[JOINT.chest + 2]!) * EYE.z, nearer = (on[0] - world[JOINT.chest]!) * EYE.z - (on[2] - world[JOINT.chest + 2]!) * EYE.x;
           const hidden = nearer > 0 ? Math.max(0, 1 - Math.abs(aside) / HIDES) : 0;
+          veiled = hidden;
           if (hidden > 0) { const m = (aside < 0 ? -1 : 1) * PEEKS * hidden; on[0] += EYE.x * m; on[1] += 0.4 * PEEKS * hidden; on[2] += EYE.z * m; }
         }
+        const shows = veiled > 0 ? on : mid;
+        this.star(c, shows[0], shows[1], shows[2], 0.19 + 0.06 * k, STAR, dx, dz);
         if (!again && e.combo === 2) {
           this.slash(c.main, on[0] + dx * 0.1, on[1], on[2] + dz * 0.1, dx, dz, CUTS_THROUGH[0]);
           this.slash(WHITE, on[0], on[1] + 0.05, on[2], dx, dz, CUTS_THROUGH[1]);
@@ -825,7 +832,8 @@ export class Effects {
         const dragged = e.result === 'out' && P.some((q, i) => q.raider && this.tracks[i & 15]!.act === 'struggle');
         if (e.result === 'caught' || dragged) for (const q of P) if (q.raider) {
           const w = poses[P.indexOf(q)]?.world, [x, z] = w ? this.landing(w) : [q.x, q.z];
-          this.punch(ramp(e.side).main, x, w?.[JOINT.chest + 1] ?? 0.4, z, ramp(q.side).main, LAID.blow);
+          this.punch(ramp(e.side).main, x, w?.[JOINT.chest + 1] ?? 0.4, z, ramp(e.side).main, LAID.blow);
+          this.inkPack = true;
           this.inkSpan = 7 * FRAME;
           this.breaks(x, z, ramp(e.side).main, 1.7, 0.18, 1.3);
           this.dust(x, z, 22, 5.5, 0.5);
@@ -1166,7 +1174,7 @@ export class Effects {
   /** They drive him chest first into the mat, and it jumps under him. */
   private driven(p: PlayerView, w: Float32Array): void {
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!, c = ramp((1 - p.side) as Side), near = 0.6 + 0.4 * smooth(3, 6.5, EYE.setFromMatrixPosition(this.lens).distanceTo(LIFT.set(x, 0, z)));
-    if (this.inkT > RESTS) { this.punch(c.main, x, 0.3, z, ramp(p.side).main, LAID.blow); this.inkSpan = 2 * FRAME; }
+    if (this.inkT > RESTS) { this.punch(c.main, x, 0.3, z, c.main, LAID.blow); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     this.blast(x, z, c.main, DRIVEN.ring, DRIVEN.grows, 0.3);
     this.crack(x, z, DRIVEN.cracks * near, 0.24, c.main, 1.3 * near);
     this.p.emit(K.scar, INK, x, 0.016, z, 1.3, 1.6, 0, 0, 0, this.r(0, 6));
