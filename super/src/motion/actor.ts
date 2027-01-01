@@ -52,6 +52,8 @@ const HOPS: ReadonlySet<string> = new Set(['move', 'ready', 'feint', 'dodge']);
 const CLEARS_MATE = 0.9;
 /** Metres he jumps to let a diving teammate through under him. */
 const STEPS_OVER = 0.2;
+/** How far a leaping man's legs pass each other, in leg lengths, and his arms come down, in arm lengths, from take-off to landing. */
+const SCISSORS = 0.45, FLAPS = 0.9;
 const HOPS_MATES: ReadonlySet<string> = new Set([...HOPS, 'watch', 'windup', 'tackle']);
 /** Height of the ankles of a man who slides in on his belly. */
 const HEELS_UP = 0.21;
@@ -599,6 +601,8 @@ const JAWS = 0.44, SNATCHES = 0.14;
 const PAWS = [0.9, 1.5, 1, 0.8] as const;
 /** Seconds a man who missed on his feet keeps grabbing, when he starts to turn after the raider, and the radians he stays bent over. */
 const CLUTCHES = 0.34, TURNS = 0.12, STAYS_LOW = 0.6, OVERSHOOTS = 0.38, HUGS = 0.42;
+/** Seconds after a missed dive in which he still swipes at an ankle, how far off it may be and how far short he stays, in metres, and the seconds his arm takes. */
+const SWIPES = { lasts: 0.36, near: 0.85, far: 1.15, short: 0.1, takes: 0.045, drops: 0.1 } as const;
 /** Metres a man in his stride comes down at most to reach the mat. */
 const SAGS = 0.05;
 /** Metres from the nearest body in a pile at which a man begins to go down to it, and at which he has. */
@@ -2145,21 +2149,21 @@ export class Actor {
   /** Over a man in one bound: chest forward, both knees drawn up under him and out again in time to land. */
   private frog(p: PlayerView, dt: number) {
     const u = p.act === 'leap' && p.actSpan > 0 ? clamp((p.actTime / p.actSpan - CROUCHES) / (1 - CROUCHES), 0, 1) : 0;
-    const tucks = p.act === 'leap' ? smooth(u, 0, 0.22) * (1 - smooth(u, 0.6, 0.95)) : this.clip.act === 'leap' ? smooth(this.height, TUCKS[0], TUCKS[1]) : 0;
+    const tucks = p.act === 'leap' ? smooth(u, 0, 0.3) * (1 - smooth(u, 0.45, 0.98)) : this.clip.act === 'leap' ? smooth(this.height, TUCKS[0], TUCKS[1]) : 0;
     this.tucked += (tucks - this.tucked) * damp(0.02, dt);
-    const w = this.tucked, b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    const w = this.tucked, b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta), past = p.act === 'leap' ? smooth(u, 0.1, 0.9) : 0.5;
     if (w < 0.02) return;
     qaxis(q0, 0, fz, 0, -fx, Math.max(0, BOUNDS - b.pitch(this.theta)) * w);
     b.swing(J.spine1, J.thighL, q0);
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, s = a * 3, m = e === 0 ? 1 : -1, x = b.p[s + 3] - b.p[s], y = b.p[s + 4] - b.p[s + 1], z = b.p[s + 5] - b.p[s + 2], l = hypot(x, y, z), k = w * 0.75;
-      qbetween(q0, 0, x, y, z, lerp(x, (fx * 0.6 + fz * 0.75 * m) * l, k), lerp(y, (e === this.pushSide ? 0.3 : -0.1) * l, k), lerp(z, (fz * 0.6 - fx * 0.75 * m) * l, k));
+      qbetween(q0, 0, x, y, z, lerp(x, (fx * 0.6 + fz * 0.75 * m) * l, k), lerp(y, ((e === this.pushSide ? 0.3 : -0.1) + FLAPS * (0.5 - past)) * l, k), lerp(z, (fz * 0.6 - fx * 0.75 * m) * l, k));
       b.swing(a, a + 3, q0);
       b.human(a, a + 1);
     }
     for (let e = 0; e < 2; e++) {
       const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, h = t * 3, x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
-      const trails = e === this.pushSide, up = Math.max(0, b.p[h + 1] - (trails ? 0.5 : 0.6) * b.leg - b.p[f + 1]) * w, near = w * 0.85, on = (trails ? -0.5 : 0.42) * b.leg;
+      const trails = e === this.pushSide, up = Math.max(0, b.p[h + 1] - (trails ? 0.5 : 0.6) * b.leg - b.p[f + 1]) * w, near = w * 0.85, on = ((trails ? -0.5 : 0.42) + SCISSORS * (trails ? past - 0.5 : 0.5 - past)) * b.leg;
       b.limb(t, lerp(b.p[f], b.p[h] + fx * on, near), b.p[f + 1] + up, lerp(b.p[f + 2], b.p[h + 2] + fz * on, near), fx, trails ? -0.35 : 0.8, fz, 0.6 * w);
       b.human(t, t + 1);
       b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
@@ -2579,6 +2583,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     if (p.raider && !this.turnsOver && (act === 'down' || act === 'rise') && !this.supine()) this.shinsLie(act === 'down' ? smooth(p.actTime, 0.1, 0.3) : 1 - smooth(p.actTime, 0.1, 0.35));
     this.breakFall(p, dt);
+    this.swipes(raid, p, others, dt);
     this.levels();
     this.tucks();
     this.foldsKnees();
@@ -4615,6 +4620,28 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private falls = 0;
+
+  private readonly swiped: [number, number] = [0, 0];
+  private readonly swipeAt = new Float64Array(3);
+  /** A man whose dive missed throws the nearer hand after the ankle that gets away. */
+  private swipes(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, i = raid.players.findIndex((q) => q.raider), o = others[i]?.body.p, to = this.swipeAt, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
+    let arm = -1, best: number = SWIPES.far * b.scale;
+    if (o && p.act === 'whiff' && this.clip.style === 'flat' && p.actTime < SWIPES.lasts && raid.players[i]!.act !== 'leap') for (let e = 0; e < 2; e++) for (const f of [J.footL * 3, J.footR * 3]) {
+      const s = (J.upperArmL + e * 4) * 3, x = o[f]! - b.p[s], z = o[f + 2]! - b.p[s + 2], d = hypot(x, z) + (this.swiped[1 - e]! > 0.05 ? 0.3 : 0);
+      if (d >= best || x * fx + z * fz < -0.1 * d) continue;
+      best = d; arm = e; to[0] = o[f]!; to[1] = o[f + 1]!; to[2] = o[f + 2]!;
+    }
+    for (let e = 0; e < 2; e++) {
+      const goal = e === arm ? smooth(best, SWIPES.far * b.scale, SWIPES.near * b.scale) : 0;
+      this.swiped[e] += (goal - this.swiped[e]!) * damp(goal > this.swiped[e]! ? SWIPES.takes : SWIPES.drops, dt);
+      const w = this.swiped[e]!;
+      if (w < 0.02) continue;
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, m = e === 0 ? 1 : -1, x = to[0]! - b.p[s], y = Math.max(0.07, to[1]!) - b.p[s + 1], z = to[2]! - b.p[s + 2], l = hypot(x, y, z) || 1, k = Math.min(b.arm * 0.97, Math.max(l - SWIPES.short, b.arm * 0.45)) / l;
+      b.limb(a, lerp(b.p[h], b.p[s] + x * k, w), lerp(b.p[h + 1], Math.max(0.06, b.p[s + 1] + y * k), w), lerp(b.p[h + 2], b.p[s + 2] + z * k, w), fz * m, 0.3, -fx * m, 0.4 * w, 0.985);
+      b.human(a, a + 2);
+    }
+  }
 
   /** An elbow that sinks into the mat comes up by itself, so that it does not lift the whole man. */
   private elbowsUp() {
