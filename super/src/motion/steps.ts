@@ -58,6 +58,7 @@ export class Steps {
   private readonly span = [EASY, EASY];
   private readonly stood = [0, 0];
   private readonly rest = [0, 0];
+  private readonly far = new Float64Array(2);
 
   /** Takes over feet that something else has been moving. */
   adopt(feet: ArrayLike<number>, floor: number): void {
@@ -73,7 +74,8 @@ export class Steps {
   private braking(hips: Going, speed: number, slows: number): void {
     if (this.brake >= 0) { if (slows < 0) this.brake = -1; return; }
     if (slows < STOPS || speed < MOVES) return;
-    const front = [0, 1].map((e) => (this.at[e * 3] - hips.x) * hips.ux + (this.at[e * 3 + 2] - hips.z) * hips.uz);
+    const front = this.far;
+    for (let e = 0; e < 2; e++) front[e] = (this.at[e * 3] - hips.x) * hips.ux + (this.at[e * 3 + 2] - hips.z) * hips.uz;
     const e = this.done[0] < 1 && this.done[1] < 1 ? (front[0] > front[1] ? 0 : 1) : this.done[0] < 1 ? 0 : this.done[1] < 1 ? 1 : front[0] < front[1] ? 0 : 1;
     if (this.done[e] === 1) { if (this.done[1 - e] < 1 || front[1 - e] > PLANTS * 0.6) return; this.done[e] = 0; this.rest[e] = 0; this.clear[e] = 0.05; this.span[e] = THROUGH; }
     this.brake = e;
@@ -84,7 +86,8 @@ export class Steps {
   /** `land` gives the spot foot `e` will be wanted on after so many seconds. */
   update(asks: readonly [Ask, Ask], hips: Going, speed: number, slows: number, dt: number, land: (e: number, seconds: number, out: { x: number; z: number }) => void): void {
     this.braking(hips, speed, slows);
-    const far = asks.map((a, e) => hypot(a.x - this.at[e * 3], a.z - this.at[e * 3 + 2])), most = (SLACK + GIVES * speed) * (1 + 3 * this.calm);
+    const { far } = this, most = (SLACK + GIVES * speed) * (1 + 3 * this.calm);
+    for (let e = 0; e < 2; e++) far[e] = hypot(asks[e].x - this.at[e * 3], asks[e].z - this.at[e * 3 + 2]);
     for (const e of far[0] > far[1] ? [0, 1] : [1, 0]) {
       const a = asks[e], other = 1 - e;
       if (this.done[e] < 1) continue;

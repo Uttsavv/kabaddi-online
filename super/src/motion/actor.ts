@@ -3702,6 +3702,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private readonly steps = new Steps();
   private stepping = false;
   private pace = 0;
+  private readonly goings = [{ x: 0, z: 0, ux: 0, uz: 0 }];
   private readonly asks: [Ask, Ask] = [{ x: 0, z: 0, lift: 0, air: false, down: 0, taut: 0, trod: false }, { x: 0, z: 0, lift: 0, air: false, down: 0, taut: 0, trod: false }];
 
   /** The limbs and trunks on the mat round him, each as two ends and a width, and how many there are. */
@@ -3760,7 +3761,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const brakes = Math.min(0, this.ax * p.vx + this.az * p.vz) / Math.max(0.25, speed * speed);
     steps.haste = p.act === 'dodge' && p.raider ? HASTE : 1;
     steps.calm = Math.min(1, 1.6 * this.piling) * (1 - this.kneeling * smooth(Math.max(hypot(asks[0].x - steps.at[0], asks[0].z - steps.at[2]), hypot(asks[1].x - steps.at[3], asks[1].z - steps.at[5])), 0.2, 0.3));
-    steps.update(asks, { x: b.p[0], z: b.p[2], ux: speed > 0.05 ? p.vx / speed : 0, uz: speed > 0.05 ? p.vz / speed : 0 }, speed, speed > 0.05 ? -(this.ax * p.vx + this.az * p.vz) / speed : 0, dt, (e, seconds, out) => {
+    const [going] = this.goings;
+    going.x = b.p[0]; going.z = b.p[2]; going.ux = speed > 0.05 ? p.vx / speed : 0; going.uz = speed > 0.05 ? p.vz / speed : 0;
+    steps.update(asks, going, speed, speed > 0.05 ? -(this.ax * p.vx + this.az * p.vz) / speed : 0, dt, (e, seconds, out) => {
       let x: number, z: number;
       if (this.striding) { this.gait.foot(e, this.gait.after(seconds), stood3); x = stood3[0] * k; z = stood3[2] * k; } else {
         const f = clip.loop ? (this.time + seconds * pace) % (clip.n - 1) : Math.min(clip.n - 1, this.time + seconds * pace), i = (clip.at + Math.round(f)) * 6 + (this.mirror ? 1 - e : e) * 3;

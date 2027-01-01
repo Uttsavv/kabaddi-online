@@ -116,6 +116,7 @@ export function fractions(...all: object[]) {
   for (const o of all as Record<string, unknown>[]) for (const k of Object.keys(o)) {
     const v = o[k];
     if (typeof v === 'number') { o[k] = 0.5; o[k] = v; }
-    if (Array.isArray(v) && v.length && v.every((x) => typeof x === 'number')) fractions(v);
+    if (!Array.isArray(v) || !v.length) continue;
+    if (v.every((x) => typeof x === 'number')) fractions(v); else if (v.every((x) => x && Object.getPrototypeOf(x) === Object.prototype)) fractions(...v);
   }
 }
