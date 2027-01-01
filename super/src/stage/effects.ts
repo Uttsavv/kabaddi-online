@@ -212,6 +212,8 @@ const CROWNS = [1.5, 0.38, 0.19] as const;
 const PILED = 0.85, LOWS = 1.3;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
 const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
+/** Metres his chest is up between which the fire of a winner who was on the mat comes back. */
+const RISES = [0.7, 1.05] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -1110,8 +1112,8 @@ export class Effects {
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.01, 0.12, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
     const heeds = 1 - HEEDS * this.heeded;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
-    const rests = SMOTHERS + (1 - SMOTHERS) * smooth(0.3, 0.75, w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const rests = SMOTHERS + (1 - SMOTHERS) * smooth(RISES[0], RISES[1], w[JOINT.chest + 1]!);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers * rests, fights, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, grips > 0 && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
