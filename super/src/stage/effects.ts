@@ -206,7 +206,7 @@ const STAR = 0.26;
 /** The least one shove moves the hold. */
 const SHOVED = 0.02;
 /** How far a struggle must swing back from its furthest for the turn to burst over the pile, the shares between which it can, the size of the burst in metres and seconds since the last man joined. */
-const SWUNG = { by: 0.25, from: 0.08, to: 0.9, size: 0.62, clear: 0.2 } as const;
+const SWUNG = { by: 0.25, from: 0.08, to: 0.9, size: 0.42, clear: 0.2 } as const;
 /** Seconds after an impact picture before a mere glimpse of one may follow: two in a row are a flicker. */
 const RESTS = 0.75;
 /** Metres from the middle line within which a leap gets none: the picture of his escape comes next. */
@@ -641,7 +641,7 @@ export class Effects {
     if (!up && this.tideHigh - at <= SWUNG.by || now < this.struckAt + SWUNG.clear) return;
     this.tideLow = this.tideHigh = at;
     if (at < SWUNG.from || at > SWUNG.to) return;
-    const c = ramp(up ? r.side : (1 - r.side) as Side), j = JOINT.chest, x = w[j]!, y = Math.max(0.55, w[j + 1]! + 0.25), z = w[j + 2]!, strength = Math.min(1, Math.abs(at - (up ? 0 : 1)) + 0.2);
+    const c = ramp(up ? r.side : (1 - r.side) as Side), j = JOINT.chest, x = w[j]!, y = Math.max(0.55, w[j + 1]! - 0.1), z = w[j + 2]!, strength = Math.min(1, Math.abs(at - (up ? 0 : 1)) + 0.2);
     this.bite(c, x, y, z, SWUNG.size * (0.8 + 0.4 * strength), w[j + 1]!);
     this.shades.leap(up ? r.id : this.crest, 0.8);
     this.ring(x, z, c.main, 0.5, 3, 0.34, 1);
