@@ -789,10 +789,9 @@ export class Effects {
         if (!again && e.combo === 2) {
           this.slash(c.main, on[0] + dx * 0.1, on[1], on[2] + dz * 0.1, dx, dz, CUTS_THROUGH[0]);
           this.slash(WHITE, on[0], on[1] + 0.05, on[2], dx, dz, CUTS_THROUGH[1]);
-        } else {
-          if (!again) p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
-          p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
         }
+        if (!again || e.combo === 2) p.emit(K.blotBack, INK, on[0], on[1], on[2], burst * 1.3, STAR, 0, 0, 0, way);
+        p.emit(K.starBack, c.main, on[0], on[1], on[2], burst * 1.05, STAR, 0, 0, 0, way);
         if (!again && e.combo === 3) {
           if (!raid.warning) {
             this.p.emit(K.rift, c.main, x, 0.018, z, 0.85, 0.7, 0, 0, 0, this.r(0, 6), 0, 2);
