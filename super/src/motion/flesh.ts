@@ -65,6 +65,18 @@ export class Flesh {
     return deep;
   }
 
+  /** How far (x, y, z) is off the skin below the head, with the way there left in `out`. */
+  nearestTo(x: number, y: number, z: number, out: Float64Array) {
+    let near = Infinity;
+    probe[0] = probe[3] = x; probe[1] = probe[4] = y; probe[2] = probe[5] = z;
+    for (let i = 0; i < COUNT; i++) {
+      if (i === 3) continue;
+      const l = between(probe, 0, this.ends, i * 6), d = l - PARTS[i][3] * this.scale;
+      if (d < near && l > 1e-4) { near = d; out[0] = -gap[0] / l * d; out[1] = -gap[1] / l * d; out[2] = -gap[2] / l * d; }
+    }
+    return near;
+  }
+
   /** How deep a ball at (x, y, z) sits in the trunk or head, with the way out left in `out`. */
   sink(x: number, y: number, z: number, r: number, out: Float64Array) {
     let deep = 0;

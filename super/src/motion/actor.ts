@@ -226,6 +226,8 @@ const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
 /** Metres out from his middle at which a held man keeps each foot. */
 const STRADDLES = 0.2;
+/** How thick a hand is, how far past the wrist its palm is in forearms, the seconds it takes to close, and how far off the skin it gives up. */
+const CLOSES_ON = { skin: 0.03, palm: 0.3, takes: 0.04, far: [0.25, 0.4] } as const;
 /** How far over the mat the ankle of a dragged man's loose leg may be, and how much of any more he keeps. */
 const TOES_DRAG = [0.08, 0.3] as const;
 /** Heights of the hips between which a man getting up counts as squatting, the frames looked ahead, the metres a frame that count as rising, and how many times faster he goes through a rest there. */
@@ -2440,6 +2442,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.facesGrip(holding ? others[this.holds] : undefined, dt);
     if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
     if (holding && others[this.holds]) this.reachRound(others[this.holds]!, dt);
+    if (holding && others[this.holds]) this.closesOn(others[this.holds]!, dt); else this.graspOff.fill(0);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
     this.legsSlap(dt);
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
@@ -4298,6 +4301,24 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (kept !== was) this.elbowRests[e] = ELBOW_RESTS;
       this.elbow[e] = kept;
       if (kept && this.role !== 'ankle') this.wrapRound(o, a);
+    }
+  }
+
+  private readonly graspOff = new Float64Array(6);
+
+  /** A hand that could not get to its grip takes hold of what is nearest. */
+  private closesOn(o: Actor, dt: number) {
+    const b = this.body;
+    o.flesh.wrap(o.body);
+    for (let e = 0; e < 2; e++) {
+      const a = J.upperArmL + e * 4, el = (a + 1) * 3, h = (a + 2) * 3, to = this.graspOff, k = damp(CLOSES_ON.takes, dt);
+      const palm = (n: number) => b.p[h + n] + (b.p[h + n] - b.p[el + n]) * CLOSES_ON.palm;
+      const off = o.flesh.nearestTo(palm(0), palm(1), palm(2), v0) - CLOSES_ON.skin * b.scale, part = off > 0 ? off / (off + CLOSES_ON.skin * b.scale) * (1 - smooth(off, CLOSES_ON.far[0], CLOSES_ON.far[1])) : 0;
+      for (let n = 0; n < 3; n++) to[e * 3 + n] += (v0[n] * part - to[e * 3 + n]) * k;
+      const w = this.holdWeight[e], x = to[e * 3] * w, y = to[e * 3 + 1] * w, z = to[e * 3 + 2] * w;
+      if (hypot(x, y, z) < 0.004) continue;
+      b.limb(a, b.p[h] + x, b.p[h + 1] + y, b.p[h + 2] + z, 0, 1, 0, 0);
+      b.human(a, a + 3);
     }
   }
 
