@@ -37,7 +37,7 @@ const FLOATS = [0.09, 2, 6] as const;
 /** The share of the other foot's step that may be left at most. */
 const SWAPS = 0.38;
 /** How much quicker the lower foot comes down when a man who cuts away has neither on the mat. */
-const LANDS = 1.85;
+const LANDS = 2.4;
 /** Seconds a step is cut by for each second the other foot has to wait for it. */
 const WAITED = 2;
 /** Metres over the mat under which the lower of two feet takes his weight at once. */
