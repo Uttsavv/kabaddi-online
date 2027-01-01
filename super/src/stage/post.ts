@@ -231,13 +231,13 @@ export class Post {
         #if TAPS > 0
         if (uSpeed > 0.01 && fig < 0.5) {
           vec2 dir = uFocus - vUv;
-          float amt = uSpeed * smoothstep(0.30, 1.0, length(dir * asp)) * 0.10;
+          float amt = uSpeed * smoothstep(0.30, 1.0, length(dir * asp)) * 0.06;
           if (amt > 0.002) {
-            float j = texture2D(tNoise, vUv * vec2(7.3, 3.9) + fract(uTime * 7.0)).a, sum = 1.0;
+            float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), sum = 1.0;
             for (int i = 1; i <= TAPS; i++) {
-              vec4 q = scene(uv + dir * amt * (float(i) - 0.5 * j) / float(TAPS));
+              vec4 q = scene(uv + dir * amt * (float(i) - j) / float(TAPS));
               float w = step(q.a, ${((ALPHA.stands + ALPHA.body) / 2).toFixed(2)});
-              c += q.rgb * w; sum += w;
+              c += min(q.rgb, vec3(1.2)) * w; sum += w;
             }
             c /= sum;
           }
