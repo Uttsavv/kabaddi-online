@@ -119,6 +119,8 @@ const REGRIPS = 3;
 const HANGS = [0.08, 0.03, 0.12] as const;
 /** Radians his back is round at most when he brings his weight over his feet with his trunk. */
 const CURLS_IN = 0.2;
+/** Metres between two men who greet at which the hand comes up and at which they slap, the speed they may still have, the seconds until the palms meet, they stay together and the arm is down, and how high they meet at 1.80 m. */
+const MEETS = { sees: 2, near: 1.2, slow: 1.4, slaps: 0.2, holds: 0.16, leaves: 0.3, high: [1.66, 1.28, 1.5] } as const;
 /** Radians between the thighs of a man who lies face down at most, seen from above. */
 const KNEES_APART = 1.5;
 /** Metres over the mat under which a foot may bear him through a touch, and the share of his leg at which it has to let go. */
@@ -220,6 +222,8 @@ const v0 = new Float64Array(3);
 const v1 = new Float64Array(3);
 const out2 = new Float64Array(2);
 const TIPTOE = 0.8;
+/** Metres his hips come down on a leg that is too short for a man who only stands, before he goes up on his toes. */
+const GIVES_IN = 0.07;
 /** Metres at most by which a man setting off puts his foot further along for the speed he will have gained. */
 const OUTRUN = 0.45;
 /** Metres from his middle line at which he sets each foot down, on guard and at a run. */
@@ -1620,6 +1624,51 @@ export class Actor {
     }
     b.human(J.clavL, J.thighL);
   }
+  /** The man he meets after a won raid, or -1. */
+  private meeting(raid: RaidView, p: PlayerView): number {
+    const { greets = -1 } = raid;
+    if (raid.phase !== 'result' || greets < 0) return -1;
+    return p.raider ? greets : greets === this.index ? raid.players.findIndex((q) => q.raider) : -1;
+  }
+
+  /** Two men who meet after a won raid draw a hand back, slap palms halfway between them and hold on for a moment. */
+  private meets(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, i = this.meeting(raid, p), o = raid.players[i], mate = others[i]?.body, a = J.upperArmR, w = J.handR;
+    if (!o || !mate) this.met = 0;
+    else {
+      const gap = hypot(o.x - p.x, o.z - p.z);
+      if (this.met > 0 || gap < MEETS.near && hypot(o.vx - p.vx, o.vz - p.vz) < MEETS.slow) this.met += dt;
+      if (gap < MEETS.sees && this.met < MEETS.slaps + MEETS.holds) { this.lookAt = i; this.lookFor = 0.2; }
+    }
+    const goal = o && mate ? smooth(hypot(o.x - p.x, o.z - p.z), MEETS.sees, MEETS.near) * (1 - smooth(this.met, MEETS.slaps + MEETS.holds, MEETS.slaps + MEETS.holds + MEETS.leaves)) : 0;
+    this.greeting += (goal - this.greeting) * damp(0.05, dt);
+    const on = this.greeting;
+    if (on < 0.01 || !mate) return;
+    const c = J.chest * 3, s = a * 3, h = w * 3, tall = (b.scale + mate.scale) / 2, high = MEETS.high[(this.index + i) % MEETS.high.length]! * tall;
+    let dx = mate.p[c]! - b.p[c]!, dz = mate.p[c + 2]! - b.p[c + 2]!;
+    const l = hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const swings = smooth(this.met, MEETS.slaps * 0.3, MEETS.slaps) ** 2, turn = (swings * 0.3 - 0.15) * on;
+    qaxis(q0, 0, 0, 1, 0, turn);
+    b.swing(J.spine1, J.thighL, q0);
+    const up = smooth(high / tall, 1.1, 1.5), fy = lerp(0.35, 0.95, up), ff = Math.sqrt(1 - fy * fy);
+    const x = (b.p[c]! + mate.p[c]!) / 2 - dx * (0.02 + 0.09 * ff) * tall, y = high - 0.09 * fy * tall, z = (b.p[c + 2]! + mate.p[c + 2]!) / 2 - dz * (0.02 + 0.09 * ff) * tall;
+    const back = lerp(0.3, 0.1, up), out = lerp(0.24, 0.16, up), cx = b.p[s]! + (dx * back - dz * out) * b.scale, cy = b.p[s + 1]! + lerp(-0.2, 0.3, up) * b.scale, cz = b.p[s + 2]! + (dz * back + dx * out) * b.scale;
+    b.limb(a, lerp(b.p[h]!, lerp(cx, x, swings), on), lerp(b.p[h + 1]!, lerp(cy, y, swings), on), lerp(b.p[h + 2]!, lerp(cz, z, swings), on), -dz * 0.8, -0.7, dx * 0.8, 0.6 * on, 0.985);
+    b.human(a, a + 2);
+    qrot(v0, 0, b.g, w * 4, -1, 0, 0);
+    qbetween(q0, 0, v0[0]!, v0[1]!, v0[2]!, lerp(v0[0]!, dx * ff, on), lerp(v0[1]!, fy, on), lerp(v0[2]!, dz * ff, on));
+    b.swing(w, w + 1, q0);
+    qrot(v0, 0, b.g, w * 4, -1, 0, 0); qrot(v1, 0, b.g, w * 4, 0, -1, 0);
+    const along = dx * v0[0]! + dz * v0[2]!, nx = dx - v0[0]! * along, ny = -v0[1]! * along, nz = dz - v0[2]! * along;
+    const roll = Math.atan2((v1[1]! * nz - v1[2]! * ny) * v0[0]! + (v1[2]! * nx - v1[0]! * nz) * v0[1]! + (v1[0]! * ny - v1[1]! * nx) * v0[2]!, v1[0]! * nx + v1[1]! * ny + v1[2]! * nz);
+    qaxis(q0, 0, v0[0]!, v0[1]!, v0[2]!, roll * on);
+    b.swing(w, w + 1, q0);
+    b.human(w, w + 1);
+  }
+  /** Seconds since he met his man, and how far his hand is out for him. */
+  private met = 0;
+  private greeting = 0;
+
   /** Seconds he has watched the raider fight a hold. */
   private rooting = 0;
   /** Seconds since he saw the raider flat. */
@@ -1927,7 +1976,7 @@ export class Actor {
         if (c.act !== 'celebrate' && speed > (this.afoot ? STROLL : RUNS_ON)) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt); this.facing = this.theta;
         this.cycle(dt, p.raider ? 1 : lerp(1.2, 0.85, this.seed));
-        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const next = this.pick('celebrate', (k) => (k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
+        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const greets = this.meeting(raid, p) >= 0, next = this.pick('celebrate', (k) => (k.style === 'jump' && greets ? 50 : k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       case 'bench': {
@@ -2606,6 +2655,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.looms(raid, p, others, dt);
     this.harries(raid, p, others, dt);
     this.calls(raid, others, dt);
+    this.meets(raid, p, others, dt);
     this.echo(dt, jumped);
     const most = NECKS[act] ?? FIGHTS, soon = jumped ? 1 : damp(0.08, dt);
     for (let i = 0; i < 4; i++) this.neck[i] += (most[i] - this.neck[i]) * soon;
@@ -3916,6 +3966,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.toeing(grounded && TOED.has(this.act), dt);
     if (grounded) {
       let need = 0;
+      const gives = this.act === 'celebrate' || this.act === 'dejected' || this.act === 'watch' ? GIVES_IN * b.scale : 0;
       for (let e = 0; e < 2; e++) {
         const t = J.thighL + e * 4, a = t + 2, k = t + 3;
         qrot(v0, 0, b.g, a * 4, b.off[k * 3], b.off[k * 3 + 1], b.off[k * 3 + 2]);
@@ -3926,7 +3977,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
           qrot(v1, 0, q0, 0, v0[0], v0[1], v0[2]);
           const flat = hypot(this.foot[o] - v1[0] - b.p[h], this.foot[o + 2] - v1[2] - b.p[h + 2]);
           short = b.p[h + 1] - this.foot[o + 1] + v1[1] - Math.sqrt(Math.max(0.02, max * max - flat * flat));
-          if (short <= 0) break;
+          if (short <= gives) break;
         }
         need = Math.max(need, short);
         this.push[e] += Math.min((Math.min(roll, TIPTOE) - this.push[e]) * damp(0.02, dt), PEELS * dt);
@@ -4792,6 +4843,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       curl = lerp(curl, 1.25 * Math.max(this.clip.stance ? this.clip.stance.fist * 0.5 : this.carriage.manner.fist, this.rest.grip[e]) + 0.1, 0.85 * calm); thumb = lerp(thumb, 0.75 * this.carriage.manner.fist, calm); point *= 1 - calm; spread = Math.max(spread, this.rest.spread[e]); thumb = lerp(thumb, -0.3, this.rest.spread[e]);
       if (p.act === 'strike') { curl = !this.strikeFoot && e === this.strikeSide ? 0.05 : 0.9; spread = 0.7; thumb = 0.1; }
       if (p.act === 'celebrate') { const open = this.clip.style === 'clap' ? 1 : 0; curl = lerp(1.55, 0.25, open); spread = 0.25 * open; thumb = lerp(0.8, 0.35, open); }
+      if (e === 1 && this.greeting > 0.1) { curl = lerp(curl, 0.12, this.greeting); spread = 0.4; thumb = 0.2; }
       if (p.act === 'awaken' || p.act === 'burst') { curl = p.actTime < p.actHit ? 1.3 : 0.15; spread = 1; thumb = 0; }
       if (p.act === 'hold' || this.clasp[e * 4 + 3] > 0.5) { curl = 1.2; spread = 0.1; thumb = 0.6; }
       if (p.act === 'tackle') { curl = 0.25; spread = 1; thumb = 0; }
