@@ -56,6 +56,8 @@ export interface SimView extends RaidView {
   guard: (typeof GUARD)[number];
   /** Who a touch would go to now, or -1. */
   mark: number;
+  /** The team-mate who comes to meet a raider home with points, or -1. */
+  greets: number;
   players: readonly SimPlayer[];
 }
 
@@ -116,7 +118,7 @@ function blankView(): MutableView {
   return {
     tick: 0, time: 0, flow: 1, phase: 'intro', raidingSide: 0, breath: 1, meter: 0, danger: 0, threatX: 0, threatZ: 0, crossedBaulk: false,
     bonusTaken: false, tags: 0, chain: 0, struggle: 0, zone: 0, opening: 0, broke: 0, still: false, reads: 0, low: 0, score: [0, 0], raider: 0, raidNumber: 1, holders: 0, doOrDie: false, lobbiesOpen: false, owes: false,
-    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, heave: 0, open: 0, guard: 'even', mark: -1, players: Array.from({ length: TEAM * 2 }, blankPlayer),
+    lastStand: false, phantom: false, meters: [0, 0], lean: 0, rally: 0, raids: 1, heave: 0, open: 0, guard: 'even', mark: -1, greets: -1, players: Array.from({ length: TEAM * 2 }, blankPlayer),
   };
 }
 
@@ -304,6 +306,7 @@ export class Raid {
     v.reads = d[H.reads];
     v.open = d[H.open];
     v.mark = d[H.mark];
+    v.greets = d[H.greets];
     for (let i = 0; i < v.players.length; i++) readPlayer(v.players[i], d, PLAYERS_AT + i * PLAYER_STRIDE);
     this.readEvents(d);
     this.takeSeat();

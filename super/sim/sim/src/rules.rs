@@ -62,6 +62,7 @@ impl Sim {
         w.bonus = false;
         w.lobbies = false;
         w.dug_out = false;
+        w.greets = NOBODY;
         w.climb = 0.0;
         w.crossed = false;
         w.tags = 0;
@@ -390,6 +391,9 @@ impl Sim {
             w.slow_flow = T.finish_flow;
             w.slow_pace = T.lead_pace;
         }
+        if outcome == Outcome::Escape {
+            w.come_home();
+        }
         for i in 0..PLAYERS {
             let p = &mut w.p[i];
             if !p.on_mat {
@@ -414,7 +418,7 @@ impl Sim {
                     p.act_span = T.down_time;
                 }
             } else if !matches!(p.act, Act::Blown | Act::Down | Act::Rise) {
-                p.go(if outcome == Outcome::Empty { Act::Move } else { mood });
+                p.go(if outcome == Outcome::Empty || i as i8 == w.greets { Act::Move } else { mood });
             }
         }
         let e = Event { kind: EventKind::RaidEnd, actor: w.raider as i8, target: NOBODY, outcome, count: w.points, side, super_raid, super_tackle, ..Event::default() };

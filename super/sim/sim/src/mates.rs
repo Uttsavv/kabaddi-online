@@ -42,12 +42,54 @@ impl World {
         let wide = T.court.half_width - T.court.lobby - 0.5;
         v2(to.x.clamp(0.6 - T.court.half_length, -T.mates_line), to.z.clamp(-wide, wide))
     }
+
+    pub(crate) fn greeter(&self) -> Option<usize> {
+        usize::try_from(self.greets).ok()
+    }
+
+    /// Settles where a raider who got home comes to rest, and which of his men meets him there.
+    pub(crate) fn come_home(&mut self) {
+        let r = *self.r();
+        let way = r.vel.norm_or(v2(-1.0, 0.0));
+        self.ease = T.ease_up.max(r.vel.len() / T.ease_time);
+        let runs = r.pos + way * (r.vel.dot(r.vel) / (2.0 * self.ease));
+        let (deep, wide) = (T.court.half_length - 1.5, T.court.half_width - T.court.lobby - 0.5);
+        self.rest = v2(runs.x.min(-T.run_on).max(-deep), runs.z.clamp(-wide, wide));
+        if self.dug_out {
+            return;
+        }
+        let rest = self.rest;
+        let mates = self.raiding as usize * TEAM;
+        let far = |i: &usize| (self.p[*i].pos - rest).len();
+        let near = (mates..mates + TEAM).filter(|&i| i != self.raider as usize && self.p[i].on_mat).min_by(|a, b| far(a).total_cmp(&far(b)));
+        self.greets = near.filter(|i| far(i) < T.greet_from).map_or(NOBODY, |i| i as i8);
+    }
+
+    /// Where the greeter stands: on his own side of the raider, never back in the way he comes.
+    fn meeting(&self, i: usize) -> V2 {
+        let left = self.rest - self.r().pos;
+        let came = if left.len() > 0.5 { left.norm_or(V2::ZERO) } else { V2::ZERO };
+        let gap = self.p[i].pos - self.rest;
+        let side = gap - came * gap.dot(came).min(0.0);
+        self.rest + side.norm_or(came.right()) * T.greet
+    }
 }
 
 impl Sim {
     pub(crate) fn teammate_act(&mut self, i: usize, dt: f32) {
         let me = self.p[i];
         if me.act == Act::Bench {
+            return;
+        }
+        if self.phase == Phase::Result && self.greets == i as i8 {
+            let (to, at) = (self.meeting(i), self.r().pos);
+            self.p[i].act_t += dt;
+            if me.act == Act::Move && ((to - me.pos).len() < 0.3 || me.act_t > T.run_on_time) {
+                self.p[i].go(Act::Celebrate);
+            }
+            self.arrive(i, to, Some(at), &T.defender, dt);
+            let p = &mut self.p[i];
+            p.pos += p.vel * dt;
             return;
         }
         if me.act == Act::Move {
