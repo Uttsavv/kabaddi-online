@@ -107,6 +107,7 @@ export class Audit {
   /** Metres of the hips and of the lower knee over the mat for a man who kneels over a raider brought down. */
   readonly knelt: Table = {};
   readonly freed: Table = {};
+  readonly buried: Table = {};
   readonly dived: Table = {};
   /** Metres between the wrists of men who have been linked for a while. */
   readonly hands: Table = {};
@@ -252,6 +253,10 @@ export class Audit {
           if (raid.phase === 'raid' && p.act === 'down') add(this.fly, 'floored', 1);
           if (p.act === 'blown') { add(this.fly, 'hips', w[1]); add(this.fly, 'top', Math.max(...['head', 'footL', 'footR', 'handL', 'handR'].map((b) => w[at[b as Bone] * 3 + 1]))); add(this.fly, 'inverted', w[at.hips * 3 + 1] - w[at.head * 3 + 1] > 0.35 && w[1] > 0.9 ? 1 : 0); }
         }
+        if (p.onMat) {
+          const palm = -Math.min(w[at.handL * 3 + 1], w[at.handR * 3 + 1]);
+          add(this.buried, p.raider ? 'raider' : 'defender', palm); this.note('buried', palm, where);
+        }
         if (p.onMat && !p.raider && dt > 0.004) {
           if (w0.act === 'hold' && p.act !== 'hold') {
             const hips = Math.hypot(w[0] - o[0], w[1] - o[1], w[2] - o[2]);
@@ -329,6 +334,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'jolt', 'tremble', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'knelt', 'freed', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'jolt', 'tremble', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'knelt', 'freed', 'buried', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }

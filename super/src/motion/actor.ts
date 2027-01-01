@@ -445,6 +445,8 @@ const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
 const PALM_UP = 0.08, GETS_DOWN = 0.2;
+/** Metres up at which a wrist still lies on the mat and not in it. */
+const HAND_LIES = 0.035;
 /** Radians a second of a man's beat on a pile, and metres his hips come up, his body goes on and his chest lifts. */
 const CLAMBERS = { beat: 4.2, hips: 0.26, on: 0.06, chest: 0.14 } as const;
 /** Shares of the struggle from which a raider who is winning on his feet can no longer be dragged down, how far down he must be for it to be too late, and how fast he sinks otherwise. */
@@ -2588,7 +2590,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.lashes = act === 'strike'; b.slaps = this.strikeSide; b.binds = holding || lying || act === 'rise'; b.boots = act === 'strike' && this.strikeFoot ? this.strikeSide : -1;
     b.grips = holding; for (let e = 0; e < 2; e++) b.loose[e] = this.locked[e] === 0 && this.foot[e * 3 + 1] > b.toe + 0.06;
     b.temper(clamp(shared * 60, 1, 3), act === 'strike' ? 1.7 : QUICK.has(act) ? 1 : 0.62, STRIDING.has(act) ? SWINGS : holding ? lerp(1, LIES_CALM, Math.max(smooth(this.low, 0.5, 0.9), raid.players[this.holds]!.act === 'pinned' ? smooth(raid.players[this.holds]!.actTime, 0, 0.3) : 0)) : 1, jumped, holding ? -1 : lerp(RIBS, -1, this.holdWeight[0]));
-    if (!grounded || lying || act === 'hold') { if (!this.turnsOver) this.elbowsUp(); this.surface(this.turnsOver ? ROLLED_ON : SETTLED); }
+    if (!grounded || lying || act === 'hold') { this.liftsHands(); if (!this.turnsOver) this.elbowsUp(); this.surface(this.turnsOver ? ROLLED_ON : SETTLED); }
     if (act === 'tackle' || this.dashed >= 0 || this.lungesOn >= 0) this.clearMat();
     this.alight(holding || act === 'down' || act === 'whiff' && this.clip.style === 'flat' && !this.toppling, dt, jumped);
     this.mounts(raid, p, others, dt);
@@ -4618,6 +4620,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const flat = hypot(x, z) || 1e-6, k = Math.sqrt(1 - up * up) / flat;
       qbetween(q0, 0, x / l, y / l, z / l, x * k, up, z * k); b.swing(j - 1, j + 2, q0);
       b.human(j - 1, j + 1); b.untwist(j - 1);
+    }
+  }
+  private liftsHands() {
+    const b = this.body, least = HAND_LIES * b.scale;
+    for (const a of [J.upperArmL, J.upperArmR]) {
+      const h = (a + 2) * 3, e = h - 3;
+      if (b.p[h + 1] >= least) continue;
+      b.limb(a, b.p[h], least, b.p[h + 2], 0, 1, 0, smooth(b.p[e + 1], 0.2 * b.scale, 0.05 * b.scale), 0.985);
+      b.untwist(a);
     }
   }
   private palms() {

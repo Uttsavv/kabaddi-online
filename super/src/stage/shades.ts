@@ -16,6 +16,8 @@ const HUGS = 0.12;
 const NEARBY = [4.2, 0.72] as const;
 /** Metres further back for the men who hold the raider, past those on his far side. */
 const PILE_DEEP = 0.1;
+/** Metres behind the farthest man on the pile, and at most. */
+const FARTHEST = [0.35, 2] as const;
 /** Numbers each fire hands to the shader. */
 const STRIDE = 19;
 /** How far a fire bends back for each metre a second its man runs, and the speed at which it burns as one sheet. */
@@ -144,10 +146,12 @@ export class Shades {
           if (f < 0.0) discard;
           float gap = low * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
           float lick = smoothstep(0.02, 0.10, f - (1.0 - held) * 0.34 - 0.6 * gap * smoothstep(0.3, 0.9, rise));
-          float body2 = min(f, 1.0 - 0.45 * roots * (1.0 - tongue)) * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), core = smoothstep(0.70, 0.76, f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap);
+          float body2 = min(f, 1.0 - 0.45 * roots * (1.0 - tongue)) * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), heat = f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap, core = smoothstep(0.70, 0.76, heat);
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
           vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mix(deep, mainc, 0.72) * 0.9, cel * lick);
           c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.18), core * lick);
+          float hollow = max(low * smoothstep(0.9, 1.7, f), smoothstep(mix(0.92, 0.78, low), mix(1.12, 0.92, low), heat));
+          c = mix(c, deep * 0.5, 0.8 * hollow);
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
           c += (mainc * 1.2 + 0.9) * arc * bolt * 1.8;
@@ -156,7 +160,7 @@ export class Shades {
           c *= 0.25 + 0.75 * smoothstep(-0.06, 0.07, body);
           c *= (1.35 + 0.45 * step(mainc.b, mainc.r)) * mix(1.0, 0.92, low);
           c = mix(c, deep * 0.05, inked);
-          gl_FragColor = vec4(c, clamp(lick * smoothstep(0.0, 0.06, power), 0.0, 0.94) * ground);
+          gl_FragColor = vec4(c, clamp(lick * smoothstep(0.0, 0.06, power), 0.0, 0.94) * (1.0 - 0.35 * hollow) * ground);
         }`,
     }));
     this.mesh.frustumCulled = false;
@@ -196,7 +200,7 @@ export class Shades {
   }
 
   /** `hides` tells whether a man is out of the picture, and his fire with him; `holds` whether he has hold of the raider, who stands at `raider`. */
-  update(camera: THREE.PerspectiveCamera, dt: number, hides: (owner: number) => boolean, holds: (owner: number) => boolean, raider: Float32Array | undefined): void {
+  update(camera: THREE.PerspectiveCamera, dt: number, hides: (owner: number) => boolean, holds: (owner: number) => boolean, raider: Float32Array | undefined, piles: readonly Float32Array[] = []): void {
     const e = camera.matrixWorld.elements;
     this.right.set(e[0]!, e[1]!, e[2]!);
     this.up.set(e[4]!, e[5]!, e[6]!);
@@ -221,10 +225,11 @@ export class Shades {
       const px = w[0]!, py = w[1]! + 0.12, pz = w[2]!;
       const depth = (px - cx) * this.fwd.x + (py - cy) * this.fwd.y + (pz - cz) * this.fwd.z;
       if (depth < 0.4 || hides(s.owner)) continue;
-      const beyond = raider && holds(s.owner) ? (raider[0]! - px) * this.fwd.x + (raider[1]! - py) * this.fwd.y + (raider[2]! - pz) * this.fwd.z + PILE_DEEP : 0;
+      const gripping = raider && holds(s.owner), deeper = (v: Float32Array) => (v[0]! - px) * this.fwd.x + (v[1]! - py) * this.fwd.y + (v[2]! - pz) * this.fwd.z;
+      const beyond = gripping ? piles.reduce((far, v) => Math.max(far, deeper(v) - BEHIND + FARTHEST[0]), deeper(raider) + PILE_DEEP) : 0;
       const low = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3)) * Math.min(1, Math.max(0, (0.75 - w[JOINT.chest + 1]!) / 0.2));
       const hugs = raider && holds(s.owner) ? low * Math.min(1, Math.max(0, (raider[JOINT.chest + 1]! - 0.6) / 0.2)) : 0;
-      s.back += (THREE.MathUtils.lerp(BEHIND + Math.min(1.2, Math.max(0, beyond)), HUGS, hugs) - s.back) * Math.min(1, dt * 14);
+      s.back += (THREE.MathUtils.lerp(BEHIND + Math.min(FARTHEST[1], Math.max(0, beyond)), HUGS, hugs) - s.back) * Math.min(1, dt * 14);
       const power = s.power * (holds(s.owner) ? Math.min(1, Math.max(NEARBY[1], depth / NEARBY[0])) : 1);
       const o = n * STRIDE, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;
