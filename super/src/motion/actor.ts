@@ -478,7 +478,7 @@ const HIPS_UP = 0.82;
 const BOUNDING = { leaves: [0.17, 0.36], reaches: [0.6, 0.88], gives: 0.05, heel: 0.11, long: 0.975, ahead: 0.24 } as const;
 /** Seconds on his feet before a man can hop over a team-mate. */
 const FINDS_FEET = 0.4;
-const DROPS = 0.15, LEAPS = 0.55, CROUCHES = 0.09, GRAVITY = 11;
+const DROPS = 0.15, LEAPS = 0.44, CROUCHES = 0.09, GRAVITY = 11;
 /** Metres from a held raider within which a free defender crouches with his hands out, and how low. */
 /** Where spare men press on a raider who is down. */
 const PRESSED = [J.hips, J.spine2, J.chest, J.thighL, J.thighR, J.calfL, J.calfR, J.upperArmL, J.upperArmR] as const;
