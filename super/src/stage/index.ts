@@ -355,7 +355,7 @@ export class Stage {
             float tell = ${edge};
             gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15))), gl_FragColor.rgb, 0.7) * 0.4, uTell.x * (1.0 - uTell.w));
             gl_FragColor.rgb += vec3(1.0, 0.82, 0.6) * tell * tell * 1.8 * uTell.y;
-            gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * 2.2 * smoothstep(0.22, 0.6, tell) * uTell.w;
+            gl_FragColor.rgb += vec3(1.0, 0.06, 0.03) * 2.2 * smoothstep(0.5, 0.85, tell) * uTell.w;
           }`);
       };
     }
@@ -589,7 +589,7 @@ export class Stage {
     L.speed.value = d.cut ? 0 : e.rip;
     const strike = r?.act === 'strike' && r.charge > 0.4 ? 0.25 + 0.4 * r.charge : 0;
     L.lines.value = damp(L.lines.value, d.staged === 'hero' || zone > 0 ? 0 : Math.max(r?.awake ? 0.4 * smooth(0.6, 1, d.rush) : 0, strike, e.slipped ? 0.45 : 0, e.breaking * 0.7, s.phantom.value * 0.35), 12, dt);
-    if (r) L.linesColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.hot : ramp(r.side).hot).lerp(PALE, 0.55);
+    if (r) L.linesColor.value.copy(s.phantom.value > 0.5 ? PHANTOM.hot : ramp(r.side).hot).lerp(PALE, 0.25);
     L.dof.value = 0.55 + 0.45 * d.focus;
     L.heat.value = damp(L.heat.value, r?.awake ? 0.7 : 0, 8, dt);
     L.ink.value = e.ink;
