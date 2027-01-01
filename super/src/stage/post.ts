@@ -316,7 +316,7 @@ export class Post {
           float prey = 0.0;
           if (hero < 0.5) for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708, at = scene(uv + vec2(cos(a), sin(a)) * 1.5 * uTexel / uUv).a; prey += 0.34 * step(${ALPHA.prey.toFixed(2)} - 0.03, at) * step(at, ${ALPHA.prey.toFixed(2)} + 0.03); }
           prey = step(0.99, prey) * step(${ALPHA.prey.toFixed(2)} - 0.03, mask);
-          tone = mix(tone, mix(mix(tone * 0.22, tone, prey), 0.55 + 0.45 * tone, hero), heap);
+          tone = mix(tone, mix(mix(tone * 0.22, tone, prey), mix(step(1.5, uInk) * 0.16, 0.72 + 0.28 * tone, smoothstep(0.055, 0.075, raw)), hero), heap);
           vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);
           float shade = fract(floor((1.0 - mask) * 100.0 + 0.5) * 0.382) * uInkPack * hero;
           vec3 packed = uInkMan * vec3(1.0, mix(1.0, uInkMan.r > uInkMan.b ? 1.55 : 0.5, shade), 1.0);

@@ -196,6 +196,8 @@ const HAULED = 0.85, SCRABBLES = 0.9;
 const TOWS = 0.25;
 /** Radians a held man on his feet bends towards where he is going, and the most he bends for it. */
 const BENT = 0.75, STRAINS = 0.35;
+/** Over a man who has his thigh: radians he bends further, metres over the spine his hands land, and the share of his arm that reaches. */
+const BEARS_ON = { bends: 0.3, over: 0.1, reach: 0.96 };
 /** Metres a second at which a held man can pick up a foot. */
 const LIFTS_AT = 1.5;
 /** Acts in which a man gives way to a body he runs into. */
@@ -1652,7 +1654,7 @@ export class Actor {
     const on = (this.hovering || this.ringing || !!r && r.act === 'pinned' && r.side !== p.side && hypot(r.x - p.x, r.z - p.z) < RINGS) && p.act === 'move', turn = this.clock * (0.55 + 0.3 * this.seed) + this.seed * 17, snatch = this.ringing ? smooth(turn % 1, 0.5, 0.68) * (1 - smooth(turn % 1, 0.76, 1)) : 0;
     const roams = 1 - this.piling; this.dart = 0.42 * snatch * roams; this.shut = this.ringing ? 0.2 * Math.sin(turn * 2.3) * (1 - snatch) * roams : 0;
     const leaves = raid.phase === 'result' && this.piling > 0.02 ? lerp(UNBENDS[0], UNBENDS[1], (this.index * 0.618) % 1) : 0.12;
-    this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : leaves > 0.12 ? leaves : 0.08, dt);
+    this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : leaves > 0.12 ? leaves : p.act === 'stagger' ? 0.035 : 0.08, dt);
     const downed = !!him && him.low > 0.35, scrum = !downed && !!him && him.pinners > 1, heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && (downed || scrum) && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < (scrum ? SCRUMS.near : COMES), { under } = this;
     this.scrummed += ((joins && scrum ? 1 : 0) - this.scrummed) * damp(0.1, dt);
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : leaves, dt);
@@ -2578,6 +2580,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.wards(raid, p, dt);
     this.strikeArm();
     this.wrung = 0;
+    if (p.raider) this.topples(p, others, dt);
     if (this.wrestleWeight > 0.02) { this.bucks(); this.wrestle(raid, others, dt); }
     this.saves(p, dt);
     if (jumped || act !== 'celebrate' && act !== 'dejected') this.climbing = true;
@@ -2588,7 +2591,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     this.post(dt);
     this.squash(others, dt);
-    if (p.raider) { this.topples(p, others, dt); this.jolt(others); }
+    if (p.raider) this.jolt(others);
     this.claw();
     this.stopShort(raid, p, dt);
     this.accents(p, dt);
@@ -2601,7 +2604,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     b.carryHead(this.neck);
     b.human(J.clavL, J.thighL);
     this.facesGrip(holding ? others[this.holds] : undefined, dt);
-    if (holding) for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); }
+    if (holding) { for (let n = 0; n < REGRIPS; n++) { this.grips(others); b.human(J.clavL, J.thighL); } this.keeps(); }
     if (holding && others[this.holds]) this.reachRound(others[this.holds]!, dt);
     if (holding && others[this.holds]) this.closesOn(others[this.holds]!, dt); else this.graspOff.fill(0);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
@@ -3262,6 +3265,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private pushSide = 0;
   /** How far he fights a man who has only his leg, still on his feet. */
   private legged = 0;
+  /** How far he bears down with both hands on a man who has his thigh. */
+  private bearsOn = 0;
   private pushTurn = 0;
   private readonly pushWeight = new Float64Array(2);
   /** Where his two hands are shoving, from the hips. */
@@ -3306,8 +3311,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
     const low = grabber >= 0 && (others[grabber].role === 'ankle' || raid.players.every((q, i) => q.act !== 'hold' || others[i]?.byLeg));
     this.legged += ((low ? 1 - smooth(this.low, 0.2, 0.6) : 0) - this.legged) * damp(0.08, dt);
-    const home = raid.raidingSide === 0 ? 1 : -1;
-    const bowed = b.pitch(this.theta), strain = clamp(BENT - this.opened + 0.45 * this.legged - bowed, 0, STRAINS + 0.45 * this.legged) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
+    this.bearsOn += ((low && others[grabber]!.role === 'thigh' ? this.legged : 0) - this.bearsOn) * damp(0.08, dt);
+    const home = raid.raidingSide === 0 ? 1 : -1, bends = 0.45 * this.legged + BEARS_ON.bends * this.bearsOn;
+    const bowed = b.pitch(this.theta), strain = clamp(BENT - this.opened + bends - bowed, 0, STRAINS + bends) * this.wrestleWeight * (0.75 + 0.25 * Math.sin(this.fight * TUGS) + 0.3 * this.surge);
     if (strain > 0.01) { qaxis(q0, 0, lx, 0, lz, strain); b.swing(J.spine1, J.thighL, q0); }
     const wrench = this.wrestleWeight * (1 - smooth(this.low, 0.2, 0.6)) * (1 + 0.5 * this.surge), beat = Math.sin(this.fight * TUGS * 0.6 + this.seed * 6);
     this.wrung = wrench * beat;
@@ -3321,14 +3327,15 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const beat = 0.6 * Math.sin(this.fight * 7.3 + e * 2.4 + this.seed * 5) + 0.4 * Math.sin(this.fight * 4.1 + e * 1.3 + this.seed * 9), out = b.arm * (0.72 + 0.2 * beat);
       const legged = this.legged, shoves = e === this.pushSide ? 1 : 0, dn = [o[J.neck * 3] - b.p[a * 3], o[J.neck * 3 + 1] - b.p[a * 3 + 1], o[J.neck * 3 + 2] - b.p[a * 3 + 2]], far1 = (b.arm * (0.8 + 0.16 * beat)) / (hypot(dn[0], dn[1], dn[2]) || 1);
       const swing = Math.sin(this.fight * TUGS), sx1 = shoves ? dn[0] * far1 : (fx * 0.45 * swing + lx * m * 0.62) * b.arm, sy1 = shoves ? dn[1] * far1 : (-0.18 - 0.22 * swing) * b.arm, sz1 = shoves ? dn[2] * far1 : (fz * 0.45 * swing + lz * m * 0.62) * b.arm;
-      const cx = b.p[a * 3] + lerp(fx * out + lx * m * 0.08, sx1, legged), cy = b.p[a * 3 + 1] + lerp(b.arm * (0.02 - 0.2 * beat), sy1, legged), cz = b.p[a * 3 + 2] + lerp(fz * out + lz * m * 0.08, sz1, legged);
+      const on = (shoves ? J.neck : J.spine2) * 3, ox = o[on] - b.p[a * 3], oy = o[on + 1] + BEARS_ON.over * b.scale - b.p[a * 3 + 1], oz = o[on + 2] - b.p[a * 3 + 2], lands = Math.min(1, (BEARS_ON.reach * b.arm) / (hypot(ox, oy, oz) || 1)), { bearsOn } = this;
+      const cx = b.p[a * 3] + lerp(fx * out + lx * m * 0.08, lerp(sx1, ox * lands, bearsOn), legged), cy = b.p[a * 3 + 1] + lerp(b.arm * (0.02 - 0.2 * beat), lerp(sy1, oy * lands, bearsOn), legged), cz = b.p[a * 3 + 2] + lerp(fz * out + lz * m * 0.08, lerp(sz1, oz * lands, bearsOn), legged);
       const s = J.neck * 3, gx = b.p[0] - o[s], gz = b.p[2] - o[s + 2], gl = hypot(gx, gz) || 1;
-      const k = push[e], w = this.wrestleWeight * lerp(0.72, 0.92, k);
+      const k = push[e], w = this.wrestleWeight * lerp(0.72, 0.92, Math.max(k, bearsOn));
       let x = lerp(cx, o[s] + (gx / gl) * 0.1, k) - b.p[a * 3], y = lerp(cy, o[s + 1] + 0.1 + 0.03 * beat, k) - b.p[a * 3 + 1], z = lerp(cz, o[s + 2] + (gz / gl) * 0.1, k) - b.p[a * 3 + 2];
       const cramped = Math.max(0, b.arm * 0.62 - hypot(x, y, z));
       x += (fx * 0.8 + lx * m * 0.5) * cramped * 1.5; y -= 0.35 * cramped * 1.5; z += (fz * 0.8 + lz * m * 0.5) * cramped * 1.5;
       x += b.p[a * 3]; y += b.p[a * 3 + 1]; z += b.p[a * 3 + 2];
-      const at = this.shoving, i = e * 3, ease = this.wrestleWeight < 0.1 ? 1 : damp(0.08, dt);
+      const at = this.shoving, i = e * 3, ease = this.wrestleWeight < 0.1 ? 1 : damp(0.08 + 0.04 * bearsOn, dt);
       at[i] += (x - b.p[0] - at[i]) * ease; at[i + 1] += (y - b.p[1] - at[i + 1]) * ease; at[i + 2] += (z - b.p[2] - at[i + 2]) * ease;
       x = lerp(b.p[h], b.p[0] + at[i], w); y = lerp(b.p[h + 1], b.p[1] + at[i + 1], w); z = lerp(b.p[h + 2], b.p[2] + at[i + 2], w);
       const tight = this.wrestleWeight * Math.max(0, b.arm * 0.55 - hypot(x - b.p[a * 3], y - b.p[a * 3 + 1], z - b.p[a * 3 + 2]));
@@ -3397,6 +3404,11 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private switched = false;
   private readonly localLast = new Float64Array(ECHO.length * 4);
   private readonly residue = new Float64Array(ECHO.length * 3);
+
+  /** What the grip made of his arms is what he lets go from. */
+  private keeps() {
+    for (let i = 0; i < ECHO.length; i++) if (ECHO[i]! >= J.clavL) qdiv(this.localLast, i * 4, this.body.g, PARENT[ECHO[i]!]! * 4, this.body.g, ECHO[i]! * 4);
+  }
 
   /** Hands and head let go of whatever they were solved onto over a few frames instead of one. */
   private echo(dt: number, jumped: boolean) {
@@ -4695,7 +4707,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     for (let e = 0; e < 2; e++) {
       const a = J.upperArmL + e * 4, s = a * 3, n = s + 3, h = n + 3;
       if (b.p[h + 1] >= least) continue;
-      const drop = b.p[s + 1] - least, props = smooth(drop / (hypot(b.p[h] - b.p[s], drop, b.p[h + 2] - b.p[s + 2]) || 1), 0.6, 0.9), low = smooth(b.p[n + 1], 0.2 * b.scale, 0.05 * b.scale), k = e * 3;
+      const drop = b.p[s + 1] - least, props = smooth(drop / (hypot(b.p[h] - b.p[s], drop, b.p[h + 2] - b.p[s + 2]) || 1), 0.6, 0.9), low = smooth(b.p[n + 1], 0.2 * b.scale, 0.05 * b.scale) * smooth(b.p[h + 1], least, 0), k = e * 3;
       b.limb(a, b.p[h], least, b.p[h + 2], b.past[k] * props, lerp(1, b.past[k + 1], props), b.past[k + 2] * props, lerp(low, 1, props), 0.985);
       b.untwist(a);
     }
@@ -4703,10 +4715,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private palms() {
     const b = this.body;
     for (let e = 0; e < 2; e++) {
-      const a = J.upperArmL + e * 4, h = (a + 2) * 3;
-      const elbow = b.p[(a + 1) * 3 + 1];
-      if (elbow < 0.055) b.limb(a, b.p[h], Math.max(0.035, b.p[h + 1]), b.p[h + 2], 0, 1, 0, clamp((0.055 - elbow) * 14, 0, 0.9));
-      else if (b.p[h + 1] < 0.035) b.limb(a, b.p[h], 0.035, b.p[h + 2], 0, 1, 0, 0.3);
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, sunk = Math.max(0, 0.035 - b.p[h + 1]), turns = Math.max(clamp((0.055 - b.p[(a + 1) * 3 + 1]) * 14, 0, 0.9), Math.min(0.3, 10 * sunk));
+      if (turns > 0) b.limb(a, b.p[h], b.p[h + 1] + sunk, b.p[h + 2], 0, 1, 0, turns);
     }
   }
 
