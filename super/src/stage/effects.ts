@@ -166,8 +166,8 @@ const MISSES = 0.015, LATE = 0.08, CLOSED = 0.24;
 const CLOUDY = 9, SETTLES = 1.6;
 /** Seconds that paper falls on a raider who brings points home. */
 const RAINS = 1.6;
-/** How many streaks run beside a dive, over how many metres. */
-const PLUNGES = { streaks: 7, wide: 1.1 } as const;
+/** How many streaks run beside a dive, over how many metres, and the seconds his feet tear the air. */
+const PLUNGES = { streaks: 7, wide: 1.1, tears: 0.12 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
@@ -466,7 +466,7 @@ export class Effects {
         this.p.emit(K.dash, k % 2 ? c.hot : WHITE, p.x - x * back - z * side, this.r(0.25, 1), p.z - z * back + x * side, this.r(0.025, 0.04), 0.24, x * v, 0, z * v);
       }
     }
-    for (const limb of FEET) this.strikeTrail(p, limb, w, c, 0.13, now, 0.3, 2.2, 0.24);
+    if (p.actTime < PLUNGES.tears) for (const limb of FEET) this.strikeTrail(p, limb, w, c, 0.13, now, 0.3, 2.2, 0.24);
   }
 
   private slashes(c: Ramp, x: number, y: number, z: number, n: number, delay = 0): void {
