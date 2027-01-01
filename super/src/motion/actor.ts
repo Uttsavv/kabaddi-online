@@ -179,6 +179,8 @@ const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4 } as const;
 const ARMS_IN = [0.17, 0.05, 0.1] as const;
 /** How hard a man is thrown back whose grip is torn open. */
 const TORN_OFF = 2.6;
+/** An ankle hold that a man still on his feet, his hips this high in leg lengths, could only get into through a sit. */
+const LIES_OVER = '140_01', FALLS_IN = 0.55;
 /** A jump on the spot, which is no way out of a hold. */
 const JUMPS_UP = '75_09';
 /** How high the hips of a raider may be, in leg lengths, as he tears free, how hard he leans into it, and for how many seconds. */
@@ -1247,7 +1249,7 @@ export class Actor {
       case 'hold': {
         const style = this.role ?? 'waist', down = (shape: string) => others.filter((o) => o !== this && o.act === 'hold' && o.grapples === shape).length;
         this.grapples = style !== 'ankle' && down('lie') >= KNEELERS[0] && down('kneel') < KNEELERS[1] ? 'kneel' : 'lie';
-        const c = this.pick('hold', (k) => (k.style === style || style === 'high' && k.style === 'waist' ? 0 : 50));
+        const tall = this.body.p[1] > FALLS_IN * this.body.leg, c = this.pick('hold', (k) => (k.style === style || style === 'high' && k.style === 'waist' ? 0 : 50) + (tall && k.take === LIES_OVER ? 20 : 0));
         this.play(c, this.rng.range(0, c.n * 0.5), lerp(style === 'ankle' ? 0.1 : 0.09, SINKS_IN, smooth(this.body.p[1] / this.body.leg, 0.35, 0.75)));
         this.holdSide = this.rng.next() < 0.5 ? -1 : 1;
         break;
