@@ -41,7 +41,7 @@ const CLASHES = { every: [0.42, 0.24], grows: 1.5, swells: [1.7, 2.8], more: 0.5
 /** Seconds a raider burns on after he has torn himself free. */
 const ESCAPES = 1.3;
 /** How much of the losing side's fire is gone when the struggle is all but lost. */
-const DWINDLES = 0.8;
+const DWINDLES = 0.95;
 /** Seconds into a struggle at which its fire starts to mount and stands highest, and how much that adds for the raider, for his holders, and for them once they are winning. */
 const MOUNTS = [0.5, 3.5, 0.55, 0.3, 0.9] as const;
 /** How much higher his fire stands in the first moments after he tears free. */
@@ -161,7 +161,7 @@ const SKIDS = { apart: 0.45, stays: 1.4 };
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
 const SWIPE = [[0, 0.3, 0.26, 'main'], [0.16, 0.15, 0.2, 'hot'], [-0.15, 0.12, 0.22, 'main']] as const;
 /** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
-const LIES_LOW = 0.5;
+const LIES_LOW = 0.2;
 /** The fire of the only man who holds. */
 const ALONE = 0.8;
 /** Strokes of a missed dive as metres to the side, size, seconds and paint, and the size of the wake the raider leaves. */
@@ -193,7 +193,7 @@ const BLAZES = [0.46, 0.95] as const;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
-const PILED = 1.05, LOWS = 0.75;
+const PILED = 1.05, LOWS = 1.5;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -1024,7 +1024,7 @@ export class Effects {
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.35 + 0.75 * near : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near)) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.75 + 0.35 * near + 0.45 * lies : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near)) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + MOUNTS[raid.struggle < 0.5 ? 4 : 3] * this.fury) : 0;
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.05, 0.3, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
@@ -1046,14 +1046,14 @@ export class Effects {
       if (p.actTime < p.actHit + SPENT) this.strikeTrail(p, limb, w, c, 0.1 + 0.05 * p.charge, now, 0.25, 2.2, 0.19);
     } else if ((p.act === 'dodge' || p.act === 'leap') && (p.raider || p.human)) {
       const k = this.phantomOn && p.raider ? PHANTOM : c;
-      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 3 : 2.2, p.act === 'leap' ? 0.4 : 0.26);
+      if (k === c || p.act === 'leap') for (const l of FEET) this.strikeTrail(p, l, w, k, p.act === 'leap' ? 0.09 : 0.15, now, p.act === 'leap' ? 0 : 0.3, p.act === 'leap' ? 1.5 : 2.2, 0.26);
       if (p.act === 'dodge' && k === PHANTOM && Math.hypot(p.x - t.leftX, p.z - t.leftZ) > SHEDS) {
         t.leftX = p.x; t.leftZ = p.z;
         this.ghosts.spawn(i, k, 0.26, 1, true);
       }
       if (p.act === 'leap') {
         const b = this.ribbons.take(p.id, 'arc'), j = JOINT.hips;
-        b.ramp = k; b.width = 0.3; b.ink = 0; b.bright = 3.2; b.span = 0.6; b.life = 1;
+        b.ramp = k; b.width = 0.15; b.ink = 0; b.bright = 1.7; b.span = 0.6; b.life = 1;
         b.push(w[j]!, w[j + 1]! - 0.25, w[j + 2]!, now);
       }
       if (now > t.ghostAt) {
@@ -1137,9 +1137,9 @@ export class Effects {
   /** He goes up off the floor: it cracks under him, and light and dust are thrown out low and wide. */
   private springs(w: Float32Array, p: PlayerView, c: Ramp): void {
     const x = (w[JOINT.footL]! + w[JOINT.footR]!) / 2, z = (w[JOINT.footL + 2]! + w[JOINT.footR + 2]!) / 2;
-    this.crack(x, z, 2, 0.26, c.main, 2.8);
+    this.crack(x, z, 1.5, 0.26, c.main, 2);
     this.blast(x, z, c.main, 0.6, 3.4, 0.2);
-    for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283, v = this.r(3.4, 8); this.p.emit(K.jump, i % 2 ? c.hot : c.main, x + Math.cos(a) * 0.25, 0.04, z + Math.sin(a) * 0.25, 0.06, 0.3, Math.cos(a) * 1.6, v, Math.sin(a) * 1.6, 0, 0, 3); }
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, v = this.r(2.6, 6); this.p.emit(K.jump, i % 3 ? c.main : c.hot, x + Math.cos(a) * 0.5, 0.04, z + Math.sin(a) * 0.5, 0.05, 0.24, Math.cos(a) * 2.6, v, Math.sin(a) * 2.6, 0, 0, 1.8); }
     this.dust(x, z, 14, 3.6, 0.36);
     this.light(c.hot, 0.45, x, 0.4, z);
     this.wave(x, z, c.main, 0.9);

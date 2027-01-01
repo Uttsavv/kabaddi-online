@@ -226,6 +226,10 @@ const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
 /** Metres out from his middle at which a held man keeps each foot. */
 const STRADDLES = 0.2;
+/** Leg lengths behind his hips at which a holder on his feet keeps the foot he drives off, and at most the other, and metres out of place at which a foot steps there. */
+const BUTTRESS = [0.5, 0.12] as const, REPLANTS = 0.2;
+/** Shares of his leg from hip to foot at which such a foot goes down at most, and at which it steps again before the leg drags it. */
+const SPANS = [0.92, 0.95] as const;
 /** How deep a held raider sits against one man and against three, in decimetres, how far he rocks there, and his rocks a second. */
 const DIGS = { one: 0.7, three: 1.9, rocks: 0.35, beat: 1.3 } as const;
 /** Metres in front of his hips at which his other foot comes down after the first has caught him. */
@@ -1606,6 +1610,11 @@ export class Actor {
     this.based += (goal - this.based) * damp(on ? 0.03 : 0.08, dt);
   }
   private based = 0;
+  /** The foot a man who holds on his feet drives off, or -1. */
+  private digsIn = -1;
+  /** Metres each of his feet stands off from where the clip has it, and whether it must step there. */
+  private readonly dugAt = new Float64Array(2);
+  private readonly replants = new Float64Array(2);
 
   /** A downed raider who still fights heaves the men on him up and back, and each drops his weight on again just after. */
   private rocks(him: Actor, raid: RaidView, dt: number) {
@@ -3327,6 +3336,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const s = Math.sin(this.skew), c = Math.cos(this.skew);
     const follows = p.act === 'dodge' && p.raider && speed > 1 ? smooth(p.actTime, 0.13, 0.24) : 0;
     const towed = p.act === 'hold' && (this.role === 'waist' || this.role === 'high') ? smooth(speed, 0.2, 0.6) * (1 - smooth(this.low, 0, 0.2)) : 0;
+    const stands = p.act === 'hold' && (this.role === 'waist' || this.role === 'high') ? 1 - smooth(this.low, 0, 0.3) : 0, behind = (e: number) => (foot[e * 3] - b.p[0]) * Math.sin(this.theta) + (foot[e * 3 + 2] - b.p[2]) * Math.cos(this.theta);
+    if (stands === 0) { this.digsIn = -1; this.dugAt.fill(0); this.replants.fill(0); } else if (this.digsIn < 0) this.digsIn = behind(0) < behind(1) ? 0 : 1;
     this.strode = towed > 0 ? this.strode + speed * dt : 0;
     const warp = (x: number, z: number, e: number) => {
       const rx = x * c + z * s, rz = z * c - x * s, along = p.act === 'strike' ? 0 : (rx * ux + rz * uz) * (this.stride - 1) * smooth(speed, 0.03, 0.25);
@@ -3336,6 +3347,14 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       if (towed > 0) {
         const on = towed * DROVE.by * b.scale * Math.sin((this.strode / DROVE.every + e * 0.5) * 2 * Math.PI);
         warped[0] += ux * on; warped[1] += uz * on;
+      }
+      if (this.digsIn >= 0) {
+        const fx = Math.sin(this.theta), fz = Math.cos(this.theta), on = (warped[0] + this.x - b.p[0]) * fx + (warped[1] + this.z - b.p[2]) * fz;
+        const h = (J.thighL + e * 4) * 3, tall = b.p[h + 1] - b.ankle, room = Math.sqrt(Math.max(0.01, (SPANS[0] * b.leg) ** 2 - tall * tall)) - (b.p[0] - b.p[h]) * fx - (b.p[2] - b.p[h + 2]) * fz;
+        const more = (e === this.digsIn ? Math.min(0, -Math.min(BUTTRESS[0] * b.leg, room) - on) : Math.max(0, -BUTTRESS[1] * b.leg - on)) * stands;
+        this.replants[e] = locked[e] && Math.abs(more - this.dugAt[e]) > REPLANTS ? 1 : 0;
+        if (!locked[e] || this.replants[e]) this.dugAt[e] = more;
+        warped[0] += fx * this.dugAt[e]; warped[1] += fz * this.dugAt[e];
       }
       if (this.striding) {
         const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), out = lerp(BASE, TRACK, smooth(speed, 1.2, 4)) * b.scale, across = (warped[0] * lx + warped[1] * lz) * (e === 0 ? 1 : -1), more = Math.max(0, out - across) * (e === 0 ? 1 : -1);
@@ -3413,7 +3432,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const dx = lock[e * 2] - x, dz = lock[e * 2 + 1] - z, far = hypot(dx - carry[0], dz - carry[1]);
         const hipFar = hypot(lock[e * 2] - carry[0] - b.p[(t - 3) * 3], lock[e * 2 + 1] - carry[1] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle);
         const limit = catches ? 0.6 : this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? lerp(0.34, SHIFTS, wrestles) : this.squeeze > 0.02 && (p.act === 'celebrate' || p.act === 'dejected') ? 0.05 : 0.17 + speed * 0.02;
-        if (!down || far > limit || under > LEAVES || hipFar > b.leg * 1.06 || this.strained[e]) {
+        if (!down || far > limit || under > LEAVES || hipFar > b.leg * (this.digsIn >= 0 ? SPANS[1] : 1.06) || this.strained[e] || this.replants[e]) {
           locked[e] = 0;
           if (this.strained[e]) this.tired[e] = 0.3;
           if (down) { barred[e] = 1; this.step[e] = Math.min(1, far * 3); }

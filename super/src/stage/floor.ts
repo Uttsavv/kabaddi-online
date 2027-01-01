@@ -16,7 +16,7 @@ const WHITE = new THREE.Color(1, 0.95, 0.85);
 const EDGE = new THREE.Color(1, 0.93, 0.8), OUT = new THREE.Color(1, 0.12, 0.05), LINE = new THREE.Color();
 const GOLD = new THREE.Color(1, 0.62, 0.05), VIOLET = new THREE.Color(0.5, 0.25, 1);
 /** Where a warning ring starts, in metres outside the man it closes on, and seconds before the hands land. */
-export const CLOSING = [1.5, 0.55] as const;
+export const CLOSING = [1.1, 0.55] as const;
 /** Below this share of his wind a dodge no longer keeps him safe. */
 const SPENT = 0.28;
 /** Seconds the ring takes to run from one man to the next as the player gets another. */
