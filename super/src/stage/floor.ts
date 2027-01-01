@@ -34,6 +34,8 @@ export class Floor {
   private readonly geometry = new THREE.InstancedBufferGeometry();
   private readonly near = new Float32Array(16);
   private home = 0;
+  /** Seconds the marks still stay faint, so that a touch has the picture to itself. */
+  private quiet = 0;
   private goal = 0;
   private side: number = COURT.halfWidth - COURT.lobby;
   private ring = 0;
@@ -144,7 +146,8 @@ export class Floor {
     if (!r) return;
     const live = raid.phase === 'raid', attack = raid.raidingSide === 0 ? 1 : -1, held = r.act === 'struggle' || r.act === 'pinned';
     const depth = r.x * attack;
-    const loud = this.loud = damp(this.loud, raid.warning && raid.warning.eta < CLOSING[1] ? 0 : 1, 22, dt);
+    const loud = this.loud = damp(this.loud, this.quiet > 0 || (raid.warning && raid.warning.eta < CLOSING[1]) ? 0 : 1, this.quiet > 0 ? 40 : 22, dt);
+    this.quiet -= dt;
     const team = ramp(r.side), reach = REACH * (r.awake ? LONG_REACH : 1), time = this.shared.time.value;
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, w = poses[i]?.world, k = i & 15;
@@ -184,7 +187,7 @@ export class Floor {
     this.pass(own, poses[follow]?.world);
     if (mine) this.wind(r, attack, this.ring * (HUSHED + (1 - HUSHED) * loud));
     else this.mark(KIND.ring, r.x, r.z, 0, 0.62, 0.62, 0.03, this.ring * 0.9, team.hot, 1.2);
-    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, -attack, this.grip = damp(this.grip, own.act === 'hold' ? HUSHED : 1, 8, dt));
+    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, -attack, this.grip = damp(this.grip, raid.phase === 'result' ? 0 : own.act === 'hold' ? HUSHED : 1, 8, dt));
     this.warn(raid, own);
     this.dodge(raid, own, dt);
     const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
@@ -246,7 +249,7 @@ export class Floor {
       const to = Math.atan2(z, x), turn = Math.atan2(Math.sin(to - this.way), Math.cos(to - this.way));
       this.way = this.arrow < 0.05 ? to : this.way + turn * (1 - Math.exp(-dt * 28));
     }
-    this.arrow = damp(this.arrow, own && own.act !== 'leap' && far > 0.1 && raid.phase === 'raid' ? soon ? 1 : 0.35 * (1 - this.lock) : 0, 16, dt);
+    this.arrow = damp(this.arrow, own && own.act !== 'leap' && far > 0.1 && raid.phase === 'raid' ? soon ? 1 : 0.35 * (1 - this.lock) * this.loud : 0, 16, dt);
     if (!own || this.arrow < 0.03) return;
     const half = soon ? 0.46 : 0.2, at = (soon ? 1.15 : 0.74) + half;
     this.mark(KIND.arrow, own.x + Math.cos(this.way) * at, own.z + Math.sin(this.way) * at, this.way, half, soon ? 0.4 : 0.18, 0, this.arrow, !soon ? WHITE : w.clean ? VIOLET : OUT, soon ? w.clean ? 1.8 : 1.25 : 1, soon ? 0.9 : 0);
@@ -262,6 +265,8 @@ export class Floor {
     const dx = own.x - by.x, dz = own.z - by.z, d = Math.hypot(dx, dz), long = d - 1.1;
     if (long > 0.1) this.mark(KIND.line, by.x + (dx / d) * (0.5 + long / 2), by.z + (dz / d) * (0.5 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.16, long / 2, 0, 0.45 + 0.4 * near, tint, gain);
   }
+
+  hush(seconds: number): void { this.quiet = seconds; }
 
   flush(): void {
     this.geometry.instanceCount = this.count;

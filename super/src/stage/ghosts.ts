@@ -30,8 +30,10 @@ interface Spot { readonly x: number; readonly z: number }
 const CLEAR = [0.3, 0.65] as const;
 /** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the strokes in a metre of its height that fly after the man one by one. */
 const FILLS = 0.82, INKED = 0.95, STROKES = 9;
-/** How strongly a hidden man shows through those in front of him. */
-const TINT = 0.3, RIM = 5;
+/** How brightly a hidden man shows through those in front of him, and how much more at his edge. */
+const SOLID = 0.3, GLEAM = 1.5;
+/** Metres they must be in front of him: the arms round a held man do not count. */
+const NEARER = 0.3;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -55,7 +57,7 @@ export class Ghosts {
     const frozen = new Map<string, unknown>();
     for (const k in shader.uniforms) if (k.startsWith('uMorph')) frozen.set(k, shader.uniforms[k]!.value);
     this.sources.push({ geometry: mesh.isMesh ? mesh.geometry : new THREE.BufferGeometry(), uniforms: skinned ? shader.uniforms : {}, frozen, vertex });
-    if (skinned && !this.through.length) this.through.push(this.silhouette(this.sources.at(-1)!));
+    if (skinned && !this.through.length) for (let i = 0; i < 2; i++) this.through.push(this.silhouette(this.sources.at(-1)!));
     if (skinned) while (this.slots.length < this.size) this.slots.push(this.slot(this.sources.at(-1)!));
   }
 
@@ -90,7 +92,7 @@ export class Ghosts {
     return { mesh, mask, bones, born: 0, life: 0, real: false, goes: [0, 0], man: 0, x: 0, z: 0 };
   }
 
-  /** One man's shape, drawn only where somebody stands in front of him. */
+  /** The shapes of the raider and of the player's man, drawn only where somebody stands in front of them. */
   readonly through: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
 
   /** One flat tint on what is nearer than he is. Each pixel takes it once, because it leaves behind the alpha of 1 that his own pixels carry. */
@@ -105,13 +107,13 @@ export class Ghosts {
       blendDstAlpha: THREE.ZeroFactor,
       depthFunc: THREE.GreaterDepth,
       uniforms,
-      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, 'gl_Position = projectionMatrix * mvPosition;\n'),
+      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, `gl_Position = projectionMatrix * mvPosition;\nvec4 before = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${NEARER.toFixed(2)}, 0.0));\ngl_Position.z = before.z / before.w * gl_Position.w;\n`),
       fragmentShader: /* glsl */ `
         uniform vec3 uMain; uniform float uPower;
         varying vec3 vN, vW;
         void main() {
           float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          gl_FragColor = vec4(uMain * ((${TINT.toFixed(2)} + ${RIM.toFixed(2)} * smoothstep(0.74, 0.9, edge)) * uPower), 1.0);
+          gl_FragColor = vec4(uMain * ((${SOLID.toFixed(2)} + ${GLEAM.toFixed(2)} * edge * edge) * uPower), 1.0);
         }`,
     }));
     mesh.frustumCulled = false;
@@ -123,18 +125,18 @@ export class Ghosts {
   }
 
   /** Keeps the shape of player `index` showing through the men in front of him. */
-  reveal(index: number, ramp: Ramp, power: number): void {
+  reveal(slot: 0 | 1, index: number, ramp: Ramp, power: number): void {
     const from = this.sources[index];
-    for (const mesh of this.through) {
-      mesh.visible = power > 0.01 && !!from?.uniforms.uBones;
-      if (!mesh.visible) continue;
-      const u = mesh.material.uniforms;
-      for (const k in from!.uniforms) if (u[k]) u[k].value = from!.uniforms[k]!.value;
-      for (const [k, v] of from!.frozen) if (u[k]) u[k].value = v;
-      mesh.geometry = from!.geometry;
-      (u.uMain!.value as THREE.Color).copy(ramp.main);
-      u.uPower!.value = power;
-    }
+    const mesh = this.through[slot];
+    if (!mesh) return;
+    mesh.visible = power > 0.01 && !!from?.uniforms.uBones;
+    if (!mesh.visible) return;
+    const u = mesh.material.uniforms;
+    for (const k in from!.uniforms) if (u[k]) u[k].value = from!.uniforms[k]!.value;
+    for (const [k, v] of from!.frozen) if (u[k]) u[k].value = v;
+    mesh.geometry = from!.geometry;
+    (u.uMain!.value as THREE.Color).copy(ramp.main);
+    u.uPower!.value = power;
   }
 
   /** `goes` is how far, in metres, it slides on along x and z while it fades. */

@@ -64,6 +64,8 @@ function clear(w: Float32Array, a: number, b: number, o: Float32Array): number {
   return least;
 }
 
+const AIRBORNE: ReadonlySet<string> = new Set(['tackle', 'whiff', 'leap', 'blown', 'down']);
+
 /** What a spectator could fault in raids played by the real simulation on the real bodies. */
 export class Audit {
   readonly skate: Table = {};
@@ -111,6 +113,8 @@ export class Audit {
   readonly round: Table = {};
   /** Metres a shoe is in the mat, by act. */
   readonly sunk: Table = {};
+  /** Seconds in the picture for which both shoes of an upright man who does not dive or leap are a shin's height off the mat. */
+  readonly aloft: Table = {};
   /** For each man and pace: seconds, clips begun, steps begun, and seconds with both feet clear of the mat. */
   readonly gait: Record<string, { time: number; clips: number; steps: number; air: number }> = {};
   readonly worst: Record<string, Worst[]> = {};
@@ -125,12 +129,17 @@ export class Audit {
   watch(raid: RaidView, troupe: Choreographer, skels: readonly Skeleton[], label: string, range: Range) {
     const n = skels.length, rot = skels.map(() => new Float32Array(BONES.length * 4)), world = skels.map(() => new Float32Array(BONES.length * 3)), was = skels.map(() => ({ x: 1e9, z: 0, act: '' })), joined = new Map<number, number>(), clip = skels.map(() => -1), strode = skels.map(() => false);
     const meat = skels.map((s, i) => flesh(troupe.actors[i].body.pose, s.height / 1.8));
+    const up = new Float32Array(n);
     return (tick: number) => {
       this.ticks++;
       for (let i = 0; i < n; i++) {
         const p = raid.players[i], a = troupe.actors[i], pose = a.body.pose, dt = a.tick, w = pose.world, o = world[i], h = skels[i].height, w0 = was[i];
         const where = `${label}@${tick} #${i} ${p.act} ${p.actTime.toFixed(2)} ${a.clip.take}:${a.time.toFixed(0)}`;
         if (p.onMat) flesh(pose, h / 1.8, meat[i]);
+        const shoes = a.body.p, low = Math.min(shoes[J.footL * 3 + 1], shoes[J.toeL * 3 + 1], shoes[J.footR * 3 + 1], shoes[J.toeR * 3 + 1]);
+        up[i] = p.onMat && low > 0.3 && shoes[1] > 0.6 && !AIRBORNE.has(p.act) ? up[i] + 1 / 60 : 0;
+        add(this.aloft, p.raider ? 'raider' : 'defender', up[i]);
+        if (up[i] > 0.15) this.note('aloft', up[i], where);
         if (p.onMat && tick % 3 === 0) for (const [name, j] of BENDS) {
           qdiv(turned, 0, a.body.g, PARENT[j] * 4, a.body.g, j * 4);
           const far = (range.distance(j, turned, 0) * 180) / Math.PI;

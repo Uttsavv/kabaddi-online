@@ -1,4 +1,5 @@
-export type Nums = Float64Array | Float32Array;
+/** One kind of array only: a second kind makes every later call of this maths slower. */
+export type Nums = Float64Array;
 
 export const TAU = Math.PI * 2;
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
@@ -6,12 +7,22 @@ export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const hypot = (x: number, y: number, z = 0, w = 0) => Math.sqrt(x * x + y * y + z * z + w * w);
 export const wrap = (a: number) => a - TAU * Math.round(a / TAU);
-const asked = new Float64Array(256).fill(-1), answers = new Float64Array(256);
-let tick = -1;
-/** The share of the way covered in `dt`. The same few halflives come again for every man, so their answers are kept while `dt` stays. */
+const KEPT = 1024, TICKS = 4;
+const asked = new Float64Array(KEPT * TICKS).fill(-1), answers = new Float64Array(KEPT * TICKS), ticks = new Float64Array(TICKS).fill(-1);
+let tick = -1, page = 0;
+function turn(dt: number) {
+  tick = dt;
+  const had = ticks.indexOf(dt);
+  if (had >= 0) { page = had * KEPT; return; }
+  ticks.copyWithin(1, 0);
+  asked.copyWithin(KEPT, 0); answers.copyWithin(KEPT, 0);
+  ticks[0] = dt; page = 0;
+  asked.fill(-1, 0, KEPT);
+}
+/** The share of the way covered in `dt`. The same few halflives come again for every man, so their answers are kept for the last few `dt`. */
 export const damp = (halflife: number, dt: number) => {
-  if (dt !== tick) { asked.fill(-1); tick = dt; }
-  const at = (halflife * 65536) & 255;
+  if (dt !== tick) turn(dt);
+  const at = page + ((halflife * 1048576) % KEPT | 0);
   if (asked[at] === halflife) return answers[at];
   asked[at] = halflife;
   return (answers[at] = 1 - Math.exp((-0.6931 * dt) / Math.max(1e-5, halflife)));

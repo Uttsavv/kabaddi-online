@@ -240,25 +240,24 @@ export class MotionDb {
   }
 
   private pitch(f: number) {
-    const o = f * JOINTS * 4, q = new Float64Array(4), v = new Float64Array(3);
-    q.set(this.rot.subarray(o, o + 4));
-    for (let j = 1; j <= 3; j++) qmul(q, 0, q, 0, this.rot, o + j * 4);
+    const o = f * JOINTS * 4, all = Float64Array.from(this.rot.subarray(o, o + 16)), q = all.slice(0, 4), v = new Float64Array(3);
+    for (let j = 1; j <= 3; j++) qmul(q, 0, q, 0, all, j * 4);
     qrot(v, 0, q, 0, 0, 1, 0);
     return v[2];
   }
 
   private plantFeet() {
-    const out = new Float32Array(this.frames * 6), q = new Float64Array(4), v = new Float64Array(3);
+    const out = new Float32Array(this.frames * 6), q = new Float64Array(4), all = new Float64Array(JOINTS * 4), v = new Float64Array(3);
     const off = (j: number, k: number) => this.rest[j * 3 + k] - this.rest[PARENT[j] * 3 + k];
     for (let f = 0; f < this.frames; f++) for (let e = 0; e < 2; e++) {
-      const o = f * JOINTS * 4;
-      q.set(this.rot.subarray(o, o + 4));
+      all.set(this.rot.subarray(f * JOINTS * 4, (f + 1) * JOINTS * 4));
+      q.set(all.subarray(0, 4));
       let x = this.hips[f * 3], y = this.hips[f * 3 + 1], z = this.hips[f * 3 + 2];
       for (let i = 0; i < 4; i++) {
         const j = J.thighL + e * 4 + i;
         qrot(v, 0, q, 0, off(j, 0), off(j, 1), off(j, 2));
         x += v[0]; y += v[1]; z += v[2];
-        qmul(q, 0, q, 0, this.rot, o + j * 4);
+        qmul(q, 0, q, 0, all, j * 4);
       }
       out[f * 6 + e * 3] = x; out[f * 6 + e * 3 + 1] = y; out[f * 6 + e * 3 + 2] = z;
     }
@@ -310,18 +309,19 @@ export class MotionDb {
 
   /** The markers of an almost straight arm can read as an elbow bent the wrong way, with the shoulder rolled right round to suit. Rolls it back, and keeps only the bend a real elbow has. */
   private seatShoulders() {
-    const R = this.rot, q = new Float64Array(4), t = new Float64Array(4);
+    const R = this.rot, q = new Float64Array(4), t = new Float64Array(4), arm = new Float64Array(12);
     for (const c of this.clips) for (const a of [J.upperArmL, J.upperArmR]) {
       const right = a === J.upperArmR;
       let roll = 0;
       for (let i = 0; i < c.n; i++) {
         const u = ((c.at + i) * JOINTS + a) * 4, f = u + 4, h = u + 8;
-        roll += wrap(rollOf(R, u) - roll);
-        const over = overRoll(R, u, right, roll);
+        arm.set(R.subarray(u, u + 12));
+        roll += wrap(rollOf(arm, 0) - roll);
+        const over = overRoll(arm, 0, right, roll);
         if (over === 0) continue;
-        qaxis(t, 0, 1, 0, 0, -over); qmul(q, 0, R, u, t, 0); R.set(q, u);
+        qaxis(t, 0, 1, 0, 0, -over); qmul(q, 0, arm, 0, t, 0); R.set(q, u);
         qaxis(q, 0, 0, 1, 0, wrap(2 * Math.atan2(R[f + 1], R[f + 3])) * Math.max(0.1, Math.cos(over))); R.set(q, f);
-        qaxis(t, 0, 1, 0, 0, over); qmul(q, 0, t, 0, R, h); R.set(q, h);
+        qaxis(t, 0, 1, 0, 0, over); qmul(q, 0, t, 0, arm, 8); R.set(q, h);
       }
     }
   }

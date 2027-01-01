@@ -85,12 +85,14 @@ export class Range {
 
   /** Brings the rotation at q[i] toward the captured ones about it, blended so that a joint sliding past two of them never jumps from one to the other. */
   hold(j: number, q: Nums, i: number, slack: number, last: Uint32Array, blend = BLEND): boolean {
-    const s = this.sets[j];
+    const s = this.sets[j], n = last[j];
     if (!s.length) return false;
-    const x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = last[j];
     if (slack !== this.slack) { this.slack = slack; this.close = Math.cos(slack / 2); }
-    const close = this.close;
-    if (Math.abs(s[n] * x + s[n + 1] * y + s[n + 2] * z + s[n + 3] * w) > close) return false;
+    return Math.abs(s[n] * q[i] + s[n + 1] * q[i + 1] + s[n + 2] * q[i + 2] + s[n + 3] * q[i + 3]) <= this.close && this.seek(j, q, i, slack, last, blend);
+  }
+
+  private seek(j: number, q: Nums, i: number, slack: number, last: Uint32Array, blend: number): boolean {
+    const s = this.sets[j], x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3], n = last[j], close = this.close;
     const G = this.groups[j], { open, near, peak } = this, spread = FADES * blend / 2, home = this.runs[j][n >> 2], groups = G.length;
     let best = 0, count = 0;
     for (let k = G[home + 6], end = G[home + 7]; k < end; k += 4) {
