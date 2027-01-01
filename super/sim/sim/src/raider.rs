@@ -293,9 +293,13 @@ impl Sim {
             Act::Feint => self.feint_step(input, dt),
             Act::Strike => self.strike_step(input, dt),
             Act::Dodge | Act::Leap => self.evade_step(dt),
-            Act::Awaken | Act::Burst => {
-                slide_to_rest(self.rm(), 14.0, dt);
-                self.glide(dt);
+            act @ (Act::Awaken | Act::Burst) => {
+                if act == Act::Burst {
+                    self.raider_run(input, 1.0, dt);
+                } else {
+                    slide_to_rest(self.rm(), 14.0, dt);
+                    self.glide(dt);
+                }
                 if self.r().act_t >= self.r().act_span {
                     self.rm().go(Act::Move);
                 }
@@ -386,7 +390,8 @@ impl Sim {
 
     fn raider_run(&mut self, input: &Input, power: f32, dt: f32) {
         // He feels his way in, and only runs once he has something to run home with.
-        let power = power * (1.0 - 0.65 * self.low) * lerp(1.0, T.climb[1], sat(self.climb / T.climb[0]));
+        let up = 1.0 - sat(self.climb / T.climb[0]);
+        let power = power * (1.0 - 0.65 * self.low) * lerp(T.climb[1], 1.0, up * up);
         self.climb = (self.climb - dt).max(0.0);
         let wary = self.tags == 0 && self.r().pos.x > 0.0 && input.stick.x > -0.4;
         let stick = input.stick * if wary { power * T.wary } else { power };
