@@ -37,7 +37,7 @@ const SMOTHERS = 0.05;
 /** What the first touch of a raid leaves in the air and on the mat, in seconds, metres a second and embers. */
 const LINGERS = { strokes: 0.36, ring: 0.5, grows: 3, embers: 22, cut: 0.95 } as const;
 /** A clean run home: the star behind him and what each point adds, the second ring's speed and wait, and the cracks underfoot. */
-const FINISHES = { star: 0.72, more: 0.08, grows: 5, after: 0.12, cracks: 1.8 } as const;
+const FINISHES = { star: 0.5, more: 0.13, grows: 5, after: 0.12, cracks: 1.8 } as const;
 /** Seconds for which a gain in the hold counts, and the least that does. */
 const TIDES = { lasts: 0.5, least: 0.03 } as const;
 /** Seconds between the heaves of an even struggle at first and at last, the seconds over which they grow and then swell, how far they swell, and the strength that splits the mat, with its cracks and sparks. */
@@ -227,13 +227,13 @@ const BLAZES = [0.3, 0.6, 1, 4] as const;
 /** The share of his fire that goes down while a tackler comes at him. */
 const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
-const CROWNS = [1.5, 0.38, 0.19] as const;
+const CROWNS = [1.5, 0.15, 0.24] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 0.85, LOWS = 0.9;
 /** The fire over a pile climbs in steps: how many, the share of the struggle each takes, how much smaller it is for each still to come, and how far it leaps up at one. */
 const RUNGS = [3, 0.13, 0.15, 0.5] as const;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
-const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, most: 0.2, along: 0.35, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
+const HEAPS = { down: [0.8, 0.5], spreads: 0.95, leans: 0.35, most: 0.2, along: 0.35, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
 /** Metres his chest is up between which the fire of a winner who was on the mat comes back. */
 const RISES = [0.7, 1.05] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
