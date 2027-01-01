@@ -169,7 +169,7 @@ const ROLLS = { share: 0.4, takes: 0.56, spills: 0.5, thrown: [0.32, 0.1], flung
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
-const PUSHES_UP = [0.4, 1.5] as const;
+const PUSHES_UP = [0.4, 0.8, 0.8] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
 const NUDGES = 0.03, RETURNS = 1.5;
 const SHOVABLE = new Set<PlayerView['act']>(['rise', 'down', 'move', 'watch', 'celebrate', 'dejected']);
@@ -2013,7 +2013,7 @@ export class Actor {
     const flat = p.act === 'move' && p.actTime < 0.02 && this.lastHip < PUSHES_UP[0] * b.leg;
     this.lastHip = b.p[1];
     if (flat || p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
-    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.35, dt)) : p.act === 'dodge' && p.raider ? this.scrambling * (1 - damp(0.05, dt)) : 0;
+    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(p.raider ? 0.35 : PUSHES_UP[2], dt)) : p.act === 'dodge' && p.raider ? this.scrambling * (1 - damp(0.05, dt)) : 0;
     const w = this.scrambling, firm = p.raider ? Math.min(1, w * THRUSTS[0]) : w;
     if (w < 0.02) { this.getsUnder.fill(0); this.lungesOn = -1; return; }
     this.uprise += p.raider ? dt : dt * PUSHES_UP[1];
