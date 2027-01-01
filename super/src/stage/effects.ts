@@ -196,6 +196,8 @@ const BUILDS = 0.32;
 const CRESTS = 0.2;
 /** How much fire each point he carries gives a raider on his run home, and the most it can be. */
 const BLAZES = [0.46, 0.95] as const;
+/** The share of his fire that goes down while a tackler comes at him. */
+const HEEDS = 0.55;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
@@ -392,6 +394,7 @@ export class Effects {
   private downedAt = -9;
   private downedBy: Side = 0;
   homing = 0;
+  private heeded = 0;
   /** How fresh his break for home is: the picture rushes as he breaks, not all the way. */
   breaking = 0;
   private homed = 0;
@@ -1083,9 +1086,10 @@ export class Effects {
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
     const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
     const cheers = !live && p.act === 'celebrate' && p.side === this.downedBy && real - this.downedAt < CHEERS[2] ? CHEERS[1] * (p.id === this.leadsCheer(raid) ? 0.8 : 0.15) * smooth(0.01, 0.12, p.actTime) * smooth(CHEERS[0], CHEERS[0] * 0.5, p.actTime) : 0;
-    const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
+    const heeds = 1 - HEEDS * this.heeded;
+    const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(0.3, 0.75, w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot * hush, blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers, fights, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, grips > 0 && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
@@ -1166,6 +1170,7 @@ export class Effects {
     }
     const home = p.raider && live && raid.tags > 0 && p.act === 'move' ? smooth(3, 4.6, -p.vx * Math.sign(p.x)) * smooth(HOMING[0], HOMING[1], Math.abs(p.x)) : 0;
     if (p.raider) {
+      this.heeded = damp(this.heeded, raid.warning ? 1 : 0, raid.warning ? 14 : 4, 1 / 60);
       this.homing = damp(this.homing, home, home > this.homing ? 9 : 1.6, 1 / 60);
       this.homed = home > 0.1 ? this.homed + 1 / 60 : 0;
       this.breaking = this.homing * (1 - smooth(BREAKS[0], BREAKS[1], this.homed));

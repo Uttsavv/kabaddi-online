@@ -234,10 +234,11 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     bx = v1[0]; by = v1[1]; bz = v1[2];
     let k = bx * dx + by * dy + bz * dz;
     bx -= dx * k; by -= dy * k; bz -= dz * k;
-    qrot(v1, 0, g, a * 4, 0, 0, a >= J.thighL ? 1 : -1);
+    const leg = a >= J.thighL;
+    qrot(v1, 0, g, a * 4, leg ? 1 : 0, 0, leg ? 0 : -1);
     qrot(v1, 0, q0, 0, v1[0], v1[1], v1[2]);
     k = v1[0] * dx + v1[1] * dy + v1[2] * dz;
-    let hx = v1[0] - dx * k, hy = v1[1] - dy * k, hz = v1[2] - dz * k;
+    let hx = leg ? dy * v1[2] - dz * v1[1] : v1[0] - dx * k, hy = leg ? dz * v1[0] - dx * v1[2] : v1[1] - dy * k, hz = leg ? dx * v1[1] - dy * v1[0] : v1[2] - dz * k;
     const hl = hypot(hx, hy, hz) || 1, owed = this.grips ? 0 : this.owed[LIMB_AT[a]];
     if (owed !== 0) {
       const c1 = Math.cos(owed), s1 = Math.sin(owed), bu = bx, bv = by, bw = bz, hu = hx, hv = hy, hw = hz;
@@ -262,7 +263,8 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
       }
     }
     const o = LIMB_AT[a] * 3, ps = this.past[o] * dx + this.past[o + 1] * dy + this.past[o + 2] * dz;
-    let ox = this.past[o] - dx * ps, oy = this.past[o + 1] - dy * ps, oz = this.past[o + 2] - dz * ps;
+    const sx = this.past[o], sy = this.past[o + 1], sz = this.past[o + 2];
+    let ox = leg ? dy * sz - dz * sy : sx - dx * ps, oy = leg ? dz * sx - dx * sz : sy - dy * ps, oz = leg ? dx * sy - dy * sx : sz - dz * ps;
     const ol = hypot(ox, oy, oz);
     if (ol > 0.35) {
       ox /= ol; oy /= ol; oz /= ol;
@@ -663,7 +665,7 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   write(hands: readonly [Hand, Hand], jaw: number, girdle = true) {
     const { g, p, out, pose, boneOff } = this, rot = pose.rot, world = pose.world;
     this.owed.fill(0);
-    for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, 0, 0, i < 2 ? -1 : 1);
+    for (let i = 0; i < 4; i++) qrot(this.past, i * 3, g, LIMBS[i] * 4, i < 2 ? 0 : 1, 0, i < 2 ? -1 : 0);
     const first = J.clavL, end = JOINTS;
     keptG.set(g.subarray(first * 4, end * 4)); keptP.set(p.subarray(first * 3, end * 3));
     if (girdle) this.girdle();

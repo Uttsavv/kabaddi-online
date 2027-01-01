@@ -13,7 +13,7 @@ export const MARKS = 14 * 3 + 40;
 /** What the simulation adds to the shared view. Absent in scripted scenes. */
 type Bounds = RaidView & { readonly lobbiesOpen?: boolean; readonly owes?: boolean };
 const WHITE = new THREE.Color(1, 0.95, 0.85);
-const EDGE = new THREE.Color(1, 0.93, 0.8), OUT = new THREE.Color(1, 0.12, 0.05), LINE = new THREE.Color();
+const EDGE = new THREE.Color(1, 0.93, 0.8), OUT = new THREE.Color(1, 0.12, 0.05), WARNS = new THREE.Color(1, 0.02, 0.08), LINE = new THREE.Color();
 const GOLD = new THREE.Color(1, 0.62, 0.05), VIOLET = new THREE.Color(0.5, 0.25, 1);
 /** Where a warning ring starts, in metres outside the man it closes on, and seconds before the hands land. */
 export const CLOSING = [1.1, 0.55] as const;
@@ -75,13 +75,14 @@ export class Floor {
           float p = vForm.z, a = vForm.w;
           vec2 q = vP / vForm.xy;
           if (vKind < 0.5) { float d = max(0.0, 1.0 - length(q)); gl_FragColor = vec4(0.0, 0.0, 0.0, min(0.92, d * d * a)); return; }
-          float v = 0.0;
+          float v = 0.0, rim = 0.0;
           if (vKind < 1.5) {
             float r = length(q);
             v = pow(max(0.0, 1.0 - r), 1.6) * (0.55 + 0.45 * p) + smoothstep(0.10, 0.0, abs(r - 0.72 + 0.35 * p)) * p * 0.7;
           } else if (vKind < 2.5) {
             float w = fwidth(q.x) + 0.01, side = abs(q.y), wide = mix(0.26, 1.0 - q.x, step(0.0, q.x));
             v = smoothstep(wide + w, wide - w, side) * smoothstep(-1.0, -0.5, q.x);
+            rim = step(0.5, vTint.a) * smoothstep(0.07 + w, 0.07 - w, wide - side);
           } else if (vKind < 3.5) {
             float along = q.x * 0.5 + 0.5, m = along * vForm.x * 2.0;
             float chev = fract(m * 1.4 - abs(q.y) * 0.8 - uTime * p);
@@ -101,7 +102,7 @@ export class Floor {
           }
           v *= a;
           if (v < 0.003) discard;
-          gl_FragColor = vec4(vTint.rgb * v, vKind > 3.5 && vKind < 4.5 ? min(1.0, v) * 0.95 : v * vTint.a);
+          gl_FragColor = vec4(mix(vTint.rgb, vec3(1.3), rim) * v, vKind > 3.5 && vKind < 4.5 ? min(1.0, v) * 0.95 : v * vTint.a);
         }`,
     }));
     this.mesh.frustumCulled = false;
@@ -252,14 +253,14 @@ export class Floor {
     this.arrow = damp(this.arrow, own && own.act !== 'leap' && far > 0.1 && raid.phase === 'raid' ? soon ? 1 : 0.35 * (1 - this.lock) * this.loud : 0, 16, dt);
     if (!own || this.arrow < 0.03) return;
     const half = soon ? 0.46 : 0.2, at = (soon ? 1.15 : 0.74) + half;
-    this.mark(KIND.arrow, own.x + Math.cos(this.way) * at, own.z + Math.sin(this.way) * at, this.way, half, soon ? 0.4 : 0.18, 0, this.arrow, !soon ? WHITE : w.clean ? VIOLET : OUT, soon ? w.clean ? 1.8 : 1.25 : 1, soon ? 0.9 : 0);
+    this.mark(KIND.arrow, own.x + Math.cos(this.way) * at, own.z + Math.sin(this.way) * at, this.way, half, soon ? 0.4 : 0.18, 0, this.arrow, !soon ? WHITE : w.clean ? VIOLET : WARNS, soon ? w.clean ? 1.8 : 1.25 : 1, soon ? 0.9 : 0);
   }
 
   /** A ring that shrinks onto the player's man and meets him as the hands do: gold while his own hand would be first, red once it would not, violet when a dodge is clean. */
   private warn(raid: RaidView, own: PlayerView | undefined): void {
     const w = raid.warning, by = w ? raid.players[w.by] : undefined;
     if (!w || !own || !by || by.touched || w.eta > CLOSING[1]) return;
-    const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : OUT, gain = 2;
+    const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : WARNS, gain = 2;
     this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.07 : 0.04, 0.55 + 0.45 * near, tint, gain, 0.3);
     this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.06, 0.5 + 0.5 * near, tint, gain, 0.3);
     const dx = own.x - by.x, dz = own.z - by.z, d = Math.hypot(dx, dz), long = d - 1.1;
