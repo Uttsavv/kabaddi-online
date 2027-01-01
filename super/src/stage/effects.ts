@@ -226,7 +226,7 @@ const KINDLES = [2, 0.38, 0.12] as const;
 /** How much bigger the star of each further man in a pile is. */
 const PILES = 0.22;
 /** How big the dust is that a pushing foot throws back, and in how many clouds. */
-const FANS = 4;
+const FANS = 3;
 const KICKS = { raider: 0.34, defender: 0.24, dive: 0.42 } as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
 const DRAWS = 0.4, BILLOWS = 0.6;
@@ -364,7 +364,7 @@ export class Effects {
 
   /** Dust thrown back from a planted foot, rolling out low from the sole. */
   private kick(x: number, z: number, dx: number, dz: number, size: number): void {
-    this.puffs(x + dx * size * 0.5, z + dz * size * 0.5, FANS, 1.2, size * 0.5, 0, dx * 1.6, dz * 1.6);
+    this.puffs(x + dx * size * 0.5, z + dz * size * 0.5, FANS, 0.9, size * 0.85, 0, dx * 1.6, dz * 1.6);
   }
 
   /** Turns dust that would drift toward a low lens the other way, so that it rolls out behind the men and never over them. */
@@ -1205,7 +1205,7 @@ export class Effects {
         for (const s of [-1, 1]) { const off = s * this.r(0.1, 0.6), run = p.vx / speed, side = p.vz / speed; this.p.emit(K.wake, off * off > 0.4 ? c.main : c.hot, p.x - run * 0.5 - side * off, this.r(0.03, 0.9), p.z - side * 0.5 + run * off, 0.03 + 0.03 * home, 0.2, -p.vx * 1.7, 0, -p.vz * 1.7); }
       }
     }
-    if (now < t.cutsTill && p.act === 'move') for (const l of FEET) this.strikeTrail(p, l, w, c, 0.07, now, 0.5, 2, 0.24);
+    if (now < t.cutsTill && p.act === 'move') for (const l of FEET) this.strikeTrail(p, l, w, c, 0.1, now, 0.5, 2, 0.13);
     if (p.act === 'move' && speed > 4.6 && now > t.stepAt) {
       const f = w[JOINT.footL + 1]! < w[JOINT.footR + 1]! ? JOINT.footL : JOINT.footR;
       if (w[f + 1]! < 0.13) {
