@@ -2207,3 +2207,31 @@ fn dipping_a_toe_over_the_line_and_back_draws_nobody_to_touch() {
         assert!(scored <= 2, "{difficulty:?}: {scored} of 20");
     }
 }
+
+#[test]
+fn a_raider_who_breaks_out_throws_the_men_in_his_way_furthest() {
+    let (mut front, mut rest) = (vec![], vec![]);
+    for seed in 0..100 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
+        while s.phase != Phase::Over {
+            let was = s.p;
+            let events = run(&mut s, &ROBOTS, 1);
+            if s.phase != Phase::Raid || !has(&events, EventKind::BreakFree) {
+                continue;
+            }
+            let r = was[s.raider as usize];
+            let ahead = |i: usize| (was[i].pos - r.pos).norm_or(V2::ZERO).dot(r.wish.norm_or(v2(-1.0, 0.0)));
+            let mut near: Vec<usize> = s.defenders().filter(|&i| matches!(s.p[i].act, Act::Stagger | Act::Rise) && s.p[i].act_t == 0.0).collect();
+            near.sort_by(|&a, &b| ahead(b).total_cmp(&ahead(a)));
+            for (k, &i) in near.iter().enumerate() {
+                if k < 2 && ahead(i) > 0.0 { &mut front } else { &mut rest }.push(s.p[i].vel.len());
+            }
+        }
+    }
+    let usual = |l: &mut Vec<f32>| {
+        l.sort_by(f32::total_cmp);
+        l[l.len() / 2]
+    };
+    let (front, rest) = (usual(&mut front), usual(&mut rest));
+    assert!(front > 1.6 * rest, "{front} m/s against {rest}");
+}

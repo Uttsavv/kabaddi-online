@@ -435,6 +435,8 @@ pub struct Tune {
     pub shrug_low: f32,
     /// How fast those who stand round him are knocked back when he breaks free, in metres a second, and within how many metres.
     pub jolt: [f32; 2],
+    /// How many times harder that is for the two most in his way.
+    pub blast: f32,
     pub intro: f32,
     pub result: f32,
     pub result_empty: f32,
@@ -825,6 +827,7 @@ pub const GAME: Tune = Tune {
     spent_time: 0.4,
     shrug_low: 0.8,
     jolt: [3.2, 2.6],
+    blast: 2.0,
     intro: 0.6,
     result: 1.5,
     result_empty: 0.8,
