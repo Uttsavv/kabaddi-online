@@ -186,6 +186,15 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
     return Math.atan2(v0[2], v0[1]);
   }
 
+  /** Straightens his back until it is no rounder than `most` radians. */
+  uncurl(most: number) {
+    const over = this.bow() - most;
+    if (over < 1e-3) return;
+    qrot(v0, 0, this.g, 0, 1, 0, 0);
+    qaxis(q0, 0, v0[0]!, v0[1]!, v0[2]!, -over);
+    this.swing(J.spine1, J.thighL, q0);
+  }
+
   /** A man on his feet hinges at the hips and holds his back flat: most of what would round his spine tips the pelvis instead. */
   hinge(share: number) {
     const { g } = this;

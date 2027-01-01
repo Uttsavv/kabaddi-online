@@ -32,14 +32,26 @@ const OFF = 0.1;
 export const ON = 0.8;
 /** Metres a second a foot may swing at when he stands. */
 const SWINGS = 4;
-/** How far through its step the other foot is before this one may leave. */
-const PASSES = 0.62;
+/** Seconds both feet may be off the mat in a full run, and the speeds between which that comes. */
+const FLOATS = [0.09, 2, 6] as const;
+/** The share of the other foot's step that may be left at most. */
+const SWAPS = 0.38;
+/** How much quicker the lower foot comes down when a man who cuts away has neither on the mat. */
+const LANDS = 1.85;
+/** Seconds a step is cut by for each second the other foot has to wait for it. */
+const WAITED = 2;
+/** Metres over the mat under which the lower of two feet takes his weight at once. */
+const TAKES = 0.14;
 /** Metres a second squared at which a leg can throw its foot about. */
 const THROWS = 300;
 /** Speed from which both feet may be off the mat at once. */
 const RUNS = 2;
 /** How far past the reach of the leg a foot is that leaves the mat although the other one is still in the air. */
-const FLIES = 1.06;
+const FLIES = 1.16;
+/** The same once the other foot is down, or when he cuts away. */
+const DRAGS = 1.06;
+/** Share of his leg at which the foot behind a braking step is pulled off the mat. */
+const TRAILED = 1.3;
 
 /** Metres a second squared of slowing, and the speed, from which a man puts a foot out in front to stop. */
 const STOPS = 7, MOVES = 2.2;
@@ -61,12 +73,14 @@ export class Steps {
   private readonly far = new Float64Array(2);
 
   /** Takes over feet that something else has been moving. */
-  adopt(feet: ArrayLike<number>, floor: number): void {
+  adopt(feet: ArrayLike<number>, floor: number, upright: boolean): void {
     for (let e = 0; e < 2; e++) {
       for (let k = 0; k < 3; k++) this.at[e * 3 + k] = feet[e * 3 + k] - (k === 1 ? floor : 0);
       this.done[e] = this.at[e * 3 + 1] < 0.01 ? 1 : 0;
       this.span[e] = 0.2; this.stood[e] = 0; this.rest[e] = this.at[e * 3 + 1]; this.clear[e] = 0.06;
     }
+    const low = this.at[1]! < this.at[4]! ? 0 : 1;
+    if (upright && this.at[low * 3 + 1]! < TAKES) this.done[low] = 1;
   }
 
   /** The foot that stops him, or -1. */
@@ -92,10 +106,15 @@ export class Steps {
       const a = asks[e], other = 1 - e;
       if (this.done[e] < 1) continue;
       this.stood[e] += dt;
-      if (this.stood[e] < 0 && a.taut < 1.12 || this.brake === other) continue;
+      if (this.stood[e] < 0 && a.taut < 1.12 || this.brake === other && a.taut < TRAILED) continue;
       const due = (a.air && far[e] > 0.05 + 0.3 * this.calm && this.stood[e] > STANDS) || far[e] > most || a.taut > 1.03 || a.trod && this.stood[e] > TROD;
       const waits = this.done[other] === 1 && this.stood[other] > this.stood[e] && (asks[other].taut > 1 && asks[other].taut > a.taut || speed > 0.4 && this.stood[e] < 0.2 && far[e] < most * 1.8 && a.taut < 1.03);
-      if (!due || waits || !((this.done[other] === 1 && this.stood[other] > 0.03) || (this.done[other] > PASSES && (speed > RUNS || far[e] > most * 2.2 || a.taut > 1.12)) || (speed > RUNS && a.taut > FLIES))) continue;
+      if (!due || waits) continue;
+      const left = (1 - this.done[other]) * this.span[other]!, cuts = this.haste < 1, flight = Math.min(SWAPS * this.span[other]!, far[e]! > most * 2.2 || a.taut > 1.12 || cuts && speed > RUNS ? FLOATS[0] : cuts ? 0 : FLOATS[0] * smooth(speed, FLOATS[1], FLOATS[2]));
+      if ((left > 0 ? left > flight : this.stood[other]! <= 0.03) && !(speed > RUNS && a.taut > (left > 0 && !cuts ? FLIES : DRAGS))) {
+        if (left > 0 && speed > 1 && !cuts) this.span[other] = Math.max(BRISK * this.haste, this.span[other]! - WAITED * dt);
+        continue;
+      }
       const usual = lerp(EASY, QUICK, smooth(speed, 0.5, 4.5)) * this.haste;
       this.span[e] = a.air ? clamp(a.down, usual * 0.8, 0.42) : usual;
       this.done[e] = 0; this.rest[e] = this.at[e * 3 + 1];
@@ -108,7 +127,7 @@ export class Steps {
       const left = Math.max(HURRIES, asks[e].air ? asks[e].down : 0);
       if (speed > 2 && (1 - this.done[e]) * this.span[e] > left) this.span[e] = Math.max(BRISK * this.haste, left / (1 - this.done[e]));
       if (this.brake === e) this.span[e] = Math.min(this.span[e], (this.done[e] < KNEED ? THROUGH : SLAMS) / (1 - this.done[e]));
-      const from = this.done[e], to = Math.min(1, from + dt / this.span[e]);
+      const from = this.done[e], to = Math.min(1, from + dt * (this.haste < 1 && this.done[1 - e] < 1 && from >= this.done[1 - e] ? LANDS : 1) / this.span[e]);
       land(e, (1 - to) * this.span[e], spot);
       const dx = spot.x - this.at[o], dz = spot.z - this.at[o + 2], most = (SWINGS + speed * 3.2) * dt;
       const k = from >= ON ? 0 : Math.min(to >= ON ? 1 : 1 - (1 - smooth(to, OFF, ON)) / Math.max(1e-6, 1 - smooth(from, OFF, ON)), most / (hypot(dx, dz) || 1));
