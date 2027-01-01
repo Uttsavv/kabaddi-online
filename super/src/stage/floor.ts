@@ -262,8 +262,8 @@ export class Floor {
     if (!w || !own || !by || by.touched || w.eta > CLOSING[1]) return;
     const near = 1 - clamp(w.eta / CLOSING[1], 0, 1), size = 0.66 + CLOSING[0] * (1 - near), tint = w.clean ? VIOLET : w.beat ? GOLD : WARNS, gain = 2;
     this.mark(KIND.ring, own.x, own.z, 0, size, size, w.clean ? 0.07 : 0.04, 0.55 + 0.45 * near, tint, gain, 0.3);
-    this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.06, 0.5 + 0.5 * near, tint, gain, 0.3);
     const dx = own.x - by.x, dz = own.z - by.z, d = Math.hypot(dx, dz), long = d - 1.1;
+    this.mark(KIND.ring, by.x, by.z, 0, 0.5, 0.5, 0.06, (0.5 + 0.5 * near) * smooth(size, size + 0.5, d), tint, gain, 0.3);
     if (long > 0.1) this.mark(KIND.line, by.x + (dx / d) * (0.5 + long / 2), by.z + (dz / d) * (0.5 + long / 2), Math.atan2(dz, dx) + Math.PI / 2, 0.16, long / 2, 0, 0.45 + 0.4 * near, tint, gain);
   }
 
