@@ -604,6 +604,10 @@ const SOFT = 0.12;
 const PEELS = 6;
 /** Metres from his spine to the side of a man that a holder clutches when he cannot reach round him. */
 const NEAR_SIDE = 0.14;
+/** How far his shoulders may be from the grip, in arm lengths, before the other man's chest can push him no further off it, and how high above it he bends down to. */
+const HELD_BY = 0.8, STOOPS_TO = 0.55;
+/** Metres the man he holds may haul him along in a picture. */
+const HAULED_BY = 0.08;
 /** Hands locked round a trunk: metres each is off the middle, how much one follows when the other cannot reach, metres one is over the other. */
 const LOCKED = { off: 0.045, follows: 0.8, over: 0.03 } as const;
 /** Where a holder's elbow can point (outward, up, ahead), tried when his hand ends up more than MISSES from its grip; the last choice is kept unless another is ELBOW_STAYS better. */
@@ -4494,6 +4498,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   private driven = 0;
 
   private tossed = 0;
+  /** Where the grip was in the picture before, and on whom. */
+  private readonly gripAt = [0, 0, -1] as [number, number, number];
   private clinch(raid: RaidView, others: readonly Actor[], dt: number) {
     const b = this.body, target = others[this.holds];
     if (!target) return;
@@ -4508,9 +4514,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.sit += ((!prone && raid.players[this.holds].act === 'pinned' ? 1 : prone ? 0 : 0.5 * (1 - this.low)) - this.sit) * damp(0.11, dt);
     if (this.sit > 0.01) b.shift(0, JOINTS, 0, -Math.min(0.36 * this.sit * b.scale, Math.max(0, b.p[1] - 0.34)), 0);
     const shX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2, shY = (b.p[J.upperArmL * 3 + 1] + b.p[J.upperArmR * 3 + 1]) / 2, shZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2;
-    const gapY = prone ? 0 : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45 * (1 - smooth(this.low, 0.2, 0.7))) * (1 - this.plunged);
+    const gapY = prone ? Math.min(0, cy + STOOPS_TO * b.arm - shY) * (1 - this.plunged) : clamp(cy + (0.12 - (this.role === 'thigh' ? 0 : 0.3 * this.dragging / DRAGS)) * b.scale - shY, -0.6, 0.45 * (1 - smooth(this.low, 0.2, 0.7))) * (1 - this.plunged);
     this.stoop += (gapY - this.stoop) * damp(0.04, hand);
-    if (!prone && Math.abs(this.stoop) > 0.01) {
+    if (Math.abs(this.stoop) > 0.01) {
       const fx = shX - b.p[0], fy = shY - b.p[1], fz = shZ - b.p[2];
       qbetween(q0, 0, fx, fy, fz, fx, fy + this.stoop, fz);
       const f = 0.75 * w;
@@ -4529,13 +4535,16 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     let ox = gx - mx, oz = gz - mz;
     const far = hypot(ox, oz);
     if (far > lim) { ox *= lim / far; oz *= lim / far; }
-    const h = damp(0.025, hand);
-    const nearX = (ox * w - this.closing[0]) * h, nearZ = (oz * w - this.closing[1]) * h, slow = raid.players[this.index].actTime < ENTERS[2] ? Math.min(1, (ENTERS[3] * this.real * 60) / (hypot(nearX, nearZ) || 1)) : 1;
+    const h = damp(0.025, hand), hauled = raid.players[this.index].actTime > 0 && this.gripAt[2] === this.holds ? Math.min(HAULED_BY, hypot(cx - this.gripAt[0], cz - this.gripAt[1])) : 0;
+    this.gripAt[0] = cx; this.gripAt[1] = cz; this.gripAt[2] = this.holds;
+    const nearX = (ox * w - this.closing[0]) * h, nearZ = (oz * w - this.closing[1]) * h, slow = raid.players[this.index].actTime < ENTERS[2] ? Math.min(1, (ENTERS[3] * this.real * 60 + hauled) / (hypot(nearX, nearZ) || 1)) : 1;
     this.closing[0] += nearX * slow; this.closing[1] += nearZ * slow;
     b.shift(0, JOINTS, this.closing[0], 0, this.closing[1]);
     if (!prone) {
       const t = J.chest * 3, e = J.head * 3, ax = o.p[t] - b.p[0], az = o.p[t + 2] - b.p[2], l = hypot(ax, az) || 1;
-      const past = Math.max(0, ((b.p[e] - o.p[t]) * ax + (b.p[e + 2] - o.p[t + 2]) * az) / l + BESIDE * b.scale) * (1 - this.low), bx = (-ax / l) * past, bz = (-az / l) * past;
+      const past = Math.max(0, ((b.p[e] - o.p[t]) * ax + (b.p[e + 2] - o.p[t + 2]) * az) / l + BESIDE * b.scale) * (1 - this.low);
+      const offX = (b.p[J.upperArmL * 3] + b.p[J.upperArmR * 3]) / 2 - cx, offZ = (b.p[J.upperArmL * 3 + 2] + b.p[J.upperArmR * 3 + 2]) / 2 - cz, along = (-ax * offX - az * offZ) / l, aside = offX * offX + offZ * offZ - along * along;
+      const gives = !this.byLeg ? past : Math.min(past, Math.max(0, Math.sqrt(Math.max(0, (HELD_BY * b.arm) ** 2 - aside)) - along)), bx = (-ax / l) * gives, bz = (-az / l) * gives;
       this.closing[0] += bx; this.closing[1] += bz;
       b.shift(0, JOINTS, bx, 0, bz);
     }
