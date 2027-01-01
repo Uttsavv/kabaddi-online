@@ -469,8 +469,12 @@ const ROCKS = { beat: 7.5, bends: 0.3, lifts: 0.1, on: 0.11, apart: 0.9 } as con
 const BUCKS = { lifts: 0.09, opens: 0.12, legged: 0.76 } as const;
 /** Metres a held raider's foot may be from its place before he steps. */
 const SHIFTS = 0.24;
+/** Metres that the hips of a man who helps keep from the hips of a team-mate who already holds. */
+const ASTRIDE = 0.62;
 /** Metres between two men who press in on a raider side by side. */
 const SHOULDERS = 0.7;
+/** Metres up from which a man helps at a raider who is still on his feet, and metres of way that each metre below it counts for. */
+const WAISTS = { up: 0.75, costs: 2 } as const;
 /** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
 const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
 /** Metres under the small of the raider's back at which a man locks his arms about his waist. */
@@ -1628,8 +1632,8 @@ export class Actor {
   /** Men who step in on the same raider each find a place of their own beside the others on their feet. */
   private makesRoom(raid: RaidView, others: readonly Actor[], dt: number) {
     for (const o of others) {
-      const q = raid.players[o.index]!, x = this.x - o.x, z = this.z - o.z, d = hypot(x, z) || 1, lacks = SHOULDERS - d;
-      if (o === this || lacks <= 0 || q.side !== raid.players[this.index]!.side || !q.onMat || q.act === 'hold' || LYING.has(q.act)) continue;
+      const q = raid.players[o.index]!, holds = q.act === 'hold', x = holds ? this.body.p[0] - o.body.p[0] : this.x - o.x, z = holds ? this.body.p[2] - o.body.p[2] : this.z - o.z, d = hypot(x, z) || 1, lacks = (holds ? ASTRIDE : SHOULDERS) - d;
+      if (o === this || lacks <= 0 || q.side !== raid.players[this.index]!.side || !q.onMat || LYING.has(q.act)) continue;
       const k = (lacks / d) * damp(0.05, dt);
       this.goes[0] += x * k; this.goes[1] += z * k;
     }
@@ -1777,11 +1781,12 @@ export class Actor {
   private reachable(others: readonly Actor[], raider: number) {
     const c = J.chest * 3, { p } = this.body;
     let best = Infinity, near = Infinity, pressed = 0, presses = raider;
+    const stands = others[raider]!.low <= 0.35;
     for (let i = 0; i < others.length; i++) {
       const o = others[i];
       if (i !== raider && (o.act !== 'hold' || o.holds !== raider)) continue;
       for (const j of i === raider ? PRESSED : BACKED) {
-        const q = o.body.p, d = hypot(q[j * 3] - p[c], q[j * 3 + 2] - p[c + 2]), costs = d + (i === raider ? 0 : SECOND) + (j === this.pressed && i === this.presses ? -KEEPS : 0);
+        const q = o.body.p, d = hypot(q[j * 3] - p[c], q[j * 3 + 2] - p[c + 2]), costs = d + (i === raider ? 0 : SECOND) + (stands ? WAISTS.costs * Math.max(0, WAISTS.up - q[j * 3 + 1]) : 0) + (j === this.pressed && i === this.presses ? -KEEPS : 0);
         if (costs < best) { best = costs; near = d; pressed = j; presses = i; }
       }
     }
