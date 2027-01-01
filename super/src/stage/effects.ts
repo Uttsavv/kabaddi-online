@@ -27,7 +27,7 @@ const SURGES = [1.15, 1.1] as const;
 /** Seconds a raider who has torn free leaves shapes behind him, and the metres between them. */
 const FLEES = { lasts: 1.1, every: 0.55 } as const;
 /** How far a pile must have swung to one side before the floor under it gives, seconds between its cracks, and metres and brightness of one at the end of the fight. */
-const GROANS = { from: 0.45, every: 0.3, size: 3.2, bright: 1.2 } as const;
+const GROANS = { from: 0.45, every: 0.45, lasts: 0.18, size: 2.5, bright: 1 } as const;
 /** The ring, cracks, dust and chips thrown out where a raider is driven into the mat. */
 const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.1, puffs: 16, chips: 18 } as const;
 /** How much of the winners' fire shows on a man who still lies on the raider: more would hide the man they caught. */
@@ -194,7 +194,7 @@ const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 1.05, LOWS = 0.75;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
-const TRIUMPHS = [0.5, 1.1, 0.15, 0.3] as const;
+const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
 const CHEERS = [1.5, 0.54, 4.5] as const;
 /** How high the fire of the man who will roar stands once he is up, and how far it leaps as he does. */
@@ -977,7 +977,7 @@ export class Effects {
     const x = w[JOINT.chest]!, z = w[JOINT.chest + 2]!;
     EYE.setFromMatrixPosition(this.lens);
     const far = smooth(3, 6.5, Math.hypot(EYE.x - x, EYE.y, EYE.z - z));
-    this.crack(x, z, GROANS.size * (0.45 + 0.55 * k) * (0.6 + 0.4 * far), GROANS.every * 1.35, c.main, GROANS.bright * (0.4 + 0.6 * k) * (0.35 + 0.65 * far));
+    this.crack(x, z, GROANS.size * (0.45 + 0.55 * k) * (0.6 + 0.4 * far), GROANS.lasts, c.main, GROANS.bright * (0.4 + 0.6 * k) * (0.35 + 0.65 * far));
     for (let i = 0; i < 3 + 7 * k; i++) {
       const a = this.r(0, 6.283), v = this.r(3, 4 + 4 * k), ca = Math.cos(a), sa = Math.sin(a);
       this.p.emit(K.needle, i % 3 ? c.main : c.hot, x + ca * 0.6, this.r(0.1, 0.4), z + sa * 0.6, this.r(0.02, 0.035), this.r(0.25, 0.4), ca * v, this.r(1, 2 + 2 * k), sa * v);

@@ -435,6 +435,7 @@ const BACKED: readonly number[] = [J.spine2, J.chest, J.upperArmL, J.upperArmR];
 const ENTERS = [0.1, 0.02, 0.4, 0.04] as const;
 /** The longest a man stays down before he starts to get up, as a share of the time he has for it, so that men thrown off together do not rise as one. */
 const LAZES = 0.4;
+const DROVE = { by: 0.3, every: 0.8 } as const;
 const STILL_UP = 0.6;
 const KNEELT = { rot: new Float64Array(JOINTS * 4), hips: new Float64Array(3) } as const;
 /** By what share of a roll the whole body is straight: a bent trunk, or a limb left out to the side, would prop him up in the air. */
@@ -2370,6 +2371,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else this.drawnUp = 0;
+    if (p.raider && !this.turnsOver && (act === 'down' || act === 'rise') && !this.supine()) this.shinsLie(act === 'down' ? smooth(p.actTime, 0.1, 0.3) : 1 - smooth(p.actTime, 0.1, 0.35));
     this.breakFall(p, dt);
     this.levels();
     this.tucks();
@@ -3289,6 +3291,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** The foot he throws out to the side he dodges to. */
   private leads = -1;
 
+  /** Metres a man who holds on has been pulled along, which pace his driving steps. */
+  private strode = 0;
+
   private feet(p: PlayerView, dt: number, jumped: boolean, grounded: boolean) {
     const b = this.body, { foot, footBefore, locked, barred, lock, slip, slipVel, carry } = this;
     this.footOlder.set(footBefore);
@@ -3296,11 +3301,17 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const dirX = p.vx, dirZ = p.vz, speed = hypot(dirX, dirZ), ux = speed > 0.05 ? dirX / speed : 0, uz = speed > 0.05 ? dirZ / speed : 0;
     const s = Math.sin(this.skew), c = Math.cos(this.skew);
     const follows = p.act === 'dodge' && p.raider && speed > 1 ? smooth(p.actTime, 0.13, 0.24) : 0;
+    const towed = p.act === 'hold' && (this.role === 'waist' || this.role === 'high') ? smooth(speed, 0.2, 0.6) * (1 - smooth(this.low, 0, 0.2)) : 0;
+    this.strode = towed > 0 ? this.strode + speed * dt : 0;
     const warp = (x: number, z: number, e: number) => {
       const rx = x * c + z * s, rz = z * c - x * s, along = p.act === 'strike' ? 0 : (rx * ux + rz * uz) * (this.stride - 1) * smooth(speed, 0.03, 0.25);
       warped[0] = rx + ux * along; warped[1] = rz + uz * along;
       const wide = this.coil * 0.16 * (this.afoot ? 1 : 0);
       warped[0] += this.brace[0]; warped[1] += this.brace[1];
+      if (towed > 0) {
+        const on = towed * DROVE.by * b.scale * Math.sin((this.strode / DROVE.every + e * 0.5) * 2 * Math.PI);
+        warped[0] += ux * on; warped[1] += uz * on;
+      }
       if (this.striding) {
         const lx = Math.cos(this.theta), lz = -Math.sin(this.theta), out = lerp(BASE, TRACK, smooth(speed, 1.2, 4)) * b.scale, across = (warped[0] * lx + warped[1] * lz) * (e === 0 ? 1 : -1), more = Math.max(0, out - across) * (e === 0 ? 1 : -1);
         warped[0] += lx * more; warped[1] += lz * more;
@@ -4006,8 +4017,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   /** The shin of a man lying down falls back to the mat instead of standing up from his knee. */
-  private shinsLie() {
-    const b = this.body, w = this.laid(0.5, 0.8), most = SHIN_UP * b.scale;
+  private shinsLie(w = this.laid(0.5, 0.8)) {
+    const b = this.body, most = SHIN_UP * b.scale;
     for (const [t, end] of LEGS) {
       const h = t * 3, k = h + 3, f = h + 6, x = b.p[f] - b.p[k], y = b.p[f + 1] - b.p[k + 1], z = b.p[f + 2] - b.p[k + 2], up = y - most;
       if (up * w < 0.005) continue;
