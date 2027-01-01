@@ -400,7 +400,7 @@ const JOSTLES = [0.03, 2.4, 0.5] as const;
 /** Height of the hips over which nothing but the feet and hands can be on the mat. */
 const NEARS_MAT = 0.55;
 /** How fast he gets that foot there, as a share of the time an ordinary step takes. */
-const HASTE = 0.75;
+const HASTE = 0.825;
 /** Seconds into a dodge at which his other foot takes his weight, and at which the first gives it up. */
 const PASSES = [0.24, 0.28] as const;
 /** Metres a second from which a reach is a lunge, with a foot thrown out ahead to land on. */
@@ -1199,7 +1199,10 @@ export class Actor {
         if (speed < 0.6) this.play(c, Math.max(0, c.hit - 9), 0.07); else this.searchIn = 0;
         break;
       }
-      case 'strike': this.enterStrike(p, target); break;
+      case 'strike':
+        for (let i = 0; i < raid.players.length; i++) if (raid.players[i].touched && i !== target) this.wereTouched.add(i);
+        this.enterStrike(p, target);
+        break;
       case 'dodge': {
         if (!p.raider) { this.searchIn = 0; this.halflife = 0.1; break; }
         const spin = p.actSpan > 0.4 && p.stamina >= DIZZY && was !== 'dodge' && this.rng.next() < SPINS, a = wrap(this.bearing(p) - this.theta);
