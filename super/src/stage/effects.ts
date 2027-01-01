@@ -65,6 +65,8 @@ const OUTGROWS = 1.6;
 const SLUMPS = 0.95;
 /** Metres up to which a grab is a low one, at the shin or ankle. */
 const SHINS = 0.45;
+/** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
+const FORWARD = 0.45;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
 const RIBS = 1;
 /** Seconds the world stays violet after a clean dodge at most. */
@@ -245,9 +247,9 @@ const SNAPS = 0.6;
 const CLEARS = 0.22;
 const GRIPPED = [JOINT.hips, JOINT.chest, JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
 const TRUNK = [JOINT.hips, JOINT.chest];
-/** Hands this low have an ankle, whatever the man went for. */
+/** Hands this low have a leg, whatever the man went for. */
 const LOW_HANDS = 0.5;
-const ANKLES = [JOINT.footL, JOINT.footR];
+const SHANKS = [JOINT.calfL, JOINT.calfR, JOINT.footL, JOINT.footR];
 /** Height of a grab from which it is his trunk that is held, and no leg. */
 const GRABS_HIGH = 0.75;
 const TOUCHED = [...GRIPPED, JOINT.spine2, JOINT.upperArmL, JOINT.upperArmR];
@@ -534,9 +536,9 @@ export class Effects {
     const by = poses[g.by]?.world, eye = EYE.setFromMatrixPosition(this.lens), hides = by && Math.hypot(by[JOINT.chest]! - eye.x, by[JOINT.chest + 2]! - eye.z) < Math.hypot(x - eye.x, z - eye.z) - 0.05;
     const chest = him && joins ? poses[raid.players.indexOf(him)]!.world[JOINT.chest + 1]! : 0, heaped = joins > 0 && chest < SLUMPS;
     if (by && y < SHINS && !heaped) {
-      const dx = x - by[JOINT.hips]!, dz = z - by[JOINT.hips + 2]!, l = Math.hypot(dx, dz) || 1;
-      this.tear(c, x + (dx / l) * 0.2, 0.022, z + (dz / l) * 0.2, 0, 0.6, true);
-      this.bite(c, x, y, z, 0.6);
+      this.tear(c, x, 0.022, z, 0, 0.6, true);
+      const f = FORWARD / (Math.hypot(eye.x - x, eye.y - y, eye.z - z) || 1);
+      this.bite(c, x + (eye.x - x) * f, y + (eye.y - y) * f, z + (eye.z - z) * f, 0.55);
     } else if (by && heaped) this.bite(c, (x + by[JOINT.chest]!) / 2, (y + by[JOINT.chest + 1]!) / 2 + 0.15, (z + by[JOINT.chest + 2]!) / 2, 0.5);
     else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1));
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
@@ -620,15 +622,16 @@ export class Effects {
     return [him[at]!, him[at + 1]!, him[at + 2]!, at];
   }
 
-  /** The joint of the raider that the tackler's hands are nearest to, and how near. */
+  /** The joint of the raider that the tackler's hands are nearest to, or the hands themselves when they have a leg, and how near. */
   private held(by: Float32Array | undefined, him: Float32Array | undefined, aims: number): readonly [number, number, number, number] | null {
     if (!by || !him) return null;
+    const L = TIP.handL, R = TIP.handR, low = Math.max(by[L + 1]!, by[R + 1]!) < LOW_HANDS;
     let best = Infinity, at = 0;
-    for (const j of Math.max(by[TIP.handL + 1]!, by[TIP.handR + 1]!) < LOW_HANDS ? ANKLES : aims > GRABS_HIGH ? TRUNK : GRIPPED) for (const h of [TIP.handL, TIP.handR]) {
+    for (const j of low ? SHANKS : aims > GRABS_HIGH ? TRUNK : GRIPPED) for (const h of [L, R]) {
       const d = Math.hypot(him[j]! - by[h]!, him[j + 1]! - by[h + 1]!, him[j + 2]! - by[h + 2]!);
       if (d < best) { best = d; at = j; }
     }
-    return [him[at]!, him[at + 1]!, him[at + 2]!, best];
+    return SHANKS.includes(at) ? [(by[L]! + by[R]!) / 2, (by[L + 1]! + by[R + 1]!) / 2, (by[L + 2]! + by[R + 2]!) / 2, best] : [him[at]!, him[at + 1]!, him[at + 2]!, best];
   }
 
   private event(e: GameEvent, raid: RaidView, poses: readonly Pose[]): void {
