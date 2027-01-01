@@ -10,6 +10,8 @@ const BARE = 0.05;
 const DRAWN = 20;
 /** Metres behind a man that his fire stands. */
 const BEHIND = 0.55;
+/** And behind a man who lies and holds on to one who still stands. */
+const HUGS = 0.12;
 /** Metres further back for the men who hold the raider, past those on his far side. */
 const PILE_DEEP = 0.1;
 /** Numbers each fire hands to the shader. */
@@ -218,7 +220,9 @@ export class Shades {
       const depth = (px - cx) * this.fwd.x + (py - cy) * this.fwd.y + (pz - cz) * this.fwd.z;
       if (depth < 0.4 || hides(s.owner)) continue;
       const beyond = raider && holds(s.owner) ? (raider[0]! - px) * this.fwd.x + (raider[1]! - py) * this.fwd.y + (raider[2]! - pz) * this.fwd.z + PILE_DEEP : 0;
-      s.back += (BEHIND + Math.min(1.2, Math.max(0, beyond)) - s.back) * Math.min(1, dt * 14);
+      const low = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3)) * Math.min(1, Math.max(0, (0.75 - w[JOINT.chest + 1]!) / 0.2));
+      const hugs = raider && holds(s.owner) ? low * Math.min(1, Math.max(0, (raider[JOINT.chest + 1]! - 0.6) / 0.2)) : 0;
+      s.back += (THREE.MathUtils.lerp(BEHIND + Math.min(1.2, Math.max(0, beyond)), HUGS, hugs) - s.back) * Math.min(1, dt * 14);
       const o = n * STRIDE, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;
       for (let i = 0; i < SEGS; i++) {
@@ -234,7 +238,6 @@ export class Shades {
           far = Math.max(far, Math.abs(u), Math.abs(v));
         }
       }
-      const low = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3)) * Math.min(1, Math.max(0, (0.75 - w[JOINT.chest + 1]!) / 0.2));
       d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 3] = far + 0.62 + 0.5 * Math.min(1.4, s.power) * low + TOWERS[2] * Math.min(1, Math.max(0, (s.power - TOWERS[0]) / (TOWERS[1] - TOWERS[0])));
       d[o + 4] = s.power; d[o + 5] = s.seed;
       d[o + 8] = s.ramp.deep.r; d[o + 9] = s.ramp.deep.g; d[o + 10] = s.ramp.deep.b; d[o + 11] = s.bolt;
