@@ -25,7 +25,7 @@ const SMOULDERS = 0.5;
 /** The fire of a raider as he is caught, and the seconds into the struggle at which it starts to sink and has sunk into the fire of the fight. */
 const CAUGHT = [0.62, 0.3, 1] as const;
 /** How much a raider's fire grows as he tears a hold open, by the square of his lead, and once more just before it gives. */
-const SURGES = [0.9, 0.35] as const;
+const SURGES = [0.35, 0.15] as const;
 /** Seconds a raider who has torn free leaves shapes behind him, and the metres between them. */
 const FLEES = { lasts: 1.1, every: 0.55 } as const;
 /** How far a pile must have swung to one side before the floor under it gives, seconds between its cracks, and metres and brightness of one at the end of the fight. */
@@ -55,7 +55,7 @@ const MOUNTS = [0.5, 3.5, 0.55, 0.3, 0.9] as const;
 /** How much higher his fire stands in the first moments after he tears free. */
 const FREED = 2;
 /** Metres up from his chest and towards the lens that the burst of a man who tears out of a pile is drawn, so that the backs of the men before him do not hide it. */
-const OUT_OF = { up: 0.45, nearer: 0.5 } as const;
+const OUT_OF = { up: 0.35, nearer: -0.9 } as const;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -889,7 +889,7 @@ export class Effects {
         this.strokes(c, x, y, z, 10, 0.8, 0, 5.8, 0.3, 0.5, this.inkSpan);
         this.blast(x, z, c.main, 0.55, 3.4 + 0.5 * more, 0.3, this.inkSpan);
         const off = Math.hypot(this.lens.elements[12]! - x, this.lens.elements[14]! - z) || 1, out = more ? OUT_OF.nearer / off : 0;
-        this.tear(c, x + (this.lens.elements[12]! - x) * out, Math.max(y, 0.6) + (more ? OUT_OF.up : 0), z + (this.lens.elements[14]! - z) * out, this.inkSpan, 0.72 + 0.07 * more);
+        this.tear(c, x + (this.lens.elements[12]! - x) * out, Math.max(y, 0.6) + (more ? OUT_OF.up : 0), z + (this.lens.elements[14]! - z) * out, this.inkSpan, 0.95 + 0.09 * more);
         if (more) this.breaks(x, z, c.main, 0.8 + 0.2 * more, 0.3);
         this.shock(x, y, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1);

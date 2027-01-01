@@ -173,6 +173,8 @@ const REGAINS = { from: 0.12, full: 0.34, until: 0.75, far: [3.2, 2.5], leans: 0
 const GETS_UP = [0.85, 0.35] as const;
 /** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
 const THRUSTS = [1.7, 0.6, 0.72, -0.05, 0.24, 0.55, 7] as const;
+/** A man in whose face a hold bursts open: metres at which it starts to throw him and does so fully, his hips in leg lengths, the lean towards the burst that is too deep to come out of and the one that is not, radians he is thrown back to and may be turned by, the shares of it that the chin and the arms stay behind, and the seconds he takes to get there, stays and needs to come back. */
+const LASHBACK = { reach: [2.6, 1.2], hips: [0.3, 0.5], folded: [-1.6, -0.9], leans: 1.1, most: 1.8, chin: 0.5, arms: 0.7, up: 0.07, stays: 0.22, lasts: 0.65 } as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
 const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4, slide: 4, dies: 0.08 } as const;
 /** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
@@ -1199,6 +1201,7 @@ export class Actor {
       }
       else if (foe && o.act === 'burst' && fresh) {
         const near = smooth(d, BLOWN_BACK.reach, 0.8);
+        this.whip[0] = dx / d; this.whip[1] = dz / d; this.whip[2] = smooth(d, LASHBACK.reach[0], LASHBACK.reach[1]) * smooth(this.body.p[1] / this.body.leg, LASHBACK.hips[0], LASHBACK.hips[1]); this.whipped = 0;
         if (near > 0 && p.act !== 'stagger' && !LYING.has(p.act)) {
           this.nerve.slam(dx / d, dz / d, BLOWN_BACK.slam * near);
           this.knockVel[0] += (dx / d) * BLOWN_BACK.push * near; this.knockVel[1] += (dz / d) * BLOWN_BACK.push * near;
@@ -2804,6 +2807,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.topples(p, others, dt);
     if (this.wrestleWeight > 0.02) { this.bucks(); this.wrestle(raid, others, dt); }
     this.saves(p, dt);
+    this.whips(dt);
   }
 
   /** What the mat and other bodies allow of it, and the pose that is drawn. */
@@ -3441,6 +3445,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qaxis(q0, 0, fx, 0, fz, -m * 0.25 * w); b.swing(J.spine1, J.thighL, q0);
     const ahead = 0.3 * b.arm, aside = 0.2 * b.arm * m;
     b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + fz * aside, w), lerp(b.p[h + 1], 0.05, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead - fx * aside, w), fz * m, 0.2, -fx * m, 0.4 * w, 0.97);
+  }
+
+  /** The way from the man who burst out of the hold, how hard it threw this one back, and for how many seconds he has been flying. */
+  private readonly whip = new Float64Array(3);
+  private whipped = 9;
+  /** A hold bursts open in his face: his chest is thrown back first, the chin and the arms stay behind and follow. */
+  private whips(dt: number) {
+    const t = this.whipped += dt, w = this.whip[2] * smooth(t, 0, LASHBACK.up) * (1 - smooth(t, LASHBACK.stays, LASHBACK.lasts));
+    if (w < 0.01) return;
+    const b = this.body, p = b.p, c = J.chest * 3, x = this.whip[0], z = this.whip[1];
+    const leans = Math.atan2((p[c] - p[0]) * x + (p[c + 2] - p[2]) * z, p[c + 1] - p[1]), by = w * smooth(leans, LASHBACK.folded[0], LASHBACK.folded[1]) * clamp(LASHBACK.leans - leans, 0, LASHBACK.most), lags = by * (1 - smooth(t, LASHBACK.up, LASHBACK.stays * 1.5));
+    qaxis(q0, 0, z, 0, -x, by); b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, z, 0, -x, -LASHBACK.chin * lags); b.swing(J.neck, J.head + 1, q0);
+    for (let e = 0; e < 2; e++) { const a = J.upperArmL + e * 4; qaxis(q0, 0, z, 0, -x, LASHBACK.arms * (e === this.index % 2 ? 1 : 0.6) * by); b.swing(a, a + 3, q0); }
   }
 
   private squashed = 0;
