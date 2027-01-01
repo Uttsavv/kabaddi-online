@@ -68,7 +68,7 @@ const OUTGROWS = 1.6;
 /** Height of a held man's chest below which the men on him hide him. */
 const SLUMPS = 0.95;
 /** The raider's share of the struggle below which a man who joins the pile has all but won it. */
-const WINNING = 0.42;
+const WINNING = 0.55;
 /** The share below which the finish is so near that its own ink picture is the next one. */
 const ALL_BUT = 0.2;
 /** Metres up to which a grab is a low one, at the shin or ankle. */
@@ -180,7 +180,7 @@ const RAINS = 1.6;
 /** How many streaks run beside a dive, over how many metres, and the seconds his feet tear the air. */
 const PLUNGES = { streaks: 7, wide: 1.1, tears: 0.12 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
-const NEAR_MISS = 2.2, GRAZES = 0.8;
+const NEAR_MISS = 2.2, GRAZES = [1.4, 0.8] as const, RICH = 2;
 /** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
 const SKIDS = { apart: 0.45, stays: 1.4 };
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
@@ -227,6 +227,8 @@ const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, most: 0.2, along: 0
 const RISES = [0.7, 1.05] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
+/** How many times longer and stronger it is while it rises from the whole pile, and the seconds for which it leaps up first, and how far. */
+const ERUPTS = [2.4, 1.6, 0.12, 0.7] as const;
 /** Metres the camera moves in one picture only when it cuts. */
 const JUMPS = 0.7;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -585,7 +587,7 @@ export class Effects {
       const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
       this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? (this.shared.time.value - this.struckAt < ECHOES ? 0.2 : 0.34) * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
     }
-    if (joins > 2 && !heaped && raid.chance < WINNING && raid.chance > ALL_BUT && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
+    if (joins > 1 && (!heaped || joins < 3) && raid.chance < WINNING && raid.chance > ALL_BUT && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
     if (!joins) this.ring(x, z, c.main, 0.4, 1.8, 0.24, 1);
@@ -823,7 +825,7 @@ export class Effects {
           this.wave(q.x, q.z, ramp(q.side).main, 0.8);
           this.flash = Math.max(this.flash, 0.2);
           this.slash(ramp(q.side).main, q.x, 1, q.z, -ax, -az, SWATHE.wake);
-          if (Math.hypot(q.x - e.x, q.z - e.z) < GRAZES && this.inkT > RESTS) { this.punch(ramp(actor?.side ?? 0).main, q.x, 0.9, q.z, ramp(q.side).main); this.inkSpan = 2 * FRAME; }
+          if (Math.hypot(q.x - e.x, q.z - e.z) < GRAZES[P.filter((m) => m.touched).length < RICH ? 1 : 0] && this.inkT > RESTS) { this.punch(ramp(actor?.side ?? 0).main, q.x, 0.9, q.z, ramp(q.side).main); this.inkSpan = 2 * FRAME; }
         }
         if (world) this.snap(c, world, ax, az);
         { const vx = actor?.vx ?? 0, vz = actor?.vz ?? 0, v = Math.hypot(vx, vz), goes = v > 1; this.swathe(e.x, e.z, goes ? vx : ax, goes ? vz : az, c, SWATHE.strokes, clamp(v / SWATHE.full, 0.35, 0.85)); }
@@ -1156,13 +1158,14 @@ export class Effects {
       else for (const o of slots) this.p.move(o, w[JOINT.chest]!, Math.max(w[JOINT.chest + 1]!, 1), w[JOINT.chest + 2]!);
     }
     const since = real - this.crownedAt, crowned = !p.raider ? 0 : since >= 0 ? this.crown * smooth(CROWNS[0], CROWNS[0] * 0.35, since) : since > -1 ? Math.min(1, this.crown) : 0;
-    const stood = real - t.wonAt, triumphs = !live && stood >= 0 ? t.wins * smooth(TRIUMPHS[0], TRIUMPHS[0] * 0.4, stood) : 0;
+    const stood = real - t.wonAt, heads = p.id === this.crest && p.act === 'hold', lasts = TRIUMPHS[0] * (heads ? ERUPTS[0] : 1), triumphs = !live && stood >= 0 ? t.wins * (heads ? ERUPTS[1] : 1) * smooth(lasts, lasts * 0.4, stood) : 0;
+    if (triumphs > 0 && heads && stood < ERUPTS[2]) this.shades.leap(p.id, ERUPTS[3]);
     const cheers = this.cheering(p, i, w, raid, real);
     const heeds = 1 - HEEDS * this.heeded;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(RISES[0], RISES[1], w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * rests, cheers * rests, fights, caught, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
-    this.shades.aura(p.id, grips > 0 && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * (heads ? 1 : rests), cheers * rests, fights, caught, leaps, freed, hot * hush, heeds * blazes * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    this.shades.aura(p.id, (grips > 0 || triumphs > 0 && heads) && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
       t.riseAt = real + 0.05 / (0.3 + aura);
