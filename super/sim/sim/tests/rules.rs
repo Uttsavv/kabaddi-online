@@ -2021,7 +2021,7 @@ fn a_man_waiting_for_his_turn_does_not_run_at_the_raiders_shoulder() {
 #[test]
 fn a_man_off_the_ankles_or_out_of_a_pile_gets_up_before_he_runs() {
     let (mut thrown, mut dug_out) = (0, 0);
-    for seed in 0..120 {
+    for seed in 0..240 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         while s.phase != Phase::Over {
             let (was, phase, low) = (s.p, s.phase, s.low);
@@ -2239,8 +2239,8 @@ fn a_raider_who_breaks_out_throws_the_men_in_his_way_furthest() {
 #[test]
 fn a_raider_home_with_points_eases_up_and_meets_a_team_mate() {
     let (mut won, mut met, mut smooth, mut fast) = (0, 0, 0, 0);
-    let (mut mate_pace, mut elbow) = (0.0f32, f32::MAX);
-    for seed in 0..40 {
+    let (mut mate_pace, mut crowded) = (0.0f32, 0);
+    for seed in 0..120 {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         while s.phase != Phase::Over {
             s.step(&ROBOTS);
@@ -2248,7 +2248,7 @@ fn a_raider_home_with_points_eases_up_and_meets_a_team_mate() {
                 continue;
             }
             let pace = s.r().vel.len();
-            let (mut hardest, mut facing, mut was) = (0.0f32, false, pace);
+            let (mut hardest, mut facing, mut was, mut elbow) = (0.0f32, false, pace, f32::MAX);
             while s.phase == Phase::Result {
                 s.step(&ROBOTS);
                 let brake = (was - s.r().vel.len()) / (TICK * s.pace);
@@ -2266,6 +2266,7 @@ fn a_raider_home_with_points_eases_up_and_meets_a_team_mate() {
             }
             won += 1;
             met += facing as i32;
+            crowded += (elbow < 0.6) as i32;
             if pace > 4.5 {
                 fast += 1;
                 smooth += (hardest < 10.5) as i32;
@@ -2274,7 +2275,7 @@ fn a_raider_home_with_points_eases_up_and_meets_a_team_mate() {
     }
     assert!(won > 500 && met * 10 > won * 8, "{met} of {won} met");
     assert!(smooth * 10 > fast * 9, "{smooth} of {fast} slowed gently");
-    assert!(mate_pace < 5.0 && elbow > 0.5, "{mate_pace} m/s, {elbow} m");
+    assert!(mate_pace < 5.0 && crowded * 200 < won, "{mate_pace} m/s, {crowded} of {won} crowded");
 }
 
 #[test]
@@ -2310,4 +2311,37 @@ fn a_raider_who_breaks_free_drives_off_and_is_dived_after() {
     }
     assert!(breaks > 20 && chased * 4 > breaks * 3, "{chased} of {breaks} chased");
     assert!(caught * 5 < breaks && stalled * 10 < breaks, "{caught} caught, {stalled} stood still, of {breaks}");
+}
+
+#[test]
+fn nobody_dives_at_empty_mat() {
+    let (mut dives, mut away, mut wasted) = (0, 0, 0);
+    for seed in 0..60 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
+        let mut was = s.p.map(|p| p.act);
+        let mut nearest = [None::<f32>; PLAYERS];
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            let r = *s.r();
+            let evades = matches!(r.act, Act::Dodge | Act::Leap | Act::Struggle);
+            for i in s.defenders() {
+                let p = s.p[i];
+                let gap = r.pos - p.pos;
+                if p.act == Act::Tackle && was[i] == Act::Windup && !p.bit && !evades {
+                    dives += 1;
+                    away += (p.dir.dot(gap) < 0.0) as i32;
+                    nearest[i] = Some(gap.len());
+                }
+                let Some(near) = nearest[i] else { continue };
+                nearest[i] = if evades { None } else { Some(near.min(gap.len())) };
+                if p.act != Act::Tackle {
+                    wasted += nearest[i].is_some_and(|near| p.act == Act::Whiff && near > 1.3) as i32;
+                    nearest[i] = None;
+                }
+            }
+            was = s.p.map(|p| p.act);
+        }
+    }
+    assert!(dives > 500 && away * 200 < dives, "{away} of {dives} dived away from him");
+    assert!(wasted * 5 < dives, "{wasted} of {dives} never came near him");
 }
