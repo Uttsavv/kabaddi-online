@@ -517,6 +517,10 @@ const SCRAMBLES = 1.2;
 const LUNGES = [0.34, 0.3, 0.7, 0.92, 0.38, 0.1, 0.75] as const;
 /** Metres within which a fight stirs a man who is out of play. */
 const LOOKS_ON = 4;
+/** How much of the bar his side must still have for a man beside the court to cheer them on in a hold. */
+const LOSES_HEART = 0.3;
+/** Seconds of that before the last of them throws his hands up, and the most he goes on once it is over. */
+const DREADS = [0.5, 1.2] as const;
 /** The most a man is spun round on the mat as the raider throws him off, in radians, and the seconds it takes. */
 const SPINS_OFF = [1.3, 0.4] as const;
 /** How far behind his hip the foot of a man's drawn-up leg lies, least and most, and how far beside it, in leg lengths, and how much his knee turns out. */
@@ -1470,6 +1474,17 @@ export class Actor {
     if (this.roused < ROARS * this.seed) { if (!won) this.overlayGoal = 0; return; }
     if (won) this.hollers(dt);
   }
+  private dreading = 0;
+  /** Hands to his head while his side loses a hold. */
+  private dreads(dt: number) {
+    if (this.overlay.act !== 'dejected') {
+      this.overlayGoal = 0;
+      if (this.overlayWeight > 0.05) return;
+      this.overlay = this.pick('dejected', (k) => (k.stance?.hands.includes('crown') ? 0 : 50)); this.overlayMirror = this.mirror; this.overlayTime = 0;
+    }
+    this.overlayGoal = 1;
+    this.overlayTime = Math.min(this.overlay.n - 1.05, this.overlayTime + dt * FPS);
+  }
   /** Shouts and beats time with his arms, whatever his legs do. */
   private hollers(dt: number) {
     this.breath -= dt;
@@ -1811,9 +1826,11 @@ export class Actor {
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
       case 'bench': {
-        const cheers = raid.players.some((q) => q.side === p.side && q.act === 'celebrate' || raid.phase === 'raid' && q.raider && (q.act === 'struggle' || hypot(q.x - p.x, q.z - p.z) < LOOKS_ON));
+        const cheers = raid.players.some((q) => q.side === p.side && q.act === 'celebrate' || raid.phase === 'raid' && q.raider && (q.act === 'struggle' ? (q.side === p.side ? raid.struggle : 1 - raid.struggle) > LOSES_HEART : q.side === p.side && hypot(q.x - p.x, q.z - p.z) < LOOKS_ON));
         this.rooting = cheers ? this.rooting + dt : 0;
-        if (this.rooting > ROOTS[1] * this.seed) this.hollers(dt); else { this.overlayGoal = 0; this.restless(p, IDLES); }
+        const slips = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.act === 'struggle' && (q.side === p.side ? raid.struggle : 1 - raid.struggle) <= LOSES_HEART);
+        this.dreading = slips ? Math.min(DREADS[1], this.dreading + dt) : Math.max(0, this.dreading - dt);
+        if (this.rooting > ROOTS[1] * this.seed) this.hollers(dt); else if (this.dreading > DREADS[0] * this.seed && raid.phase === 'raid') this.dreads(dt); else { this.overlayGoal = 0; this.restless(p, IDLES); }
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
         return;
       }
@@ -2451,7 +2468,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.stamp(p, others, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;
     b.human(J.neck, J.clavL);
-    if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? this.clip.stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
+    if (!lying) { this.nerve.head(b); this.carriage.head(b, this.theta); this.nerve.hands(b, p, this.theta); this.rest.update(b, act === 'watch' || act === 'bench' || act === 'dejected' ? (act === 'bench' && this.overlay.act === 'dejected' && this.overlayWeight > 0.3 ? this.overlay : this.clip).stance : undefined, this.mirror, dt); this.link(); } else b.press.fill(0);
     this.veer(raid, p, others, dt);
     if (this.seize > 0.02) this.snatch(raid, p, others);
     if (holding || this.holdWeight[0] > 0.02) this.grips(others);

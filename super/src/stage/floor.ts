@@ -184,7 +184,7 @@ export class Floor {
     this.pass(own, poses[follow]?.world);
     if (mine) this.wind(r, attack, this.ring * (HUSHED + (1 - HUSHED) * loud));
     else this.mark(KIND.ring, r.x, r.z, 0, 0.62, 0.62, 0.03, this.ring * 0.9, team.hot, 1.2);
-    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, -attack, this.grip = damp(this.grip, own.act === 'hold' ? HUSHED : 1, 8, dt));
+    if (own && own !== r && own.onMat && raid.phase !== 'over') this.wind(own, -attack, this.grip = damp(this.grip, raid.phase === 'result' ? 0 : own.act === 'hold' ? HUSHED : 1, 8, dt));
     this.warn(raid, own);
     this.dodge(raid, own, dt);
     const inner = COURT.halfWidth - COURT.lobby, far = COURT.halfLength;
