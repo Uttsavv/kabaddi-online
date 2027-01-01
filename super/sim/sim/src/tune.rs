@@ -178,6 +178,8 @@ pub struct Tune {
     /// How much of his pace a raider uses before his first touch, and how much less the defence attacks him until then.
     pub wary: f32,
     pub hold_back: f32,
+    /// Nearer the midline than this an untested raider is let go.
+    pub backed_out: f32,
     pub untested: f32,
     /// Seconds to put the whole arm out, how far into that it reads as a touch, and who is near enough to fall for it.
     pub feint_time: f32,
@@ -613,6 +615,7 @@ pub const GAME: Tune = Tune {
     press_speed: 0.85,
     wary: 0.85,
     hold_back: 4.2,
+    backed_out: 1.2,
     untested: 0.5,
     feint_time: 0.5,
     feint_sell: 0.6,

@@ -711,6 +711,13 @@ impl Sim {
             b.cancel_at = if feint { me.act_span * spoil } else { 0.0 };
             return self.see_it_through(i, g, level);
         }
+        // A man who has backed out untested gets nobody on his doorstep to touch.
+        if self.tags == 0 && g.pos.x < T.backed_out && self.r().act != Act::Struggle {
+            let b = &mut self.p[i].brain;
+            b.plan = Plan::Stalk;
+            b.plan_t = 0.0;
+            return self.stalk(i, g, dt);
+        }
         if let Some(stick) = self.wall(i, g) {
             let p = &mut self.p[i];
             p.intent = toward(p.intent, 0.8, 2.6 * dt);

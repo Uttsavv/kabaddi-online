@@ -261,7 +261,7 @@ impl Sim {
         };
         self.breath = (self.breath - burn * hurry * lead_dt).max(0.0);
 
-        if !self.crossed && r.pos.x > 0.15 {
+        if !self.crossed && (r.pos.x > 0.15 || self.tags > 0) {
             self.crossed = true;
             self.note(EventKind::CrossedMidline);
         }
