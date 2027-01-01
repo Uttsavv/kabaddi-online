@@ -433,7 +433,7 @@ export class Stage {
     }));
     if (this.director.cut) p.ghosts.clear();
     p.ghosts.update(this.camera.position, raid.players);
-    const lead = raid.players.findIndex((q) => q.raider), seen = (raid.phase === 'raid' ? this.director.staged !== 'hero' : raid.phase === 'result' && !this.director.staged) && !raid.still && !p.effects.ink;
+    const lead = raid.players.findIndex((q) => q.raider), seen = (raid.phase === 'raid' ? this.director.staged !== 'hero' : raid.phase === 'result' && !this.director.staged) && !raid.still && !p.effects.ink && !raid.players.some((q) => q.act === 'hold');
     this.shown = p.effects.ink ? 0 : damp(this.shown, seen ? 1 : 0, 14, dt);
     p.ghosts.reveal(0, lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
     p.ghosts.reveal(1, this.follow === lead ? -1 : this.follow, ramp(raid.players[this.follow]?.side ?? 0), this.shown);

@@ -82,8 +82,8 @@ const VIOLET = 0.26;
 /** From the head joint to just outside each eye, in the head's own axes. */
 const EYES = [new THREE.Vector3(0.062, 0.075, 0.085), new THREE.Vector3(-0.062, 0.075, 0.085)] as const;
 const SPINE = (['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] as const).map((n) => BONES.findIndex(([b]) => b === n) * 4);
-/** Metres above the mat under which the lens looks at the men through whatever lies on it, and the thickness that dust then keeps. */
-const LOW_LENS = 1.9, VEILS = 0.4;
+/** Metres above the mat under which the lens looks at the men through whatever lies on it, and the share of its size that dust then keeps. */
+const LOW_LENS = 1.9, SHRINKS = 0.5;
 const DRIFT = new THREE.Vector2();
 const EYE = new THREE.Vector3(), LIFT = new THREE.Vector3(), HEAD = new THREE.Quaternion(), TURN = new THREE.Quaternion();
 
@@ -93,7 +93,6 @@ const K = {
   ring: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.6 }),
   blast: look({ cell: CELL.ring, face: FACE.ground, real: 1, fade: FADE.line, add: 0.7, heat: 1 }),
   puff: look({ cell: CELL.dustA, grow: 1.2, stretch: 2.2, add: 0, bright: 1, fade: FADE.puff, drag: 5, behind: 1.4, opacity: HAZES }),
-  kick: look({ real: 1, face: FACE.velocity, stretch: 12, add: 0, bright: 1, fade: FADE.stroke, drag: 5, opacity: HAZES }),
   blot: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: -1.4 }),
   blotBack: look({ stretch: 1.7, grow: 1.25, bright: 1, add: 0, fade: FADE.star, real: 1, behind: 1.1 }),
   starBack: look({ stretch: 1.7, grow: 1.25, bright: 1.5, add: 0.1, heat: 1, fade: FADE.star, real: 1, behind: 1 }),
@@ -224,8 +223,10 @@ const ROARS = [0.62, 0.9] as const;
 const HUSHES = [0.3, 0.32] as const;
 /** From how many touches in one raid the raider burns, how bright, and how much each further touch adds. */
 const KINDLES = [2, 0.38, 0.12] as const;
-/** How big the dust is that a pushing foot throws back, and in how many strokes. */
-const FANS = 6;
+/** How much bigger the star of each further man in a pile is. */
+const PILES = 0.22;
+/** How big the dust is that a pushing foot throws back, and in how many clouds. */
+const FANS = 4;
 const KICKS = { raider: 0.34, defender: 0.24, dive: 0.42 } as const;
 /** The share of the dust asked for that is drawn, each puff being a whole cloud. */
 const DRAWS = 0.4, BILLOWS = 0.6;
@@ -351,23 +352,19 @@ export class Effects {
   }
 
   private dust(x: number, z: number, n: number, speed: number, size: number, dx = 0, dz = 0, opacity = 0.17): void {
-    const from = n > 6 ? 0.38 : 0.12, thin = 1 / (1 + this.haze / CLOUDY);
+    const from = n > 6 ? 0.38 : 0.12, thin = 1 / (1 + this.haze / CLOUDY), small = this.shrinks();
     this.haze += n;
     for (let i = 0; i < Math.min(2, Math.ceil(n * DRAWS * thin)); i++) {
-      const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.5, 0.85);
+      const a = this.r(0, 6.283), v = speed * this.r(0.4, 1), c = Math.cos(a), s = Math.sin(a), wide = size * this.r(0.5, 0.85) * small;
       const to = this.shuns(x, z, c * v + dx, s * v + dz), l = to.length() || 1;
       const o = this.p.emit(K.puff, DUST, x + (to.x / l) * from, wide * 0.8, z + (to.y / l) * from, wide, this.r(0.24, 0.4), to.x, this.r(0.05, 0.35), to.y, this.r(-0.1, 0.1));
-      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES * this.veils();
+      this.p.data[o + SLOT.opacity] = Math.min(0.8, 4 * opacity) * HAZES;
     }
   }
 
-  /** Dust thrown back from a planted foot, as pointed strokes that fan out low from the sole. */
+  /** Dust thrown back from a planted foot, rolling out low from the sole. */
   private kick(x: number, z: number, dx: number, dz: number, size: number): void {
-    const way = Math.atan2(dz, dx);
-    for (let i = 0; i < FANS; i++) {
-      const a = way + (i / (FANS - 1) - 0.5) * 1.1 + this.r(-0.1, 0.1), c = Math.cos(a), s = Math.sin(a), v = this.r(2.2, 5), wide = size * this.r(0.2, 0.34);
-      this.p.emit(K.kick, DUST, x + c * wide * 2, 0.03 + wide * 0.4, z + s * wide * 2, wide, this.r(0.2, 0.34), c * v, this.r(0.1, 0.7), s * v);
-    }
+    this.puffs(x + dx * size * 0.5, z + dz * size * 0.5, FANS, 1.2, size * 0.5, 0, dx * 1.6, dz * 1.6);
   }
 
   /** Turns dust that would drift toward a low lens the other way, so that it rolls out behind the men and never over them. */
@@ -377,21 +374,21 @@ export class Effects {
     return DRIFT.set(vx - (ex / l) * near, vz - (ez / l) * near);
   }
 
-  /** How much of its thickness dust keeps in front of this lens. */
-  private veils(): number { return EYE.setFromMatrixPosition(this.lens).y < LOW_LENS ? VEILS : 1; }
+  /** How much of its size dust keeps in front of this lens. */
+  private shrinks(): number { return EYE.setFromMatrixPosition(this.lens).y < LOW_LENS ? SHRINKS : 1; }
 
   /** Drawn clouds that roll out low from under a body and are eaten away from above. */
   private puffs(x: number, z: number, n: number, speed: number, size: number, delay = 0, dx = 0, dz = 0): void {
-    const from = this.r(0, 6.283);
+    const from = this.r(0, 6.283), small = this.shrinks();
     n = Math.ceil(Math.min(n * BILLOWS, CLOUDS - this.smoke));
     if (n <= 0) return;
     this.smoke += n;
     for (let i = 0; i < n; i++) {
-      const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1);
+      const a = from + ((i + this.r(-0.3, 0.3)) / n) * 6.283, c = Math.cos(a), s = Math.sin(a), v = speed * this.r(0.7, 1.1), r = size * this.r(0.6, 1) * small;
       const to = this.shuns(x, z, c * v * 0.6 + dx * 1.8, s * v * 0.6 + dz * 1.8);
       const o = this.p.emit(K.puff, DUST, x + to.x * 0.1, r * 0.6, z + to.y * 0.1, r * 0.9, this.r(0.28, 0.46), to.x, this.r(0.4, 1) * Math.min(0.8, 0.3 + 0.12 * v), to.y, this.r(-0.1, 0.1));
       this.p.data[o + SLOT.delay] = this.p.data[o + SLOT.delay]! + delay;
-      this.p.data[o + SLOT.opacity] = HAZES * this.veils();
+      this.p.data[o + SLOT.opacity] = HAZES;
     }
   }
 
@@ -561,9 +558,9 @@ export class Effects {
       for (const { world: w } of poses) {
         if (Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < ATOP.near && Math.hypot(w[JOINT.chest]! - eye.x, w[JOINT.chest + 2]! - eye.z) < off) top = Math.max(top, w[JOINT.head + 1]! + ATOP.over);
       }
-      this.bite(c, x, Math.min(top, y + Math.max(ATOP.up, ATOP.most * off)), z, ATOP.size, y);
+      this.bite(c, x, Math.min(top, y + Math.max(ATOP.up, ATOP.most * off)), z, ATOP.size * (1 + PILES * (joins - 1)), y);
     }
-    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1), y);
+    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.5 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
