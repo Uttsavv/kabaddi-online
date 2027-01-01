@@ -101,6 +101,8 @@ const URGES = ['shout', 'cups', 'points', 'head'] as const, URGED = [0.9, 2] as 
 const FIGHTS_ON = 0.7;
 /** Metres from the middle of a floored man's trunk that a wrist on him keeps. */
 const GIRTH = 0.2;
+/** Arm lengths his shoulder is up between which a man who gets up takes a hand off the mat, how high a hand may be that he still puts there, and how high a wrist is on a flat palm. */
+const PROPS_UP = { reach: [0.95, 1.2], hand: [0.35, 0.55], palm: 0.07 } as const;
 /** Metres a holder gives way at most to the bodies round him, and the room each man past the third takes in a pile. */
 const YIELDS = 0.75, SPREADS = 0.12;
 /** Seconds a beaten man stands one way before he shifts, and one who waits at the side. */
@@ -2871,6 +2873,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.foldsKnees();
     if (holding && this.onBelly > 0.02) this.trailsLegs(this.onBelly);
     if (!grounded || lying || act === 'hold' || b.p[1] < NEARS_MAT * b.scale) this.floor(); else this.palms();
+    this.pushesUp(dt);
     this.handsFlat();
     this.clear(act);
     this.kneeDrive(p, dt);
@@ -5106,6 +5109,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
 
   private readonly laidFlat: [number, number] = [0, 0];
+
+  private readonly propped = [0, 0];
+  /** A man who gets up off his belly has his hands on the mat until his shoulders are out of reach of it. */
+  private pushesUp(dt: number) {
+    const b = this.body, { p } = b, up = this.act === 'rise' && this.clip.act === 'rise' && this.clip.lie === 'prone' && !this.supine();
+    for (const e of [0, 1] as const) {
+      const a = J.upperArmL + e * 4, s = a * 3, h = s + 6, rests = PROPS_UP.palm * b.scale;
+      const goal = up ? smooth(p[s + 1] / b.arm, PROPS_UP.reach[1], PROPS_UP.reach[0]) * smooth(p[h + 1] / b.scale, PROPS_UP.hand[1], PROPS_UP.hand[0]) : 0;
+      const w = this.propped[e] += (goal - this.propped[e]) * damp(0.05, dt);
+      if (w < 0.01 || p[h + 1] <= rests) continue;
+      b.limb(a, p[h], lerp(p[h + 1], rests, w), p[h + 2], 0, 1, 0, 0);
+      b.human(a, a + 2);
+    }
+  }
 
   /** A hand that reaches the mat bends back at the wrist and lies on it, fingers out. */
   private handsFlat() {

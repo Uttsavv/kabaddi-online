@@ -440,6 +440,7 @@ export class Stage {
     this.sort(raid, poses, dt);
     p.ribbons.update(s.worldTime.value, dt);
     const preyAt = poses[raid.players.findIndex((q) => q.raider)]?.world;
+    p.shades.won = raid.phase === 'result';
     p.shades.update(this.camera, dt, (id) => (this.unseen[raid.players.findIndex((q) => q.id === id)] ?? 0) > 0.5, (id) => raid.players.some((q) => q.id === id && q.act === 'hold'), preyAt, raid.players.flatMap((q, i) => {
       const w = poses[i]?.world;
       return w && preyAt && !q.raider && (q.act === 'hold' || q.act === 'tackle' || q.act === 'windup') && Math.hypot(w[0]! - preyAt[0]!, w[2]! - preyAt[2]!) < AMONG ? [w] : [];
