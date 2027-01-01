@@ -227,7 +227,7 @@ const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
-const PILED = 0.85, LOWS = 1.3;
+const PILED = 0.85, LOWS = 0.9;
 /** The fire over a pile climbs in steps: how many, the share of the struggle each takes, how much smaller it is for each still to come, and how far it leaps up at one. */
 const RUNGS = [3, 0.13, 0.15, 0.5] as const;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
@@ -237,7 +237,7 @@ const RISES = [0.7, 1.05] as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** How many times longer and stronger it is while it rises from the whole pile, and the seconds for which it leaps up first, and how far. */
-const ERUPTS = [2.4, 1.6, 0.12, 0.7] as const;
+const ERUPTS = [2.4, 2.3, 0.12, 1] as const;
 /** Metres the camera moves in one picture only when it cuts. */
 const JUMPS = 0.7;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
