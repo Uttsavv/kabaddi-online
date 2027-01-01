@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { BONES, type Bone } from '../contract';
 import { OVERLAY, type Ramp, type Shared, type StageTextures, uniform } from './shared';
 
+/** How fast a fire that nothing feeds goes out. */
+const DIES = 20;
 /** How far a fire that changes sides leaps above its height. */
 const LEAPS_UP = 0.9;
 /** Seconds nothing burns between the fire of one side and that of the other. */
@@ -211,7 +213,7 @@ export class Shades {
       if (s.life <= 0 || !s.ramp) continue;
       if (s.next && s.power < 0.05 && (s.out += dt) > BARE) { s.ramp = s.next; s.next = null; s.surge = LEAPS_UP; }
       const goal = s.next ? 0 : s.want + s.surge;
-      s.power += (goal - s.power) * Math.min(1, dt * (s.next ? 30 : s.surge > 0.1 ? 24 : 7));
+      s.power += (goal - s.power) * Math.min(1, dt * (s.next ? 30 : s.surge > 0.1 ? 24 : s.want <= 0.01 ? DIES : 7));
       s.surge *= Math.exp(-dt * 5);
       if (s.want <= 0.01 && s.power < 0.03) { s.life = 0; s.owner = -1; continue; }
       s.want = 0;

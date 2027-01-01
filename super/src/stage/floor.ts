@@ -245,7 +245,7 @@ export class Floor {
 
   /** An arrow at the player's feet, the way he goes if he dodges now: faint while nobody comes, in the colour of the warning once somebody does. */
   private dodge(raid: RaidView, own: PlayerView | undefined, dt: number): void {
-    const [x, z] = raid.escape ?? [0, 0], far = Math.hypot(x, z), w = raid.warning, soon = !!w && w.eta < CLOSING[1];
+    const [x, z] = raid.escape ?? [0, 0], far = Math.hypot(x, z), w = raid.warning, soon = !!w && !w.beat && w.eta < CLOSING[1];
     if (far > 0.1) {
       const to = Math.atan2(z, x), turn = Math.atan2(Math.sin(to - this.way), Math.cos(to - this.way));
       this.way = this.arrow < 0.05 ? to : this.way + turn * (1 - Math.exp(-dt * 28));

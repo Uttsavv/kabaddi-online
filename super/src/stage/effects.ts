@@ -31,7 +31,7 @@ const GROANS = { from: 0.45, every: 0.45, lasts: 0.18, size: 2.5, bright: 1 } as
 /** The ring, cracks, dust and chips thrown out where a raider is driven into the mat. */
 const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.1, puffs: 16, chips: 18 } as const;
 /** How much of the winners' fire shows on a man who still lies on the raider: more would hide the man they caught. */
-const SMOTHERS = 0.2;
+const SMOTHERS = 0.05;
 /** What the first touch of a raid leaves in the air and on the mat, in seconds, metres a second and embers. */
 const LINGERS = { strokes: 0.36, ring: 0.5, grows: 3, embers: 22, cut: 0.95 } as const;
 /** A clean run home: the star behind him and what each point adds, the second ring's speed and wait, and the cracks underfoot. */
