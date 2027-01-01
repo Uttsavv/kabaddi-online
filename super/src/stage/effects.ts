@@ -67,6 +67,10 @@ const SLUMPS = 0.95;
 const SHINS = 0.45;
 /** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
 const FORWARD = 0.45;
+/** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
+const LEGS = { up: 0.4, size: 0.95 } as const;
+/** The white heart of a grab: its share of the star behind the men, seconds it lasts, and metres towards the lens it is drawn. */
+const HEART = { size: 0.3, lasts: 0.13, near: 0.6 } as const;
 /** Height up to which a grab's star is raised to clear the tackler's back, so that it stays off the raider's face. */
 const RIBS = 1;
 /** Seconds the world stays violet after a clean dodge at most. */
@@ -506,7 +510,7 @@ export class Effects {
     this.inkPack = false;
     this.inkColor.copy(c);
     this.inkMan.copy(man);
-    this.inkPrey.copy(ramp(c.equals(ramp(0).main) ? 1 : 0).main);
+    this.inkPrey.copy(ramp(man.equals(ramp(0).main) ? 1 : 0).main);
     this.inkAt.set(x, y, z);
   }
 
@@ -544,9 +548,9 @@ export class Effects {
     if (by && y < SHINS && !heaped) {
       this.tear(c, x, 0.022, z, 0, 0.6, true);
       const f = FORWARD / (Math.hypot(eye.x - x, eye.y - y, eye.z - z) || 1);
-      this.bite(c, x + (eye.x - x) * f, y + (eye.y - y) * f, z + (eye.z - z) * f, 0.55);
+      this.bite(c, x + (eye.x - x) * f, y + (eye.y - y) * f + LEGS.up, z + (eye.z - z) * f, LEGS.size, y);
     } else if (by && heaped) this.bite(c, (x + by[JOINT.chest]!) / 2, (y + by[JOINT.chest + 1]!) / 2 + 0.15, (z + by[JOINT.chest + 2]!) / 2, 0.5);
-    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1));
+    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.42 + 0.03 * joins : 0.78) * (hides ? OUTGROWS : 1), y);
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
@@ -612,11 +616,12 @@ export class Effects {
   }
 
   /** Hands shut: a hard flash where they grip. */
-  private bite(c: Ramp, x: number, y: number, z: number, size: number): void {
+  private bite(c: Ramp, x: number, y: number, z: number, size: number, heart = y): void {
     const way = this.r(0, 6.283);
     this.p.emit(K.blotBack, INK, x, y, z, size * 1.3, 0.28, 0, 0, 0, way);
     this.p.emit(K.starBack, c.main, x, y, z, size * 1.05, 0.28, 0, 0, 0, way);
-    this.star(c, x, y, z, size * 0.15, 0.1, Math.cos(way), Math.sin(way));
+    const eye = EYE.setFromMatrixPosition(this.lens), f = HEART.near / (Math.hypot(eye.x - x, eye.y - heart, eye.z - z) || 1);
+    this.star(c, x + (eye.x - x) * f, heart + (eye.y - heart) * f, z + (eye.z - z) * f, size * HEART.size, HEART.lasts, Math.cos(way), Math.sin(way));
     this.strokes(c, x, y, z, 6, size * 0.6, way, 5.2, 0.2, 0.5);
   }
 
@@ -628,16 +633,16 @@ export class Effects {
     return [him[at]!, him[at + 1]!, him[at + 2]!, at];
   }
 
-  /** The joint of the raider that the tackler's hands are nearest to, or the hands themselves when they have a leg, and how near. */
+  /** The middle of the tackler's hands, and how near they are to the raider. */
   private held(by: Float32Array | undefined, him: Float32Array | undefined, aims: number): readonly [number, number, number, number] | null {
     if (!by || !him) return null;
     const L = TIP.handL, R = TIP.handR, low = Math.max(by[L + 1]!, by[R + 1]!) < LOW_HANDS;
-    let best = Infinity, at = 0;
+    let best = Infinity;
     for (const j of low ? SHANKS : aims > GRABS_HIGH ? TRUNK : GRIPPED) for (const h of [L, R]) {
       const d = Math.hypot(him[j]! - by[h]!, him[j + 1]! - by[h + 1]!, him[j + 2]! - by[h + 2]!);
-      if (d < best) { best = d; at = j; }
+      best = Math.min(best, d);
     }
-    return SHANKS.includes(at) ? [(by[L]! + by[R]!) / 2, (by[L + 1]! + by[R + 1]!) / 2, (by[L + 2]! + by[R + 2]!) / 2, best] : [him[at]!, him[at + 1]!, him[at + 2]!, best];
+    return [(by[L]! + by[R]!) / 2, (by[L + 1]! + by[R + 1]!) / 2, (by[L + 2]! + by[R + 2]!) / 2, best];
   }
 
   private event(e: GameEvent, raid: RaidView, poses: readonly Pose[]): void {
