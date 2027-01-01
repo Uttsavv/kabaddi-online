@@ -226,6 +226,8 @@ const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
 /** Metres out from his middle at which a held man keeps each foot. */
 const STRADDLES = 0.2;
+/** How much further he bends at the waist than his trunk leans, radians a man caught on the run pitches for each metre a second he had, and at most, and the seconds by which he is there, until which he stays and by which he has come up. */
+const PITCHES_ON = { waist: 1.5, each: 0.3, most: 0.95, by: 0.14, stays: 0.3, ends: 0.65 } as const;
 /** Leg lengths behind his hips at which a holder on his feet keeps the foot he drives off, and at most the other, and metres out of place at which a foot steps there. */
 const BUTTRESS = [0.5, 0.12] as const, REPLANTS = 0.2;
 /** Shares of his leg from hip to foot at which such a foot goes down at most, and at which it steps again before the leg drags it. */
@@ -1604,6 +1606,21 @@ export class Actor {
   }
   private wrenched = 0;
 
+  /** Caught on the run he is stopped at the legs while his chest goes on: he pitches the way he was going, then fights his way up again. */
+  private topples(p: PlayerView, others: readonly Actor[], dt: number) {
+    const { went, body: b } = this;
+    if (p.act !== 'struggle') { went[0] = p.vx; went[1] = p.vz; }
+    const v = hypot(went[0], went[1]), t = p.actTime, goal = p.act === 'struggle' && v > 1 && others.some((o) => o.act === 'hold' && o.holds === this.index && (o.role === 'ankle' || o.role === 'thigh' || (o.x - this.x) * went[0] + (o.z - this.z) * went[1] < 0)) ? smooth(t, 0, PITCHES_ON.by) * (1 - smooth(t, PITCHES_ON.stays, PITCHES_ON.ends)) * (1 - smooth(this.low, 0.2, 0.5)) : 0;
+    this.toppled += (goal - this.toppled) * damp(0.03, dt);
+    if (this.toppled < 0.02 || v < 0.1) return;
+    const x = went[0] / v, z = went[1] / v, c = J.chest * 3, leans = Math.atan2((b.p[c] - b.p[0]) * x + (b.p[c + 2] - b.p[2]) * z, b.p[c + 1] - b.p[1]);
+    const more = Math.max(0, Math.min(PITCHES_ON.most, PITCHES_ON.each * v) - leans) * PITCHES_ON.waist * this.toppled;
+    qaxis(q0, 0, z, 0, -x, Math.min(more, 1));
+    b.swing(J.spine1, J.thighL, q0);
+  }
+  private toppled = 0;
+  private readonly went = new Float64Array(2);
+
   /** He catches himself from a touch on the front foot with the other well behind him, ready to drive back off. */
   private bases(p: PlayerView, dt: number) {
     const on = p.raider && p.act === 'strike' && !this.strikeFoot, goal = on ? smooth(p.actTime - p.actHit, BASES.from, BASES.by) : 0;
@@ -2385,7 +2402,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.saves(p, dt);
     this.post(dt);
     this.squash(others, dt);
-    if (p.raider) this.jolt(others);
+    if (p.raider) { this.topples(p, others, dt); this.jolt(others); }
     this.claw();
     this.stopShort(raid, p, dt);
     this.accents(p, dt);
