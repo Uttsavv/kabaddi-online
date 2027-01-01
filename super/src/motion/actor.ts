@@ -226,6 +226,8 @@ const PULL = 17, THRUST = 24, TRAILS = 0.12;
 /** Metres a foot goes out for each metre a second squared, the most it does, and how far the hips sink with it. */
 /** Metres out from his middle at which a held man keeps each foot. */
 const STRADDLES = 0.2;
+/** How far over the mat the ankle of a dragged man's loose leg may be, and how much of any more he keeps. */
+const TOES_DRAG = [0.08, 0.3] as const;
 /** Heights of the hips between which a man getting up counts as squatting, the frames looked ahead, the metres a frame that count as rising, and how many times faster he goes through a rest there. */
 const RESTS_UP = { from: [0.4, 0.46], sees: 6, climbs: 0.01, skips: 2.2 } as const;
 /** How much further he bends at the waist than his trunk leans, radians a man caught on the run pitches for each metre a second he had, and at most, and the seconds by which he is there, until which he stays and by which he has come up. */
@@ -1303,6 +1305,19 @@ export class Actor {
     const { clip: c, db } = this, k = Math.min(c.n - 1, Math.floor(this.time)), ahead = Math.min(c.n - 1, k + RESTS_UP.sees), y = (n: number) => db.hips[(c.at + n) * 3 + 1]!;
     const rests = smooth(y(k), RESTS_UP.from[0], RESTS_UP.from[1]) * (1 - smooth((y(ahead) - y(k)) / RESTS_UP.sees, RESTS_UP.climbs / 2, RESTS_UP.climbs));
     this.time = Math.min(c.n - 1, this.time + dt * FPS * RESTS_UP.skips * rests);
+  }
+  /** A man pulled down to his knees by the one he holds trails his feet along the mat. */
+  private trailsToes() {
+    const b = this.body, w = this.role === 'ankle' ? 0 : smooth(this.low, 0.03, 0.1) * (1 - smooth(this.low, 0.45, 0.5)) * (1 - smooth(b.p[1] / b.scale, 0.58, 0.7));
+    if (w < 0.01) return;
+    for (let t = J.thighL; t <= J.thighR; t += 4) {
+      const f = (t + 2) * 3, k = f + 3, rests = b.ankle + TOES_DRAG[0] * b.scale, over = b.p[f + 1] - rests;
+      if (over <= 0) continue;
+      b.limb(t, b.p[f], b.p[f + 1] - over * (1 - TOES_DRAG[1]) * w, b.p[f + 2], Math.sin(this.theta), -0.3, Math.cos(this.theta), 0);
+      const tx = b.p[k] - b.p[f], ty = b.p[k + 1] - b.p[f + 1], tz = b.p[k + 2] - b.p[f + 2], l = hypot(tx, ty, tz) || 1e-6, least = b.toe - b.p[f + 1];
+      if (ty < least) { const flat = hypot(tx, tz) || 1e-6, along = Math.sqrt(Math.max(0, l * l - least * least)) / flat; qbetween(q0, 0, tx / l, ty / l, tz / l, (tx * along) / l, least / l, (tz * along) / l); b.swing(t + 2, t + 4, q0); }
+      b.human(t, t + 1);
+    }
   }
   private lie(act: string, supine: boolean, longest = Infinity) {
     const g = this.body.p;
@@ -2428,6 +2443,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
     this.legsSlap(dt);
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
+    if (holding) this.trailsToes();
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) { this.drawsUp(dt); this.thighsLie(); this.shinsLie(); } else this.drawnUp = 0;
     if (p.raider && !this.turnsOver && (act === 'down' || act === 'rise') && !this.supine()) this.shinsLie(act === 'down' ? smooth(p.actTime, 0.1, 0.3) : 1 - smooth(p.actTime, 0.1, 0.35));
