@@ -314,7 +314,7 @@ export class Post {
           float tone = smoothstep(0.10, 0.16, raw), bright = smoothstep(2.4, 2.8, raw) * (1.0 - fig);
           float hero = smoothstep(0.74, 0.92, mask), heap = step(1.5, uInkLaid) * step(uInkLaid, 2.5);
           float prey = 0.0;
-          if (uInkPack > 0.5 && hero < 0.5) for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708, at = scene(uv + vec2(cos(a), sin(a)) * 1.5 * uTexel / uUv).a; prey += 0.34 * step(${ALPHA.prey.toFixed(2)} - 0.03, at) * step(at, ${ALPHA.prey.toFixed(2)} + 0.03); }
+          if (hero < 0.5) for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708, at = scene(uv + vec2(cos(a), sin(a)) * 1.5 * uTexel / uUv).a; prey += 0.34 * step(${ALPHA.prey.toFixed(2)} - 0.03, at) * step(at, ${ALPHA.prey.toFixed(2)} + 0.03); }
           prey = step(0.99, prey) * step(${ALPHA.prey.toFixed(2)} - 0.03, mask);
           tone = mix(tone, mix(mix(tone * 0.22, tone, prey), 0.55 + 0.45 * tone, hero), heap);
           vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);

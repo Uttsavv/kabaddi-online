@@ -88,7 +88,7 @@ export class Body {
   readonly headRest: number;
   readonly pose: Pose = { rot: new Float32Array(BONE_COUNT * 4), hips: new Float32Array(3), world: new Float32Array(BONE_COUNT * 3) };
   /** Where each elbow and knee pointed last frame, and how far it may swing round its limb in this one. */
-  private readonly past = new Float64Array(12);
+  readonly past = new Float64Array(12);
   /** Radians each limb was kept from rolling to where this picture wants it: the next solve of the same picture starts from there, or two solves pull it to and fro. */
   private readonly owed = new Float64Array(4);
   roll = 9;
@@ -397,25 +397,26 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
   /** Holds every joint to the turn a body can make in one frame, so the fastest moves pass through poses the eye can catch. */
   temper(share: number, limbs: number, legs: number, fresh: boolean, ribs: number) {
     const { g, p, shown } = this;
+    this.owed.fill(0);
     if (fresh || !this.started) {
       this.started = true;
       for (let j = 0; j < JOINTS; j++) if (PARENT[j] < 0) qcopy(shown, 0, g, 0); else qdiv(shown, j * 4, g, PARENT[j] * 4, g, j * 4);
       return;
     }
-    let moved = false;
     for (let j = 0; j < JOINTS; j++) {
       const o = j * 4, a = PARENT[j];
       if (a < 0) qcopy(local, 0, g, 0); else qdiv(local, 0, before4, a * 4, g, o);
       qcopy(before4, o, g, o);
-      if (a >= 0 && j < J.thighL && this.range.hold(j, local, 0, SLACK, this.lastNear)) moved = true;
-      if ((j === J.upperArmL || j === J.upperArmR) && shoulder(local, j === J.upperArmR, ribs)) moved = true;
-      if ((j === J.thighL || j === J.thighR) && forward(local, 0, -1, -0.5)) moved = true;
-      if ((j === J.foreArmL || j === J.foreArmR) && hinge(local, j === J.foreArmL ? 1 : -1)) moved = true;
+      if (a >= 0 && j < J.thighL) this.range.hold(j, local, 0, SLACK, this.lastNear);
+      if (j === J.upperArmL || j === J.upperArmR) shoulder(local, j === J.upperArmR, ribs);
+      if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
+      if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
+      const swings = (j === J.footL || j === J.footR) && this.loose[j === J.footL ? 0 : 1];
+      if (swings) this.range.hold(j, local, 0, SLACK, this.lastNear, 0.005);
       let d = local[0] * shown[o] + local[1] * shown[o + 1] + local[2] * shown[o + 2] + local[3] * shown[o + 3];
       const past = local[3] * shown[o + 3] < 0 ? -1 : 1, flip = j === J.handL || j === J.handR ? past : d < 0 ? -1 : 1;
       d = clamp(d * flip, -0.9999, 1);
       const angle = 2 * Math.acos(d); let most = MOST[j] * share * (j >= J.upperArmL && j < J.thighL && j !== J.clavR ? limbs : j === J.thighL || j === J.thighR || j === J.calfL || j === J.calfR ? legs : 1);
-      const swings = (j === J.footL || j === J.footR) && this.loose[j === J.footL ? 0 : 1];
       if (swings) most *= FLOPS;
       if ((j === J.handL || j === J.handR) && !this.grips && !this.lashes) most = Math.min(most, Math.max(STIRS, angle * EASES));
       if (this.binds || j > 0 && j < J.thighL || this.boots >= 0 && j - J.thighL >> 2 === this.boots) most = Math.min(most, this.gathers(j, flip, share));
@@ -431,11 +432,9 @@ this.palm = [BONE.handL, BONE.handR].map((h) => Float64Array.from({ length: 15 }
         if (j === J.foreArmL || j === J.foreArmR) hinge(local, j === J.foreArmL ? 1 : -1);
         if (j === J.thighL || j === J.thighR) forward(local, 0, -1, -0.5);
         if (swings) this.range.hold(j, local, 0, SLACK, this.lastNear, 0.005);
-        moved = true;
       }
       this.goes(j);
       qcopy(shown, o, local, 0);
-      if (!moved) continue;
       if (a < 0) { qcopy(g, 0, local, 0); continue; }
       qmul(g, o, g, a * 4, local, 0);
       qrot(v0, 0, g, a * 4, this.off[j * 3], this.off[j * 3 + 1], this.off[j * 3 + 2]);
