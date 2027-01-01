@@ -170,7 +170,7 @@ const TORN_OFF = 2.6;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
 const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it, when a held raider bursts home and when he is thrown, the speed that throws him, and how far it lifts the hips. */
-const ROLLS = { share: 0.4, takes: 0.5, spills: 0.5, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
+const ROLLS = { from: 0.36, share: 0.4, takes: 0.5, spills: 0.5, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
 /** How much longer a man who rolled onto his back takes to stand once the raid is decided. */
 const UNHURRIED = 1.7;
 /** Metres a lying man's foot may rise over his knee. */
@@ -1203,7 +1203,7 @@ export class Actor {
       case 'down':
         if (was === 'blown') { this.facingFree = 1; break; }
         this.rolls = ROLLS.spills;
-        this.rolling = !p.raider && was === 'hold' && !this.supine() && (this.index * 0.618) % 1 < ROLLS.share ? this.clearSide(others) : 0;
+        this.rolling = !p.raider && was === 'hold' && this.nowHips[1] < ROLLS.from * this.body.scale && !this.supine() && (this.index * 0.618) % 1 < ROLLS.share ? this.clearSide(others) : 0;
         if (this.rolling) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
         this.lie('down', this.rolling !== 0 || this.supine());
         break;
