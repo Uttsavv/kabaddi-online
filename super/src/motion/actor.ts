@@ -119,6 +119,8 @@ const REGRIPS = 3;
 const HANGS = [0.08, 0.03, 0.12] as const;
 /** Radians his back is round at most when he brings his weight over his feet with his trunk. */
 const CURLS_IN = 0.2;
+/** Metres over the mat under which a foot may bear him through a touch, and the share of his leg at which it has to let go. */
+const PROPS_AT = 0.06, PROPS_TO = 0.97;
 /** Radians a man who leans back out over nothing brings his trunk forward to. */
 const TILTS_IN = 0.3;
 const POISED: ReadonlySet<Act> = new Set<Act>(['strike', 'feint', 'move', 'dodge']);
@@ -3391,8 +3393,9 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.act !== 'struggle' || w < 0.05) return;
     const t = J.thighL + e * 4, f = (t + 2) * 3, k = f + 3, beat = Math.max(0, Math.sin(this.stamping)), up = beat ** 1.5 * w * (1 + 0.4 * this.surge) * b.scale, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     const x = b.p[k] - b.p[f], y = b.p[k + 1] - b.p[f + 1], z = b.p[k + 2] - b.p[f + 2];
+    if (up < 1e-4) return;
     this.springs(e, HOPS_HIGH * up);
-    b.limb(t, b.p[f] + fx * 0.14 * up * up, b.p[f + 1] + 0.3 * up, b.p[f + 2] + fz * 0.14 * up * up, fx, 0.3, fz, 0.3 * w);
+    b.limb(t, b.p[f] + fx * 0.14 * up * up, b.p[f + 1] + 0.3 * up, b.p[f + 2] + fz * 0.14 * up * up, fx, 0.3, fz, Math.min(0.3 * w, 3 * up));
     b.human(t, t + 1);
     b.p[k] = b.p[f] + x; b.p[k + 1] = b.p[f + 1] + y; b.p[k + 2] = b.p[f + 2] + z;
   }
@@ -3646,7 +3649,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.hipped[0] = b.p[0]; this.hipped[1] = b.p[2];
     const sx = Math.sin(this.facing), sz = Math.cos(this.facing), fore = (e: number) => (b.p[(J.toeL + e * 4) * 3] - b.p[0]) * sx + (b.p[(J.toeL + e * 4) * 3 + 2] - b.p[2]) * sz;
     if (!reaches || flung >= 0 && flung < STEPS_UP) this.rests = -1; else if (this.rests < 0) this.rests = fore(0) > fore(1) ? 0 : 1;
-    if (flung < 0) this.leads = -1; else if (this.leads < 0 && speed > 1) { const left = ux * Math.cos(this.theta) - uz * Math.sin(this.theta); this.leads = reaches && locked[0] !== locked[1] ? locked[0] ? 1 : 0 : Math.abs(left) > 0.3 ? left > 0 ? 0 : 1 : ahead(0) > ahead(1) ? 0 : 1; }
+    if (flung < 0) this.leads = -1; else if (this.leads < 0 && speed > 1) { const left = ux * Math.cos(this.theta) - uz * Math.sin(this.theta); this.leads = reaches && locked[0] !== locked[1] ? locked[0] ? 1 : 0 : reaches && Math.abs(footBefore[1]! - footBefore[4]!) > 0.05 ? footBefore[1]! > footBefore[4]! ? 0 : 1 : Math.abs(left) > 0.3 ? left > 0 ? 0 : 1 : ahead(0) > ahead(1) ? 0 : 1; }
+    if (!reaches || !grounded || jumped || this.lift > 0.02) this.bearer = -2;
+    else if (this.bearer < 0) {
+      const a = this.spansTo(0), c = this.spansTo(1);
+      this.bearer = a > PROPS_TO && c > PROPS_TO ? -1 : a <= PROPS_TO && c <= PROPS_TO && this.leads >= 0 ? 1 - this.leads : a < c ? 0 : 1;
+    }
+    else if (this.bearer >= 0 && locked[1 - this.bearer]) this.bearer = 1 - this.bearer;
     const wrestles = p.act === 'struggle' ? this.wrestleWeight * (1 - smooth(this.low, 0.02, 0.2)) * (1 - smooth(this.pinners, 1, 4)) : 0;
     for (let e = 0; e < 2; e++) {
       const t = J.toeL + e * 4, o = e * 3;
@@ -3659,7 +3668,8 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
       const trails = reaches && this.leads >= 0 && e !== this.leads ? this.based * Math.min(0, -BASES.behind * b.leg - (x - b.p[0]) * wx - (z - b.p[2]) * wz) : 0;
       x += wx * (short + trails) + sx * under; z += wz * (short + trails) + sz * under;
       if (walked) { slip[o] = clamp(footBefore[o] - x, -BEHINDS, BEHINDS); slip[o + 2] = clamp(footBefore[o + 2] - z, -BEHINDS, BEHINDS); slipVel[o] = slipVel[o + 2] = 0; }
-      const low = this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && hypot(p.vx, p.vz) < 0.8;
+      if (e === this.bearer && !locked[e]) { locked[e] = 1; barred[e] = 0; lock[e * 2] = footBefore[o]! + carry[0]; lock[e * 2 + 1] = footBefore[o + 2]! + carry[1]; }
+      const low = e === this.bearer || this.prop >= 0 && b.p[t * 3 + 1] < b.toe + 0.02 && hypot(p.vx, p.vz) < 0.8;
       if (!locked[e] && !jumped && (reaches || p.act === 'dodge')) {
         const ox = x + slip[o] - footBefore[o] - hx, oz = z + slip[o + 2] - footBefore[o + 2] - hz, whip = hypot(ox, oz);
         if (whip > most) { slip[o] -= ox * (1 - most / whip); slip[o + 2] -= oz * (1 - most / whip); }
@@ -3681,8 +3691,10 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         const dx = lock[e * 2] - x, dz = lock[e * 2 + 1] - z, far = hypot(dx - carry[0], dz - carry[1]);
         const hipFar = hypot(lock[e * 2] - carry[0] - b.p[(t - 3) * 3], lock[e * 2 + 1] - carry[1] - b.p[(t - 3) * 3 + 2], b.p[(t - 3) * 3 + 1] - b.ankle);
         const limit = catches ? 0.6 : this.strikeWeight > 0.1 || p.act === 'hold' || p.act === 'struggle' ? lerp(0.34, SHIFTS, wrestles) : this.squeeze > 0.02 && (p.act === 'celebrate' || p.act === 'dejected') ? 0.05 : 0.17 + speed * 0.02;
-        if (!down || far > limit || under > LEAVES || hipFar > b.leg * (this.digsIn >= 0 ? SPANS[1] : 1.06) || this.strained[e] || this.replants[e]) {
+        const bears = e === this.bearer;
+        if (bears ? hipFar > b.leg * PROPS_TO : !down || far > limit || under > LEAVES || hipFar > b.leg * (this.digsIn >= 0 ? SPANS[1] : 1.06) || this.strained[e] || this.replants[e]) {
           locked[e] = 0;
+          if (bears) this.bearer = -1;
           if (this.strained[e]) this.tired[e] = 0.3;
           if (down) { barred[e] = 1; this.step[e] = Math.min(1, far * 3); }
           slip[o] = dx - carry[0]; slip[o + 2] = dz - carry[1];
@@ -3697,7 +3709,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         if (barred[e] && this.tired[e] <= 0 && hypot(slip[o], slip[o + 2]) < 0.025) { barred[e] = 0; }
       }
       this.bare[e * 2] = x; this.bare[e * 2 + 1] = z;
-      const hop = barred[e] ? Math.min(0.07 + 0.05 * towed, hypot(slip[o], slip[o + 2]) * (0.5 + 0.5 * towed)) * this.step[e] : 0;
+      const hop = barred[e] && !(reaches && !locked[1 - e] && footBefore[o + 1]! <= footBefore[4 - o]!) ? Math.min(0.07 + 0.05 * towed, hypot(slip[o], slip[o + 2]) * (0.5 + 0.5 * towed)) * this.step[e] : 0;
       const vx = x + slip[o] - footBefore[o], vz = z + slip[o + 2] - footBefore[o + 2], pace = dt > 1e-4 && !jumped ? hypot(vx, vz) / dt : 0;
       const flies = reaches && pace > DASHES, drags = flies && this.leads >= 0 && e !== this.leads, bears = !flies && p.act !== 'hold' && p.act !== 'windup' && !locked[1 - e] && b.p[t * 3 + 1] <= b.p[(J.toeL + (1 - e) * 4) * 3 + 1];
       const skim = (grounded || this.prop >= 0 || p.act === 'tackle' || p.act === 'whiff' || p.act === 'hold') && !locked[e] ? clamp((pace - 0.03) * (p.act === 'hold' || p.act === 'tackle' ? 0.4 : 0.05), 0, lerp(0.02, clamp(pace * 0.02, 0.045, 0.1), drags ? 0 : !bears ? 1 : p.act === 'tackle' || p.act === 'struggle' && this.planted(e) === 0 ? smooth(pace, 1.5, 3) : 0)) : 0;
@@ -3715,6 +3727,13 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   }
   /** Radians each heel comes up while the toes still bear him. */
   private readonly push = new Float64Array(2);
+  /** Share of his leg from his hip to foot `e` where it stands, or 9 when it is up. */
+  private spansTo(e: number): number {
+    const { body: b, footBefore: f } = this, h = (J.thighL + e * 4) * 3, o = e * 3;
+    return f[o + 1]! > b.toe + PROPS_AT ? 9 : hypot(f[o]! - b.p[h]!, f[o + 2]! - b.p[h + 2]!, b.p[h + 1]! - b.ankle) / b.leg;
+  }
+  /** The foot that bears him in a touch: -1 once it has let go, -2 before one. */
+  private bearer = -2;
   private readonly steps = new Steps();
   private stepping = false;
   private pace = 0;
