@@ -173,6 +173,8 @@ const REGAINS = { from: 0.12, full: 0.34, until: 0.75, far: [3.2, 2.5], leans: 0
 const GETS_UP = [0.85, 0.35] as const;
 /** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
 const THRUSTS = [1.7, 0.6, 0.72, -0.05, 0.24, 0.55, 7] as const;
+/** A man in whose face a hold bursts open: metres at which it starts to throw him and does so fully, his hips in leg lengths, the lean towards the burst that is too deep to come out of and the one that is not, radians he is thrown back to and may be turned by, the shares of it that the chin and the arms stay behind, and the seconds he takes to get there, stays and needs to come back. */
+const LASHBACK = { reach: [2.6, 1.2], hips: [0.3, 0.5], folded: [-1.6, -0.9], leans: 1.1, most: 1.8, chin: 0.5, arms: 0.7, up: 0.07, stays: 0.22, lasts: 0.65 } as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
 const BLOWN_BACK = { reach: 4.4, slam: 1.5, push: 3.4, slide: 4, dies: 0.08 } as const;
 /** Where the hands of a man who rolls lie from the middle of his chest: ahead of it, to their own side, and towards his hips, in metres. */
@@ -519,8 +521,8 @@ const SHOULDERS = 0.7;
 const WAISTS = { up: 0.75, costs: 2 } as const;
 /** A spare man reaches the pile: how far he is in when his weight comes on, the seconds it lasts, its depth and the most of it with a scrum, and metres a second it shoves the raider. */
 const WADES = { on: 0.5, lasts: 0.36, deep: 0.8, most: 1.3, shoves: 1.1 } as const;
-/** Metres from which a spare man joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
-const SCRUMS = { near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
+/** Seconds after which a spare man helps one who holds the raider alone, metres from which he joins a scrum, how far he throws himself into it, how far his hips sink and how much further he bends. */
+const SCRUMS = { alone: 0.9, near: 1.25, leans: 0.2, sinks: 0.1, bends: 0.3 } as const;
 /** Metres under the small of the raider's back at which a man locks his arms about his waist. */
 const BELT = 0.14;
 /** Metres from him at which a spare man comes in, how near his chest gets, how far he may step for it, and how much his hips drop. */
@@ -612,6 +614,9 @@ const ROARS_BACK = 0.08;
 const DRIVEN_TO = [0.95, 1.35] as const;
 /** How hard a dive that runs into the raider without taking him rocks him. */
 const BRUSHED = 2.2;
+/** What a man does as the raider flies over: metres at which he ducks, and at which he snatches at him, how far he sinks and folds, and seconds he takes to see it at least and at most. */
+const OVERHEAD = { ducks: [1.6, 1.15], snatches: [3.2, 2.2], sinks: 0.2, folds: 0.4, sees: [0.03, 0.13] } as const;
+const SEES_LEAPS: ReadonlySet<Act> = new Set(['move', 'feint', 'stagger', 'rise', 'dejected']);
 /** A leap that passes within so many metres of a man clips him, how hard, and how fast it throws him aside. */
 const CLIPS = [0.65, 1.3, 5] as const;
 /** Stamina under which a dodge covers too little ground to turn right round in. */
@@ -1196,6 +1201,7 @@ export class Actor {
       }
       else if (foe && o.act === 'burst' && fresh) {
         const near = smooth(d, BLOWN_BACK.reach, 0.8);
+        this.whip[0] = dx / d; this.whip[1] = dz / d; this.whip[2] = smooth(d, LASHBACK.reach[0], LASHBACK.reach[1]) * smooth(this.body.p[1] / this.body.leg, LASHBACK.hips[0], LASHBACK.hips[1]); this.whipped = 0;
         if (near > 0 && p.act !== 'stagger' && !LYING.has(p.act)) {
           this.nerve.slam(dx / d, dz / d, BLOWN_BACK.slam * near);
           this.knockVel[0] += (dx / d) * BLOWN_BACK.push * near; this.knockVel[1] += (dz / d) * BLOWN_BACK.push * near;
@@ -1677,6 +1683,33 @@ export class Actor {
     }
     b.human(J.clavL, J.thighL);
   }
+  private cowering = 0;
+  private snatches = 0;
+  /** The nearest the raider has come in this flight. */
+  private flownBy = 9;
+  /** As the raider flies over, a man close under him ducks behind his forearm, and one a step away snatches at his legs. */
+  private cowers(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
+    const b = this.body, i = raid.players.findIndex((q) => q.raider), r = raid.players[i], him = others[i];
+    const flies = !!r && !!him && r.side !== p.side && p.onMat && SEES_LEAPS.has(p.act) && (r.act === 'leap' ? r.actTime > lerp(OVERHEAD.sees[0], OVERHEAD.sees[1], this.seed) : him.height > 0.25);
+    const d = this.flownBy = flies ? Math.min(this.flownBy, hypot(him.body.p[0]! - b.p[0]!, him.body.p[2]! - b.p[2]!)) : 9, stands = p.act === 'move' || p.act === 'feint' ? 1 : 0;
+    const ducks = stands * smooth(d, OVERHEAD.ducks[0], OVERHEAD.ducks[1]), snatches = (1 - ducks) * smooth(d, OVERHEAD.snatches[0], OVERHEAD.snatches[1]);
+    this.cowering += (ducks - this.cowering) * damp(ducks > this.cowering ? 0.045 : 0.13, dt);
+    this.snatches += (snatches - this.snatches) * damp(snatches > this.snatches ? 0.035 : 0.1, dt);
+    const low = this.cowering, out = this.snatches;
+    if (!him || low + out < 0.02) return;
+    if (low > 0.02) {
+      this.crouches(b.p[1]! - OVERHEAD.sinks * b.scale, low);
+      qaxis(q0, 0, Math.cos(this.theta), 0, -Math.sin(this.theta), Math.min(OVERHEAD.folds, Math.max(0, BENDS - b.pitch(this.theta))) * low);
+      b.swing(J.spine1, J.thighL, q0);
+    }
+    const q = him.body.p, c = J.chest * 3, e = (q[0]! - b.p[c]!) * Math.cos(this.theta) - (q[2]! - b.p[c + 2]!) * Math.sin(this.theta) > 0 ? 0 : 1, a = J.upperArmL + e * 4, s = a * 3, h = s + 6, head = J.head * 3, f = (q[J.footL * 3 + 1]! < q[J.footR * 3 + 1]! ? J.footL : J.footR) * 3;
+    const ax = q[0]! - b.p[head]!, az = q[2]! - b.p[head + 2]!, al = hypot(ax, az) || 1;
+    const x = q[f]! - b.p[s]!, y = q[f + 1]! - b.p[s + 1]!, z = q[f + 2]! - b.p[s + 2]!, k = Math.min(1, (0.95 * b.arm) / (hypot(x, y, z) || 1)), w = low + out, u = low / w;
+    const tx = lerp(b.p[s]! + x * k, b.p[head]! + (ax / al) * 0.14 * b.scale, u), ty = lerp(b.p[s + 1]! + y * k, b.p[head + 1]! + 0.17 * b.scale, u), tz = lerp(b.p[s + 2]! + z * k, b.p[head + 2]! + (az / al) * 0.14 * b.scale, u), on = Math.min(1, w);
+    b.limb(a, lerp(b.p[h]!, tx, on), lerp(b.p[h + 1]!, ty, on), lerp(b.p[h + 2]!, tz, on), Math.cos(this.theta) * (e ? -1 : 1), -0.3, -Math.sin(this.theta) * (e ? -1 : 1), 0.6 * on, 0.97);
+    b.human(J.clavL, J.thighL);
+  }
+
   /** The man he meets after a won raid, or -1. */
   private meeting(raid: RaidView, p: PlayerView): number {
     const { greets = -1 } = raid;
@@ -1769,7 +1802,7 @@ export class Actor {
     const roams = 1 - this.piling; this.dart = 0.42 * snatch * roams; this.shut = this.ringing ? 0.2 * Math.sin(turn * 2.3) * (1 - snatch) * roams : 0;
     const leaves = raid.phase === 'result' && this.piling > 0.02 ? lerp(UNBENDS[0], UNBENDS[1], (this.index * 0.618) % 1) : 0.12;
     this.loom += ((on ? 1 : 0) - this.loom) * damp(on ? 0.1 : leaves > 0.12 ? leaves : p.act === 'stagger' ? 0.035 : 0.08, dt);
-    const downed = !!him && him.low > 0.35, scrum = !downed && !!him && him.pinners > 1, heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && (downed || scrum) && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < (scrum ? SCRUMS.near : COMES), { under } = this;
+    const downed = !!him && him.low > 0.35, scrum = !downed && !!him && (him.pinners > 1 || him.pinners > 0 && r!.actTime > SCRUMS.alone), heap = !!r && (r.act === 'struggle' || r.act === 'pinned') && (downed || scrum) && r.side !== p.side && p.act === 'move', near = heap ? this.reachable(others, i) : 9, joins = near < (scrum ? SCRUMS.near : COMES), { under } = this;
     this.scrummed += ((joins && scrum ? 1 : 0) - this.scrummed) * damp(0.1, dt);
     const before = this.piling;
     this.piling += ((joins ? 1 : 0) - this.piling) * damp(joins ? 0.1 : leaves, dt);
@@ -2774,6 +2807,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.topples(p, others, dt);
     if (this.wrestleWeight > 0.02) { this.bucks(); this.wrestle(raid, others, dt); }
     this.saves(p, dt);
+    this.whips(dt);
   }
 
   /** What the mat and other bodies allow of it, and the pose that is drawn. */
@@ -2796,6 +2830,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.harries(raid, p, others, dt);
     this.calls(raid, others, dt);
     this.meets(raid, p, others, dt);
+    this.cowers(raid, p, others, dt);
     this.echo(dt, jumped);
     this.clasps(others, p, dt, jumped);
     this.comesDown(raid, p, others, dt, jumped, shared, lying, grounded);
@@ -3410,6 +3445,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     qaxis(q0, 0, fx, 0, fz, -m * 0.25 * w); b.swing(J.spine1, J.thighL, q0);
     const ahead = 0.3 * b.arm, aside = 0.2 * b.arm * m;
     b.limb(a, lerp(b.p[h], b.p[s] + fx * ahead + fz * aside, w), lerp(b.p[h + 1], 0.05, w), lerp(b.p[h + 2], b.p[s + 2] + fz * ahead - fx * aside, w), fz * m, 0.2, -fx * m, 0.4 * w, 0.97);
+  }
+
+  /** The way from the man who burst out of the hold, how hard it threw this one back, and for how many seconds he has been flying. */
+  private readonly whip = new Float64Array(3);
+  private whipped = 9;
+  /** A hold bursts open in his face: his chest is thrown back first, the chin and the arms stay behind and follow. */
+  private whips(dt: number) {
+    const t = this.whipped += dt, w = this.whip[2] * smooth(t, 0, LASHBACK.up) * (1 - smooth(t, LASHBACK.stays, LASHBACK.lasts));
+    if (w < 0.01) return;
+    const b = this.body, p = b.p, c = J.chest * 3, x = this.whip[0], z = this.whip[1];
+    const leans = Math.atan2((p[c] - p[0]) * x + (p[c + 2] - p[2]) * z, p[c + 1] - p[1]), by = w * smooth(leans, LASHBACK.folded[0], LASHBACK.folded[1]) * clamp(LASHBACK.leans - leans, 0, LASHBACK.most), lags = by * (1 - smooth(t, LASHBACK.up, LASHBACK.stays * 1.5));
+    qaxis(q0, 0, z, 0, -x, by); b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, z, 0, -x, -LASHBACK.chin * lags); b.swing(J.neck, J.head + 1, q0);
+    for (let e = 0; e < 2; e++) { const a = J.upperArmL + e * 4; qaxis(q0, 0, z, 0, -x, LASHBACK.arms * (e === this.index % 2 ? 1 : 0.6) * by); b.swing(a, a + 3, q0); }
   }
 
   private squashed = 0;
