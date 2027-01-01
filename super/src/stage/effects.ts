@@ -1074,7 +1074,7 @@ export class Effects {
     const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * Math.min(BLAZES[1], BLAZES[0] * raid.tags) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
-    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.75 + 0.35 * near + 0.45 * lies : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + (raid.struggle < 0.5 ? MOUNTS[4] : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
+    const grips = live && p.act === 'hold' && this.crest === p.id ? Math.min(PILED - (PILED - LOWS) * lies, (raid.struggle < 0.5 ? 0.5 + 0.6 * near + 0.45 * lies * (0.5 + 0.5 * near) : (hands > 1 ? 0.26 + 0.2 * Math.min(5, hands) : ALONE) * (1 - DWINDLES * near) ** SINKS) * (hands > 1 ? 1 - LIES_LOW * lies / Math.max(1, hands - 1) : 1) + (raid.struggle < 0.5 ? MOUNTS[4] * (0.3 + 0.7 * near) : MOUNTS[3] * (1 - near) ** SINKS) * this.fury) : 0;
     if (p.raider && this.riding) {
       const { slots, born } = this.riding;
       if (this.p.data[slots[0]! + SLOT.delay] !== born || real > born + TORN * 2) this.riding = null;
@@ -1133,7 +1133,7 @@ export class Effects {
       if (Math.hypot(p.x - t.leftX, p.z - t.leftZ) > FLEES.every) {
         t.leftX = p.x; t.leftZ = p.z;
         this.ghosts.spawn(i, c, 0.3, 1, true);
-        for (const l of FEET) this.p.emit(K.gash, c.main, w[JOINT[l]]!, 0.02, w[JOINT[l] + 2]!, 0.2, 0.9, 0, 0, 0, Math.atan2(p.vz, p.vx), 0, 2.4);
+        for (const l of FEET) this.p.emit(K.gash, c.main, w[JOINT[l]]!, 0.02, w[JOINT[l] + 2]!, 0.1, 0.4, 0, 0, 0, Math.atan2(p.vz, p.vx), 0, 2.4);
         this.dust(p.x, p.z, 2, 1.6, 0.26, -p.vx * 0.3, -p.vz * 0.3);
       }
     }

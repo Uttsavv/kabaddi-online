@@ -46,7 +46,7 @@ export function pickFormat(gl: WebGL2RenderingContext, samples: number): { wide:
 /** Pixels of bare paper left round the man an ink picture is about where he lies over another. */
 const RIM = 2.5;
 /** The same for the line between two men of a pile. */
-const SEAM = 2;
+const SEAM = 2.6;
 export class Post {
   readonly look = {
     focus: uniform(new THREE.Vector2(0.5, 0.45)),
@@ -318,13 +318,15 @@ export class Post {
           prey = step(0.99, prey) * step(${ALPHA.prey.toFixed(2)} - 0.03, mask);
           tone = mix(tone, mix(mix(tone * 0.22, tone, prey), 0.55 + 0.45 * tone, hero), heap);
           vec3 paper = vec3(0.97, 0.95, 0.91), ink = vec3(0.012, 0.010, 0.018);
+          float shade = fract(floor((1.0 - mask) * 100.0 + 0.5) * 0.382) * uInkPack * hero;
+          vec3 packed = uInkMan * vec3(1.0, mix(1.0, uInkMan.r > uInkMan.b ? 1.55 : 0.5, shade), 1.0);
           float rim = 0.0;
           if (uInk < 2.5 && fig > 0.5 && hero < 0.5) for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; rim = max(rim, step(0.83, scene(uv + vec2(cos(a), sin(a)) * ${RIM.toFixed(1)} * (1.0 - 0.5 * heap) * uTexel / uUv).a)); }
           float seam = 0.0;
           if (hero > 0.5) for (int i = 0; i < 8; i++) { vec2 to = vec2(cos(float(i) * 0.7854), sin(float(i) * 0.7854)) * ${SEAM.toFixed(1)} * uTexel / uUv; float by = scene(uv + to).a, on = scene(uv + to * 2.0).a; seam = max(seam, step(0.93, min(by, on)) * step(0.006, mask - max(by, on))); }
           if (uInk < 1.5) {
             vec3 bg = mix(paper, ink, streak);
-            vec3 man = mix(ink, mix(mix(vec3(0.42, 0.41, 0.44), uInkPrey, prey), uInkMan, hero), tone);
+            vec3 man = mix(ink, mix(mix(vec3(0.42, 0.41, 0.44), uInkPrey, prey), packed, hero), tone);
             c = mix(bg, man, step(0.5, fig) * (1.0 - rim));
             c = mix(c, paper, rim);
             c = mix(c, uInkColor, bright);
@@ -332,7 +334,7 @@ export class Post {
             vec3 bg = mix(ink, uInkColor, step(0.44, ln * smoothstep(0.10, 0.55, r) * 1.4) * 0.95);
             float a = atan(d.y, d.x) * 5.09, tooth = abs(fract(a) - 0.5) * 2.0, spike = fract(sin(floor(a) * 12.9898) * 43758.5453);
             bg = mix(paper, bg, step(0.13 + 0.07 * tooth * tooth * (0.4 + spike), bare) * step(0.10, bare * (0.55 + 0.9 * ln)));
-            vec3 man = mix(mix(vec3(0.045, 0.042, 0.06), ink, hero), mix(mix(vec3(0.20, 0.195, 0.23), uInkPrey, prey), mix(uInkMan, paper, 0.12), hero), tone);
+            vec3 man = mix(mix(vec3(0.045, 0.042, 0.06), ink, hero), mix(mix(vec3(0.20, 0.195, 0.23), uInkPrey, prey), mix(packed, paper, 0.12), hero), tone);
             c = mix(bg, man, step(0.5, fig));
             c = mix(c, paper, bright);
           }

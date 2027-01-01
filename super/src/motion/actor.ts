@@ -170,7 +170,7 @@ const TORN_OFF = 2.6;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
 const SAVES = { share: 0.65, down: [0.04, 0.3], up: [0.6, 1], hips: 0.5, bend: 0.7 } as const;
 /** The share of men who come off a finished pile by rolling onto their backs, the seconds a roll takes when he chooses it, when a held raider bursts home and when he is thrown, the speed that throws him, and how far it lifts the hips. */
-const ROLLS = { share: 0.4, takes: 0.5, spills: 0.5, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
+const ROLLS = { from: 0.36, share: 0.4, takes: 0.5, spills: 0.5, thrown: [0.32, 0.1], flung: 0.8, flips: 0.35, lifts: 0.05 } as const;
 /** How much longer a man who rolled onto his back takes to stand once the raid is decided. */
 const UNHURRIED = 1.7;
 /** Metres a lying man's foot may rise over his knee. */
@@ -266,6 +266,8 @@ const TIPS = 0.8;
 const SPRUNG = 0.67;
 /** Hip height that the dip of a landing keeps. */
 const DIPS_TO = 0.66;
+/** Metres at which a man on the bench steps back from a body, metres he goes at most, and how fast he goes and comes back. */
+const MAKES_WAY = { near: 1.25, most: 1.5, goes: 2.2, comes: 0.5, eases: 0.12 } as const;
 /** Hip height his legs hold him at as he lands, and the share of the landing over which they let go of it. */
 const BEARS_AT = [0.7, 0.4] as const;
 /** Metres a second from which, and by which, a man who lands runs out of it, and the share of his knee bend that this saves him. */
@@ -893,6 +895,27 @@ export class Actor {
     this.standing = standing;
     return { ...p, act: 'rise', actTime: standing + p.actTime, actSpan: standing * UNHURRIED };
   }
+  /** A man on the bench steps back when a pile spills over the line to his feet, and returns to his place once it is clear. */
+  private makesWay(p: PlayerView, others: readonly Actor[], dt: number): PlayerView {
+    const w = this.wayOut;
+    if (p.act !== 'bench') { w.fill(0); return p; }
+    let x = 0, z = 0, near: number = MAKES_WAY.near;
+    for (const o of others) {
+      if (o === this || o.act === 'bench') continue;
+      const q = o.body.p;
+      for (const j of [J.hips, J.chest, J.head, J.calfL, J.calfR, J.footL, J.footR]) {
+        const dx = p.x + w[0] - q[j * 3], dz = p.z + w[1] - q[j * 3 + 2], d = hypot(dx, dz);
+        if (d < near) { near = d; x = dx / (d || 1); z = dz / (d || 1); }
+      }
+    }
+    const far = hypot(w[0], w[1]), crowded = near < MAKES_WAY.near, pace = crowded ? MAKES_WAY.goes * smooth(near, MAKES_WAY.near, MAKES_WAY.near * 0.6) * smooth(far, MAKES_WAY.most, MAKES_WAY.most * 0.8) : 0;
+    const back = crowded || far < 0.02 ? 0 : -MAKES_WAY.comes * smooth(far, 0, 0.3) / far, k = damp(MAKES_WAY.eases, dt);
+    w[2] += (x * pace + w[0] * back - w[2]) * k; w[3] += (z * pace + w[1] * back - w[3]) * k;
+    w[0] += w[2] * dt; w[1] += w[3] * dt;
+    return far + hypot(w[2], w[3]) < 1e-3 ? p : { ...p, x: p.x + w[0], z: p.z + w[1], vx: p.vx + w[2], vz: p.vz + w[3] };
+  }
+  /** How far he stands from his place on the bench, and how fast he moves there. */
+  private readonly wayOut = new Float64Array(4);
   /** The seconds that the simulation gives a man who is standing up slowly, 0 for anyone else. */
   private standing = 0;
   /** The stagger he was in when the raid was decided: he finishes it before he shows what he thinks of the result. */
@@ -902,7 +925,7 @@ export class Actor {
   private finishing = -1;
 
   update(raid: RaidView, seen: PlayerView, others: readonly Actor[], shared: number) {
-    const p = this.standsUp(raid, this.reels(raid, this.regain(raid, seen)));
+    const p = this.makesWay(this.standsUp(raid, this.reels(raid, this.regain(raid, seen))), others, shared);
     const gone = p.actTime - this.actTime, own = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : shared * this.haste;
     this.real = clamp(raid.tick - this.seenTick, 1, 3) / 60;
     this.caught = p.act === 'struggle' ? this.caught + this.real : 0;
@@ -1203,7 +1226,7 @@ export class Actor {
       case 'down':
         if (was === 'blown') { this.facingFree = 1; break; }
         this.rolls = ROLLS.spills;
-        this.rolling = !p.raider && was === 'hold' && !this.supine() && (this.index * 0.618) % 1 < ROLLS.share ? this.clearSide(others) : 0;
+        this.rolling = !p.raider && was === 'hold' && this.nowHips[1] < ROLLS.from * this.body.scale && !this.supine() && (this.index * 0.618) % 1 < ROLLS.share ? this.clearSide(others) : 0;
         if (this.rolling) { this.rollFrom.set(this.now); this.rollFromHeight = this.nowHips[1]; }
         this.lie('down', this.rolling !== 0 || this.supine());
         break;
