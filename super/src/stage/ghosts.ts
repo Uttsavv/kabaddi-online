@@ -30,8 +30,10 @@ interface Spot { readonly x: number; readonly z: number }
 const CLEAR = [0.3, 0.65] as const;
 /** How solid an afterimage is inside its outline, how deep its colour sinks towards ink, and the strokes in a metre of its height that fly after the man one by one. */
 const FILLS = 0.82, INKED = 0.95, STROKES = 9;
-/** How strongly a hidden man shows through those in front of him. */
-const TINT = 0.3, RIM = 5;
+/** How brightly a hidden man shows through those in front of him, and how much more at his edge. */
+const SOLID = 0.3, GLEAM = 1.5;
+/** Metres they must be in front of him: the arms round a held man do not count. */
+const NEARER = 0.3;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
@@ -105,13 +107,13 @@ export class Ghosts {
       blendDstAlpha: THREE.ZeroFactor,
       depthFunc: THREE.GreaterDepth,
       uniforms,
-      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, 'gl_Position = projectionMatrix * mvPosition;\n'),
+      vertexShader: from.vertex.replace(/mvPosition\.xyz \*= .*\n/, `gl_Position = projectionMatrix * mvPosition;\nvec4 before = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${NEARER.toFixed(2)}, 0.0));\ngl_Position.z = before.z / before.w * gl_Position.w;\n`),
       fragmentShader: /* glsl */ `
         uniform vec3 uMain; uniform float uPower;
         varying vec3 vN, vW;
         void main() {
           float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-          gl_FragColor = vec4(uMain * ((${TINT.toFixed(2)} + ${RIM.toFixed(2)} * smoothstep(0.74, 0.9, edge)) * uPower), 1.0);
+          gl_FragColor = vec4(uMain * ((${SOLID.toFixed(2)} + ${GLEAM.toFixed(2)} * edge * edge) * uPower), 1.0);
         }`,
     }));
     mesh.frustumCulled = false;

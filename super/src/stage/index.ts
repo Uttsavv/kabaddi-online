@@ -20,8 +20,6 @@ export { TEAM, PHANTOM } from './shared';
 
 /** Seconds the hall stays dark after a catch. */
 const HUSHES = 0.6;
-/** Metres from a man in mid dive at which the raider is not drawn through him: it would look as if they ran into one body. */
-const DIVED = 0.9;
 /** How far everybody else is dimmed while the raider is held, so that the eye finds him. */
 const SHADED = 0.5;
 /** Seconds the boards stay wordless after the last defender in reach. */
@@ -425,8 +423,8 @@ export class Stage {
     p.shades.update(this.camera, dt, (id) => (this.unseen[raid.players.findIndex((q) => q.id === id)] ?? 0) > 0.5, (id) => raid.players.some((q) => q.id === id && q.act === 'hold'), poses[raid.players.findIndex((q) => q.raider)]?.world);
     if (this.director.cut) p.ghosts.clear();
     p.ghosts.update(this.camera.position, raid.players);
-    const lead = raid.players.findIndex((q) => q.raider), dived = raid.players.some((q) => raider && q.act === 'tackle' && Math.hypot(q.x - raider.x, q.z - raider.z) < DIVED), seen = raid.phase === 'raid' && !dived && !raid.still && raider?.act !== 'struggle' && !p.effects.ink && this.director.staged !== 'hero';
-    this.shown = damp(this.shown, seen ? 1 : 0, dived ? 60 : 14, dt);
+    const lead = raid.players.findIndex((q) => q.raider), seen = (raid.phase === 'raid' ? this.director.staged !== 'hero' : raid.phase === 'result' && !this.director.staged) && !raid.still && !p.effects.ink;
+    this.shown = damp(this.shown, seen ? 1 : 0, 14, dt);
     p.ghosts.reveal(lead, ramp(raid.players[lead]?.side ?? 0), this.shown);
     p.floor.update(raid, poses, dt, this.follow, this.target, this.unseen);
     p.floor.flush();
