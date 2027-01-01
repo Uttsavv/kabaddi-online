@@ -119,6 +119,8 @@ const REGRIPS = 3;
 const HANGS = [0.08, 0.03, 0.12] as const;
 /** Radians his back is round at most when he brings his weight over his feet with his trunk. */
 const CURLS_IN = 0.2;
+/** Radians between the thighs of a man who lies face down at most, seen from above. */
+const KNEES_APART = 1.5;
 /** Metres over the mat under which a foot may bear him through a touch, and the share of his leg at which it has to let go. */
 const PROPS_AT = 0.06, PROPS_TO = 0.97;
 /** Radians a man who leans back out over nothing brings his trunk forward to. */
@@ -2618,7 +2620,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
     if (holding) this.trailsToes();
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
-    if (holding && this.low > 0.5) { if (this.grapples === 'lie') this.drawsUp(dt); else this.plantsKnee(smooth(this.low, 0.5, 0.9), dt); this.thighsLie(); this.shinsLie(); if (this.grapples === 'kneel') for (const [t] of LEGS) b.human(t, t + 3); } else {
+    if (holding && this.low > 0.5) { if (this.grapples === 'lie') { this.drawsUp(dt); this.kneesClose(smooth(this.low, 0.5, 0.9)); } else this.plantsKnee(smooth(this.low, 0.5, 0.9), dt); this.thighsLie(); this.shinsLie(); if (this.grapples === 'kneel') for (const [t] of LEGS) b.human(t, t + 3); } else {
       this.drawnUp = 0;
       if (holding && this.role === 'ankle') { const down = smooth(b.p[1] / b.scale, SHINS_DOWN[0], SHINS_DOWN[1]); this.kneesLie(down); this.shinsLie(down); }
     }
@@ -4329,6 +4331,18 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     const back = b.leg * lerp(DRAWS[0], DRAWS[1], (this.index * 0.382) % 1), out = b.leg * DRAWS[2];
     b.limb(t, lerp(b.p[f], b.p[h] + ux * back + sx * out, on), lerp(b.p[f + 1], 0.08, on), lerp(b.p[f + 2], b.p[h + 2] + uz * back + sz * out, on), sx - ux * 0.2, 0.15, sz - uz * 0.2, DRAWS[3] * on, 0.985);
     b.human(t, t + 3);
+  }
+
+  /** The thighs of a man face down open no further than hips do. */
+  private kneesClose(w: number) {
+    const b = this.body, L = J.thighL * 3, R = J.thighR * 3;
+    const ax = b.p[L + 3]! - b.p[L]!, az = b.p[L + 5]! - b.p[L + 2]!, cx = b.p[R + 3]! - b.p[R]!, cz = b.p[R + 5]! - b.p[R + 2]!;
+    const apart = Math.atan2(az * cx - ax * cz, ax * cx + az * cz), over = (Math.abs(apart) - KNEES_APART) * w * 0.5 * smooth(Math.min(hypot(ax, az), hypot(cx, cz)), 0.08, 0.2);
+    if (over < 0.005) return;
+    for (const [t, end] of LEGS) {
+      qaxis(q0, 0, 0, 1, 0, Math.sign(apart) * (t === J.thighL ? over : -over));
+      b.swing(t, end, q0);
+    }
   }
 
   private kneesLie(w: number) {

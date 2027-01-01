@@ -211,7 +211,7 @@ const CROWNS = [1.5, 0.38, 0.19] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 0.85, LOWS = 1.3;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
-const HEAPS = { down: [0.8, 0.5], spreads: 1.1, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.35 } as const;
+const HEAPS = { down: [0.8, 0.5], spreads: 0.55, leans: 0.6, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
 /** Seconds the fire of the men who brought a raider down stands, how strong it is on the highest of them and on the rest, and what a super tackle adds. */
 const TRIUMPHS = [0.5, 0.8, 0.15, 0.3] as const;
 /** Seconds for which a man who stands and cheers a catch burns, how strong, and how long after the catch he may still catch fire. */
@@ -1072,7 +1072,7 @@ export class Effects {
     const down = smooth(HEAPS.down[0], HEAPS.down[1], r[k]!), { leaning } = this;
     const goal = [(w[0]! - r[0]!) * HEAPS.leans, (raid.struggle < 0.5 ? 1 : 0.3) * Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), (w[2]! - r[2]!) * HEAPS.leans];
     for (let a = 0; a < 3; a++) leaning[a] = down > 0 ? THREE.MathUtils.lerp(leaning[a]!, goal[a]!, HEAPS.follows) : goal[a]!;
-    for (let j = 0; j < heap.length; j++) { const a = j % 3; heap[j] = THREE.MathUtils.lerp(w[j]!, r[j]! + leaning[a]! + (a === 1 ? 0 : (r[j]! - r[a]!) * (HEAPS.spreads - 1)), down); }
+    for (let j = 0; j < heap.length; j++) { const a = j % 3; heap[j] = THREE.MathUtils.lerp(w[j]!, r[j]! + leaning[a]! + (a === 1 ? 0 : (r[j]! - r[JOINT.chest + a]!) * (HEAPS.spreads - 1)), down); }
     return heap;
   }
 
