@@ -169,7 +169,7 @@ const ROLLS = { share: 0.4, takes: 0.56, spills: 0.5, thrown: [0.32, 0.1], flung
 /** Metres a lying man's foot may rise over his knee. */
 const SHIN_UP = 0.1;
 /** How low the hips of a man already told to move must be, in leg lengths, for him to push himself up off the mat first, and how much quicker than a man under a pile he does it. */
-const PUSHES_UP = [0.4, 1.5] as const;
+const PUSHES_UP = [0.4, 0.8, 0.8] as const;
 /** Metres the simulation may shove a man in one tick before the rest is walked off, and how fast a man on the mat is drawn back to where it has him. */
 const NUDGES = 0.03, RETURNS = 1.5;
 const SHOVABLE = new Set<PlayerView['act']>(['rise', 'down', 'move', 'watch', 'celebrate', 'dejected']);
@@ -415,6 +415,8 @@ const KEELS_IN = [0.7, 3] as const;
 const KNEES_UP = 0.8;
 /** Metres the man at the raider's trunk hauls back, drives in and sinks, how far he bends with it, and how far behind the raider's own surge he is, in radians. */
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
+/** Radians a second at which the men on a downed raider are heaved about, how far each bends with it, how far his hips are lifted and pushed, and how far apart in the beat they are. */
+const ROCKS = { beat: 7.5, bends: 0.3, lifts: 0.1, on: 0.11, apart: 0.9 } as const;
 /** Metres a held raider's hips rise on each heave, how far his chest comes up with them, and the leg lengths his hips sink to between heaves when only a leg is held. */
 const BUCKS = { lifts: 0.09, opens: 0.12, legged: 0.76 } as const;
 /** Metres a held raider's foot may be from its place before he steps. */
@@ -1596,6 +1598,18 @@ export class Actor {
   }
   private wrenched = 0;
 
+  /** A downed raider who still fights heaves the men on him up and back, and each drops his weight on again just after. */
+  private rocks(him: Actor, raid: RaidView, dt: number) {
+    const goal = him.act === 'struggle' ? smooth(him.low, 0.3, 0.55) * lerp(0.6, 1, raid.struggle) : 0;
+    this.rocked += (goal - this.rocked) * damp(0.12, dt);
+    if (this.rocked < 0.02) return;
+    const b = this.body, w = this.rocked, dx = him.body.p[J.chest * 3]! - b.p[0]!, dz = him.body.p[J.chest * 3 + 2]! - b.p[2]!, l = Math.max(0.2, hypot(dx, dz));
+    const turn = Math.sin(him.fight * ROCKS.beat - (this.index % 7) * ROCKS.apart), up = Math.max(0, turn) * w * b.scale;
+    b.shift(0, JOINTS, -(dx / l) * ROCKS.on * turn * w, ROCKS.lifts * up, -(dz / l) * ROCKS.on * turn * w);
+    qaxis(q0, 0, dz / l, 0, -dx / l, -ROCKS.bends * turn * w); b.swing(J.spine1, J.thighL, q0);
+  }
+  private rocked = 0;
+
   /** On top of a downed raider a man draws his hips up under him, then lets his chest fall back on: each to his own beat. */
   private clambers(him: Actor, dt: number) {
     this.clambered += (this.laid(0.35, 0.7) * smooth(him.low, 0.3, 0.6) * (1 - this.plunged) - this.clambered) * damp(0.12, dt);
@@ -2013,7 +2027,7 @@ export class Actor {
     const flat = p.act === 'move' && p.actTime < 0.02 && this.lastHip < PUSHES_UP[0] * b.leg;
     this.lastHip = b.p[1];
     if (flat || p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
-    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(0.35, dt)) : p.act === 'dodge' && p.raider ? this.scrambling * (1 - damp(0.05, dt)) : 0;
+    else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(p.raider ? 0.35 : PUSHES_UP[2], dt)) : p.act === 'dodge' && p.raider ? this.scrambling * (1 - damp(0.05, dt)) : 0;
     const w = this.scrambling, firm = p.raider ? Math.min(1, w * THRUSTS[0]) : w;
     if (w < 0.02) { this.getsUnder.fill(0); this.lungesOn = -1; return; }
     this.uprise += p.raider ? dt : dt * PUSHES_UP[1];
@@ -2334,7 +2348,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.poise(p, dt, jumped, grounded);
     this.reach(raid, p, others, dt);
     if (!holding) this.wrenched = this.clambered = 0;
-    if (holding) { this.wrenches(others[this.holds]!, dt); this.slump(dt); this.clinch(raid, others, dt); this.clambers(others[this.holds]!, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
+    if (holding) { this.wrenches(others[this.holds]!, dt); this.rocks(others[this.holds]!, raid, dt); this.slump(dt); this.clinch(raid, others, dt); this.clambers(others[this.holds]!, dt); this.crowd(raid, others); } else { this.letGo(dt); this.holdWeight[0] *= 1 - damp(0.05, dt); this.holdWeight[1] *= 1 - damp(0.05, dt); }
     this.legs(grounded, dt);
     this.stamp(p, others, dt);
     if (!lying) this.look(raid, p, others, dt); else this.gazing = false;

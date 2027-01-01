@@ -159,7 +159,7 @@ const NEAR_MISS = 2.2, GRAZES = 1.25;
 /** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
 const SKIDS = { apart: 0.45, stays: 1.4 };
 /** The same for a touch: his hand's own swipe, laid on the mat behind the man he caught. */
-const SWIPE = [[0, 0.5, 0.3, 'main'], [0.3, 0.34, 0.24, 'hot'], [-0.28, 0.3, 0.26, 'main']] as const;
+const SWIPE = [[0, 0.3, 0.26, 'main'], [0.16, 0.15, 0.2, 'hot'], [-0.15, 0.12, 0.22, 'main']] as const;
 /** The share of a holder's fire that goes when he lies flat, so that it stays on him. */
 const LIES_LOW = 0.5;
 /** The fire of the only man who holds. */
@@ -660,7 +660,7 @@ export class Effects {
         const x = reached ? world[j]! : on[0], y = reached ? world[j + 1]! : on[1], z = reached ? world[j + 2]! : on[2];
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         this.star(c, (x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2, 0.19 + 0.06 * k, STAR, dx, dz);
-        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.7 + 0.2 * k) * (again ? 0.85 : 1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN, burst = (0.5 + 0.2 * k) * (again ? 0.85 : 1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         this.touchedAt = this.shared.time.value;
         if (world) {
           EYE.setFromMatrixColumn(this.lens, 0);
@@ -893,8 +893,8 @@ export class Effects {
             this.shock(cx, 0.9, cz, 0.3, 0.8, 0.35);
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
             if (torn < 0) {
-              const runs = P.find((q) => q.raider), on = this.inkSpan + TORN;
-              this.tear(team, cx + (runs?.vx ?? 0) * on, home?.[JOINT.chest + 1] ?? 1, cz + (runs?.vz ?? 0) * on, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(4, e.points));
+              const runs = P.find((q) => q.raider), on = this.inkSpan + 3 * FRAME;
+              this.tear(team, (home?.[JOINT.chest] ?? cx) + (runs?.vx ?? 0) * on, Math.max(home?.[JOINT.chest + 1] ?? 1, 1), (home?.[JOINT.chest + 2] ?? cz) + (runs?.vz ?? 0) * on, this.inkSpan, FINISHES.star + FINISHES.more * Math.min(4, e.points));
               this.blast(cx, cz, team.hot, 0.5, FINISHES.grows + e.points, 0.7, this.inkSpan + FINISHES.after);
               this.breaks(cx, cz, team.main, FINISHES.cracks);
             }
