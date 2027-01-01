@@ -33,8 +33,8 @@ const CLEAR = [0.3, 0.65] as const;
 const FILLS = 0.82, INKED = 0.95, STROKES = 9;
 /** How brightly a hidden man shows through those in front of him, how brightly the line round him, and how far out it lies as a share of the half height of the picture. */
 const SOLID = 0.16, LINE = 2.1, WIDE = 0.009;
-/** Metres they must be in front of him: the arms round a held man do not count. */
-const NEARER = 0.3;
+/** Metres they must be in front of him: men who are hold of him do not count. */
+const NEARER = 0.8;
 const PLAIN = '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}';
 
 /** Afterimages drawn from the athlete's own mesh in a pose it held a moment ago. */
