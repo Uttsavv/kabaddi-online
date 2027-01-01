@@ -69,6 +69,8 @@ const SLUMPS = 0.95;
 const SHINS = 0.45;
 /** Metres towards the lens that the star of a grip on a leg is drawn, so that no leg hides it. */
 const FORWARD = 0.45;
+/** Men other than the two in a grab who stand this near it, in metres, and how many of them count: the star grows and rises by this much for each, so that it shows past them. */
+const THRONGS = { near: 1.3, most: 3, more: 0.24, up: 0.1 } as const;
 /** How high over the gripped leg, and how big, the star behind both men is, so that its points show round them. */
 const LEGS = { up: 0.4, size: 0.95 } as const;
 /** How far over his hands the star of a man who joins a heap shows, how far over the heads in front of it, how near those are, and its size, in metres, and the most it rises for each metre that the camera is away. */
@@ -560,7 +562,10 @@ export class Effects {
       }
       this.bite(c, x, Math.min(top, y + Math.max(ATOP.up, ATOP.most * off)), z, ATOP.size * (1 + PILES * (joins - 1)), y);
     }
-    else this.bite(c, x, hides ? Math.min(y + 0.25, RIBS) : y, z, (joins ? 0.5 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
+    else {
+      const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
+      this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? 0.5 * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
+    }
     if (joins > 2 && !heaped && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
