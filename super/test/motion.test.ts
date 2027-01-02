@@ -190,6 +190,25 @@ test('a man thrown off a raider onto his back does not hang by his hips', () => 
   assert.ok(Math.max(...tips) < 0.02, `his hips are ${Math.max(...tips).toFixed(3)} m over his chest`);
 });
 
+test('a tackle bends the raider at once, also in slow motion', () => {
+  for (const tackle of ['ankle', 'thigh', 'waist', 'block'] as const) {
+    let turned = 0;
+    for (let seed = 0; seed < 6; seed++) {
+      const s = new Stage(), r = s.add(0, 0, Math.PI / 2, true), h = s.add(0.6, 0, -Math.PI / 2), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), seed), ways: number[][] = [];
+      r.mind = h.mind = null;
+      for (let i = 0; i < 43; i++) {
+        if (i === 40) { h.tackle = tackle; h.dirX = -1; h.dirZ = 0; s.begin(r, 'struggle'); s.begin(h, 'hold'); }
+        s.step((i < 40 ? 1 : 0.04) / 60);
+        c.update(s.view, 1 / 60);
+        const { p } = c.actors[0].body, d = [0, 1, 2].map((k) => p[J.chest * 3 + k] - p[k]), l = Math.hypot(...d);
+        if (i > 38) ways.push(d.map((v) => v / l));
+      }
+      turned += Math.max(...ways.map((v) => Math.acos(Math.min(1, v[0] * ways[0][0] + v[1] * ways[0][1] + v[2] * ways[0][2])))) * 30 / Math.PI;
+    }
+    assert.ok(turned > 14, `${tackle}: his trunk turns ${turned.toFixed(1)} degrees in three pictures`);
+  }
+});
+
 test('a man clipped by a leap is knocked aside', () => {
   const moves = (z: number) => {
     const s = new Stage(), r = s.add(0, 0, Math.PI / 2, true), f = s.add(1.6, z, -Math.PI / 2), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), 4), path: number[] = [];
