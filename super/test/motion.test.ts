@@ -379,6 +379,19 @@ test('real raids: a fight on the mat comes in heaves, with rests between them', 
   assert.ok(share < 0.9, `between heaves they move ${share.toFixed(2)} times as fast`);
 });
 
+test('a raider who got home never claps for himself', () => {
+  for (let seed = 0; seed < 80; seed++) {
+    const temper = (['locked', 'serious', 'loose', 'joker'] as const)[seed % 4];
+    const s = new Stage(), r = s.add(0, 0, 0, true), c = new Choreographer(db, [{ ...defaultSkeleton(1.8), temper }], seed);
+    s.view.phase = 'result'; r.mind = null; s.begin(r, 'celebrate');
+    for (let i = 0; i < 20; i++) {
+      s.step(1 / 60); c.update(s.view, 1 / 60);
+      const { clip } = c.actors[r.id];
+      assert.ok(clip.act !== 'celebrate' || clip.style !== 'clap', `${temper}, seed ${seed}, ${i} frames in`);
+    }
+  }
+});
+
 test('beaten men leave a raider who got home some floor', () => {
   for (const turn of [0, 1, 2, 3]) {
     const s = new Stage(), r = s.add(0, 0, 0, true), foe = s.add(0.5 * Math.cos(turn * 1.57), 0.5 * Math.sin(turn * 1.57), Math.PI), skels = s.men.map(() => defaultSkeleton(1.8)), troupe = new Choreographer(db, skels, turn);

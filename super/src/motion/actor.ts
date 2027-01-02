@@ -87,6 +87,10 @@ const REELS = [0.2, 0.55] as const;
 const CATCHES = [0.1, 1.6, 0.4] as const;
 /** The part of each celebration worth showing, in frames after its start and before its end. */
 const CHEERS: Readonly<Record<string, readonly [number, number]>> = { roar: [9, 6], clap: [16, 18], aloft: [18, 4], jump: [0, 14] };
+/** How little each kind of man cares for each way to celebrate his own raid. */
+const TRIUMPHS: Readonly<Record<Temper, Readonly<Record<string, number>>>> = {
+  locked: { roar: 0, aloft: 1, jump: 3, clap: 9 }, serious: { aloft: 0, roar: 0.3, jump: 2, clap: 9 }, loose: { aloft: 0, jump: 0.8, roar: 1, clap: 9 }, joker: { jump: 0, aloft: 0.6, roar: 0.8, clap: 9 },
+};
 /** Seconds until the last man of a team joins the cheering. */
 const CATCHES_ON = 0.2;
 /** A team roars once he lies this flat, each man after his own moment. */
@@ -1383,7 +1387,7 @@ export class Actor {
         if (p.act === 'dejected' && speed > STROLL || p.act === 'celebrate' && speed > RUNS_ON) { this.searchIn = 0; break; }
         if (p.act === 'celebrate' && this.roused > 0 && this.overlayWeight > 0.3) { this.mirror = this.overlayMirror; this.play(this.overlay, this.overlayTime, 0.16); break; }
         if (p.act === 'celebrate' && !p.raider && this.piling < 0.3 && raid.players.some((q) => q !== p && q.side === p.side && q.act !== 'bench')) { this.play(this.pick('ready', () => 0), 0, 0.12); break; }
-        const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : 0));
+        const c = this.pick(p.act, (k) => (k.act === 'bench' && k.style !== this.temper ? 50 : p.raider && k.act === 'celebrate' ? TRIUMPHS[this.temper][k.style] : 0));
         if (p.act === 'celebrate') { this.play(c, CHEERS[c.style][0], 0.16); break; }
         this.play(c, c.loop ? this.rng.range(0, c.n * 0.6) : 0, 0.18);
       }
@@ -2114,7 +2118,7 @@ export class Actor {
         if (c.act !== 'celebrate' && speed > (this.afoot ? STROLL : RUNS_ON)) { this.locomotion(p, dt, 'guard'); return; }
         this.settle(dt); this.facing = this.theta;
         this.cycle(dt, p.raider ? 1 : lerp(1.2, 0.85, this.seed));
-        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const greets = this.meeting(raid, p) >= 0, next = this.pick('celebrate', (k) => (k.style === 'jump' && greets ? 50 : k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
+        if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const greets = this.meeting(raid, p) >= 0, next = this.pick('celebrate', (k) => (p.raider ? TRIUMPHS[this.temper][k.style] : 0) + (k.style === 'jump' && greets ? 50 : k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
       case 'pinned': this.settle(dt); this.cycle(dt, SPENT * lerp(1, GIVES_UP[1], smooth(p.actTime, 0, GIVES_UP[0]))); return;
       case 'bench': {
