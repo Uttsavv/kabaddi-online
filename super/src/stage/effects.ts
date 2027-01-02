@@ -44,6 +44,8 @@ const TIDES = { lasts: 0.5, least: 0.03 } as const;
 const QUIETS = { end: 0.15, starts: 0.85, from: [0.08, 0.36], between: 0.7, least: 0.12 } as const;
 /** Seconds after a man takes hold in which the holders have the upper hand, whatever the struggle says. */
 const TURNS_IT = 0.6;
+/** How much more fire a man who tore himself free carries to the line. */
+const RUNS_FREE = 0.8;
 /** The one broad ribbon behind a man who leaps. */
 const SWATH = { width: 0.2, ink: 0.25, bright: 0.85, span: 0.6 } as const;
 /** Seconds between the heaves of an even struggle at first and at last, the seconds over which they grow and then swell, how far they swell, and the strength that splits the mat, with its cracks and sparks. */
@@ -64,8 +66,8 @@ const FREED = 2;
 const PENT = 0.7, LEAPS_FREE = 0.6;
 /** The share of that when only one man held him. */
 const ALONE_FREED = 0.3;
-/** Metres up from his chest and towards the lens that the burst of a man who tears out of a pile is drawn, so that the backs of the men before him do not hide it. */
-const OUT_OF = { up: 0, nearer: -0.35 } as const;
+/** Metres towards the lens, along the line of sight to his chest, that the burst of a man who tears out of a pile is drawn. */
+const OUT_OF = { nearer: -0.9 } as const;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -938,7 +940,7 @@ export class Effects {
         this.strokes(c, x, y, z, 10, 0.8, 0, 5.8, 0.3, 0.5, this.inkSpan);
         this.blast(x, z, c.main, 0.55, 3.4 + 0.5 * more, 0.3, this.inkSpan);
         const off = Math.hypot(this.lens.elements[12]! - x, this.lens.elements[14]! - z) || 1, out = more ? OUT_OF.nearer / off : 0;
-        this.tear(c, x + (this.lens.elements[12]! - x) * out, Math.max(y, 0.6) + (more ? OUT_OF.up : 0), z + (this.lens.elements[14]! - z) * out, this.inkSpan, more ? 0.95 + 0.09 * more : 0.55);
+        this.tear(c, x + (this.lens.elements[12]! - x) * out, Math.max(y, 0.6) + (this.lens.elements[13]! - Math.max(y, 0.6)) * out, z + (this.lens.elements[14]! - z) * out, this.inkSpan, more ? 0.95 + 0.09 * more : 0.55);
         if (more) { this.breaks(x, z, c.main, 0.8 + 0.2 * more, 0.3); this.shades.leap(e.actor, LEAPS_FREE); }
         this.shock(x, y, z, 0.4, 1, 0.35);
         this.wave(x, z, c.main, 1);
@@ -1275,7 +1277,7 @@ export class Effects {
     const heeds = 1 - HEEDS * this.heeded;
     const missed = real - this.eluded + ELUDES, slips = live && p.raider && missed >= 0 ? heeds * FLARES[0] * smooth(FLARES[1], FLARES[1] * 0.3, missed) : 0;
     const rests = SMOTHERS + (1 - SMOTHERS) * smooth(RISES[0], RISES[1], w[JOINT.chest + 1]!);
-    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * (heads ? 1 : rests), cheers * rests, fights, caught, leaps, freed, Math.min(1.25, this.far(p.x, p.z) * Math.max(hot, heeds * blazes)) * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
+    const aura = Math.max(this.gathering(p, w, c, raid, real), slips, crowned * rests, triumphs * (heads ? 1 : rests), cheers * rests, fights, caught, leaps, freed, Math.min(1.25 + (t.freeAt >= 0 ? RUNS_FREE * nears : 0), this.far(p.x, p.z) * Math.max(hot, heeds * blazes * (t.freeAt >= 0 ? 1 + RUNS_FREE : 1))) * hush, grips, live && p.awake ? (raid.zone > 0 ? 0.2 : 0.5) : 0);
     this.shades.aura(p.id, (grips > 0 || triumphs > 0 && heads) && hands > 1 ? this.bonfire(w, raid) : w, c, t.beaten && (fights > 0 || p.act === 'pinned') ? Math.min(0.8, aura) * SMOULDERS * (1 - DWINDLES * (p.act === 'pinned' ? 1 : near)) : aura, p.awake ? (live ? 0.8 : 0) : 0);
 
     if (aura > 0.05 && real > t.riseAt) {
