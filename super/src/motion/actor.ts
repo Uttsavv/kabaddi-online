@@ -957,7 +957,7 @@ export class Actor {
       return { ...p, act: 'stagger', actTime: thrown.actTime + p.actTime, actSpan: thrown.actSpan, dirX: thrown.dirX, dirZ: thrown.dirZ };
     }
     const since = this.felt - FELT;
-    if (!p.touched || p.raider || p.act !== 'move' || raid.phase !== 'raid' || since < 0 || since >= TOTTERS || this.scrambling > 0.02 || this.body.p[1] < PUSHES_UP[0] * this.body.leg) return p;
+    if (!p.touched || p.raider || p.act !== 'move' && p.act !== 'dodge' || raid.phase !== 'raid' || since < 0 || since >= TOTTERS || this.scrambling > 0.02 || this.body.p[1] < PUSHES_UP[0] * this.body.leg) return p;
     const by = raid.players.find((q) => q.raider), dx = by ? p.x - by.x : 0, dz = by ? p.z - by.z : 0, d = hypot(dx, dz) || 1;
     return { ...p, act: 'stagger', actTime: since, actSpan: TOTTERS, dirX: dx / d, dirZ: dz / d };
   }
