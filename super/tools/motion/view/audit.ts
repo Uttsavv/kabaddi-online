@@ -106,6 +106,10 @@ export class Audit {
   readonly beaten: number[] = [];
   /** Metres a second at which the hips of the men on him move once it is over. */
   readonly rests: number[] = [];
+  /** Metres a second at which the hips of the men on a downed raider move at a heave, and between heaves. */
+  readonly fights: Record<'heave' | 'between', number[]> = { heave: [], between: [] };
+  private pulls = 0;
+  private heaved = 0;
   private readonly fellAt: number[] = [];
   /** Hips of the men holding him, once he is down. */
   readonly hung: Table = {};
@@ -269,6 +273,7 @@ export class Audit {
           add(this.buried, p.raider ? 'raider' : 'defender', palm); this.note('buried', palm, where);
         }
         if (p.onMat && !p.raider && dt > 0.004) {
+          if (w0.act === 'hold' && p.act === 'hold' && p.actTime > 0.4 && raid.low >= 1 && raid.players.some((q) => q.act === 'struggle')) this.fights[tick - this.heaved < 15 ? 'heave' : 'between'].push(Math.hypot(w[0] - o[0], w[1] - o[1], w[2] - o[2]) / dt);
           if (w0.act === 'hold' && p.act === 'hold' && raid.players.some((q) => q.act === 'pinned' && q.actTime > 1)) this.rests.push(Math.hypot(w[0] - o[0], w[1] - o[1], w[2] - o[2]) / dt);
           if (w0.act === 'hold' && p.act !== 'hold') {
             const hips = Math.hypot(w[0] - o[0], w[1] - o[1], w[2] - o[2]);
@@ -306,6 +311,8 @@ export class Audit {
         for (const p of still) { const { id } = troupe.actors[p.id].clip; clips.set(id, (clips.get(id) ?? 0) + 1); }
         if (still.length > 3) add(this.wait, 'alike', Math.max(...clips.values()) / still.length);
       }
+      if (Math.abs(raid.struggle - this.pulls) > 0.03) this.heaved = tick;
+      this.pulls = raid.struggle;
       const held = raid.players.filter((p) => p.act === 'struggle' || p.act === 'pinned'), holders = raid.players.filter((p) => p.act === 'hold' && p.actTime > 0.2);
       if (held.length && held[0].actTime > 0.15) {
         const w = troupe.actors[held[0].id].body.pose.world, side = raid.raidingSide === 0 ? 1 : -1, far = Math.max(...REACHES.map((b) => -w[at[b] * 3] * side));

@@ -519,6 +519,8 @@ const KNEES_UP = 0.8;
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
 /** Radians a second at which the men on a downed raider are heaved about, how far each bends with it, how far his hips are lifted and pushed, and how far apart in the beat they are. */
 const ROCKS = { beat: 7.5, bends: 0.3, lifts: 0.1, on: 0.11, apart: 0.9 } as const;
+/** How fast a fight on the mat goes between heaves and at one, against a fight on the feet, and the seconds in which half of a heave is spent. */
+const BURSTS = { rests: 0.15, goes: 1.25, dies: 0.22 } as const;
 /** One heave at a downed raider lifts every man on him at once and drops them together: seconds it takes, the share of them going up, metres up, how far each bends with it, how much of it the drop is, and the swing of the hold that makes it a full one. */
 const HEFTS = { takes: 0.6, rises: 0.42, lifts: 0.1, bends: 0.4, drops: 0.35, full: 0.15 } as const;
 /** Metres a held raider's hips rise on each heave, how far his chest comes up with them, and the leg lengths his hips sink to between heaves when only a leg is held. */
@@ -1053,7 +1055,7 @@ export class Actor {
     this.rootX = p.x; this.rootZ = p.z;
     if (jumped) { this.driftX = this.driftZ = 0; this.heft.fill(0); this.going[0] = p.vx; this.going[1] = p.vz; this.aim[0] = p.x; this.aim[1] = p.z; }
     this.clock += dt;
-    this.fight += (dt > 0 && !raid.still ? Math.max(dt, FIGHTS_ON * clamp(raid.tick - this.seenTick, 1, 3) / 60) : dt) * (p.act === 'pinned' ? lerp(1, GIVES_UP[1], smooth(p.actTime, 0, GIVES_UP[0])) : 1);
+    this.fight += (dt > 0 && !raid.still ? Math.max(dt, FIGHTS_ON * clamp(raid.tick - this.seenTick, 1, 3) / 60) : dt) * (p.act === 'pinned' ? lerp(1, GIVES_UP[1], smooth(p.actTime, 0, GIVES_UP[0])) : lerp(1, lerp(BURSTS.rests, BURSTS.goes, this.burst), smooth(this.low, 0.6, 1)));
     this.heaves(raid, p, others, dt);
     if (p.act === 'hold' && this.holds >= 0 && others[this.holds]) this.fight = others[this.holds].fight;
     if (jumped) { this.vx = p.vx; this.vz = p.vz; this.theta = rootTheta; this.facing = rootTheta; this.locked.fill(0); this.slip.fill(0); this.slipVel.fill(0); }
@@ -1979,7 +1981,7 @@ export class Actor {
 
   /** On top of a downed raider a man draws his hips up under him, then lets his chest fall back on: each to his own beat. */
   private clambers(him: Actor, dt: number) {
-    this.clambered += ((him.act === 'pinned' ? 0 : 1) * this.laid(0.35, 0.7) * smooth(him.low, 0.3, 0.6) * (1 - this.plunged) - this.clambered) * damp(0.12, dt);
+    this.clambered += ((him.act === 'pinned' ? 0 : lerp(1, this.burst, smooth(him.low, 0.6, 1))) * this.laid(0.35, 0.7) * smooth(him.low, 0.3, 0.6) * (1 - this.plunged) - this.clambered) * damp(0.12, dt);
     if (this.clambered < 0.02) return;
     const { body: b, clambered: w } = this, turn = Math.sin(this.fight * CLAMBERS.beat + this.index * 2.3), up = Math.max(0, turn) ** 2 * w * b.scale, off = Math.max(0, -turn) ** 4 * w * b.scale;
     const s = J.upperArmL * 3, e = J.upperArmR * 3, fx = (b.p[s]! + b.p[e]!) / 2 - b.p[0]!, fy = (b.p[s + 1]! + b.p[e + 1]!) / 2 - b.p[1]!, fz = (b.p[s + 2]! + b.p[e + 2]!) / 2 - b.p[2]!, l = hypot(fx, fz) || 1, rise = CLAMBERS.hips * up;
@@ -2884,7 +2886,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding && others[this.holds]) this.closesOn(others[this.holds]!, dt); else this.graspOff.fill(0);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
     this.legsSlap(dt);
-    if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0] * (1 - this.atRest)));
+    if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6) * lerp(1, this.burst, smooth(this.low, 0.6, 1))) * this.holdWeight[0] * (1 - this.atRest)));
     if (holding) this.trailsToes();
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) { if (this.grapples === 'lie') { this.drawsUp(dt); this.kneesClose(smooth(this.low, 0.5, 0.9)); } else this.plantsKnee(smooth(this.low, 0.5, 0.9), dt); this.thighsLie(); this.shinsLie(); if (this.grapples === 'kneel') for (const [t] of LEGS) b.human(t, t + 3); } else {
@@ -3609,17 +3611,19 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
   /** Seconds since that heave, and how big it was. */
   private swell = 9;
   private swells = 0;
+  /** How hard he works on the mat now: all he has at each heave, then next to nothing until the following one. */
+  private burst = 0;
   private pulled = 0;
   /** Each heave throws the man who makes it the way he pulls, and jerks those who hang on the other end. */
   private heaves(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number) {
     const gained = raid.struggle - this.pulled, fresh = this.pulled > 0 && Math.abs(gained) >= HEAVES;
     this.pulled = raid.struggle;
-    this.surge *= 1 - damp(0.16, dt);
+    this.surge *= 1 - damp(0.16, dt); this.burst *= 1 - damp(BURSTS.dies, dt);
     const was = this.swell, lands = HEFTS.takes * HEFTS.rises; this.swell += dt;
     if (p.raider && was < lands && this.swell >= lands) this.thump = Math.max(this.thump, this.swells);
     if (p.act !== 'struggle' && p.act !== 'hold') { this.surge = 0; return; }
     if (!fresh) return;
-    this.surge = 1; if (this.swell >= HEFTS.takes && Math.abs(gained) > HEFTS.full * 0.3) { this.swell = 0; this.swells = Math.min(1, Math.abs(gained) / HEFTS.full); }
+    this.surge = this.burst = 1; if (this.swell >= HEFTS.takes && Math.abs(gained) > HEFTS.full * 0.3) { this.swell = 0; this.swells = Math.min(1, Math.abs(gained) / HEFTS.full); }
     const home = (raid.raidingSide === 0 ? -1 : 1) * (gained > 0 ? 1 : -1), r = p.act === 'hold' && this.holds >= 0 ? others[this.holds] : undefined, side = (this.seed + this.fight * 0.37) % 1 - 0.5, k = p.act === 'struggle' ? (gained > 0 ? 1.7 : 1.3) : gained > 0 ? 1.3 : 2;
     if (r && gained < 0) { const dx = this.x - r.x, dz = this.z - r.z, l = hypot(dx, dz) || 1; this.nerve.hit(dx / l, dz / l, k, false); } else this.nerve.hit(home, side, k, false);
   }
