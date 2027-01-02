@@ -229,9 +229,9 @@ const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.1, 0.37, 1.7] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
-const PILED = 0.85, LOWS = 0.9;
+const PILED = 0.85, LOWS = 1.15;
 /** The fire over a pile climbs in steps: how many, the share of the struggle each takes, how much smaller it is for each still to come, and how far it leaps up at one. */
-const RUNGS = [3, 0.13, 0.15, 0.5] as const;
+const RUNGS = [3, 0.13, 0.1, 0.5] as const;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
 const HEAPS = { down: [0.8, 0.5], spreads: 0.95, leans: 0.35, most: 0.2, along: 0.35, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
 /** Metres his chest is up between which the fire of a winner who was on the mat comes back. */
