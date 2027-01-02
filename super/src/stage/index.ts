@@ -437,9 +437,11 @@ export class Stage {
     for (let i = 0; i < raid.players.length; i++) if (raid.players[i]!.raider) { raider = raid.players[i]; pose = poses[i]; }
     this.lights(raid, raider, dt);
 
+    for (const e of events) if (e.kind === 'tag') this.marked = e.target;
     this.sort(raid, poses, dt);
     p.ribbons.update(s.worldTime.value, dt);
     const preyAt = poses[raid.players.findIndex((q) => q.raider)]?.world;
+    p.shades.won = raid.phase === 'result';
     p.shades.update(this.camera, dt, (id) => (this.unseen[raid.players.findIndex((q) => q.id === id)] ?? 0) > 0.5, (id) => raid.players.some((q) => q.id === id && q.act === 'hold'), preyAt, raid.players.flatMap((q, i) => {
       const w = poses[i]?.world;
       return w && preyAt && !q.raider && (q.act === 'hold' || q.act === 'tackle' || q.act === 'windup') && Math.hypot(w[0]! - preyAt[0]!, w[2]! - preyAt[2]!) < AMONG ? [w] : [];
@@ -464,6 +466,8 @@ export class Stage {
 
   /** Whose moment it is: the man just touched, or the men in the grip. */
   private hit = -1;
+  /** The man last touched, until the ink picture of it is over. */
+  private marked = -1;
 
   private tell(raid: RaidView, events: readonly GameEvent[], dt: number): void {
     this.hush = Math.max(0, this.hush - dt);
@@ -508,12 +512,13 @@ export class Stage {
     this.stoodAt.copy(camera.position);
     const caught = own?.raider ? undefined : athletes[raid.players.findIndex((q) => q.raider)]?.sphere.center;
     const prey = raid.players.find((q) => q.raider);
+    if (this.parts!.effects.ink <= 0 && !raid.still) this.marked = -1;
     const slips = this.shared.phantom.value > 0.3 ? raid.players.find((q) => q.raider) : undefined;
     for (let i = 0; i < n; i++) {
       const b = athletes[i]!, q = raid.players[i]!, h = poses[i]?.hips, busy = BUSY.has(q.act) && !(held && q.act === 'windup');
       const { ink, inkPack } = this.parts!.effects;
       b.lead = (ink > 0 && inkPack ? q.act === 'hold' || !!prey && q.side !== prey.side && this.among(i, raid.players.indexOf(prey), poses) : q.raider) || !ink && (q.id === raid.players[this.follow]?.id || raid.still && i === this.hit);
-      b.mark = b.lead ? ALPHA.raider - (ink > 0 && inkPack ? 0.01 * (i % 7) : 0) : ink > 0 && (inkPack ? q === prey : !!prey && q.side !== prey.side && BEATEN.has(q.act) && this.among(i, raid.players.indexOf(prey), poses)) ? ALPHA.prey : ALPHA.body;
+      b.mark = b.lead ? ALPHA.raider - (ink > 0 && inkPack ? 0.01 * (i % 7) : 0) : ink > 0 && (inkPack ? q === prey : this.marked >= 0 ? i === this.marked : !!prey && q.side !== prey.side && BEATEN.has(q.act) && this.among(i, raid.players.indexOf(prey), poses)) ? ALPHA.prey : ALPHA.body;
       b.foremost = q.raider && ink > 0 && !inkPack && !HELD_DOWN.has(q.act);
       const struck = raid.still && this.hit >= 0 && i !== this.hit && !q.raider ? raid.players[this.hit] : undefined;
       b.thin = damp(b.thin, own && raid.phase === 'raid' && (!b.lead || slips && !q.raider) && Math.max(busy || grips && q.side === own.side ? 0 : this.covers(i, own), slips && q.act !== 'hold' ? this.covers(i, slips) : 0, struck ? this.covers(i, struck) : 0) > (b.thin > 0.3 ? 0.15 : held && Math.hypot(q.x - own.x, q.z - own.z) < BESIDE ? CROWDS : 0.45) ? THINS : 0, cuts ? 1e3 : 45, dt);

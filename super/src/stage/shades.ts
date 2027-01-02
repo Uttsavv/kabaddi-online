@@ -20,6 +20,8 @@ const NEARBY = [4.2, 0.72] as const;
 const PILE_DEEP = 0.1;
 /** Metres behind the farthest man on the pile, and at most. */
 const FARTHEST = [0.35, 2] as const;
+/** Metres behind the middle of the pile once it has won: the fire then comes up between the men. */
+const ROOTED = 0.05;
 /** Numbers each fire hands to the shader. */
 const STRIDE = 19;
 /** How far a fire bends back for each metre a second its man runs, and the speed at which it burns as one sheet. */
@@ -76,6 +78,9 @@ export class Shades {
   private readonly right = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
   private readonly fwd = new THREE.Vector3();
+
+  /** Whether the men who held the raider have won. */
+  won = false;
 
   constructor(tex: StageTextures, shared: Shared) {
     const g = this.geometry;
@@ -234,7 +239,8 @@ export class Shades {
       const beyond = gripping ? piles.reduce((far, v) => Math.max(far, deeper(v) - BEHIND + FARTHEST[0]), deeper(raider) + PILE_DEEP) : 0;
       const low = Math.min(1, Math.max(0, (0.62 - w[1]!) / 0.3)) * Math.min(1, Math.max(0, (0.75 - w[JOINT.chest + 1]!) / 0.2));
       const hugs = raider && holds(s.owner) ? low * Math.min(1, Math.max(0, (raider[JOINT.chest + 1]! - 0.6) / 0.2)) : 0;
-      s.back += (THREE.MathUtils.lerp(BEHIND + Math.min(FARTHEST[1], Math.max(0, beyond)), HUGS, hugs) - s.back) * Math.min(1, dt * 14);
+      const behind = this.won && gripping ? ROOTED : BEHIND + Math.min(FARTHEST[1], Math.max(0, beyond));
+      s.back += (THREE.MathUtils.lerp(behind, HUGS, hugs) - s.back) * Math.min(1, dt * 14);
       const power = s.power * (holds(s.owner) ? Math.min(1, Math.max(NEARBY[1], depth / NEARBY[0])) : 1);
       const o = n * STRIDE, d = this.inst, row = n * SEGS * 4;
       let far = 0.4;
