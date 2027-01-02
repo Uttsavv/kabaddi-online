@@ -379,6 +379,8 @@ const FALLING = 54;
 /** The shape a holder takes on the mat for each grip. */
 /** Men who go down with the raider before the next ones stay on their knees over him, and how many do. */
 const KNEELERS = [2, 2] as const;
+/** Metres from the head of a raider who lies, along his back, at which a man on his shoulders has his hips, how fast he makes for it, and how far at most. */
+const OFF_HEAD = { clear: 0.36, pace: 10, most: 0.5 } as const;
 /** Hip height of a man who kneels over a pile. */
 const KNEELS_OVER = 0.44;
 /** Seconds in which a man who lets go of the raider comes into his next move. */
@@ -1103,16 +1105,23 @@ export class Actor {
   /** Metres he moved in the last picture. */
   private gone = 0;
 
+  /** Metres he has moved down the raider's back to keep off his head. */
+  private offHead = 0;
+
   /** Where the body stands: the simulated root, plus what the pile or a planted limb asks for. */
   private settleRoot(p: PlayerView, others: readonly Actor[], dt: number) {
     const r = p.act === 'hold' && this.holds >= 0 ? others[this.holds] : undefined;
     if (r && this.role) {
       const far = (lerp(STAND[this.role], MAT[this.role], this.low) + SPREADS * Math.max(0, r.pinners - 3) * this.low) * (this.body.scale + r.body.scale) * 0.5, k = damp(p.actTime < 0.3 ? 0.03 : 0.05, dt);
-      const tx = r.x + Math.cos(this.ring) * far + this.press[0], tz = r.z + Math.sin(this.ring) * far + this.press[1];
+      const q = r.body.p, h = J.head * 3, ux = q[0] - q[h], uz = q[2] - q[h + 2], long = hypot(ux, uz) || 1;
+      const short = this.role === 'high' && this.low > 0.5 ? OFF_HEAD.clear - ((this.leftAt[0] - q[h]) * ux + (this.leftAt[2] - q[h + 2]) * uz) / long : 0;
+      this.offHead = clamp(this.offHead + clamp(short, -0.2, 0.2) * OFF_HEAD.pace * dt, 0, OFF_HEAD.most);
+      const tx = r.x + Math.cos(this.ring) * far + this.press[0] + (ux / long) * this.offHead, tz = r.z + Math.sin(this.ring) * far + this.press[1] + (uz / long) * this.offHead;
       const offX = tx - p.x - this.driftX, offZ = tz - p.z - this.driftZ, settles = k * Math.max(0, 1 - (r.act === 'pinned' ? SITS : 0) / (hypot(offX, offZ) || 1));
       this.driftX += offX * settles; this.driftZ += offZ * settles;
       this.theta = Math.atan2(r.x - p.x - this.driftX, r.z - p.z - this.driftZ);
     } else {
+      this.offHead = 0;
       const pace = Math.max(hypot(p.vx, p.vz), dt > 1e-4 && this.squeeze > 0 ? Math.min(14, hypot(p.x + this.driftX - this.x, p.z + this.driftZ - this.z) / dt) : 0);
       const w = this.nerve.weight, side = this.nerve.aside * w + this.shut, on = this.nerve.ahead * w + this.dart, s = Math.sin(this.theta), c = Math.cos(this.theta);
       const stay = p.act === 'rise' || p.act === 'down' ? 1 : 0, dx = this.press[0] + this.goes[0] + c * side + s * on - this.driftX * (1 - stay), dz = this.press[1] + this.goes[1] - s * side + c * on - this.driftZ * (1 - stay), l = hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
