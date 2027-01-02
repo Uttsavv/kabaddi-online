@@ -20,6 +20,8 @@ const CALVES = 0.78;
 const OPEN = 1.6;
 /** The same while he still stands. */
 const ASIDE = 1.9;
+/** The furthest round that the men beside him may push a man once he is down: past it he would be on his head. */
+const SHOULDER: Record<Role, number> = { ankle: 1.9, thigh: 1.9, waist: 1.9, high: 1.72 };
 /** What is left to hold on a man who is already down, best first. */
 const LEGS: readonly Role[] = ['thigh', 'ankle'];
 /** The angle from dead behind him past which a man gets to his trunk sooner than round to his legs. */
@@ -60,6 +62,8 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
     if (short > 0) { const s = (d >= 0 ? 1 : -1) * short * 0.5; want[i] -= s; want[j] += s; }
   }
   for (let i = 0; i < n; i++) {
+    const most = lerp(Math.PI, SHOULDER[men[i].role ?? 'waist'], low);
+    want[i] = behind + clamp(wrap(want[i] - behind), -most, most);
     const goes = lerp(10, low > 0.1 ? low < 0.9 ? 1.6 : 0.8 : 1, smooth(raid.players[men[i].index].actTime, 0.25, 0.5)) * dt;
     men[i].ring += clamp(wrap(want[i] - men[i].ring) * damp(raid.players[men[i].index].actTime < 0.3 ? 0.04 : 0.07, dt), -goes, goes);
   }

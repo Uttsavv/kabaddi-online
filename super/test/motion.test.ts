@@ -366,6 +366,11 @@ test('real raids: whoever kneels over him has a knee on the mat and his hips ove
   under('lower knee', real.knelt.knee, 0.95, 0.18);
 });
 
+test('real raids: whoever has him by the shoulders does not sit on his head', () => {
+  assert.ok(real.covers.high.length > 100, `${real.covers.high.length} looks`);
+  assert.ok(percentile(real.covers.high, 0.1) > 0.2, `hips ${percentile(real.covers.high, 0.1)} m from his head`);
+});
+
 test('real raids: whoever lets go of him gets up from where he is, and his knees do not snap across', () => {
   assert.ok(real.freed.hips.length > 100, `${real.freed.hips.length} looks`);
   under('metres his hips move as he lets go', real.freed.hips, 0.95, 0.12);

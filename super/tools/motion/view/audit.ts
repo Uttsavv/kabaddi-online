@@ -106,6 +106,8 @@ export class Audit {
   readonly hung: Table = {};
   /** Metres of the hips and of the lower knee over the mat for a man who kneels over a raider brought down. */
   readonly knelt: Table = {};
+  /** Metres along the back of a raider who lies, from his head to the hips of whoever has him by the shoulders. */
+  readonly covers: Table = {};
   readonly freed: Table = {};
   readonly buried: Table = {};
   /** Metres a joint goes out and comes back within three pictures, by act. */
@@ -301,6 +303,10 @@ export class Audit {
       if (held.length && held[0].actTime > 0.15) {
         const w = troupe.actors[held[0].id].body.pose.world, side = raid.raidingSide === 0 ? 1 : -1, far = Math.max(...REACHES.map((b) => -w[at[b] * 3] * side));
         if (raid.low >= 1 && holders.length > 1 && (held[0].act === 'struggle' || held[0].actTime > SETTLED)) add(this.piled, held[0].act, w[1]);
+        if (raid.low >= 1) for (const h of holders) if (h.actTime > 0.3 && troupe.actors[h.id].role === 'high') {
+          const q = troupe.actors[raid.players.findIndex((o) => o.raider)].body.p, p = troupe.actors[h.id].body.p, n = J.head * 3, x = q[0] - q[n], z = q[2] - q[n + 2];
+          add(this.covers, 'high', ((p[0] - q[n]) * x + (p[2] - q[n + 2]) * z) / (Math.hypot(x, z) || 1));
+        }
         if (raid.low >= 1) for (const h of holders) if (h.actTime > 0.6) { const { body, clip } = troupe.actors[h.id], y = body.pose.world[1]; if (clip.style === 'kneel') { add(this.knelt, 'hips', y); add(this.knelt, 'knee', Math.min(body.p[J.calfL * 3 + 1], body.p[J.calfR * 3 + 1])); continue; } add(this.hung, h.tackle, y); this.note('hung', y, `${label}@${tick} ${h.id} ${h.tackle} ${troupe.actors[h.id].clip.take}`); }
         add(this.past, held[0].act, far); this.note('past', far, `${label}@${tick} ${held[0].act} ${raid.low.toFixed(2)}`);
       }
@@ -346,6 +352,6 @@ export async function audit(seeds: readonly number[], names: readonly string[] =
 if (process.argv[1]?.endsWith('audit.ts')) {
   const seeds = (process.argv[2] ?? '1,2,3,4').split(',').map(Number), a = await audit(seeds, process.argv[3] ? process.argv[3].split(',') : undefined);
   const row = (t: Table, f = 3) => { for (const [k, l] of Object.entries(t).sort()) console.log(`  ${k.padEnd(18)} n ${String(l.length).padStart(6)}  p50 ${percentile(l, 0.5).toFixed(f)}  p95 ${percentile(l, 0.95).toFixed(f)}  p99.9 ${percentile(l, 0.999).toFixed(f)}`); };
-  for (const k of ['skate', 'spin', 'jolt', 'tremble', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'knelt', 'freed', 'buried', 'snapped', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
+  for (const k of ['skate', 'spin', 'jolt', 'tremble', 'neck', 'stance', 'splay', 'pile', 'self', 'bent', 'bump', 'after', 'tall', 'life', 'fly', 'past', 'piled', 'hung', 'knelt', 'covers', 'freed', 'buried', 'snapped', 'dived', 'hands', 'wait'] as const) { console.log(k); row(a[k], k === 'spin' ? 1 : 3); }
   for (const [k, l] of Object.entries(a.worst)) { console.log('worst', k); for (const w of l.slice(0, Number(process.argv[4] ?? 6))) console.log('  ', w.value.toFixed(3), w.where); }
 }

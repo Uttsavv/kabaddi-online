@@ -227,7 +227,7 @@ const BLAZES = [0.3, 0.6, 1, 4] as const;
 /** The share of his fire that goes down while a tackler comes at him. */
 const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
-const CROWNS = [1.5, 0.15, 0.24] as const;
+const CROWNS = [1.5, 0.1, 0.37, 1.7] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
 const PILED = 0.85, LOWS = 0.9;
 /** The fire over a pile climbs in steps: how many, the share of the struggle each takes, how much smaller it is for each still to come, and how far it leaps up at one. */
@@ -1010,7 +1010,8 @@ export class Effects {
             this.punch(team.main, home?.[JOINT.chest] ?? cx, home?.[JOINT.chest + 1] ?? 1, home?.[JOINT.chest + 2] ?? cz, team.main, torn >= 0 ? LAID.slashes : LAID.streaks);
             this.inkSpan = (e.points > 2 ? 7 : e.points > 1 ? 5 : 4) * FRAME;
             this.crownedAt = this.shared.time.value + this.inkSpan;
-            this.crown = CROWNS[1] + CROWNS[2] * Math.min(6, e.points);
+            this.crown = Math.min(CROWNS[3], CROWNS[1] + CROWNS[2] * e.points);
+            if (e.points > 1) for (const q of P) if (q.raider) this.shades.leap(q.id, 0.5 * this.crown);
             if (torn < 0) this.crack(cx, cz, 0.7 + 0.2 * Math.min(3, e.points), 0.9, team.main, 2);
             this.shock(cx, 0.9, cz, 0.3, 0.8, 0.35);
             this.blast(cx, cz, team.main, 0.8, 3 + e.points, 0.5, this.inkSpan);
