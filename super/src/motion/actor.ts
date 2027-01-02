@@ -218,6 +218,8 @@ const SHOVABLE = new Set<PlayerView['act']>(['rise', 'down', 'move', 'watch', 'c
 const HOPS_EVERY = 1, HOPS_HIGH = 0.07;
 /** Metres a second at which a man held by one thigh steps instead of hopping, and at which he only hops. */
 const HOPS_AT = [1, 0.4] as const;
+/** Seconds until a beaten man has no fight left, and how fast he still moves then. */
+const GIVES_UP = [0.5, 0.15] as const;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.85, SCRABBLES = 0.9;
 /** Radians a held man tips forward from the hips against the men he drags behind him. */
@@ -2100,7 +2102,7 @@ export class Actor {
         this.cycle(dt, p.raider ? 1 : lerp(1.2, 0.85, this.seed));
         if (c.act === 'celebrate' ? this.time >= c.n - CHEERS[c.style][1] : t > CATCHES_ON * this.seed) { const greets = this.meeting(raid, p) >= 0, next = this.pick('celebrate', (k) => (k.style === 'jump' && greets ? 50 : k.style === c.style ? 0 : 1) + 1.5 * others.filter((o) => o !== this && o.act === 'celebrate' && o.clip === k).length); this.play(next, CHEERS[next.style][0], 0.18); }
         return;
-      case 'pinned': this.settle(dt); this.cycle(dt, SPENT); return;
+      case 'pinned': this.settle(dt); this.cycle(dt, SPENT * lerp(1, GIVES_UP[1], smooth(p.actTime, 0, GIVES_UP[0]))); return;
       case 'bench': {
         const cheers = raid.players.some((q) => q.side === p.side && q.act === 'celebrate' || raid.phase === 'raid' && q.raider && (q.act === 'struggle' ? (q.side === p.side ? raid.struggle : 1 - raid.struggle) > LOSES_HEART : q.side === p.side && hypot(q.x - p.x, q.z - p.z) < LOOKS_ON));
         this.rooting = cheers ? this.rooting + dt : 0;
@@ -2965,7 +2967,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** Keeps whatever limb is on the mat where it is and lets the body move over it. */
   private lean(p: PlayerView, dt: number, jumped: boolean) {
-    const b = this.body, on = p.act === 'rise' || p.act === 'pinned' || p.act === 'down';
+    const b = this.body, on = p.act === 'rise' || p.act === 'pinned' && this.pinners === 0 || p.act === 'down';
     if (!on || jumped) { this.prop = -1; return; }
     let low = Infinity, pick = -1;
     for (let i = 0; i < PROPS.length; i++) {
