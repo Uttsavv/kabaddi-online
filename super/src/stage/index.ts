@@ -47,6 +47,8 @@ const BEATEN: ReadonlySet<PlayerView['act']> = new Set(['stagger', 'whiff', 'ris
 const HELD_DOWN: ReadonlySet<string> = new Set(['struggle', 'pinned', 'down']);
 /** The part of the depth range that a man drawn over everyone gets. */
 const IN_FRONT = 0.02;
+/** Metres from the raider within which the man he reaches for is solid before the hand lands. */
+const REACHED = 2;
 /** Seconds a man stays gone or solid before he may change again. */
 const DWELLS = 0.6;
 /** How far a man who covers the player's man thins out: a whole step of the samples, or he would be drawn in dots. */
@@ -530,8 +532,9 @@ export class Stage {
       const far = Math.hypot(b.sphere.center.x - camera.position.x, b.sphere.center.z - camera.position.z);
       const beside = own && raid.phase === 'raid' && far > (caught && Math.hypot(b.sphere.center.x - caught.x, b.sphere.center.z - caught.z) < PILED[0] ? PILED[1] : busy || Math.hypot(q.x - own.x, q.z - own.z) < (grips && q.side === own.side ? HELPS : BESIDE) ? q.act === 'hold' ? PILED[1] : held ? LOOMS : LENS : held ? STANDS[2] : this.covers(i, own) > 0.2 ? STANDS[1] : STANDS[0]);
       const stays = raid.phase === 'result' && prey?.act === 'pinned' && Math.hypot(q.x - prey.x, q.z - prey.z) < ONLOOKS && this.covers(i, prey) < 0.45 && this.director.staged !== 'hero' && this.director.staged !== 'finale' && far > PILED[1];
-      if (beside && !struck) b.thin = 0;
-      const veil = q === own && raid.phase === 'raid' || beside || stays ? 0 : this.director.veil[i]!;
+      const meant = !!prey && raid.phase === 'raid' && (i === this.marked || prey.target === q.id && (prey.act === 'strike' || prey.act === 'feint')) && Math.hypot(q.x - prey.x, q.z - prey.z) < REACHED;
+      if ((beside || meant) && !struck) b.thin = 0;
+      const veil = q === own && raid.phase === 'raid' || beside || stays || meant ? 0 : this.director.veil[i]!;
       b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, cuts ? 1e3 : 45, dt), 0, 1);
       b.since = cuts ? 1 : b.since + dt;
       if (raid.phase === 'raid') b.blocks = b.gone && q !== own;
@@ -539,7 +542,7 @@ export class Stage {
       if (b.blocks && raid.phase !== 'raid') b.away = 1;
       const gone = Math.max(b.thin, b.away) > 0.5;
       if (raid.phase !== 'raid') { b.gone = gone; b.since = DWELLS; }
-      else if (gone !== b.gone && (b.since > DWELLS || beside || struck)) { b.gone = gone; b.since = cuts ? DWELLS / 2 : 0; }
+      else if (gone !== b.gone && (b.since > DWELLS || beside || struck || meant)) { b.gone = gone; b.since = cuts || !gone && (busy || meant) ? DWELLS / 2 : 0; }
       b.veil.value = this.unseen[i] = raid.phase !== 'raid' ? ink > 0 ? gone ? 1 : 0 : Math.max(b.thin, b.away) : b.gone ? Math.min(1, b.since * 20) : Math.max(0, 1 - b.since * 20);
       b.sphere.radius = 1.35;
       if (h) b.sphere.center.set(h[0]!, h[1]!, h[2]!);
