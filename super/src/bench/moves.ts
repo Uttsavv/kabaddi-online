@@ -24,8 +24,8 @@ const scene = (name: string): (() => Scene) => {
 const still = (m: Man): void => { m.stickX = m.stickZ = 0; m.vx = m.vz = 0; };
 const face = (o: Man) => (m: Man): void => { if (m.act === 'move') m.face = Math.atan2(o.z - m.z, o.x - m.x); };
 /** One man alone in one act. */
-const solo = (act: Act, length: number, walks = false) => (): Scene => {
-  const s = new Stand(), m = s.add(0, 0, 0, true, walks ? () => {} : still), step = s.step.bind(s);
+const solo = (act: Act, length: number, walks = false, raider = true) => (): Scene => {
+  const s = new Stand(), m = s.add(0, 0, 0, raider, walks ? () => {} : still), step = s.step.bind(s);
   m.act = act;
   if (!walks) s.step = (dt) => { step(dt); m.vx = m.vz = m.x = m.z = 0; };
   return { stage: s, focus: 0, length };
@@ -81,10 +81,10 @@ export const MOVES: Record<Act, readonly [Move, ...Move[]]> = {
   pinned: [{ id: 'pinned', name: 'Pinned', note: 'Four holders take him to the mat.', scene: scene('pinned'), from: 0.9 }],
   awaken: [{ id: 'awaken', name: 'Awaken', note: 'Folds up, then opens out.', scene: scene('awaken') }],
   celebrate: [
-    { id: 'roar', name: 'Roars', note: 'Throws his arms up, winds up and roars.', scene: solo('celebrate', 3), clip: 'roar' },
-    { id: 'clap', name: 'Claps', note: 'Applauds his team.', scene: solo('celebrate', 5), clip: 'clap' },
-    { id: 'aloft', name: 'Arms aloft', note: 'Both arms to the stands.', scene: solo('celebrate', 3), clip: 'aloft' },
-    { id: 'jump', name: 'Jumps for joy', note: 'Leaps with both arms up.', scene: solo('celebrate', 3), clip: 'jump' },
+    { id: 'roar', name: 'Roars', note: 'Throws his arms up, winds up and roars.', scene: solo('celebrate', 3, false, false), clip: 'roar' },
+    { id: 'clap', name: 'Claps', note: 'Applauds his team.', scene: solo('celebrate', 5, false, false), clip: 'clap' },
+    { id: 'aloft', name: 'Arms aloft', note: 'Both arms to the stands.', scene: solo('celebrate', 3, false, false), clip: 'aloft' },
+    { id: 'jump', name: 'Jumps for joy', note: 'Leaps with both arms up.', scene: solo('celebrate', 3, false, false), clip: 'jump' },
   ],
   dejected: [
     { id: 'hips', name: 'Hands on his hips', note: 'Looks down, one knee soft.', scene: solo('dejected', 5), clip: 'beaten-0' },
