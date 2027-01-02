@@ -104,6 +104,8 @@ export class Audit {
   readonly piled: Table = {};
   /** Metres that the hips of a beaten man under a pile lie from where he was beaten. */
   readonly beaten: number[] = [];
+  /** Metres a second at which the hips of the men on him move once it is over. */
+  readonly rests: number[] = [];
   private readonly fellAt: number[] = [];
   /** Hips of the men holding him, once he is down. */
   readonly hung: Table = {};
@@ -266,6 +268,7 @@ export class Audit {
           add(this.buried, p.raider ? 'raider' : 'defender', palm); this.note('buried', palm, where);
         }
         if (p.onMat && !p.raider && dt > 0.004) {
+          if (w0.act === 'hold' && p.act === 'hold' && raid.players.some((q) => q.act === 'pinned' && q.actTime > 1)) this.rests.push(Math.hypot(w[0] - o[0], w[1] - o[1], w[2] - o[2]) / dt);
           if (w0.act === 'hold' && p.act !== 'hold') {
             const hips = Math.hypot(w[0] - o[0], w[1] - o[1], w[2] - o[2]);
             add(this.freed, 'hips', hips); this.note('freed', hips, where);
