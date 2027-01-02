@@ -230,7 +230,7 @@ const BUILDS = 0.32;
 /** Metres higher another holder must be to take the pile's fire over. */
 const CRESTS = 0.2;
 /** How much fire each point he carries gives a raider on his run home, the most that can be, what the last metres to the line add, and how many those are. */
-const BLAZES = [0.3, 0.6, 1, 4] as const;
+const BLAZES = [0.3, 0.6, 0.65, 4] as const;
 /** The share of his fire that goes down while a tackler comes at him. */
 const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
@@ -1248,7 +1248,7 @@ export class Effects {
     if (p.act === 'leap') t.leaptAt = now;
     const leaps = live && p.raider && now >= t.leaptAt ? LEAPT[0] * smooth(LEAPT[2], LEAPT[1], now - t.leaptAt) : 0;
     const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * this.freedBy * smooth(ESCAPES * 0.26, ESCAPES * 0.1, now - t.freeAt) : 0;
-    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * (Math.min(BLAZES[1], BLAZES[0] * this.carries(raid, t)) + BLAZES[2] * smooth(BLAZES[3], 0.3, Math.abs(p.x))) : 0;
+    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), nears = live && p.raider && this.carries(raid, t) > 0 ? smooth(BLAZES[3], 0.3, Math.abs(p.x)) : 0, blazes = live && p.raider ? Math.max(this.homing, nears) * (Math.min(BLAZES[1], BLAZES[0] * this.carries(raid, t)) + BLAZES[2] * nears) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
     const sunk = hands > 1 && this.raiderAt ? Math.max(lies, smooth(0.85, 0.5, this.raiderAt[JOINT.chest + 1]!)) : lies;
