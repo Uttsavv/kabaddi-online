@@ -11,8 +11,8 @@ const WING: f32 = START[TEAM - 1].z;
 const BUSY: [Plan; 3] = [Plan::Close, Plan::Feint, Plan::Commit];
 
 /// Having tried and missed, a man with nothing to lose does not back away.
-fn after_miss(p: &Player) -> Plan {
-    if p.touched { Plan::Stalk } else { Plan::Recoil }
+fn after_miss(p: &Player, held: bool) -> Plan {
+    if p.touched || held { Plan::Stalk } else { Plan::Recoil }
 }
 
 impl World {
@@ -384,6 +384,13 @@ impl Sim {
 
     fn pile_in(&mut self, level: &Level, dt: f32) {
         self.heap_up(dt);
+        // Nobody backs away from a man who is caught.
+        for i in self.defenders() {
+            let b = &mut self.p[i].brain;
+            if b.plan == Plan::Recoil {
+                b.plan = Plan::Stalk;
+            }
+        }
         self.squad.join_t = (self.squad.join_t - dt).min(level.join_delay * self.urgency());
         if self.squad.join_t > 0.0 {
             return;
@@ -721,18 +728,18 @@ impl Sim {
             b.plan_t = 0.0;
             return self.stalk(i, g, dt);
         }
+        let held = self.r().act == Act::Struggle;
         if let Some(stick) = self.wall(i, g) {
             let p = &mut self.p[i];
             p.intent = toward(p.intent, 0.8, 2.6 * dt);
             if p.brain.plan_t > T.close_time {
-                p.brain.plan = after_miss(&me);
+                p.brain.plan = after_miss(&me, held);
                 p.brain.plan_t = 0.0;
             }
             return Input { stick, ..Input::default() };
         }
         let gap = g.pos - me.pos;
         let dist = gap.len();
-        let held = self.r().act == Act::Struggle;
         let person = T.person(me.temper);
         let leap = person.favourite == Some(TackleKind::Dash) || g.vel.x < -2.5 && me.pos.x > g.pos.x;
         let want = if leap { 2.75 } else { 1.7 } * self.stand_range() + if feint { 0.95 } else { 0.0 } - if held { 0.25 } else { 0.0 };
@@ -746,7 +753,7 @@ impl Sim {
         let p = &mut self.p[i];
         p.intent = toward(p.intent, 0.92, 2.6 * dt);
         if lost {
-            p.brain.plan = after_miss(&me);
+            p.brain.plan = after_miss(&me, held);
             p.brain.plan_t = 0.0;
             return Input::default();
         }
@@ -772,6 +779,7 @@ impl Sim {
 
     fn see_it_through(&mut self, i: usize, g: &Glimpse, level: &Level) -> Input {
         let me = self.p[i];
+        let held = self.r().act == Act::Struggle;
         match me.act {
             Act::Windup => {
                 let hold = T.hold(me.tackle);
@@ -781,7 +789,7 @@ impl Sim {
                 let to = g.pos + g.vel * ((left + travel) * level.lead) - me.pos;
                 let aim = V2::from_yaw(to.yaw() + me.brain.aim.x);
                 let far = left < 0.06 && to.len() > hold.range + 1.1;
-                if self.r().act == Act::Struggle {
+                if held {
                     // A man already caught calls for no bluff, and one out of reach only needs running to.
                     if far {
                         self.p[i].go(Act::Move);
@@ -798,7 +806,7 @@ impl Sim {
             Act::Tackle | Act::Whiff | Act::Hold => Input::default(),
             _ => {
                 let b = &mut self.p[i].brain;
-                b.plan = after_miss(&me);
+                b.plan = after_miss(&me, held);
                 b.plan_t = 0.0;
                 Input::default()
             }
