@@ -65,6 +65,8 @@ const STANDS = [2.2, 2.2, 2.4] as const;
 const ONLOOKS = 2.8;
 /** While the player defends, a man this close to the raider, in metres, is part of the fight, and stays unless he is this close to the camera. */
 const PILED = [1.8, 1.2] as const;
+/** The share of a caught raider that a man may cover to come back into the picture. */
+const STEPS_ASIDE = 0.15;
 /** Square metres the camera moves in one picture only when it cuts. */
 const CUTS = 0.5;
 /** How much wider the space in front of a held man is kept clear: he lies across the picture, and the camera is close. */
@@ -80,6 +82,8 @@ interface Body {
   away: number;
   /** Whether he is gone, and for how long he has been as he is. */
   gone: boolean;
+  /** Whether he was out of the picture when the raid ended, and would stand before the raider if he came back. */
+  blocks: boolean;
   since: number;
   /** How far his colour drains once he is touched, the flash of the touch itself, how far he steps back out of the light, and red while he comes for the player. */
   tell: THREE.IUniform<THREE.Vector4>;
@@ -321,7 +325,7 @@ export class Stage {
 
   /** Athletes go in the same order as `raid.players`. */
   addAthlete(object: THREE.Object3D, team: Side): void {
-    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), glow: uniform(new THREE.Color(0, 0, 0)), lead: false, foremost: false, mark: ALPHA.body, thin: 0, gone: false, since: 1, away: 0 };
+    const body: Body = { object, meshes: [], sphere: new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35), veil: uniform(0), tell: uniform(new THREE.Vector4(0, 0, 0, 0)), glow: uniform(new THREE.Color(0, 0, 0)), lead: false, blocks: false, foremost: false, mark: ALPHA.body, thin: 0, gone: false, since: 1, away: 0 };
     object.userData.team = team;
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -530,6 +534,9 @@ export class Stage {
       const veil = q === own && raid.phase === 'raid' || beside || stays ? 0 : this.director.veil[i]!;
       b.away = clamp(damp(b.away, veil > (b.away > 0.5 ? 0.18 : 0.32) ? 1.02 : 0, cuts ? 1e3 : 45, dt), 0, 1);
       b.since = cuts ? 1 : b.since + dt;
+      if (raid.phase === 'raid') b.blocks = b.gone && q !== own;
+      else if (b.blocks && (cuts || ink <= 0 && (!prey || this.covers(i, prey) < STEPS_ASIDE))) b.blocks = false;
+      if (b.blocks && raid.phase !== 'raid') b.away = 1;
       const gone = Math.max(b.thin, b.away) > 0.5;
       if (raid.phase !== 'raid') { b.gone = gone; b.since = DWELLS; }
       else if (gone !== b.gone && (b.since > DWELLS || beside || struck)) { b.gone = gone; b.since = cuts ? DWELLS / 2 : 0; }
