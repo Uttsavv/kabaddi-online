@@ -351,6 +351,8 @@ test('a held man never has his fingers on the line without being home', async ()
   under('fingers past the line', close.past.struggle, 1, -0.05);
 });
 
+test('real raids: nobody twists a leg as he gets up', () => under('hip degrees', real.bent['rising hip'], 0.99, 25));
+
 test('real raids: a beaten man stays where he was beaten', () => under('metres his hips have gone', real.beaten, 0.9, 0.3));
 
 test('real raids: the men on a beaten man come to rest', () => under('metres a second their hips move', real.rests, 0.5, 0.45));

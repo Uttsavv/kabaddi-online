@@ -2933,6 +2933,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (p.raider) this.spares(raid, p, others, dt);
     if (act === 'blown') this.thighsLie();
     if (this.flowsOn < FLOWS && !jumped) { const over = b.p[1]! - this.leftAt[1]! - Math.max(0.01, RISES_BY * dt); if (over > 0) b.shift(0, JOINTS, 0, -over, 0); }
+    if (act === 'rise') for (const t of [J.thighL, J.thighR]) b.human(t, t + 1);
     if (!grounded || lying || holding) this.soles(jumped ? 1 : damp(0.05, dt)); else this.soleUp.fill(0);
     this.vault(p, dt);
     for (const f of [J.footL, J.footR]) if (act === 'leap' || act === 'rise' || act === 'move' && b.p[f * 3 + 1] > CARRIED * b.scale) b.human(f, f + 1);
