@@ -29,7 +29,7 @@ const SURGES = [0.35, 0.15] as const;
 /** Seconds a raider who has torn free leaves shapes behind him, and the metres between them. */
 const FLEES = { lasts: 1.1, every: 0.55 } as const;
 /** How far a pile must have swung to one side before the floor under it gives, seconds between its cracks, and metres and brightness of one at the end of the fight. */
-const GROANS = { from: 0.45, every: 0.45, lasts: 0.18, size: 2.5, bright: 1 } as const;
+const GROANS = { from: 0.45, every: 0.45, lasts: 0.18, size: 1.5, bright: 0.8 } as const;
 /** The ring, cracks, dust and chips thrown out where a raider is driven into the mat. */
 const DRIVEN = { ring: 0.6, grows: 5, cracks: 2.1, puffs: 16, chips: 18 } as const;
 /** How much of the winners' fire shows on a man who still lies on the raider: more would hide the man they caught. */
@@ -619,7 +619,7 @@ export class Effects {
     this.wave(x, z, c.main, 1 + 0.25 * joins);
     if (joins) {
       const lies = him ? poses[raid.players.indexOf(him)]?.world : undefined;
-      this.crack(lies?.[JOINT.chest] ?? x, lies?.[JOINT.chest + 2] ?? z, 0.8 + 0.3 * joins, 0.35 + 0.08 * joins, c.main, 0.6 + 0.08 * joins);
+      this.crack(lies?.[JOINT.chest] ?? x, lies?.[JOINT.chest + 2] ?? z, 0.55 + 0.18 * joins, 0.35 + 0.08 * joins, c.main, 0.6 + 0.08 * joins);
       this.blast(x, z, c.main, 0.3 + 0.08 * joins, 3 + joins, 0.3);
     }
   }
@@ -660,7 +660,7 @@ export class Effects {
     this.bite(c, x, y, z, SWUNG.size * (0.8 + 0.4 * strength), w[j + 1]!);
     this.shades.leap(up ? r.id : this.crest, 0.8);
     this.ring(x, z, c.main, 0.5, 3, 0.34, 1);
-    this.crack(x, z, 1.5, 0.5, c.main, 0.9);
+    this.crack(x, z, 1, 0.5, c.main, 0.9);
     this.blast(x, z, c.main, 0.45, 4, 0.34);
     this.wave(x, z, c.main, 1.3);
     this.light(c.hot, 0.8, x, 0.8, z);
@@ -944,7 +944,7 @@ export class Effects {
           this.punch(ramp(e.side).main, x, w?.[JOINT.chest + 1] ?? 0.4, z, ramp(e.side).main, LAID.blow);
           this.inkPack = true;
           this.inkSpan = 7 * FRAME;
-          this.breaks(x, z, ramp(e.side).main, 1.7, 0.18, 1.3);
+          this.breaks(x, z, ramp(e.side).main, 2.6, 0.5, 1.6);
           this.dust(x, z, 22, 5.5, 0.5);
           this.haze = 0;
           for (const [size, turn] of [[2.6, 0], [1.6, 2]] as const) {
