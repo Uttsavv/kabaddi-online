@@ -355,6 +355,13 @@ test('real raids: nobody twists a leg as he gets up', () => under('hip degrees',
 
 test('real raids: a beaten man stays where he was beaten', () => under('metres his hips have gone', real.beaten, 0.9, 0.3));
 
+test('real raids: a fight on the mat comes in heaves, with rests between them', () => {
+  const { heave, between } = real.fights;
+  assert.ok(heave.length > 100 && between.length > 100, `${heave.length} looks at a heave, ${between.length} between`);
+  const share = percentile(between, 0.5) / percentile(heave, 0.5);
+  assert.ok(share < 0.9, `between heaves they move ${share.toFixed(2)} times as fast`);
+});
+
 test('real raids: the men on a beaten man come to rest', () => under('metres a second their hips move', real.rests, 0.5, 0.45));
 
 test('real raids: a man under a pile lies on the mat', () => {
