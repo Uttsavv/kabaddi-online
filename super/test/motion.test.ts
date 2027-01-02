@@ -353,6 +353,8 @@ test('a held man never has his fingers on the line without being home', async ()
 
 test('real raids: a beaten man stays where he was beaten', () => under('metres his hips have gone', real.beaten, 0.9, 0.3));
 
+test('real raids: the men on a beaten man come to rest', () => under('metres a second their hips move', real.rests, 0.5, 0.45));
+
 test('real raids: a man under a pile lies on the mat', () => {
   for (const [act, list] of Object.entries(real.piled)) under(`${act} hips`, list, 0.9, act === 'pinned' ? 0.26 : 0.3);
 });
@@ -390,7 +392,7 @@ test('a man on the side puts his hands to his head for a moment, then calls to h
 
 test('real raids: whoever lets go of him gets up from where he is, and his knees do not snap across', () => {
   assert.ok(real.freed.hips.length > 100, `${real.freed.hips.length} looks`);
-  under('metres his hips move as he lets go', real.freed.hips, 0.95, 0.12);
+  under('metres his hips move as he lets go', real.freed.hips, 1, 0.06);
   under('metres a knee moves in a picture', real.freed.knee, 0.999, 0.32);
 });
 

@@ -219,7 +219,7 @@ const HOPS_EVERY = 1, HOPS_HIGH = 0.07;
 /** Metres a second at which a man held by one thigh steps instead of hopping, and at which he only hops. */
 const HOPS_AT = [1, 0.4] as const;
 /** Seconds until a beaten man has no fight left, and how fast he still moves then. */
-const GIVES_UP = [0.5, 0.15] as const;
+const GIVES_UP = [0.9, 0.15] as const;
 /** How hard a man works his knees while he is dragged along by an ankle. */
 const HAULED = 0.85, SCRABBLES = 0.9;
 /** Radians a held man tips forward from the hips against the men he drags behind him. */
@@ -236,6 +236,8 @@ const LIFTS_AT = 1.5;
 const YIELDING: ReadonlySet<Act> = new Set(['move', 'feint', 'windup', 'celebrate', 'dejected', 'ready', 'watch', 'strike', 'tackle', 'whiff', 'rise', 'stagger', 'burst', 'dodge']);
 /** Metres a second he gives for each metre of overlap. */
 const GIVE = 26;
+/** Metres a second that a man who cheers on the spot may still drift. */
+const ROOTED = 0.08;
 
 const q0 = new Float64Array(4);
 const q1 = new Float64Array(4);
@@ -387,6 +389,8 @@ const OFF_HEAD = { clear: 0.36, pace: 10, most: 0.5 } as const;
 const KNEELS_OVER = 0.44;
 /** Seconds in which a man who lets go of the raider comes into his next move. */
 const FLOWS = 0.35;
+/** Metres a second at most that his hips go up while he lets go. */
+const RISES_BY = 2.2;
 const landing = (span: number) => (span > 0.62 ? 0.58 : 1);
 
 /** Pose searches left in this frame; the rest wait their turn. */
@@ -783,6 +787,8 @@ export class Actor {
   /** The man he has hold of, or -1. */
   holds = -1;
   ring = 0;
+  /** How far his hold has come to rest since the raider was beaten. */
+  private atRest = 0;
   /** Where each hand meets a neighbour's, and how firmly. */
   readonly clasp = new Float64Array(8);
   /** How far down on the mat the hold has taken him: 0 on his feet, 1 on hands and knees. */
@@ -1047,7 +1053,7 @@ export class Actor {
     this.rootX = p.x; this.rootZ = p.z;
     if (jumped) { this.driftX = this.driftZ = 0; this.heft.fill(0); this.going[0] = p.vx; this.going[1] = p.vz; this.aim[0] = p.x; this.aim[1] = p.z; }
     this.clock += dt;
-    this.fight += dt > 0 && !raid.still ? Math.max(dt, FIGHTS_ON * clamp(raid.tick - this.seenTick, 1, 3) / 60) : dt;
+    this.fight += (dt > 0 && !raid.still ? Math.max(dt, FIGHTS_ON * clamp(raid.tick - this.seenTick, 1, 3) / 60) : dt) * (p.act === 'pinned' ? lerp(1, GIVES_UP[1], smooth(p.actTime, 0, GIVES_UP[0])) : 1);
     this.heaves(raid, p, others, dt);
     if (p.act === 'hold' && this.holds >= 0 && others[this.holds]) this.fight = others[this.holds].fight;
     if (jumped) { this.vx = p.vx; this.vz = p.vz; this.theta = rootTheta; this.facing = rootTheta; this.locked.fill(0); this.slip.fill(0); this.slipVel.fill(0); }
@@ -1115,6 +1121,7 @@ export class Actor {
   /** Where the body stands: the simulated root, plus what the pile or a planted limb asks for. */
   private settleRoot(p: PlayerView, others: readonly Actor[], dt: number) {
     const r = p.act === 'hold' && this.holds >= 0 ? others[this.holds] : undefined;
+    this.atRest = r?.act === 'pinned' ? smooth(r.actTime, 0, GIVES_UP[0]) : 0;
     if (r && this.role) {
       const far = (lerp(STAND[this.role], MAT[this.role], this.low) + SPREADS * Math.max(0, r.pinners - 3) * this.low) * (this.body.scale + r.body.scale) * 0.5, k = damp(p.actTime < 0.3 ? 0.03 : 0.05, dt);
       const q = r.body.p, h = J.head * 3, ux = q[0] - q[h], uz = q[2] - q[h + 2], long = hypot(ux, uz) || 1;
@@ -1130,7 +1137,8 @@ export class Actor {
       const w = this.nerve.weight, side = this.nerve.aside * w + this.shut, on = this.nerve.ahead * w + this.dart, s = Math.sin(this.theta), c = Math.cos(this.theta);
       const stay = p.act === 'rise' || p.act === 'down' ? 1 : 0, dx = this.press[0] + this.goes[0] + c * side + s * on - this.driftX * (1 - stay), dz = this.press[1] + this.goes[1] - s * side + c * on - this.driftZ * (1 - stay), l = hypot(dx, dz), fromX = this.driftX, fromZ = this.driftZ;
       if (l > 1e-6 && (p.act === 'rise' || settling(p) || !(LYING.has(p.act) && this.prop >= 0))) {
-        const k = Math.min(1, ((p.act === 'blown' ? 5 : 0.35 + 0.4 * pace + l + (this.ringing || this.piling > 0.1 ? DARTS : 0) + GIVE * (stay ? 3 : 1) * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
+        const cheers = p.act === 'celebrate' && !this.striding && hypot(p.vx, p.vz) < STROLL;
+        const k = Math.min(1, ((cheers ? ROOTED + GIVE * this.squeeze : p.act === 'blown' ? 5 : 0.35 + 0.4 * pace + l + (this.ringing || this.piling > 0.1 ? DARTS : 0) + GIVE * (stay ? 3 : 1) * this.squeeze + w * Math.min(1, l * 9)) * dt) / l);
         this.driftX += dx * k; this.driftZ += dz * k;
         if (settling(p)) { this.anchor[0] += dx * k; this.anchor[1] += dz * k; }
       }
@@ -1971,7 +1979,7 @@ export class Actor {
 
   /** On top of a downed raider a man draws his hips up under him, then lets his chest fall back on: each to his own beat. */
   private clambers(him: Actor, dt: number) {
-    this.clambered += (this.laid(0.35, 0.7) * smooth(him.low, 0.3, 0.6) * (1 - this.plunged) - this.clambered) * damp(0.12, dt);
+    this.clambered += ((him.act === 'pinned' ? 0 : 1) * this.laid(0.35, 0.7) * smooth(him.low, 0.3, 0.6) * (1 - this.plunged) - this.clambered) * damp(0.12, dt);
     if (this.clambered < 0.02) return;
     const { body: b, clambered: w } = this, turn = Math.sin(this.fight * CLAMBERS.beat + this.index * 2.3), up = Math.max(0, turn) ** 2 * w * b.scale, off = Math.max(0, -turn) ** 4 * w * b.scale;
     const s = J.upperArmL * 3, e = J.upperArmR * 3, fx = (b.p[s]! + b.p[e]!) / 2 - b.p[0]!, fy = (b.p[s + 1]! + b.p[e + 1]!) / 2 - b.p[1]!, fz = (b.p[s + 2]! + b.p[e + 2]!) / 2 - b.p[2]!, l = hypot(fx, fz) || 1, rise = CLAMBERS.hips * up;
@@ -2876,7 +2884,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (holding && others[this.holds]) this.closesOn(others[this.holds]!, dt); else this.graspOff.fill(0);
     if (this.slumped > 0.005 || holding && this.plunged > 0.02) this.legsLie();
     this.legsSlap(dt);
-    if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0]));
+    if (holding) this.drive(Math.max(this.bucking, (this.role === 'ankle' ? HAULED : SCRABBLES * smooth(this.low, 0.3, 0.6)) * this.holdWeight[0] * (1 - this.atRest)));
     if (holding) this.trailsToes();
     if (holding && this.low > 0.2) { b.human(J.thighL, J.calfL); b.human(J.thighR, J.calfR); }
     if (holding && this.low > 0.5) { if (this.grapples === 'lie') { this.drawsUp(dt); this.kneesClose(smooth(this.low, 0.5, 0.9)); } else this.plantsKnee(smooth(this.low, 0.5, 0.9), dt); this.thighsLie(); this.shinsLie(); if (this.grapples === 'kneel') for (const [t] of LEGS) b.human(t, t + 3); } else {
@@ -2924,6 +2932,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     this.hop(raid, p, others, dt);
     if (p.raider) this.spares(raid, p, others, dt);
     if (act === 'blown') this.thighsLie();
+    if (this.flowsOn < FLOWS && !jumped) { const over = b.p[1]! - this.leftAt[1]! - Math.max(0.01, RISES_BY * dt); if (over > 0) b.shift(0, JOINTS, 0, -over, 0); }
     if (!grounded || lying || holding) this.soles(jumped ? 1 : damp(0.05, dt)); else this.soleUp.fill(0);
     this.vault(p, dt);
     for (const f of [J.footL, J.footR]) if (act === 'leap' || act === 'rise' || act === 'move' && b.p[f * 3 + 1] > CARRIED * b.scale) b.human(f, f + 1);
