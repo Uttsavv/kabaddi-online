@@ -158,6 +158,7 @@ export class Audit {
           qdiv(turned, 0, a.body.g, PARENT[j] * 4, a.body.g, j * 4);
           const far = (range.distance(j, turned, 0) * 180) / Math.PI;
           add(this.bent, name, far);
+          if (name === 'hip' && p.act === 'rise') add(this.bent, 'rising hip', far);
           this.note(`bent ${name}`, far, where);
         }
         if (p.onMat && tick % 3 === 0) for (const e of [0, 1]) {
