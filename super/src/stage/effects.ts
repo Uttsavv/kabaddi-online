@@ -73,8 +73,6 @@ const SHEDS = 1.3;
 const OUTGROWS = 1.6;
 /** Height of a held man's chest below which the men on him hide him. */
 const SLUMPS = 0.95;
-/** The raider's share of the struggle below which a man who joins the pile has all but won it. */
-const WINNING = 0.55;
 /** The share below which the finish is so near that its own ink picture is the next one. */
 const ALL_BUT = 0.2;
 /** Metres up to which a grab is a low one, at the shin or ankle. */
@@ -657,11 +655,10 @@ export class Effects {
       const press = Math.min(THRONGS.most, Math.max(0, poses.filter(({ world: w }) => Math.hypot(w[JOINT.chest]! - x, w[JOINT.chest + 2]! - z) < THRONGS.near).length - 2));
       this.bite(c, x, (hides ? Math.min(y + 0.25, RIBS) : y) + THRONGS.up * press, z, (1 + THRONGS.more * press) * (joins ? (this.shared.time.value - this.struckAt < ECHOES ? 0.2 : 0.34) * (1 + PILES * (joins - 1)) : 0.78) * (hides ? OUTGROWS : 1), y);
     }
-    if (joins > 1 && (!heaped || joins < 3) && raid.chance < WINNING && raid.chance > ALL_BUT && this.inkT > RESTS) { this.punch(c.main, x, y, z); this.inkPack = true; this.inkSpan = 2 * FRAME; }
     if (joins > 1) this.p.emit(K.scar, INK, x, 0.016, z, 0.5 + 0.2 * joins, 0.6, 0, 0, 0, this.r(0, 6));
     this.struckAt = this.shared.time.value;
     if (!joins) this.ring(x, z, c.main, 0.4, 1.8, 0.24, 1);
-    this.p.emit(K.halo, c.main, x, y, z, 0.5 + 0.12 * joins, 0.16, 0, 0, 0, 0, 0, 1.4);
+    this.p.emit(K.halo, c.main, x, y, z, joins ? 0.3 : 0.5, 0.16, 0, 0, 0, 0, 0, joins ? 0.7 : 1.4);
     this.light(c.hot, 0.45 + 0.1 * joins, x, y, z);
     this.rip = Math.max(this.rip, 0.35 + 0.1 * joins);
     this.shock(x, y, z, 0.3, 0.4 + 0.15 * joins, 0.4 + 0.1 * joins);
