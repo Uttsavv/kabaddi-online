@@ -151,7 +151,7 @@ export class Shades {
           d += (1.0 - low) * ${STRAYS[1].toFixed(2)} * max(0.0, strays - ${STRAYS[0].toFixed(2)} - ${BLAZE[3].toFixed(2)} * big * smoothstep(2.3, 1.1, rise)) * smoothstep(0.06, 0.4, body);
           float f = min(mix(1.35, 9.0, low), 1.0 - d / w) - low * smoothstep(0.3, 1.0, rise / max(0.05, reach));
           if (f < 0.0) discard;
-          float gap = low * (1.0 - 0.6 * full) * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
+          float gap = low * (1.0 - 0.15 * full) * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
           float lick = smoothstep(0.02, 0.10, f - (1.0 - held) * 0.34 - 0.6 * gap * smoothstep(0.3, 0.9, rise));
           float body2 = min(f, 1.0 - 0.45 * roots * (1.0 - tongue)) * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), heat = f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap, core = smoothstep(0.70, 0.76, heat);
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
