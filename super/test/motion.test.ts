@@ -371,6 +371,21 @@ test('real raids: whoever has him by the shoulders does not sit on his head', ()
   assert.ok(percentile(real.covers.high, 0.1) > 0.2, `hips ${percentile(real.covers.high, 0.1)} m from his head`);
 });
 
+test('a man on the side puts his hands to his head for a moment, then calls to his team', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const s = new Stage(), r = s.add(0, 0, 0, true), h = s.add(0.6, 0, -Math.PI / 2), m = s.add(4, 0, -Math.PI / 2), c = new Choreographer(db, s.men.map((_, i) => roster[(i + seed) % roster.length]), seed), spells: number[] = [];
+    r.act = 'struggle'; h.act = 'hold'; m.act = 'bench'; m.onMat = false;
+    for (let t = 0, run = 0; t < 400; t++) {
+      s.step(1 / 60); Object.assign(s.view, { struggle: 0.95 }); r.act = 'struggle'; m.act = 'bench'; c.update(s.view, 1 / 60);
+      const w = c.actors[m.id].body.pose.world, up = Math.min(w[at.handL * 3 + 1], w[at.handR * 3 + 1]) > w[at.head * 3 + 1] + 0.05;
+      run = up ? run + 1 / 60 : 0;
+      spells.push(run);
+    }
+    const longest = Math.max(...spells);
+    assert.ok(longest > 0.4 && longest < 1.8, `seed ${seed}: ${longest.toFixed(2)} s`);
+  }
+});
+
 test('real raids: whoever lets go of him gets up from where he is, and his knees do not snap across', () => {
   assert.ok(real.freed.hips.length > 100, `${real.freed.hips.length} looks`);
   under('metres his hips move as he lets go', real.freed.hips, 0.95, 0.12);

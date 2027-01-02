@@ -42,6 +42,8 @@ const FINISHES = { star: 0.5, more: 0.13, grows: 5, after: 0.12, cracks: 1.8 } a
 const TIDES = { lasts: 0.5, least: 0.03 } as const;
 /** Strength of the rings over a pile at the end of a fight and at the start, the raider's chances between which they fade, seconds until one may be as strong as the last, and the faintest. */
 const QUIETS = { end: 0.15, starts: 0.85, from: [0.08, 0.36], between: 0.7, least: 0.12 } as const;
+/** Seconds after a man takes hold in which the holders have the upper hand, whatever the struggle says. */
+const TURNS_IT = 0.6;
 /** Seconds between the heaves of an even struggle at first and at last, the seconds over which they grow and then swell, how far they swell, and the strength that splits the mat, with its cracks and sparks. */
 const CLASHES = { every: [0.42, 0.24], grows: 1.5, swells: [1.7, 2.8], more: 0.55, splits: 0.7, cracks: 2.4, sparks: 16, yields: 0.45 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
@@ -228,7 +230,7 @@ const BUILDS = 0.32;
 /** Metres higher another holder must be to take the pile's fire over. */
 const CRESTS = 0.2;
 /** How much fire each point he carries gives a raider on his run home, the most that can be, what the last metres to the line add, and how many those are. */
-const BLAZES = [0.3, 0.6, 1, 4] as const;
+const BLAZES = [0.3, 0.6, 0.65, 4] as const;
 /** The share of his fire that goes down while a tackler comes at him. */
 const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
@@ -1144,6 +1146,8 @@ export class Effects {
   private gains = 0;
   /** Whether the hold goes the raider's way: by what was gained of late, or by who is ahead when it stands still. */
   private surging(raid: RaidView): boolean {
+    const since = this.shared.time.value - this.struckAt;
+    if (since >= 0 && since < TURNS_IT) return false;
     return Math.abs(this.gains) > TIDES.least ? this.gains > 0 : raid.struggle > 0.5;
   }
 
@@ -1244,7 +1248,7 @@ export class Effects {
     if (p.act === 'leap') t.leaptAt = now;
     const leaps = live && p.raider && now >= t.leaptAt ? LEAPT[0] * smooth(LEAPT[2], LEAPT[1], now - t.leaptAt) : 0;
     const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * this.freedBy * smooth(ESCAPES * 0.26, ESCAPES * 0.1, now - t.freeAt) : 0;
-    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), blazes = live && p.raider ? this.homing * (Math.min(BLAZES[1], BLAZES[0] * this.carries(raid, t)) + BLAZES[2] * smooth(BLAZES[3], 0.3, Math.abs(p.x))) : 0;
+    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), nears = live && p.raider && this.carries(raid, t) > 0 ? smooth(BLAZES[3], 0.3, Math.abs(p.x)) : 0, blazes = live && p.raider ? Math.max(this.homing, nears) * (Math.min(BLAZES[1], BLAZES[0] * this.carries(raid, t)) + BLAZES[2] * nears) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
     const sunk = hands > 1 && this.raiderAt ? Math.max(lies, smooth(0.85, 0.5, this.raiderAt[JOINT.chest + 1]!)) : lies;

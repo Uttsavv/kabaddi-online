@@ -604,6 +604,8 @@ const LOOKS_ON = 4;
 const LOSES_HEART = 0.3;
 /** Seconds of that before the last of them throws his hands up, and the most he goes on once it is over. */
 const DREADS = [0.5, 1.2] as const;
+/** Seconds a man keeps his hands to his head, shortest and longest, and how long they stay down before he does it again. */
+const GRIEVES = [1, 1.5, 2.2] as const;
 /** The most a man is spun round on the mat as the raider throws him off, in radians, and the seconds it takes. */
 const SPINS_OFF = [1.3, 0.4] as const;
 /** How far behind his hip the foot of a man's drawn-up leg lies, least and most, and how far beside it, in leg lengths, and how much his knee turns out. */
@@ -1642,6 +1644,13 @@ export class Actor {
     if (won) this.hollers(dt);
   }
   private dreading = 0;
+  private grief = 0;
+  /** Whether his hands are at his head now: for a moment, then down for a while. */
+  private grieves(fears: boolean, dt: number): boolean {
+    const holds = lerp(GRIEVES[0], GRIEVES[1], this.seed);
+    this.grief = fears ? (this.grief + dt) % (holds + GRIEVES[2] * (0.8 + 0.4 * this.seed)) : 0;
+    return fears && this.grief < holds;
+  }
   /** Hands to his head while his side loses a hold. */
   private dreads(dt: number) {
     if (this.overlay.act !== 'dejected') {
@@ -1674,10 +1683,10 @@ export class Actor {
   /** Seconds into calling to his raider with his hands. */
   private urging = 0;
   private urged = 0;
-  private get urgesBy(): (typeof URGES)[number] { return URGES[this.index % URGES.length]; }
+  private get urgesBy(): (typeof URGES)[number] { return this.act === 'bench' ? (this.index % 2 ? 'points' : 'cups') : URGES[this.index % URGES.length]; }
   /** Hands cupped round his mouth, an arm thrown out toward his raider, or both hands to his head: neighbours never do the same. */
   private calls(raid: RaidView, others: readonly Actor[], dt: number) {
-    const b = this.body, on = this.act === 'watch' && this.urging > 0 && this.breath <= 0 && raid.phase === 'raid', r = others[raid.players.findIndex((q) => q.raider)]?.body;
+    const b = this.body, on = (this.act === 'bench' || this.act === 'watch' && this.breath <= 0) && this.urging > 0 && raid.phase === 'raid', r = others[raid.players.findIndex((q) => q.raider)]?.body;
     if (!on) this.urging = 0;
     this.urged += ((on ? 1 : 0) - this.urged) * damp(0.08, dt);
     const w = this.urged, how = this.urgesBy, head = J.head * 3;
@@ -2097,7 +2106,7 @@ export class Actor {
         this.rooting = cheers ? this.rooting + dt : 0;
         const slips = raid.phase === 'raid' && raid.players.some((q) => q.raider && q.act === 'struggle' && (q.side === p.side ? raid.struggle : 1 - raid.struggle) <= LOSES_HEART);
         this.dreading = slips ? Math.min(DREADS[1], this.dreading + dt) : Math.max(0, this.dreading - dt);
-        if (this.rooting > ROOTS[1] * this.seed) this.hollers(dt); else if (this.dreading > DREADS[0] * this.seed && raid.phase === 'raid') this.dreads(dt); else { this.overlayGoal = 0; this.restless(p, IDLES); }
+        if (this.rooting > ROOTS[1] * this.seed) this.hollers(dt); else if (this.grieves(this.dreading > DREADS[0] * this.seed && raid.phase === 'raid', dt)) this.dreads(dt); else { this.overlayGoal = 0; this.restless(p, IDLES); this.urging = this.grief > GRIEVES[1] + 0.3 && this.grief < GRIEVES[1] + 1.5 ? this.urging + dt : 0; }
         this.settle(dt); this.cycle(dt); this.facing = this.theta;
         return;
       }
