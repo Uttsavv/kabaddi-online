@@ -227,6 +227,9 @@ impl Sim {
         let crowd = |i: usize| self.defenders().filter(|j| *j != i && on(j)).map(|j| (T.crowded - (self.p[i].pos - self.p[j].pos).len()).max(0.0)).sum::<f32>();
         let due = |i: usize| if first { self.p[i].act_t } else { crowd(i) };
         let next = self.defenders().filter(on).max_by(|&a, &b| due(a).total_cmp(&due(b)));
+        if next.is_none() && self.phase_t < T.beaten {
+            return;
+        }
         let i = next.unwrap_or(self.raider as usize);
         if matches!(self.p[i].act, Act::Hold | Act::Pinned) {
             self.p[i].start(Act::Rise, T.rise_time, 0.0);
