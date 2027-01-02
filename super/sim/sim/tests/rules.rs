@@ -1099,7 +1099,7 @@ fn nobody_celebrates_in_the_legs_of_a_man_on_the_mat() {
         let mut s = Sim::new(config(seed, Mode::Match, 7));
         while s.phase != Phase::Over {
             s.step(&ROBOTS);
-            if s.phase != Phase::Result || s.low < 0.5 || (s.phase_t - 1.2).abs() > TICK {
+            if s.phase != Phase::Result || s.low < 0.5 || (s.phase_t - 0.7).abs() > TICK {
                 continue;
             }
             for i in s.defenders().filter(|&i| s.p[i].act == Act::Celebrate && s.p[i].on_mat) {
@@ -2388,4 +2388,31 @@ fn nobody_stands_beside_a_hold_he_could_join() {
         }
     }
     assert!(holds > 300 && idle * 10 < holds, "{idle} of {holds}");
+}
+
+#[test]
+fn men_who_bring_a_raider_down_are_up_in_time_to_cheer() {
+    let (mut men, mut cheered) = (0, 0);
+    for seed in 0..60 {
+        let mut s = Sim::new(Config { difficulty: Difficulty::First, skill: Skill::Basher, ..config(seed, Mode::Match, 7) });
+        let mut on = [None; PLAYERS];
+        while s.phase != Phase::Over {
+            let before = s.phase;
+            run(&mut s, &ROBOTS, 1);
+            if s.phase == Phase::Result && s.outcome == Outcome::Caught {
+                for i in s.defenders() {
+                    if before == Phase::Raid && s.p[i].act == Act::Hold {
+                        on[i] = Some(0);
+                    }
+                    on[i] = on[i].map(|t| t + (s.p[i].act == Act::Celebrate) as u32);
+                }
+            } else {
+                for t in on.iter_mut().filter_map(Option::take) {
+                    men += 1;
+                    cheered += (t > 18) as u32;
+                }
+            }
+        }
+    }
+    assert!(men > 100 && cheered * 20 > men * 19, "{cheered} of {men}");
 }
