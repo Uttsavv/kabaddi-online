@@ -40,6 +40,8 @@ const LINGERS = { strokes: 0.36, ring: 0.5, grows: 3, embers: 22, cut: 0.95 } as
 const FINISHES = { star: 0.5, more: 0.13, grows: 5, after: 0.12, cracks: 1.8 } as const;
 /** Seconds for which a gain in the hold counts, and the least that does. */
 const TIDES = { lasts: 0.5, least: 0.03 } as const;
+/** Strength of the rings over a pile at the end of a fight and at the start, the raider's chances between which they fade, seconds until one may be as strong as the last, and the faintest. */
+const QUIETS = { end: 0.15, starts: 0.85, from: [0.08, 0.36], between: 0.7, least: 0.12 } as const;
 /** Seconds between the heaves of an even struggle at first and at last, the seconds over which they grow and then swell, how far they swell, and the strength that splits the mat, with its cracks and sparks. */
 const CLASHES = { every: [0.42, 0.24], grows: 1.5, swells: [1.7, 2.8], more: 0.55, splits: 0.7, cracks: 2.4, sparks: 16, yields: 0.45 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
@@ -229,9 +231,9 @@ const HEEDS = 0.25;
 /** Seconds the fire of a raider who got home with points stands, how strong it is, and how much each point adds. */
 const CROWNS = [1.5, 0.1, 0.37, 1.7] as const;
 /** The most fire the men who hold a raider have between them while they stand, and once they lie on him. */
-const PILED = 0.85, LOWS = 0.9;
+const PILED = 0.85, LOWS = 1.15;
 /** The fire over a pile climbs in steps: how many, the share of the struggle each takes, how much smaller it is for each still to come, and how far it leaps up at one. */
-const RUNGS = [3, 0.13, 0.15, 0.5] as const;
+const RUNGS = [3, 0.13, 0.1, 0.5] as const;
 /** Metres the chest of the raider is up as the fire starts to spread over the pile and once it has, how much wider than him it burns, how far it stands over from him to the man on top, how much of the way it follows in one picture, the share of the pile's height it stands on, and the metres it is off the mat at least. */
 const HEAPS = { down: [0.8, 0.5], spreads: 0.95, leans: 0.35, most: 0.2, along: 0.35, follows: 0.12, lifts: 1.15, least: 0.2 } as const;
 /** Metres his chest is up between which the fire of a winner who was on the mat comes back. */
@@ -370,17 +372,31 @@ export class Effects {
     waves.value.forEach((w, i) => { if (!waveColors.value[i]!.equals(keeps)) w.w = 0; });
   }
   /** Sends a ring of light out through the seams of the mat. */
+  /** How loud the rings on the mat may be: less and less over a pile as the catch comes near, so that the catch itself is heard. */
+  private quiet = 1;
+  private ringAt = -9;
+  private hushed(): number {
+    if (this.quiet === 1) return 1;
+    const now = this.shared.time.value, k = this.quiet * smooth(0, QUIETS.between, now - this.ringAt);
+    if (k > QUIETS.least) this.ringAt = now;
+    return k;
+  }
+
   private wave(x: number, z: number, c: THREE.Color, strength: number): void {
+    const k = this.hushed();
+    if (k < QUIETS.least) return;
     const { waves, waveColors } = this.shared;
     this.turn = (this.turn + 1) % WAVES;
-    waves.value[this.turn]!.set(x, z, 0, strength);
+    waves.value[this.turn]!.set(x, z, 0, strength * k);
     waveColors.value[this.turn]!.copy(c);
   }
 
   /** A thick closed ring that breaks up as it runs out. */
   private blast(x: number, z: number, c: THREE.Color, size: number, grow: number, life: number, delay = 0): void {
-    const o = this.p.emit(K.blast, c, x, 0.022, z, size, life, 0, 0, 0, this.r(0, 6.28), 0.4, 2), d = this.p.data;
-    d[o + SLOT.grow] = grow;
+    const k = this.hushed();
+    if (k < QUIETS.least) return;
+    const o = this.p.emit(K.blast, c, x, 0.022, z, size, life, 0, 0, 0, this.r(0, 6.28), 0.4, 2 * k), d = this.p.data;
+    d[o + SLOT.grow] = grow * (0.4 + 0.6 * k);
     d[o + SLOT.delay] = d[o + SLOT.delay]! + delay;
   }
 
@@ -1489,6 +1505,7 @@ export class Effects {
     const s = this.shared;
     s.hitFlash.value = damp(s.hitFlash.value, 0, 13, dt);
     for (const q of this.shocks) q.age += dt;
+    this.quiet = raid.phase === 'raid' && raid.low > 0.5 && raid.chance < 0.5 && raid.players.some((q) => q.raider && q.act === 'struggle') ? THREE.MathUtils.lerp(QUIETS.end, QUIETS.starts, smooth(QUIETS.from[0], QUIETS.from[1], raid.chance)) : 1;
     for (const e of events) this.event(e, raid, poses);
     this.clamp(raid, poses, dt);
     this.raiderAt = poses[raid.players.findIndex((q) => q.raider)]?.world;
