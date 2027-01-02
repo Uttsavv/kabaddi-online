@@ -2416,3 +2416,19 @@ fn men_who_bring_a_raider_down_are_up_in_time_to_cheer() {
     }
     assert!(men > 100 && cheered * 20 > men * 19, "{cheered} of {men}");
 }
+
+#[test]
+fn nobody_backs_away_from_a_man_who_is_caught() {
+    let mut caught = 0;
+    for seed in 0..60 {
+        let mut s = Sim::new(config(seed, Mode::Match, 7));
+        while s.phase != Phase::Over {
+            s.step(&ROBOTS);
+            if s.phase == Phase::Raid && s.r().act == Act::Struggle && s.held_t > 0.1 {
+                caught += 1;
+                assert!(s.defenders().all(|i| s.p[i].brain.plan != Plan::Recoil), "seed {seed} tick {}", s.tick);
+            }
+        }
+    }
+    assert!(caught > 2000, "{caught}");
+}
