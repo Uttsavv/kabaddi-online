@@ -4,7 +4,7 @@ rng = np.random.default_rng(5)
 HX, HZ, RAD = 12.6, 11.4, 5.0
 BX, BZ = 10.8, 9.4
 LOWER, UPPER = 14, 12
-quads, albedo, glowq = [], [], []
+quads, albedo = [], []
 
 
 def ring(off, y, seg=9):
@@ -52,6 +52,8 @@ def beam(a, b, w, col):
 
 
 CONC, SEAT, DARK, STEEL, WALL = (.11, .11, .125), (.09, .025, .02), (.02, .02, .025), (.32, .33, .36), (.1, .1, .13)
+FL, TOPS = (.055, .055, .065), ((.42, .13, .05), (.04, .26, .36))
+KINDS = {CONC: 0, SEAT: 1, DARK: 2, STEEL: 3, WALL: 4, FL: 5, TOPS[0]: 6, TOPS[1]: 6}
 def grid(x0, x1, z0, z1, y, n, col):
     xs, zs = np.linspace(x0, x1, n), np.linspace(z0, z1, n)
     for i in range(n - 1):
@@ -59,7 +61,6 @@ def grid(x0, x1, z0, z1, y, n, col):
             quad([xs[i], y, zs[j + 1]], [xs[i + 1], y, zs[j + 1]], [xs[i + 1], y, zs[j]], [xs[i], y, zs[j]], col)
 
 
-FL = (.055, .055, .065)
 for x0, x1, z0, z1, n in ((-17, -8.5, -16, 16, 14), (8.5, 17, -16, 16, 14), (-8.5, 8.5, -16, -7, 12), (-8.5, 8.5, 7, 16, 12)): grid(x0, x1, z0, z1, -.02, n, FL)
 
 seats = []
@@ -100,7 +101,7 @@ for y, o in ((1.05 + .42, 0), (y1 + 3.3 + .42, o1 + .2)):
 for s in (-1, 1):
     box((s * (BX + .16), .42, 0), (.18, .92, 2 * BZ), DARK); box((0, .42, s * (BZ + .16)), (2 * BX, .92, .18), DARK)
 for sx in (-1, 1):
-    box((sx * 4.9, .77, -10.2), (4.6, .07, .42), (.42, .13, .05) if sx < 0 else (.04, .26, .36)); box((sx * 4.9, .17, -10.2), (5, .34, 1.1), DARK)
+    box((sx * 4.9, .77, -10.2), (4.6, .07, .42), TOPS[sx > 0]); box((sx * 4.9, .17, -10.2), (5, .34, 1.1), DARK)
 box((0, .38, 9.95), (3.6, .76, .6), DARK); box((0, .77, 9.95), (3.8, .04, .7), WALL)
 for i in range(5): box((-1.3 + i * .65, .93, 9.98), (.42, .28, .03), DARK)
 
@@ -181,7 +182,7 @@ S = np.array(seats); print(n, len(V), len(S))
 lum = B.mean(1, keepdims=True)
 with open(f'{OUT}/arena.bin', 'wb') as f:
     f.write(struct.pack('<4I', len(V), len(idx) * 3, len(S), len(heads)))
-    f.write(np.round(V * 500).astype(np.int16).tobytes()); f.write(b'\0' * (-len(V) * 6 % 4))
+    f.write(np.concatenate([np.round(V * 500), np.repeat([KINDS[c] for c in albedo], 4)[:, None]], 1).astype(np.int16).tobytes())
     f.write(np.concatenate([enc(A, .25), enc(lum, .35)], 1).tobytes())
     f.write(idx.tobytes())
     f.write(np.round(S * [500, 500, 500, 1]).astype(np.int16).tobytes())

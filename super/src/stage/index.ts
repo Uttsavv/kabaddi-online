@@ -12,6 +12,7 @@ import { Particles } from './particles';
 import { Post } from './post';
 import { Ribbons } from './ribbons';
 import { JOINT, Shades } from './shades';
+import { layered } from './surface';
 import { ALPHA, PHANTOM, TEXTURE_FILES, TIERS, clamp, damp, makeShared, ramp, smooth, uniform, type Shared, type StageTextures, type Tier } from './shared';
 
 export type { Shared } from './shared';
@@ -226,6 +227,7 @@ export class Stage {
     tex.noise.premultiplyAlpha = false;
     tex.fx = shrink(tex.fx, this.tier.fx);
     tex.signs = shrink(tex.signs, this.tier.signs);
+    tex.surface = layered(tex.surface, this.tier.surface);
     const data = parseArena(bin);
     const arena = new Arena(data, tex, this.shared, Math.min(this.tier.anisotropy, this.renderer.capabilities.getMaxAnisotropy()));
     const crowd = new Crowd(data.seats, tex, this.shared, this.tier.crowd);
