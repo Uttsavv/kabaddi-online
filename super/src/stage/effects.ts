@@ -1067,7 +1067,11 @@ export class Effects {
     if (top >= 0) top += CRESTS;
     for (let i = 0; i < raid.players.length; i++) if (high(i) > top) { best = i; top = high(i); }
     const to = top < 0 ? -1 : raid.players[best]!.id;
-    if (now >= 0 && to >= 0 && to !== this.crest) this.shades.handOver(this.crest, to);
+    if (now >= 0 && to >= 0 && to !== this.crest) {
+      this.shades.handOver(this.crest, to);
+      const a = this.tracks[now & 15]!, b = this.tracks[best & 15]!;
+      [a.wins, b.wins] = [b.wins, a.wins];
+    }
     this.crest = to;
   }
 
@@ -1171,7 +1175,7 @@ export class Effects {
     if (!r || !raid.players.some((q) => q.raider)) return w;
     const down = smooth(HEAPS.down[0], HEAPS.down[1], r[k]!), { leaning } = this;
     const ox = (w[0]! - r[0]!) * HEAPS.leans, oz = (w[2]! - r[2]!) * HEAPS.leans, short = Math.min(1, HEAPS.most / (Math.hypot(ox, oz) || 1)), c = JOINT.chest;
-    const goal = [ox * short + (r[0]! - r[c]!) * HEAPS.along, (raid.chance < 0.5 ? 1 : 0.3) * Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), oz * short + (r[2]! - r[c + 2]!) * HEAPS.along];
+    const goal = [ox * short + (r[0]! - r[c]!) * HEAPS.along, raid.phase === 'result' ? 0 : (raid.chance < 0.5 ? 1 : 0.3) * Math.max(HEAPS.least, HEAPS.lifts * (w[k]! - r[k]!)), oz * short + (r[2]! - r[c + 2]!) * HEAPS.along];
     for (let a = 0; a < 3; a++) leaning[a] = down > 0 ? THREE.MathUtils.lerp(leaning[a]!, goal[a]!, HEAPS.follows) : goal[a]!;
     for (let j = 0; j < heap.length; j++) { const a = j % 3; heap[j] = THREE.MathUtils.lerp(w[j]!, r[j]! + leaning[a]! + (a === 1 ? 0 : (r[j]! - r[JOINT.chest + a]!) * (HEAPS.spreads - 1)), down); }
     return heap;
