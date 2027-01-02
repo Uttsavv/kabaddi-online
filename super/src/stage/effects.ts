@@ -42,6 +42,8 @@ const FINISHES = { star: 0.5, more: 0.13, grows: 5, after: 0.12, cracks: 1.8 } a
 const TIDES = { lasts: 0.5, least: 0.03 } as const;
 /** Strength of the rings over a pile at the end of a fight and at the start, the raider's chances between which they fade, seconds until one may be as strong as the last, and the faintest. */
 const QUIETS = { end: 0.15, starts: 0.85, from: [0.08, 0.36], between: 0.7, least: 0.12 } as const;
+/** Seconds after a man takes hold in which the holders have the upper hand, whatever the struggle says. */
+const TURNS_IT = 0.6;
 /** Seconds between the heaves of an even struggle at first and at last, the seconds over which they grow and then swell, how far they swell, and the strength that splits the mat, with its cracks and sparks. */
 const CLASHES = { every: [0.42, 0.24], grows: 1.5, swells: [1.7, 2.8], more: 0.55, splits: 0.7, cracks: 2.4, sparks: 16, yields: 0.45 } as const;
 /** Seconds a raider burns on after he has torn himself free. */
@@ -1144,6 +1146,8 @@ export class Effects {
   private gains = 0;
   /** Whether the hold goes the raider's way: by what was gained of late, or by who is ahead when it stands still. */
   private surging(raid: RaidView): boolean {
+    const since = this.shared.time.value - this.struckAt;
+    if (since >= 0 && since < TURNS_IT) return false;
     return Math.abs(this.gains) > TIDES.least ? this.gains > 0 : raid.struggle > 0.5;
   }
 
