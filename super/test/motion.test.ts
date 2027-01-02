@@ -362,6 +362,16 @@ test('real raids: a fight on the mat comes in heaves, with rests between them', 
   assert.ok(share < 0.9, `between heaves they move ${share.toFixed(2)} times as fast`);
 });
 
+test('beaten men leave a raider who got home some floor', () => {
+  for (const turn of [0, 1, 2, 3]) {
+    const s = new Stage(), r = s.add(0, 0, 0, true), foe = s.add(0.5 * Math.cos(turn * 1.57), 0.5 * Math.sin(turn * 1.57), Math.PI), skels = s.men.map(() => defaultSkeleton(1.8)), troupe = new Choreographer(db, skels, turn);
+    s.view.phase = 'result';
+    while (s.view.time < 1.5) { s.step(1 / 60); troupe.update(s.view, 1 / 60); }
+    const a = troupe.actors[r.id].body.p, b = troupe.actors[foe.id].body.p, far = Math.hypot(a[0] - b[0], a[2] - b[2]);
+    assert.ok(far > 1, `${far.toFixed(2)} m from him, side ${turn}, ${r.act} and ${foe.act}`);
+  }
+});
+
 test('real raids: the men on a beaten man come to rest', () => under('metres a second their hips move', real.rests, 0.5, 0.45));
 
 test('real raids: a man under a pile lies on the mat', () => {
