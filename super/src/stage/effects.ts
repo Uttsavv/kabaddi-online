@@ -775,7 +775,7 @@ export class Effects {
         for (let i = 0; i < 5; i++) { const a = this.r(-0.35, 0.35), v = 10 + 4 * k; p.emit(K.dash, i % 2 ? c.hot : c.main, x, y + this.r(-0.12, 0.12), z, 0.03, 0.16, (dx * Math.cos(a) - dz * Math.sin(a)) * v, this.r(-1, 1.6), (dx * Math.sin(a) + dz * Math.cos(a)) * v); }
         const mid = [(x + on[0]) / 2, (y + on[1]) / 2, (z + on[2]) / 2] as const;
         let veiled = 0;
-        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN && e.combo !== 3, far = this.far(e.x, e.z), burst = (0.5 + 0.2 * k) * far * (again ? 0.9 : 1) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
+        const way = Math.atan2(dz, dx), since = this.shared.time.value - this.touchedAt, again = since >= 0 && since < AGAIN && e.combo !== 3, far = this.far(e.x, e.z), burst = (0.37 + 0.15 * k) * far * (again ? 0.9 : 1) * (1 + 0.5 * BUILDS * Math.min(3, e.combo - 1));
         this.touchedAt = this.shared.time.value;
         if (world) {
           EYE.setFromMatrixColumn(this.lens, 0);
@@ -785,7 +785,7 @@ export class Effects {
           if (hidden > 0) { const m = (aside < 0 ? -1 : 1) * PEEKS * hidden; on[0] += EYE.x * m; on[1] += 0.4 * PEEKS * hidden; on[2] += EYE.z * m; }
         }
         const shows = veiled > 0 ? on : mid;
-        this.star(c, shows[0], shows[1], shows[2], 0.19 + 0.06 * k, STAR, dx, dz);
+        this.star(c, shows[0], shows[1], shows[2], 0.14 + 0.05 * k, STAR, dx, dz);
         if (!again && e.combo === 2) {
           this.slash(c.main, on[0] + dx * 0.1, on[1], on[2] + dz * 0.1, dx, dz, CUTS_THROUGH[0]);
           this.slash(WHITE, on[0], on[1] + 0.05, on[2], dx, dz, CUTS_THROUGH[1]);
