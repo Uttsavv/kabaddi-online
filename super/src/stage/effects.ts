@@ -65,7 +65,7 @@ const PENT = 0.7, LEAPS_FREE = 0.6;
 /** The share of that when only one man held him. */
 const ALONE_FREED = 0.3;
 /** Metres up from his chest and towards the lens that the burst of a man who tears out of a pile is drawn, so that the backs of the men before him do not hide it. */
-const OUT_OF = { up: 0.05, nearer: -0.9 } as const;
+const OUT_OF = { up: 0, nearer: -0.35 } as const;
 const SWEAT = new THREE.Color(0.75, 0.85, 1);
 const LIGHT = new THREE.Color();
 const FRAME = 1 / 60;
@@ -1252,7 +1252,7 @@ export class Effects {
     if (p.act === 'leap') t.leaptAt = now;
     const leaps = live && p.raider && now >= t.leaptAt ? LEAPT[0] * smooth(LEAPT[2], LEAPT[1], now - t.leaptAt) : 0;
     const freed = p.raider && now >= t.freeAt ? 0.4 * smooth(ESCAPES, ESCAPES * 0.4, now - t.freeAt) + FREED * this.freedBy * smooth(ESCAPES * 0.26, ESCAPES * 0.1, now - t.freeAt) : 0;
-    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), nears = live && p.raider && this.carries(raid, t) > 0 ? smooth(BLAZES[3], 0.3, Math.abs(p.x)) : 0, blazes = live && p.raider ? Math.max(this.homing, nears) * (Math.min(BLAZES[1], BLAZES[0] * this.carries(raid, t)) + BLAZES[2] * nears) : 0;
+    const touches = live && p.raider ? raid.tags - KINDLES[0] : -1, hot = touches < 0 ? 0 : (raid.warning ? 0.7 : 1) * KINDLES[1] + KINDLES[2] * Math.min(3, touches), nears = live && p.raider && p.act !== 'struggle' && this.carries(raid, t) > 0 ? smooth(BLAZES[3], 0.3, Math.abs(p.x)) : 0, blazes = live && p.raider && p.act !== 'struggle' ? Math.max(this.homing, nears) * (Math.min(BLAZES[1], BLAZES[0] * this.carries(raid, t)) + BLAZES[2] * nears) : 0;
     const landed = real - this.touchedAt, hush = landed < 0 || landed > HUSHES[1] ? 1 : THREE.MathUtils.lerp(HUSHES[0], 1, smooth(HUSHES[1] * 0.4, HUSHES[1], landed));
     const hands = raid.players.filter((q) => q.act === 'hold').length;
     const sunk = hands > 1 && this.raiderAt ? Math.max(lies, smooth(0.85, 0.5, this.raiderAt[JOINT.chest + 1]!)) : lies;
