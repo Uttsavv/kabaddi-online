@@ -30,6 +30,8 @@ const STREAMS = [0.2, 4.5] as const;
 const STRAYS = [0.34, 7, 0.7] as const;
 /** Strengths between which a standing man's fire grows into a blaze, its tongues to the metre by then, and how many metres broader it is at his shoulders. */
 const BLAZE = [0.55, 1.15, 3.3, 0.24] as const;
+/** How much lower the blaze of a pile burns at its sides, and the metres from its middle at which that starts and ends. */
+const PEAKS = [0.8, 0.2, 0.95] as const;
 export const SHADES = 8;
 const at = (b: Bone): number => BONES.findIndex(([n]) => n === b) * 3;
 export const JOINT = Object.fromEntries(BONES.map(([n], i) => [n, i * 3])) as Record<Bone, number>;
@@ -143,6 +145,8 @@ export class Shades {
           float spire = 0.3 * full + texture2D(tNoise, vec2(q.x * mix(0.62, 0.95, low) + seed * 7.0, now * 0.22)).r * 0.7 + texture2D(tNoise, vec2(q.x * mix(1.7, 2.3, low) - seed, now * 0.5)).g * 0.3;
           float reach = (mix(0.3, 0.28, low) + mix(1.6, mix(0.95, 1.75, smoothstep(0.8, 1.25, power)), low) * smoothstep(mix(0.34, 0.24, low), mix(0.66, 0.82, low), spire)) * (0.85 + 0.25 * power) * (1.0 + ${TOWERS[2].toFixed(2)} * (1.0 - 0.4 * low) * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power)) * lit * (1.0 - pow(min(1.0, abs(vEdge.x) / mix(0.56, 0.86, low)), 2.0)) * (1.0 - ${STRAYS[2].toFixed(2)} * low * smoothstep(${STRAYS[0].toFixed(2)}, ${(STRAYS[0] * 2).toFixed(2)}, strays));
           w *= 1.0 + mix(0.8, 0.5, 1.0 - low) * smoothstep(${TOWERS[0].toFixed(2)}, ${TOWERS[1].toFixed(2)}, power);
+          float wide = abs(q.x - trunk.x) * low * full;
+          reach *= 1.0 - ${PEAKS[0].toFixed(2)} * smoothstep(${PEAKS[1].toFixed(2)}, ${PEAKS[2].toFixed(2)}, wide);
           float across = (side + 0.18 * d) * mix(5.2, ${BLAZE[2].toFixed(2)}, big) + seed * 9.0 + 0.5 * (n1 - 0.5), col = floor(across), off = abs(fract(across) - 0.5) * 2.0;
           float tall = 0.55 + 0.45 * sin(col * 2.4 + now * (5.0 + mod(col, 3.0)) + seed * 11.0);
           w *= mix(0.3 + 0.35 * runs + 1.75 * mix(0.45, 1.0, tall) * mix(pow(1.0 - off, 1.25), 0.7, 0.55 * roots), 1.0, 0.55 * low);
@@ -153,14 +157,14 @@ export class Shades {
           if (f < 0.0) discard;
           float gap = low * (1.0 - 0.15 * full) * (1.0 - smoothstep(0.34, 0.58, st * 0.4 + st2 * 0.6)) * smoothstep(0.05, 0.5, rise);
           float lick = smoothstep(0.02, 0.10, f - (1.0 - held) * 0.34 - 0.6 * gap * smoothstep(0.3, 0.9, rise));
-          float body2 = min(f, 1.0 - 0.45 * roots * (1.0 - tongue)) * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), heat = f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise), low) - 0.3 * gap, core = smoothstep(0.70, 0.76, heat);
+          float body2 = min(f, 1.0 - 0.45 * roots * (1.0 - tongue)) * (0.45 + 0.85 * tongue) - 0.4 * gap, cel = smoothstep(0.34, 0.40, body2 - low * (0.08 + 0.22 * smoothstep(0.3, 1.4, rise))), heat = f * (0.42 + 0.90 * tongue) * mix(1.0, 0.86 - 0.6 * min(1.0, rise) + 0.34 * full * smoothstep(0.5, 0.1, wide) * smoothstep(1.5, 0.4, rise), low) - 0.3 * gap, core = smoothstep(0.70, 0.76, heat);
           float inked = lick * (1.0 - smoothstep(0.10, 0.16, body2 + 0.4 * f));
           vec3 c = mix(deep * mix(1.1, 0.42, low) * lick, mix(deep, mainc, 0.72) * 0.9, cel * lick);
           c = mix(c, mix(mainc, vec3(1.0, 0.95, 0.8), 0.18), core * lick);
           float st3 = texture2D(tNoise, vec2(side * 2.6 + seed * 5.0 + n1 * 0.45, p.y * 0.42 - now * 1.8)).r;
           float seam = smoothstep(0.50, 0.45, st3) * smoothstep(0.30, 0.55, f) * smoothstep(0.45, 0.8, power) * lick;
           c = mix(c, mix(deep, mainc, 0.25), 0.85 * seam);
-          float hollow = max(low * smoothstep(0.9, 1.7, f), smoothstep(mix(0.92, 0.78, low), mix(1.12, 0.92, low), heat));
+          float hollow = max(low * (1.0 - 0.85 * full) * smoothstep(0.9, 1.7, f), smoothstep(mix(0.92, 0.78, low), mix(1.12, 0.92, low), heat));
           c = mix(c, deep * 0.5, 0.8 * hollow);
           float r1 = texture2D(tNoise, p * vec2(0.42, 0.30) + vec2(seed + floor(now * 14.0) * 0.37, now * 0.2)).b;
           float arc = smoothstep(0.955, 0.985, r1) * smoothstep(1.9, 0.0, body / 0.24) * step(0.0, body);
