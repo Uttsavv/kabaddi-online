@@ -8,6 +8,7 @@ import type { Bone, Skeleton } from '../src/contract.ts';
 import { Choreographer, defaultSkeleton, loadMotion } from '../src/motion/index.ts';
 import { Body } from '../src/motion/body.ts';
 import { J, JOINTS } from '../src/motion/db.ts';
+import { wrap } from '../src/motion/math.ts';
 import { audit } from '../tools/motion/view/audit.ts';
 import { Gauge, odd, percentile } from '../tools/motion/view/gauge.ts';
 import { SCENES } from '../tools/motion/view/scenes.ts';
@@ -377,6 +378,19 @@ test('real raids: a fight on the mat comes in heaves, with rests between them', 
   assert.ok(heave.length > 100 && between.length > 100, `${heave.length} looks at a heave, ${between.length} between`);
   const share = percentile(between, 0.5) / percentile(heave, 0.5);
   assert.ok(share < 0.9, `between heaves they move ${share.toFixed(2)} times as fast`);
+});
+
+test('two men who cheer a catch turn in to each other', () => {
+  for (const [yaw, other] of [[0, 0], [1.5, -1.5], [-1.5, 2.6]]) {
+    const s = new Stage(), caught = s.add(0, 3, 0, true), men = [s.add(0, 0, yaw), s.add(1.2, 0, other)], c = new Choreographer(db, s.men.map(() => defaultSkeleton(1.8)), 1);
+    s.view.phase = 'result'; s.begin(caught, 'pinned');
+    for (const m of men) { m.mind = null; s.begin(m, 'celebrate'); }
+    while (s.view.time < 1.4) { s.step(1 / 60); c.update(s.view, 1 / 60); }
+    for (const [i, m] of men.entries()) {
+      const a = c.actors[m.id], o = c.actors[men[1 - i].id], off = Math.abs(wrap(Math.atan2(o.x - a.x, o.z - a.z) - a.theta)) * 180 / Math.PI;
+      assert.ok(off < 35, `he looks ${off.toFixed(0)} degrees past the other man`);
+    }
+  }
 });
 
 test('a raider who got home never claps for himself', () => {

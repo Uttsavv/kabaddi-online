@@ -525,6 +525,8 @@ const KNEES_UP = 0.8;
 const WRENCH = { hauls: 0.1, drives: 0.02, sinks: 0.08, bends: 0.26, late: 0.7 } as const;
 /** Radians a second at which the men on a downed raider are heaved about, how far each bends with it, how far his hips are lifted and pushed, and how far apart in the beat they are. */
 const ROCKS = { beat: 7.5, bends: 0.3, lifts: 0.1, on: 0.11, apart: 0.9 } as const;
+/** Metres at which a man who cheers a catch turns to the nearest team mate who does, radians off him he leaves it at, radians a second he turns, and seconds in which he gets up to that. */
+const HUDDLES = { sees: 3, off: 0.35, turns: 3.2, eases: 0.08 } as const;
 /** Metres of floor a raider who got home has to himself, how hard a beaten man backs off it each frame for each metre he is inside, and the most he gives. */
 const HAILED = { room: 1.35, backs: 0.14, most: 1.9 } as const;
 /** How fast a fight on the mat goes between heaves and at one, against a fight on the feet, and the seconds in which half of a heave is spent. */
@@ -1053,7 +1055,7 @@ export class Actor {
 
   /** Follows the man in the simulation: where he is, how fast he goes and turns. Returns whether he was put somewhere else. */
   private drifts(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number, shared: number): boolean {
-    const rootTheta = this.stance(p, dt);
+    const rootTheta = this.stance(p, dt) + this.turnsIn(raid, p, others, dt);
     const jumped = hypot(p.x - this.rootX, p.z - this.rootZ) > 1.5 || this.actTime === 1e9 || ((raid.phase === 'intro' || raid.phase === 'over' && p.actTime < this.actTime) && this.phase !== null && this.phase !== raid.phase);
     this.phase = raid.phase;
     if (!jumped && SHOVABLE.has(p.act)) {
@@ -1751,6 +1753,23 @@ export class Actor {
     const tx = lerp(b.p[s]! + x * k, b.p[head]! + (ax / al) * 0.14 * b.scale, u), ty = lerp(b.p[s + 1]! + y * k, b.p[head + 1]! + 0.17 * b.scale, u), tz = lerp(b.p[s + 2]! + z * k, b.p[head + 2]! + (az / al) * 0.14 * b.scale, u), on = Math.min(1, w);
     b.limb(a, lerp(b.p[h]!, tx, on), lerp(b.p[h + 1]!, ty, on), lerp(b.p[h + 2]!, tz, on), Math.cos(this.theta) * (e ? -1 : 1), -0.3, -Math.sin(this.theta) * (e ? -1 : 1), 0.6 * on, 0.97);
     b.human(J.clavL, J.thighL);
+  }
+
+  private huddled = 0;
+  private huddling = 0;
+  private huddlesWith = -1;
+  /** Radians he has turned in to the team mate next to him since they began to cheer. */
+  private turnsIn(raid: RaidView, p: PlayerView, others: readonly Actor[], dt: number): number {
+    if (p.act !== 'celebrate') { this.huddled *= 1 - damp(0.15, dt); this.huddling = 0; this.huddlesWith = -1; return this.huddled; }
+    if (p.raider || this.meeting(raid, p) >= 0) return this.huddled;
+    const joins = (q: PlayerView | undefined) => q && q.id !== p.id && q.side === p.side && !q.raider && q.act === 'celebrate' && q.id < others.length;
+    if (!joins(raid.players[this.huddlesWith])) {
+      let near: number = HUDDLES.sees; this.huddlesWith = -1;
+      for (const q of raid.players) if (joins(q)) { const d = hypot(others[q.id].x - this.x, others[q.id].z - this.z); if (d < near) { near = d; this.huddlesWith = q.id; } }
+    }
+    const o = others[this.huddlesWith], off = o ? wrap(Math.atan2(o.x - this.x, o.z - this.z) - this.theta) : 0, left = Math.sign(off) * Math.max(0, Math.abs(off) - HUDDLES.off);
+    this.huddling += (clamp(left * 5, -HUDDLES.turns, HUDDLES.turns) - this.huddling) * damp(HUDDLES.eases, dt);
+    return this.huddled += this.huddling * dt;
   }
 
   /** The man he meets after a won raid, or -1. */
