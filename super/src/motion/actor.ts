@@ -193,6 +193,8 @@ const JUMPS_UP = '75_09';
 const HURLS = { up: 0.85, lands: 0.5, most: 0.7, legs: 0.55 } as const;
 /** How high the hips of a raider may be, in leg lengths, as he tears free, how hard he leans into it, and for how many seconds. */
 const DRIVES_OUT = { hips: 0.74, coil: 1.9, lasts: 0.35 } as const;
+/** Seconds after a raider starts to burst out from under a pile in which his hands leave the mat, at which they are as high as they go, and until which he throws the men off him with them. */
+const RIPS = { lets: [0.07, 0.15], throws: 0.24, to: 0.5 } as const, FLUNG_UP = 0.9;
 /** How high the hips of a man may be, in leg lengths, as he loads to join a hold: low for a leg, higher for the trunk. */
 const JOINS = { leg: 0.66, trunk: 0.74 } as const;
 /** The share of those men who catch themselves on a hand, when they go down to it and come up again in parts of the stagger, how high their hips stay and how far they bend. */
@@ -1026,7 +1028,7 @@ export class Actor {
     const gone = p.actTime - this.actTime, own = p.act === this.act && p.actTime > 0 && gone >= 0 && gone < 0.1 ? gone : Math.min(shared * this.haste, Math.max(shared, this.real));
     this.caught = p.act === 'struggle' ? this.caught + this.real : 0;
     const dt = own > 0 && this.caught > 0 && this.caught < GIVES[1] ? Math.max(own, this.real * GIVES[0]) : own;
-    this.tore += dt;
+    this.tore += dt; this.ripped += dt;
     this.tick = dt;
     if (shared > 1e-4 && p.act === this.act && gone > 0) this.haste = clamp(own / shared, 0.02, 30);
     const jumped = this.drifts(raid, p, others, dt, shared);
@@ -2449,7 +2451,7 @@ export class Actor {
     const b = this.body, fx = Math.sin(this.theta), fz = Math.cos(this.theta);
     const flat = p.act === 'move' && p.actTime < 0.02 && this.lastHip < PUSHES_UP[0] * b.leg;
     this.lastHip = b.p[1];
-    if (flat || p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; }
+    if (flat || p.act === 'burst' && p.actTime < 0.02 && this.low > 0.4) { this.scrambling = 1; this.uprise = 0; if (!flat) this.ripped = 0; }
     else if (p.act !== 'burst') this.scrambling = p.act === 'move' || p.act === 'strike' ? this.scrambling * (1 - damp(p.raider ? 0.35 : PUSHES_UP[2], dt)) : p.act === 'dodge' && p.raider ? this.scrambling * (1 - damp(0.05, dt)) : 0;
     const w = this.scrambling, firm = p.raider ? Math.min(1, w * THRUSTS[0]) : w;
     if (w < 0.02) { this.getsUnder.fill(0); this.lungesOn = -1; return; }
@@ -2460,10 +2462,15 @@ export class Actor {
     const stoop = clamp(SCRAMBLES - b.pitch(this.theta), 0, 0.8) * firm;
     qaxis(q0, 0, fz, 0, -fx, stoop); b.swing(J.spine1, J.thighL, q0);
     this.lunges(w, fx, fz, dt, p.raider ? 1 - smooth(this.uprise, THRUSTS[1], THRUSTS[2]) : 0);
-    const push = p.act === 'strike' ? 0 : w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6);
+    const push = p.act === 'strike' ? 0 : w * smooth(b.p[J.chest * 3 + 1], 0.95, 0.6) * (this.ripped < RIPS.to ? 1 - smooth(this.ripped, RIPS.lets[0], RIPS.lets[1]) : 1);
     for (let e = 0; e < 2 && push > 0.02; e++) {
       const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, x = b.p[a * 3] + fx * 0.12 + fz * m * 0.1, z = b.p[a * 3 + 2] + fz * 0.12 - fx * m * 0.1;
       b.limb(a, lerp(b.p[h], x, push), lerp(b.p[h + 1], 0.05, push), lerp(b.p[h + 2], z, push), fz * m, -0.2, -fx * m, 0.6 * push, 0.985);
+    }
+    const flings = FLUNG_UP * smooth(this.ripped, RIPS.lets[0], RIPS.throws) * (1 - smooth(this.ripped, RIPS.to, RIPS.to + 0.25)) * Math.min(1, w * 3);
+    for (let e = 0; e < 2 && flings > 0.02; e++) {
+      const a = J.upperArmL + e * 4, h = (a + 2) * 3, m = e === 0 ? 1 : -1, r = b.arm * 0.95;
+      b.limb(a, lerp(b.p[h], b.p[a * 3] + fz * m * 0.86 * r, flings), lerp(b.p[h + 1], b.p[a * 3 + 1] + 0.42 * r, flings), lerp(b.p[h + 2], b.p[a * 3 + 2] - fx * m * 0.86 * r, flings), -fx, -0.3, -fz, 0.6 * flings, 0.97);
     }
   }
 
@@ -3922,15 +3929,19 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     }
   }
 
+  /** Seconds since he began to burst out from under a pile. */
+  private ripped = 9;
+
   /** Fists drawn to the hips while power gathers, arms thrown open when it goes off. */
   private accents(p: PlayerView, dt: number) {
     const b = this.body, blast = (p.act === 'burst' && p.actTime > 0.03) || (p.act === 'awaken' && p.actTime > p.actHit - 0.02 && p.actTime < p.actHit + 0.22);
     this.fist += ((p.act === 'awaken' && !blast && p.actTime < p.actHit ? 0.8 : 0) - this.fist) * damp(0.07, dt);
-    const wide = blast ? 0.92 : p.act === 'move' ? this.alarm * 0.6 : 0;
+    const wide = blast || p.act === 'move' && this.ripped < RIPS.to ? 0.92 : p.act === 'move' ? this.alarm * 0.6 : 0;
     this.flare += (wide - this.flare) * damp(wide > this.flare ? 0.022 : 0.1, dt);
     this.alarm = Math.max(0, this.alarm - dt / STARTLES);
     this.pump(p, dt);
     this.sprints(p, dt);
+    const throws = smooth(this.ripped, RIPS.lets[0], RIPS.throws) * (1 - smooth(this.ripped, RIPS.to, RIPS.to + 0.25)), lifts = lerp(-0.32, 0.42, throws), back = lerp(0.32, 0.05, throws);
     if (this.fist < 0.02 && this.flare < 0.02) return;
     qrot(v0, 0, b.g, J.chest * 4, 0, 0, 1);
     const l = hypot(v0[0], v0[2]) || 1, fx = v0[0] / l, fz = v0[2] / l;
@@ -3947,7 +3958,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
         b.limb(a, lerp(b.p[h], x, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], z, w), lx * 0.6 - fx, 0.1, lz * 0.6 - fz, 0.7 * w);
       }
       if (this.flare > 0.02) {
-        const r = b.arm * 0.95, w = this.flare, x = b.p[a * 3] + (lx * 0.88 - fx * 0.32) * r, y = b.p[a * 3 + 1] - (0.32 + uneven) * r, z = b.p[a * 3 + 2] + (lz * 0.88 - fz * 0.32) * r;
+        const r = b.arm * 0.95, w = this.flare, x = b.p[a * 3] + (lx * 0.88 - fx * back) * r, y = b.p[a * 3 + 1] + (lifts - uneven) * r, z = b.p[a * 3 + 2] + (lz * 0.88 - fz * back) * r;
         b.limb(a, lerp(b.p[h], x, w), lerp(b.p[h + 1], y, w), lerp(b.p[h + 2], z, w), -fx, -0.3, -fz, 0.6 * w, 0.97);
       }
     }

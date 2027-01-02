@@ -174,6 +174,23 @@ test('a man brought down past the line falls on his hands', () => {
   }
 });
 
+test('a raider who bursts out from under a pile throws the men off with his arms', () => {
+  for (let seed = 0; seed < 6; seed++) {
+    const s = new Stage(), r = s.add(0, 0, 0, true), men = [0, 2, 4].map((a) => s.add(0.7 * Math.cos(a), 0.7 * Math.sin(a), a + Math.PI)), c = new Choreographer(db, s.men.map(() => defaultSkeleton()), seed);
+    for (const m of [r, ...men]) { m.mind = null; m.tackle = 'waist'; s.begin(m, m === r ? 'struggle' : 'hold'); }
+    let high = 0, wide = 0;
+    for (let i = 0; i < 105; i++) {
+      if (i === 90) s.release(r, 1);
+      s.step(1 / 60);
+      s.view.low = i < 90 ? Math.min(1, i / 60) : 1;
+      c.update(s.view, 1 / 60);
+      const p = c.actors[r.id].body.p, [l, q] = [J.handL * 3, J.handR * 3];
+      if (i >= 90) { high = Math.max(high, (p[l + 1] + p[q + 1]) / 2); wide = Math.max(wide, Math.hypot(p[l] - p[q], p[l + 2] - p[q + 2])); }
+    }
+    assert.ok(high > 0.6 && wide > 1.1, `hands ${high.toFixed(2)} m high, ${wide.toFixed(2)} m apart, seed ${seed}`);
+  }
+});
+
 test('a man thrown off a raider onto his back does not hang by his hips', () => {
   const tips: number[] = [];
   for (let seed = 0; seed < 6; seed++) {
