@@ -351,6 +351,8 @@ test('a held man never has his fingers on the line without being home', async ()
   under('fingers past the line', close.past.struggle, 1, -0.05);
 });
 
+test('real raids: a beaten man stays where he was beaten', () => under('metres his hips have gone', real.beaten, 0.9, 0.3));
+
 test('real raids: a man under a pile lies on the mat', () => {
   for (const [act, list] of Object.entries(real.piled)) under(`${act} hips`, list, 0.9, act === 'pinned' ? 0.26 : 0.3);
 });

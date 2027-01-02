@@ -102,6 +102,9 @@ export class Audit {
   readonly past: Table = {};
   /** Hips of a man with two or more on him, once he is down. */
   readonly piled: Table = {};
+  /** Metres that the hips of a beaten man under a pile lie from where he was beaten. */
+  readonly beaten: number[] = [];
+  private readonly fellAt: number[] = [];
   /** Hips of the men holding him, once he is down. */
   readonly hung: Table = {};
   /** Metres of the hips and of the lower knee over the mat for a man who kneels over a raider brought down. */
@@ -302,6 +305,7 @@ export class Audit {
       const held = raid.players.filter((p) => p.act === 'struggle' || p.act === 'pinned'), holders = raid.players.filter((p) => p.act === 'hold' && p.actTime > 0.2);
       if (held.length && held[0].actTime > 0.15) {
         const w = troupe.actors[held[0].id].body.pose.world, side = raid.raidingSide === 0 ? 1 : -1, far = Math.max(...REACHES.map((b) => -w[at[b] * 3] * side));
+        if (held[0].act !== 'pinned') this.fellAt.length = 0; else if (this.fellAt.length === 0) this.fellAt.push(w[0], w[2]); else if (held[0].actTime > SETTLED) this.beaten.push(Math.hypot(w[0] - this.fellAt[0]!, w[2] - this.fellAt[1]!));
         if (raid.low >= 1 && holders.length > 1 && (held[0].act === 'struggle' || held[0].actTime > SETTLED)) add(this.piled, held[0].act, w[1]);
         if (raid.low >= 1) for (const h of holders) if (h.actTime > 0.3 && troupe.actors[h.id].role === 'high') {
           const q = troupe.actors[raid.players.findIndex((o) => o.raider)].body.p, p = troupe.actors[h.id].body.p, n = J.head * 3, x = q[0] - q[n], z = q[2] - q[n + 2];

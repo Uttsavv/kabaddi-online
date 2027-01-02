@@ -26,6 +26,8 @@ const SHOULDER: Record<Role, number> = { ankle: 1.9, thigh: 1.9, waist: 1.9, hig
 const LEGS: readonly Role[] = ['thigh', 'ankle'];
 /** The angle from dead behind him past which a man gets to his trunk sooner than round to his legs. */
 const AHEAD = 1.5;
+/** How fast men still move round a raider who is beaten. */
+const STAYS_PUT = 0.25;
 const TRUNK: readonly Role[] = ['waist', 'high'];
 
 const men: Actor[] = [];
@@ -64,7 +66,7 @@ export function arrange(raid: RaidView, actors: readonly Actor[], held: number, 
   for (let i = 0; i < n; i++) {
     const most = lerp(Math.PI, SHOULDER[men[i].role ?? 'waist'], low);
     want[i] = behind + clamp(wrap(want[i] - behind), -most, most);
-    const goes = lerp(10, low > 0.1 ? low < 0.9 ? 1.6 : 0.8 : 1, smooth(raid.players[men[i].index].actTime, 0.25, 0.5)) * dt;
+    const goes = lerp(10, low > 0.1 ? low < 0.9 ? 1.6 : 0.8 : 1, smooth(raid.players[men[i].index].actTime, 0.25, 0.5)) * (r.act === 'pinned' ? lerp(1, STAYS_PUT, smooth(r.actTime, 0, 0.3)) : 1) * dt;
     men[i].ring += clamp(wrap(want[i] - men[i].ring) * damp(raid.players[men[i].index].actTime < 0.3 ? 0.04 : 0.07, dt), -goes, goes);
   }
 }
