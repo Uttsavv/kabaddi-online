@@ -159,6 +159,9 @@ interface Track {
   lit: boolean;
   /** He missed and is on his way down. */
   slides: boolean;
+  /** The nearest his dive has come to the raider, and when the raider got by him. */
+  nearest: number;
+  passedAt: number;
   /** His hand or foot is on its way and has touched no one. */
   swings: boolean;
   stepAt: number;
@@ -188,6 +191,8 @@ const CLOUDY = 9, SETTLES = 1.6;
 const RAINS = 1.6;
 /** How many streaks run beside a dive, over how many metres, and the seconds his feet tear the air. */
 const PLUNGES = { streaks: 7, wide: 1.1, tears: 0.12 } as const;
+/** Metres from a dive within which the raider slips it, how much further off he must be again, how far ahead of it he may still be, and seconds in which one dive is slipped once. */
+const GETS_BY = { near: 0.9, parts: 0.05, ahead: 0.5, once: 1 } as const;
 /** Metres from a dive at which the raider is lit by the miss. */
 const NEAR_MISS = 2.2, GRAZES = [1.4, 0.8] as const, RICH = 2;
 /** Metres a sliding body goes between two dark marks on the mat, and the seconds a mark stays. */
@@ -342,7 +347,7 @@ export class Effects {
   private wasOpening = false;
   private seed = 1;
   private turn = 0;
-  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, skidX: 99, skidZ: 99, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, freeAt: -9, leaptAt: -9, wonAt: -9, wins: 0, beaten: false }));
+  private readonly tracks: Track[] = Array.from({ length: 16 }, (_, id) => ({ id, act: '', fell: false, slides: false, nearest: 9, passedAt: -9, swings: false, stepAt: 0, ghostAt: 0, leftX: 0, leftZ: 0, struckTill: 0, struck: 'handR', skidAt: 0, skidX: 99, skidZ: 99, riseAt: 0, swayedAt: 0, lit: false, crack: 0, wayX: 0, wayZ: 0, scuffAt: 0, sparkAt: 0, cutsTill: 0, freeAt: -9, leaptAt: -9, wonAt: -9, wins: 0, beaten: false }));
 
   constructor(private readonly p: Particles, private readonly ribbons: Ribbons, private readonly shades: Shades, private readonly ghosts: Ghosts, private readonly shared: Shared) { this.paper = new Paper(shared); }
 
@@ -514,8 +519,36 @@ export class Effects {
 
   /** Short blades of light thrown out all round from one point. */
   /** A diver kicks the mat away behind him and tears the air along his flight. */
-  private plunges(p: PlayerView, w: Float32Array, c: Ramp, now: number, pushes: boolean): void {
+  /** The raider slips a dive: a flash, a cut through the air and his image left behind. */
+  private getsBy(raid: RaidView, ex: number, ez: number, ax: number, az: number, side: Side): void {
+    for (const [i, q] of raid.players.entries()) if (q.raider && q.act !== 'struggle' && q.act !== 'pinned' && Math.hypot(q.x - ex, q.z - ez) < NEAR_MISS) {
+      const c = ramp(q.side);
+      this.light(c.hot, 0.45, q.x, 0.9, q.z);
+      this.ghosts.spawn(i, c, 0.3, 1, true);
+      this.eluded = this.shared.time.value + ELUDES;
+      this.wave(q.x, q.z, c.main, 0.8);
+      this.flash = Math.max(this.flash, 0.2);
+      this.slash(c.main, q.x, 1, q.z, -ax, -az, SWATHE.wake);
+      if (Math.hypot(q.x - ex, q.z - ez) < GRAZES[raid.players.filter((m) => m.touched).length < RICH ? 1 : 0] && this.inkT > RESTS) { this.punch(ramp(side).main, q.x, 0.9, q.z, c.main); this.inkSpan = 2 * FRAME; }
+    }
+  }
+
+  /** The moment the raider is past a diving man, which the simulation tells only once the dive is over. */
+  private passes(p: PlayerView, t: Track, w: Float32Array, raid: RaidView, x: number, z: number, now: number): void {
+    const r = this.raiderAt;
+    if (!r || now < t.passedAt + GETS_BY.once) return;
+    let d = 9;
+    for (const j of [JOINT.hips, JOINT.chest, JOINT.handL, JOINT.handR]) d = Math.min(d, Math.hypot(w[j]! - r[0]!, w[j + 2]! - r[2]!));
+    t.nearest = Math.min(t.nearest, d);
+    if (t.nearest > GETS_BY.near || d < t.nearest + GETS_BY.parts || (r[0]! - w[JOINT.chest]!) * x + (r[2]! - w[JOINT.chest + 2]!) * z > GETS_BY.ahead) return;
+    t.passedAt = now;
+    this.getsBy(raid, p.x, p.z, x, z, p.side);
+  }
+
+  private plunges(p: PlayerView, w: Float32Array, c: Ramp, now: number, pushes: boolean, t: Track, raid: RaidView): void {
     const l = Math.hypot(p.dirX, p.dirZ) || 1, x = p.dirX / l, z = p.dirZ / l;
+    if (pushes) t.nearest = 9;
+    this.passes(p, t, w, raid, x, z, now);
     if (pushes) {
       for (const f of [JOINT.footL, JOINT.footR]) this.kick(w[f]!, w[f + 2]!, -x, -z, KICKS.dive);
       this.p.emit(K.skid, INK, p.x - x * 0.2, 0.012, p.z - z * 0.2, 0.45, SKIDS.stays, 0, 0, 0, Math.atan2(-z, -x));
@@ -883,15 +916,7 @@ export class Effects {
         this.dust(e.x + ax * 0.5, e.z + az * 0.5, 12, 3.2, 0.4, ax * 2.4, az * 2.4);
         if (actor) this.tracks[at & 15]!.slides = true;
         this.rip = Math.max(this.rip, 0.6);
-        for (const [i, q] of P.entries()) if (q.raider && q.act !== 'struggle' && q.act !== 'pinned' && Math.hypot(q.x - e.x, q.z - e.z) < NEAR_MISS) {
-          this.light(ramp(q.side).hot, 0.45, q.x, 0.9, q.z);
-          this.ghosts.spawn(i, ramp(q.side), 0.3, 1, true);
-          this.eluded = this.shared.time.value + ELUDES;
-          this.wave(q.x, q.z, ramp(q.side).main, 0.8);
-          this.flash = Math.max(this.flash, 0.2);
-          this.slash(ramp(q.side).main, q.x, 1, q.z, -ax, -az, SWATHE.wake);
-          if (Math.hypot(q.x - e.x, q.z - e.z) < GRAZES[P.filter((m) => m.touched).length < RICH ? 1 : 0] && this.inkT > RESTS) { this.punch(ramp(actor?.side ?? 0).main, q.x, 0.9, q.z, ramp(q.side).main); this.inkSpan = 2 * FRAME; }
-        }
+        if (at < 0 || this.shared.worldTime.value > this.tracks[at & 15]!.passedAt + GETS_BY.once) this.getsBy(raid, e.x, e.z, ax, az, actor?.side ?? 0);
         if (world) this.snap(c, world, ax, az);
         { const vx = actor?.vx ?? 0, vz = actor?.vz ?? 0, v = Math.hypot(vx, vz), goes = v > 1; this.swathe(e.x, e.z, goes ? vx : ax, goes ? vz : az, c, SWATHE.strokes, clamp(v / SWATHE.full, 0.35, 0.85)); }
         for (let i = 0; i < 20; i++) { const s = this.r(-0.5, 0.5), v = this.r(5, 9); p.emit(K.dash, i % 3 ? WHITE : c.hot, e.x - az * s, this.r(0.08, 0.6), e.z + ax * s, 0.032, this.r(0.16, 0.28), ax * v, 0, az * v, 0, 0, 2.6); }
@@ -1200,6 +1225,7 @@ export class Effects {
 
   private body(p: PlayerView, i: number, w: Float32Array, raid: RaidView, limb: Limb): void {
     const t = this.tracks[i & 15]!, c = ramp(p.side), now = this.shared.worldTime.value, real = this.shared.time.value;
+    if (now < t.passedAt) t.passedAt = -9;
     if (now < t.ghostAt - 1) t.ghostAt = t.struckTill = t.stepAt = t.skidAt = t.scuffAt = t.sparkAt = t.cutsTill = 0, t.freeAt = t.leaptAt = -9;
     if (p.act === 'leap' && t.act !== 'leap') this.springs(w, p, c);
     if (t.act === 'leap' && p.act !== 'leap' && raid.phase === 'raid') this.touchesDown(w, p, c);
@@ -1209,7 +1235,7 @@ export class Effects {
     t.act = p.act;
     const speed = Math.hypot(p.vx, p.vz);
     const live = raid.phase === 'raid';
-    if (live && p.act === 'tackle') this.plunges(p, w, c, now, pushes);
+    if (live && p.act === 'tackle') this.plunges(p, w, c, now, pushes, t, raid);
     if (raid.phase !== 'result') this.paper.sweep(0.25);
     if (p.act === 'pinned') t.beaten = true; else if (p.act !== 'struggle') t.beaten = t.lit = false; else if (Math.abs(raid.chance - 0.5) > SWAYS && real > t.swayedAt + HOLDS_ON) { const beaten = raid.chance < 0.5; if (beaten !== t.beaten && live) { this.turnover(w, ramp((beaten ? 1 - p.side : p.side) as Side)); t.swayedAt = real; } t.beaten = beaten; }
     const near = Math.abs(raid.chance - 0.5) * 2, lies = smooth(0.85, 0.5, w[JOINT.chest + 1]!), fights = live && p.act === 'struggle' && (t.lit ||= !this.reaching) ? (0.14 + 0.36 * lies + (raid.chance > 0.5 ? SURGES[0] * near * near + SURGES[1] * smooth(0.78, 0.99, near) : 0.48 * near) + 0.1 * Math.min(4, raid.players.filter((q) => q.act === 'hold').length - 1) + MOUNTS[2] * this.fury) : 0;
