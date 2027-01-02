@@ -34,8 +34,10 @@ test('the arena file parses into geometry a phone can draw', () => {
   const a = kit.parseArena(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
   assert.ok(a.index.length / 3 < 60000);
   assert.ok(a.seats.length / 4 > 4000 && a.seats.length / 4 < 9000);
-  assert.ok(a.index.every((i) => i < a.position.length / 3));
+  assert.ok(a.index.every((i) => i < a.position.length / 4));
   assert.ok([...a.heads].every(Number.isFinite));
+  const kinds = new Set(a.position.filter((_, i) => i % 4 === 3));
+  assert.deepEqual([...kinds].sort(), kit.SHELL.map((_, i) => i));
 });
 
 const fakeTextures = () => Object.fromEntries(kit.TEXTURE_FILES.map((f) => [f, null])) as unknown as import('../src/stage/shared').StageTextures;
