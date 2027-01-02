@@ -215,9 +215,10 @@ float furry;
 /** How much wider than a pixel the pictures are read, since a match camera never draws them sharp. */
 #define SOFT 1.7
 bool isSkin, isCloth, isHair, isEye;
-float gleam, athleteAo, athleteMask, athleteRough, lobe2, lobeMix, strandShade;
+float satin, gleam, athleteAo, athleteMask, athleteRough, lobe2, lobeMix, strandShade;
 vec2 labelSlope;
-vec3 softNormal, strand, scatter;
+vec3 softNormal, strand, scatter, diffuseFuzz;
+#define FUZZ_ROUGH 0.45
 float hash31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float noise31(vec3 p) {
   vec3 i = floor(p), f = fract(p);
@@ -235,6 +236,7 @@ vec2 eyeAt = vec2(0.0), irisAt = vec2(0.0);
 float eyeSide = 1.0, irisIn = 0.0, lidShade = 1.0;
 vec4 tex = vec4(1.0), surf = vec4(0.5, 0.5, 0.5, 0.0);
 labelSlope = vec2(0.0);
+satin = 0.0;
 strandShade = 1.0;
 if (isHair) {
   float cut = vInner * 1.02;
@@ -327,6 +329,8 @@ if (page == 2) {
 }
 if (page == 2) {
   bool back = vRest.z < -0.015, leg = vInner > 0.01;
+  float vinyl = 0.0;
+  satin = leg ? 1.0 : 0.0;
   float size = leg ? uShorts.z : back ? uLabel.y : uLabel.w, flip = back ? -1.0 : 1.0;
   vec2 at = 0.5 + vec2(flip * (vRest.x - (leg ? uShorts.x : 0.0)), vRest.y - (leg ? uShorts.y : back ? uLabel.x : uLabel.z)) / size * vec2(back ? 1.0 : 2.0, 1.0);
   if (abs(at.x - 0.5) < 0.499 && abs(at.y - 0.5) < 0.499 && !(leg && back)) {
@@ -341,8 +345,10 @@ if (page == 2) {
     #endif
     if (back) diffuseColor.rgb = mix(diffuseColor.rgb, uPrintEdge, ink.g);
     diffuseColor.rgb = mix(diffuseColor.rgb, (back ? uPrint : leg ? uShortsPrint : uChestPrint) * (0.55 + 0.45 * athleteAo), ink.r);
-    athleteRough = mix(athleteRough, 0.55, max(ink.r, ink.g));
+    vinyl = max(ink.r, ink.g);
   }
+  athleteRough = mix(athleteRough * (leg ? 0.74 : 0.86), 0.36, vinyl);
+  satin = max(satin, vinyl);
 }
 `;
 
@@ -418,12 +424,12 @@ vec3 nonPerturbedNormal = softNormal;
 float roughnessFactor = athleteRough;
 scatter = vec3(0.0); gleam = isSkin ? 1.0 - 0.85 * furry : isEye ? 0.0 : kind == 5 ? 0.25 : 1.0; lobe2 = 1.0; lobeMix = 0.0;
 if (isSkin) {
-  roughnessFactor = mix(athleteRough, 0.34, wet * 0.7);
-  diffuseColor.rgb *= 1.0 - 0.12 * wet;
+  roughnessFactor = mix(athleteRough * 0.84, 0.28, wet * 0.8);
+  diffuseColor.rgb *= (1.0 - 0.10 * wet) * mix(vec3(1.55, 1.42, 1.34), vec3(1.0), max(furry, smoothstep(0.10, 0.42, diffuseColor.g)));
   roughnessFactor = mix(roughnessFactor, 0.55, furry);
   scatter = vec3(0.30, 0.13, 0.08) * (1.0 - 0.6 * furry);
-  lobe2 = 0.32; lobeMix = (0.12 + 0.34 * wet) * (1.0 - furry);
-} else if (isCloth) scatter = vec3(0.24);
+  lobe2 = 0.24; lobeMix = (0.15 + 0.40 * wet) * (1.0 - furry);
+} else if (isCloth) { scatter = vec3(0.10); diffuseFuzz = min(diffuseColor.rgb * 1.3 + 0.03, vec3(0.6)); }
 else if (isEye) {
   scatter = vec3(0.3, 0.2, 0.17);
   athleteAo = 0.25 + 0.75 * lidShade;
@@ -437,34 +443,44 @@ float metalnessFactor = 0.0;
 `;
 
 const LIGHT_FUNCTION = /* glsl */`
+/** Fuzz on a knit: the light that fibres standing off the surface throw back at a glancing angle. */
+vec3 fuzz() { return mix(vec3(0.05), diffuseFuzz, 0.8) * (1.0 - 0.8 * satin); }
+float fuzzD(float nh) { float inv = 1.0 / FUZZ_ROUGH; return (2.0 + inv) * pow(max(1.0 - nh * nh, 0.0078), inv * 0.5) / (2.0 * PI); }
+float fuzzAll(float nv) { float k = 1.0 - nv; return 0.10 + 0.55 * k * k * k; }
+float pow5(float x) { float y = x * x; return y * y * x; }
+float ggx(float rough, float nh, float nl, float nv) { float a = pow2(rough); return D_GGX(a, nh) * V_GGX_SmithCorrelated(a, nl, nv); }
 void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in vec3 N, const in vec3 V, const in vec3 Nc, const in PhysicalMaterial material, inout ReflectedLight o) {
   vec3 L = light.direction, H = normalize(L + V);
+  float nl = dot(N, L), ns = saturate(nl), nv = saturate(dot(N, V)) + 1e-4, nh = saturate(dot(N, H)), vh = saturate(dot(V, H));
   if (isHair) {
-    float wrap = saturate((dot(N, L) + 0.40) / 1.40), shift = (strandShade - 0.5) * 0.24;
-    float th = dot(normalize(strand + N * (0.10 + shift)), H), th2 = dot(normalize(strand - N * (0.16 - shift)), H);
-    float s1 = pow(max(0.0, 1.0 - th * th), 70.0), s2 = pow(max(0.0, 1.0 - th2 * th2), 14.0);
-    float back = pow(saturate(dot(-V, L)), 3.0);
-    o.directDiffuse += light.color * wrap * BRDF_Lambert(material.diffuseContribution);
-    o.directSpecular += light.color * wrap * wrap * athleteAo * (0.35 + strandShade) * (vec3(0.004) * s1 + material.diffuseContribution * (0.45 * s2 + 0.4 * back));
+    float shift = (strandShade - 0.5) * 0.24, sl = dot(strand, L), sv = dot(strand, V);
+    float across = saturate((nl + 0.35) / 1.35), cosHalf = sqrt(max(0.0, 0.5 + 0.5 * (dot(L, V) - sl * sv) / max(1e-3, sqrt((1.0 - sl * sl) * (1.0 - sv * sv)))));
+    vec3 along = vec3(sl + sv) - vec3(-0.10, 0.05, 0.20) + shift, wide = vec3(0.16, 0.11, 0.30);
+    vec3 m = exp(-0.5 * along * along / (wide * wide)) / (wide * 2.5066);
+    float f = 0.046 + 0.954 * pow5(1.0 - sqrt(max(0.0, 0.5 + 0.5 * dot(L, V))));
+    vec3 tint = sqrt(max(material.diffuseContribution, vec3(1e-4)));
+    vec3 once = vec3(m.x * 0.25 * cosHalf * f), through = tint * m.y * exp(-3.65 * (1.0 + dot(L, V)) * 1.4) * 0.5, twice = material.diffuseContribution * m.z * exp(17.0 * (cosHalf - 1.0)) * 0.6;
+    o.directDiffuse += light.color * across * BRDF_Lambert(material.diffuseContribution);
+    o.directSpecular += light.color * across * athleteAo * (0.3 + 0.7 * strandShade) * (once + through + twice);
     return;
   }
-  float nl = dot(N, L);
-  vec3 bent = vec3(nl);
-  if (isSkin) bent = mix(bent, vec3(dot(softNormal, L)), vec3(0.66, 0.32, 0.18));
-  vec3 lit = saturate((bent + scatter) / (1.0 + scatter));
-  lit = mix(lit, smoothstep(0.10, 0.46, lit) * (0.5 + 0.5 * lit), isCloth ? 0.0 : 0.65);
-  o.directDiffuse += light.color * lit * BRDF_Lambert(material.diffuseContribution);
-  float ns = saturate(nl), nv = saturate(dot(N, V)) + 1e-4, nh = saturate(dot(N, H)), vh = saturate(dot(V, H));
-  float a = pow2(material.roughness);
-  float spec = D_GGX(a, nh) * V_GGX_SmithCorrelated(a, ns, nv);
+  vec3 f0 = vec3(isSkin ? 0.028 : isCloth ? 0.04 + 0.015 * satin : 0.04), F = F_Schlick(f0, 1.0, vh);
+  vec3 bent = isSkin ? mix(vec3(nl), vec3(dot(softNormal, L)), vec3(0.66, 0.32, 0.18)) : vec3(nl);
+  vec3 lit = saturate((bent + scatter) / ((1.0 + scatter) * (1.0 + scatter)));
+  vec3 under = light.color * lit * (1.0 - F) * BRDF_Lambert(material.diffuseContribution);
+  float spec = ggx(material.roughness, nh, ns, nv);
   #ifdef NEAR
-  if (lobeMix > 0.0) {
-    float b = pow2(lobe2);
-    spec = mix(spec, D_GGX(b, nh) * V_GGX_SmithCorrelated(b, ns, nv), lobeMix);
-  }
+  if (lobeMix > 0.0) spec = mix(spec, ggx(lobe2, nh, ns, nv), lobeMix);
   #endif
-  float occ = isSkin ? mix(1.0, athleteAo, 0.7) * gleam : isCloth ? 0.40 : gleam;
-  o.directSpecular += light.color * (ns * spec * occ) * F_Schlick(isSkin ? vec3(0.030) : material.specularColorBlended, 1.0, vh);
+  vec3 over = light.color * ns * spec * F * mix(1.0, athleteAo, 0.7) * gleam;
+  if (isCloth) {
+    vec3 sheen = fuzz();
+    float taken = 1.0 - max(sheen.r, max(sheen.g, sheen.b)) * max(fuzzAll(nv), fuzzAll(ns));
+    under *= taken;
+    over = over * taken + light.color * ns * sheen * fuzzD(nh) / (4.0 * (ns + nv - ns * nv) + 1e-4) * athleteAo;
+  }
+  o.directDiffuse += under;
+  o.directSpecular += over;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Athlete
@@ -473,9 +489,16 @@ void RE_Direct_Athlete(const in IncidentLight light, const in vec3 P, const in v
 const AO_CODE = /* glsl */`
 {
   float dotNV = saturate(dot(geometryNormal, geometryViewDir));
+  vec3 around = reflectedLight.indirectDiffuse / max(material.diffuseContribution, vec3(1e-3));
   reflectedLight.indirectDiffuse *= isSkin ? pow(vec3(athleteAo), vec3(0.85, 1.05, 1.12)) : vec3(athleteAo);
-  reflectedLight.indirectSpecular *= computeSpecularOcclusion(dotNV, athleteAo, material.roughness) * (isHair ? 0.12 : isCloth ? 0.30 : isSkin ? 0.85 - 0.7 * furry : kind == 5 ? 0.25 : 1.0);
-  reflectedLight.directDiffuse *= mix(1.0, athleteAo, 0.45);
+  reflectedLight.indirectSpecular *= computeSpecularOcclusion(dotNV, athleteAo, material.roughness) * (isHair ? 0.4 * strandShade : gleam);
+  if (isCloth) {
+    vec3 sheen = fuzz();
+    float all = fuzzAll(dotNV), taken = 1.0 - max(sheen.r, max(sheen.g, sheen.b)) * all;
+    reflectedLight.indirectDiffuse *= taken;
+    reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * taken + around * sheen * all * athleteAo;
+  }
+  reflectedLight.directDiffuse *= mix(1.0, athleteAo, isSkin && vKind.y < 0.5 ? 0.9 : 0.45);
   float down = 0.5 - 0.5 * inverseTransformDirection(geometryNormal, viewMatrix).y;
   reflectedLight.indirectDiffuse += material.diffuseContribution * athleteAo * RECIPROCAL_PI * (uBounce * (isSkin && vKind.y < 0.5 ? 0.55 : 1.0) * down * (0.35 + 0.65 * down) * (1.5 - 0.35 * min(vWorld.y, 2.0)) + uFill * dotNV);
 }
