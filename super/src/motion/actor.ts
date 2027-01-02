@@ -175,6 +175,8 @@ const REGAINS = { from: 0.12, full: 0.34, until: 0.75, far: [3.2, 2.5], leans: 0
 const GETS_UP = [0.85, 0.35] as const;
 /** How firmly a raider who has broken free keeps to his first driving steps, and the seconds over which he gives them up for his run, how far a foot trails, in leg lengths, before the other swings, the seconds ahead it lands, how far behind he pushes off, and the most of a swing he makes in a second. */
 const THRUSTS = [1.7, 0.6, 0.72, -0.05, 0.24, 0.55, 7] as const;
+/** How far a raider's trunk bends along the way of a man who meets him from the front or high, and against it for one who takes him low from behind, and the seconds until it is bent, until it gives and until it is over. One who leans that way by so much already bends less. */
+const CRASHES = { back: 0.45, over: -0.5, up: 0.06, stays: 0.13, lasts: 0.45, bent: [0.5, 1.1] } as const;
 /** A man in whose face a hold bursts open: metres at which it starts to throw him and does so fully, his hips in leg lengths, the lean towards the burst that is too deep to come out of and the one that is not, radians he is thrown back to and may be turned by, the shares of it that the chin and the arms stay behind, and the seconds he takes to get there, stays and needs to come back. */
 const LASHBACK = { reach: [2.6, 1.2], hips: [0.3, 0.5], folded: [-1.6, -0.9], leans: 1.1, most: 1.8, chin: 0.5, arms: 0.7, up: 0.07, stays: 0.22, lasts: 0.65 } as const;
 /** How far a break-out reaches the men who stand by, how hard it jolts them and how fast it drives them back, in metres and metres a second. */
@@ -1212,7 +1214,7 @@ export class Actor {
           if (p.act === 'rise') { const ax = this.x - o.x, az = this.z - o.z, l = hypot(ax, az) || 1; this.flung[0] = (ax / l) * BLOWN_BACK.slide * near; this.flung[1] = (az / l) * BLOWN_BACK.slide * near; }
         }
       }
-      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh && !this.felled.has(o.id)) { this.felled.add(o.id); this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle] * (1 - 0.8 * this.low)); }
+      else if (o.act === 'hold' && (p.act === 'struggle' || p.act === 'pinned') && fresh && !this.felled.has(o.id)) { this.felled.add(o.id); this.nerve.slam(o.dirX, o.dirZ, SLAMS[o.tackle] * (1 - 0.8 * this.low)); this.crash[0] = o.dirX; this.crash[1] = o.dirZ; this.crash[2] = CRASHES[o.tackle === 'block' || o.tackle === 'dash' || o.dirX * Math.sin(this.theta) + o.dirZ * Math.cos(this.theta) < 0.5 ? 'back' : 'over'] * (1 - 0.7 * this.low); this.crashed = 0; }
       else if (d < 0.75 && (p.act === 'move' || p.act === 'feint')) {
         const close = ((o.vx - p.vx) * dx + (o.vz - p.vz) * dz) / d;
         if (close > 1.2) this.nerve.hit(dx / d, dz / d, Math.min(1.2, close * 0.25) * dt * 12, false);
@@ -2811,6 +2813,7 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
     if (this.wrestleWeight > 0.02) { this.bucks(); this.wrestle(raid, others, dt); }
     this.saves(p, dt);
     this.whips(dt);
+    this.crashes();
   }
 
   /** What the mat and other bodies allow of it, and the pose that is drawn. */
@@ -3453,6 +3456,20 @@ const ease = (act === 'dejected' || act === 'celebrate' ? 1 : this.carriage.weig
 
   /** The way from the man who burst out of the hold, how hard it threw this one back, and for how many seconds he has been flying. */
   private readonly whip = new Float64Array(3);
+  /** The way the last man to take hold of him came, how far that bends him, and the seconds since. */
+  private readonly crash = new Float64Array(3);
+  private crashed = 9;
+  /** A hit bends the raider at once, however slowly the game runs by then. */
+  private crashes() {
+    const t = this.crashed += this.real, on = this.crash[2] * smooth(t, 0, CRASHES.up) * (1 - smooth(t, CRASHES.stays, CRASHES.lasts));
+    if (Math.abs(on) < 0.01) return;
+    const b = this.body, { p } = b, c = J.chest * 3, x = this.crash[0], z = this.crash[1], leans = Math.atan2((p[c] - p[0]) * x + (p[c + 2] - p[2]) * z, p[c + 1] - p[1]) * Math.sign(on);
+    const by = on * (1 - smooth(leans, CRASHES.bent[0], CRASHES.bent[1])), late = by * (1 - smooth(t, CRASHES.up, CRASHES.stays * 2));
+    qaxis(q0, 0, z, 0, -x, by); b.swing(J.spine1, J.thighL, q0);
+    qaxis(q0, 0, z, 0, -x, -0.5 * late); b.swing(J.neck, J.head + 1, q0);
+    b.human(J.spine1, J.clavL);
+  }
+
   private whipped = 9;
   /** A hold bursts open in his face: his chest is thrown back first, the chin and the arms stay behind and follow. */
   private whips(dt: number) {
